@@ -33,6 +33,11 @@
 //!   strategy resets the chip); never raised here.
 //! - 0x45: errors (bits 7 and 1 make the strategy reset the chip); never raised here.
 //! - 0x54: reads 0x02 (the strategy takes the chip as present only then).
+//! - 0x53: reads 0x70, bits 4-6 set. CCAQA (1:7361, v2-groundwork/CCAQA.md) and ABAR0
+//!   (1:7AE5-1:7B1B, research/05-hardware-io/abar0-definition/README.md section 8) take the chip
+//!   as present only when all three are set after configuring it, and ABAR0 counts each missing
+//!   bit in its own counter (1:7AF3-1:7B16): three conditions of a healthy chip and bus
+//!   (INFERENCE; what each bit means is UNKNOWN). RUTH and CDAN4 never read it.
 //! - Every other register keeps what was written and reads it back (0x50 is read back by the
 //!   strategy; 0x10 up, 0x41, 0x47, 0x51 and 0x52 are configuration it writes once).
 //!
@@ -76,6 +81,8 @@ pub mod reg {
     pub const STATUS: u8 = 0x44;
     pub const ERROR: u8 = 0x45;
     pub const PRESENT: u8 = 0x54;
+    /// Read-only: three conditions of a healthy chip, bits 4-6 (see the module text).
+    pub const LINES: u8 = 0x53;
     /// The chip's own node address (INFERENCE: the strategy writes 0x10 and reads it back, and
     /// answers frames sent to that address).
     pub const NODE: u8 = 0x50;
@@ -90,6 +97,8 @@ pub const HEADER_PHYSICAL: u8 = 0x04;
 
 /// What [`reg::PRESENT`] reads.
 pub const PRESENT: u8 = 0x02;
+/// What [`reg::LINES`] reads: bits 4-6 set (INFERENCE, the module text).
+pub const LINES_OK: u8 = 0x70;
 /// [`reg::CONTROL`]: reset the chip.
 pub const CONTROL_RESET: u8 = 0x80;
 /// [`reg::STATUS`]: the frame was sent and answered in-frame.
@@ -449,6 +458,7 @@ impl Controller {
             reg::STATUS => self.status,
             reg::ERROR => self.error,
             reg::PRESENT => PRESENT,
+            reg::LINES => LINES_OK,
             r => self.regs[r as usize & 0x7F],
         }
     }
@@ -782,6 +792,17 @@ mod tests {
         write(&mut c, reg::CONTROL, CONTROL_RESET);
         assert_eq!((read(&mut c, 0x50), read(&mut c, reg::PRESENT), c.resets), (0, PRESENT, 1), "the reset command clears the configuration");
         assert_eq!(c.cpu_read(0x1F), None, "not the chip's byte");
+    }
+
+    /// The CCAQA and ABAR0 probe: after the configuration, register 0x53 has bits 4-6 set, and a
+    /// write does not change what it reads.
+    #[test]
+    fn the_line_register_reads_its_three_bits() {
+        let mut c = Controller::new(ScpProfile::default());
+        assert_eq!(read(&mut c, reg::LINES) & 0x70, 0x70);
+        write(&mut c, reg::LINES, 0x00);
+        write(&mut c, reg::CONTROL, CONTROL_RESET);
+        assert_eq!(read(&mut c, reg::LINES), LINES_OK);
     }
 
     #[test]

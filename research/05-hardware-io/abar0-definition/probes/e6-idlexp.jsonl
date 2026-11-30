@@ -1,0 +1,65 @@
+{"cmd": "load", "path": "../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "plant_files", "engine": "zz-exp-bob"}
+{"cmd": "run", "seconds": 1}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 2\n", "max_seconds": 600}
+{"cmd": "run", "seconds": 5.0}
+{"cmd": "engine"}
+{"cmd": "read", "addr": "0x0104", "len": 2}
+{"cmd": "read", "addr": "0x114C", "len": 2}
+{"cmd": "read", "addr": "0x1190", "len": 2}
+{"cmd": "run", "seconds": 5.0}
+{"cmd": "engine"}
+{"cmd": "read", "addr": "0x0104", "len": 2}
+{"cmd": "read", "addr": "0x114C", "len": 2}
+{"cmd": "read", "addr": "0x1190", "len": 2}
+{"cmd": "run", "seconds": 5.0}
+{"cmd": "engine"}
+{"cmd": "read", "addr": "0x0104", "len": 2}
+{"cmd": "read", "addr": "0x114C", "len": 2}
+{"cmd": "read", "addr": "0x1190", "len": 2}
+{"cmd": "run", "seconds": 5.0}
+{"cmd": "engine"}
+{"cmd": "read", "addr": "0x0104", "len": 2}
+{"cmd": "read", "addr": "0x114C", "len": 2}
+{"cmd": "read", "addr": "0x1190", "len": 2}
+{"cmd": "run", "seconds": 5.0}
+{"cmd": "engine"}
+{"cmd": "read", "addr": "0x0104", "len": 2}
+{"cmd": "read", "addr": "0x114C", "len": 2}
+{"cmd": "read", "addr": "0x1190", "len": 2}
+{"cmd": "run", "seconds": 5.0}
+{"cmd": "engine"}
+{"cmd": "read", "addr": "0x0104", "len": 2}
+{"cmd": "read", "addr": "0x114C", "len": 2}
+{"cmd": "read", "addr": "0x1190", "len": 2}
+{"cmd": "run", "seconds": 5.0}
+{"cmd": "engine"}
+{"cmd": "read", "addr": "0x0104", "len": 2}
+{"cmd": "read", "addr": "0x114C", "len": 2}
+{"cmd": "read", "addr": "0x1190", "len": 2}
+{"cmd": "run", "seconds": 5.0}
+{"cmd": "engine"}
+{"cmd": "read", "addr": "0x0104", "len": 2}
+{"cmd": "read", "addr": "0x114C", "len": 2}
+{"cmd": "read", "addr": "0x1190", "len": 2}
+{"cmd": "run", "seconds": 5.0}
+{"cmd": "engine"}
+{"cmd": "read", "addr": "0x0104", "len": 2}
+{"cmd": "read", "addr": "0x114C", "len": 2}
+{"cmd": "read", "addr": "0x1190", "len": 2}
+{"cmd": "run", "seconds": 5.0}
+{"cmd": "engine"}
+{"cmd": "read", "addr": "0x0104", "len": 2}
+{"cmd": "read", "addr": "0x114C", "len": 2}
+{"cmd": "read", "addr": "0x1190", "len": 2}
+{"cmd": "run", "seconds": 5.0}
+{"cmd": "engine"}
+{"cmd": "read", "addr": "0x0104", "len": 2}
+{"cmd": "read", "addr": "0x114C", "len": 2}
+{"cmd": "read", "addr": "0x1190", "len": 2}
+{"cmd": "run", "seconds": 5.0}
+{"cmd": "engine"}
+{"cmd": "read", "addr": "0x0104", "len": 2}
+{"cmd": "read", "addr": "0x114C", "len": 2}
+{"cmd": "read", "addr": "0x1190", "len": 2}

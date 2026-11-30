@@ -1,0 +1,7 @@
+{"cmd":"load","path":"../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd":"find","code":"ldb   R4,*"}
+{"cmd":"find","code":"stb   R4*"}
+{"cmd":"find","code":"*R4,*"}
+{"cmd":"find","code":"ldb   R1d,*"}
+{"cmd":"find","code":"*,R1d"}
+{"cmd":"find","code":"*R1f,*"}

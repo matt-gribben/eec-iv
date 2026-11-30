@@ -1,0 +1,6 @@
+{"cmd":"load","path":"../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd":"find","code":"sb3w  *,Rd,*"}
+{"cmd":"find","code":"sb3w  *,*,Rd"}
+{"cmd":"find","code":"sb2w  *,Rd"}
+{"cmd":"find","code":"cmpw  Rd,*"}
+{"cmd":"find","code":"cmpw  *,Rd"}

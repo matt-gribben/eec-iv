@@ -1,0 +1,39 @@
+{"cmd": "load", "path": "../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd": "set_pip_rpm", "rpm": 800.0, "pips_per_rev": 3}
+{"cmd": "run", "seconds": 3}
+{"cmd": "watch", "addr": "0x119C", "len": 2, "on": "write"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0x119E", "len": 2, "on": "write"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0x11A0", "len": 2, "on": "write"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0x11AA", "len": 2, "on": "write"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0x0060", "len": 1, "on": "write"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0x0061", "len": 1, "on": "write"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unwatch"}

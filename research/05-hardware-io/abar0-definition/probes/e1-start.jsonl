@@ -1,0 +1,8 @@
+{"cmd":"load","path":"../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd":"info"}
+{"cmd":"plant","plant":"engine"}
+{"cmd":"routine","text":"ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 3\n","max_seconds":30}
+{"cmd":"engine"}
+{"cmd":"run","seconds":5}
+{"cmd":"engine"}
+{"cmd":"outputs","last":60}

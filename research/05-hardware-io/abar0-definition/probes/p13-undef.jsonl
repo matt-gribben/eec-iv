@@ -1,0 +1,4 @@
+{"cmd":"load","path":"../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd":"set_pip_rpm","rpm":800,"pips_per_rev":3}
+{"cmd":"run","seconds":6}
+{"cmd":"undefined","details":true}

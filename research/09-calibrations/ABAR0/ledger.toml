@@ -50,6 +50,7 @@ displacement = { v = "2.9", label = "FACT", src = "S-ATP, S-EVT" }
 valves = { v = "24", label = "FACT", src = "S-ATP, S-EVT" }
 aspiration = { v = "naturally aspirated", label = "INFERENCE", src = "S-GK" }
 transmission = { v = "automatic: 'Scorpio Cosworth Automatic V6 24v' [ATP]; 'the V6 Cosworth's own EXIT ECU is Auto Trans only' [ET20343]", label = "FACT", src = "S-ATP, S-ET20343" }
+engine = { v = "ford-cosworth-bob-2.9-24v", label = "INFERENCE", src = "S-EVT, S-ATP: EXIT is the BOB's module (95GB-12A650-HC); the ROM agrees with a six-cylinder engine (1:30EF = 06 PIPs a cycle, firing order 1-4-2-5-3-6 at 1:2E47, research/05-hardware-io/abar0-definition/README.md section 3)" }
 
 [features]
 processor = { v = "8065", label = "FACT", src = "S-EV, S-CAT" }
@@ -74,5 +75,151 @@ notes = [
   "Added 2026-11-30 from an owner-supplied image [OWN30]; the first public-corpus BOB image.",
 ]
 
+# ------------------------------------------------------------------------------- engine profile
+# EXIT on the engine plant. Evidence: research/05-hardware-io/abar0-definition/README.md (R-n
+# sections) and its probes/ scripts. EXIT reads its sensors on the 8065's own A/D channels, as an
+# EEC-IV module does (VCAL on 1, MAF on 6 sampled on each PIP), not through the expander's converter.
+
+[scalar.pipsc]
+name      = "Cylinders (PIPs per cycle)"
+addr      = "1:0x30EF"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 6
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/README.md section 3: [Rf6+29] = 1:30EF = 06, read by the HSI0 handler (1:6A22), the CID handler (1:6573: 6 x 0x10 against the PIP counter Ra7) and the rpm path (8:2DC1)"
+
+[function.thermistor]
+addr       = "1:0x2110"
+name       = "Thermistor transfer (A/D to temperature)"
+group      = "sensor"
+width      = "word"
+x_signed   = false
+y_signed   = true
+x_name     = "Thermistor A/D"
+x_scale    = "1/64"
+x_unit     = "A/D counts"
+y_scale    = 0.125
+y_unit     = "°F"
+y_decimals = 1
+role       = "thermistor.curve"
+axes       = "as_role"
+y_si       = "degF"
+reference  = [[65535, 65216], [59456, 65216], [56832, 65504], [50816, 256], [15296, 1192], [7808, 1552], [4544, 1840], [2112, 2272], [1920, 2344], [1664, 2416], [0, 2416]]
+label      = "FACT"
+field_labels = { y_scale = "INFERENCE", y_unit = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE" }
+src        = "research/05-hardware-io/abar0-definition/README.md section 4: 11 pairs read from the image (Rf0 + 0xB0 = 1:2110, inline B0 00 after the word-curve call 8:281C at 8:3014 and 8:318D): ACT on A/D 9 (word 0x01BA, out-of-range records 0x0902/0x0904 = P0112/P0113) and ECT on A/D 8 (word 0x01BC, records 0x0906/0x0908 = P0117/P0118), each result asr 3 into 0x1428 and 0x142E. Y / 8 runs -40 to 302 (°F, INFERENCE: Ford's thermistor span, as FTE1's 1:2132)"
+
+[function.maf]
+addr       = "1:0x208C"
+name       = "MAF transfer"
+group      = "sensor"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "MAF signal"
+x_scale    = "1/4096"
+x_unit     = "V"
+y_scale    = 0.14257
+y_unit     = "kg/h"
+y_decimals = 1
+role       = "maf.curve"
+axes       = "as_role"
+reference  = [[65535, 5420], [20480, 5420], [18432, 4228], [17408, 3646], [16384, 3178], [15565, 2678], [14746, 2317], [13926, 2002], [13107, 1693], [12288, 1435], [11469, 1184], [10650, 967], [9830, 786], [9011, 614], [8192, 491], [7373, 391], [6963, 347], [6554, 305], [5734, 230], [5325, 198], [4915, 170], [4506, 144], [3686, 100], [3277, 86], [2867, 75], [2048, 57], [0, 29]]
+label      = "FACT"
+field_labels = { y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
+src        = "research/05-hardware-io/abar0-definition/README.md section 5: the HSI0 handler reads A/D 6 on each PIP into word 0x019A (1:67EB, 1:6F59), scales it by 0x2800 / VCAL word 0x01B6 (1:6F93-1:6F9A, A9L's MAF scaling) and walks this pair list itself from the pointer 0x1150 (1:6FA6-1:6FE7; the boot sets the pointer to Rf0 + 0x2C = 1:208C, range 0x78 bytes, 8:2303-8:2323), result 0x114A. The unit: the OBD MAF word is 0x114A x 45360 / 11453 (8:91E9-8:91F8), g/s x 100, so a count is 0.14257 kg/h (FTE1's conversion, INFERENCE that the target is J1979's 0.01 g/s). The ROM list ends in four 0000 001D pairs (1:20F0-1:20FF), shown once"
+
+[function.injector_offset]
+addr       = "1:0x2E26"
+name       = "Injector offset vs battery"
+group      = "fuel"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "VPWR"
+x_scale    = "1/16"
+x_unit     = "V"
+y_scale    = 0.03125
+y_unit     = "ms"
+y_decimals = 3
+role       = "injectors.dead_time"
+axes       = "as_role"
+reference  = [[255, 19], [208, 29], [192, 35], [160, 52], [144, 66], [128, 97], [112, 143], [96, 167], [0, 240]]
+label      = "FACT"
+field_labels = { x_scale = "INFERENCE", y_scale = "INFERENCE", name = "INFERENCE" }
+src        = "research/05-hardware-io/abar0-definition/README.md section 6: Rf4 + 0x986 = 1:2E26, inline 86 49 44 11 after the byte-curve call 8:27BE at 8:2FA1, input the supply byte 0x1144 (signal.vpwr, volts x 16, INFERENCE); the result byte to 0x1622 and x 1500 / 256 into the word 0x0298, timer ticks of 5.33 us (8:2FA8-8:2FB5): 31.25 us a count (FACT arithmetic at 18 MHz). That 0x0298 is the injector opening time added to each pulse is INFERENCE (FTE1's 1:2E44 in the same place before the bank bytes, fte1-fuel-v4r.md section 4)"
+
+[ram.pats_immobilised]
+name   = "PATS immobilised"
+addr   = "0x0068"
+width  = "byte"
+bit    = 1
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/README.md section 8: set at 8:70CF with the PATS state 0x095A at 0 or 3 and an answer 00 (or no answer once the timer runs out), cleared at 8:7085 on the answer 7F and at boot (8:22A4)"
+
+# ------------------------------------------------------------------------------- signals
+[signals]
+pip  = { pin = "hsi:0", display = "PIP", label = "INFERENCE", src = "research/05-hardware-io/abar0-definition/README.md section 3: the HSI handler 1:610F calls 1:67E9 on an HSI0 change; it runs the rpm word (rpm x 4 at 18 MHz with 3 edges a revolution, run p4-rpmw), the MAF sample and the injector and spark scheduling; one event per cylinder (1:30EF = 06): a cylinder-rate PIP is INFERENCE (strong)" }
+cid  = { pin = "hsi:6", display = "CID", label = "INFERENCE", src = "research/05-hardware-io/abar0-definition/README.md section 3: 1:656A, enabled by 1:30D1 = 01, re-phases the PIP counter Ra7 (+0x20 a PIP, 1:6908) against [Rfa+4] (1:6594-1:65AF); the name is INFERENCE (RUTH's and FTE1's CID shape)" }
+idm  = { pin = "hsi:7", display = "IDM", label = "INFERENCE", src = "research/05-hardware-io/abar0-definition/README.md section 3: 1:662B times each pulse on HSI7 and sorts its width against seven limits at 1:20F0+ (Rfe + 0x1E2); an ignition diagnostic monitor is INFERENCE" }
+saw  = { pin = "hso:8", display = "SAW", label = "FACT", src = "research/05-hardware-io/abar0-definition/README.md section 3: the spark pulse on HSO8, set 0x28 in slot 0x11 and clear 0x08 in slot 0x13 (1:6D5B-1:6E06), RUTH's slots" }
+inj1 = { pin = "hso:0", display = "INJ1", label = "INFERENCE", src = "research/05-hardware-io/abar0-definition/README.md section 6: HSO interrupt mask 0x003F (8:22FA), six injector channels; channel = cylinder - 1 is INFERENCE (FTE1's layout)" }
+inj2 = { pin = "hso:1", display = "INJ2", label = "INFERENCE", src = "as inj1" }
+inj3 = { pin = "hso:2", display = "INJ3", label = "INFERENCE", src = "as inj1" }
+inj4 = { pin = "hso:3", display = "INJ4", label = "INFERENCE", src = "as inj1" }
+inj5 = { pin = "hso:4", display = "INJ5", label = "INFERENCE", src = "as inj1" }
+inj6 = { pin = "hso:5", display = "INJ6", label = "INFERENCE", src = "as inj1" }
+vcal = { pin = "ad:1", display = "VCAL", label = "FACT", src = "research/05-hardware-io/abar0-definition/README.md section 4: A/D 1 into word 0x01B6 (list 1:59C4) divides the MAF (1:6F9A), the supply (8:2F5B) and the HEGO readings (8:5223): the module's reference" }
+vpwr = { pin = "ad:2", display = "VPWR", label = "INFERENCE", src = "research/05-hardware-io/abar0-definition/README.md section 4: A/D 2 into word 0x01B2, x (0x2800 << 16 / VCAL) x 1:30D2 (8:2F4D-8:2F8B) into byte 0x1144: volts x 16 at 0.02734 V a count with VCAL at 512, A9L's scale (INFERENCE)" }
+tp   = { pin = "ad:3", display = "TP", label = "INFERENCE", src = "research/05-hardware-io/abar0-definition/README.md section 4: A/D 3 into word 0x019E, copied each pass into 0x01A0 / 0x01A2 and taken over VCAL (8:2D45-8:2D86); the name is INFERENCE" }
+maf  = { pin = "ad:6", display = "MAF", label = "FACT", src = "function.maf: A/D 6 sampled on each PIP (1:67EB ldb R4,6) into 0x019A" }
+ect  = { pin = "ad:8", display = "ECT", label = "FACT", src = "function.thermistor: A/D 8 (word 0x01BC) through 1:2110 into 0x142E; out-of-range records P0117/P0118 (8:31C1, 8:31DE)" }
+act  = { pin = "ad:9", display = "ACT", label = "FACT", src = "function.thermistor: A/D 9 (word 0x01BA) through 1:2110 into 0x1428; out-of-range records P0112/P0113 (8:303F, 8:305C)" }
+ego1 = { pin = "ad:11", display = "HEGO1", label = "INFERENCE", src = "research/05-hardware-io/abar0-definition/README.md section 7: A/D 11 into 0x0390, the first of the four HEGO words the loop 8:5158 takes over VCAL (8:5219) into 0x0392; 0x0392 against 1:24F4 = 0x01CD (0.45 V) sets Rd6 bit 7 (8:5182-8:519A). Upstream bank 1 is INFERENCE" }
+ego2 = { pin = "ad:14", display = "HEGO2", label = "INFERENCE", src = "as ego1: A/D 14 into 0x0394 then 0x0396, compared with 1:24F6 = 0x01CD when R57 bit 7 is set (8:5178). Upstream bank 2 is INFERENCE" }
+isc  = { pin = "dco:0", display = "ISC", label = "INFERENCE", src = "research/05-hardware-io/abar0-definition/README.md section 6: the duty word 0x0104 (R5 under the word-direct rule) goes through the DUCE writer 8:E8BF with index 0 (8:A254) into 0x119C and the DCO0 width 0x0F42, period from 8:E83A = 0x0823; that DCO0 is the idle air valve is INFERENCE (the DUCE's limp-home ISC takes DCO0's place, custom-ics.md)" }
+
+[bench]
+koeo_ad_counts = { v = [["tp", 176], ["ect", 623], ["act", 623], ["vcal", 512], ["vpwr", 453]], label = "INFERENCE", src = "TP 176 counts, closed (as the EEC-IV profiles and RUTH); ECT and ACT at 68 F through function.thermistor (word 39887 / 64 = 623 counts); VCAL 512 (A9L's, FACT there); VPWR at a battery at rest, 12.4 V / 0.02737" }
+
+[plant]
+injector_banks = { v = [0, 0, 0, 1, 1, 1], label = "INFERENCE", src = "research/05-hardware-io/abar0-definition/README.md section 3: bank bytes 1:2E3F = 00 00 00 02 02 02 (FACT bytes, FTE1's layout just before the firing table 1:2E47); one fuel bank per group is INFERENCE" }
+isc_flow       = { v = [[0.1992, 0.0], [0.3906, 0.0224], [0.4492, 0.1044], [0.5117, 0.2762], [0.6406, 0.5522], [0.6992, 0.7388], [0.7383, 0.8431], [0.8086, 0.888], [0.9102, 1.0], [0.9883, 1.0]], label = "INFERENCE", src = "ROM bytes (FACT): table 1:3550 row 0 (duty x 256: the byte x 256 x 1:263A = 0x8000 >> 16 plus 1:263C = 0 into the duty word 0x0104, 0x8000 = 100 %, 8:A092-8:A0C8) at the valve air of its columns, function 1:341E = 0, 123, 573, 1516, 3031, 4055, 4628, 4874, 5489, then 65535 for the last column (a cap, not a valve air: taken as the full flow of column 8). INFERENCE: the valve passes what the module takes it to pass, so the flow share at each duty is the column air over column 8's (RUTH's method)" }
+driven_hsi     = { v = ["pip", "cid", "idm"], label = "INFERENCE", src = "HSI mask 0xFD (8:22E6): the plant drives PIP, the cam signal and IDM" }
+driven_ad      = { v = ["vcal", "vpwr", "tp", "maf", "ect", "act", "ego1", "ego2"], label = "INFERENCE", src = "the inputs above" }
+pips_per_rev   = { v = 3, label = "INFERENCE", src = "one PIP per cylinder event (scalar.pipsc): 6 per cycle" }
+
+[plant.inputs]
+vcal_counts          = { v = 512, label = "INFERENCE", src = "A9L's VCAL (FACT there); EXIT divides its MAF by the same 0x2800 / VCAL and its HEGO threshold 0x01CD reads 0.45 V with VCAL at 512 (README section 7)" }
+maf_vcal_ratio       = { v = 10240, label = "FACT", src = "README section 5: Vmaf = A/D x 0x2800 / VCAL (1:6F96-1:6F9A)" }
+vpwr_volts_per_count = { v = 0.02737, label = "INFERENCE", src = "signal.vpwr: volts x 16 at 0.02734 V a count with VCAL at 512; A9L's 0.02737" }
+ego_inverted         = { v = false, label = "INFERENCE", src = "README section 7: a reading above 0x01CD sets the bank's bit 7 (8:5182-8:518F), rich above 0.45 V with the result = counts x 2560 / VCAL counts (8:5219-8:522E)" }
+ego_zero_counts      = { v = 0, label = "INFERENCE", src = "README section 7: the conversion has no offset" }
+ego_counts_per_volt  = { v = 204.6, label = "INFERENCE", src = "README section 7: a 5 V 10-bit converter (1023 counts at 5 V); 0x01CD = 461 reads 0.45 V with VCAL at 512" }
+
+[plant.ignition]
+output         = { v = "saw", label = "FACT", src = "signal.saw" }
+pips_per_cycle = "scalar.pipsc"
+idm_inverted   = { v = true, label = "INFERENCE", src = "the HSI7 handler takes both levels (1:662B), so the polarity is a host choice, as RUTH's and FTE1's" }
+saw_counter    = { v = "restart", label = "INFERENCE", src = "not traced for EXIT; RUTH's and FTE1's choice" }
+
+[machine]
+states_per_second = { v = 6000000, label = "INFERENCE", src = "research/05-hardware-io/abar0-definition/README.md section 2: 18 MHz / 3" }
+
+[machine.scp]
+controller = { v = "ebc", label = "INFERENCE", src = "research/05-hardware-io/abar0-definition/README.md section 8: EXIT drives a bus controller through 0x0F00-0x0F01 (helper 1:8A83, transmit builder 1:7DAE) and takes it as present after the probe 1:7AE6 ((register & 0x70) = 0x70 sets Re0 bit 5 and unmasks INT, 1:7B1B-1:7B20), CCAQA's probe; the chip is the 81C66's EBC by INFERENCE, as RUTH's" }
+interrupt  = { v = 17, label = "FACT", src = "research/05-hardware-io/abar0-definition/README.md section 8: the INT vector 8:2032 -> 8:20A5 (jb B5,Re0) -> 1:6E47; the I/O mask 0x06 once Re0 bit 5 is set (8:22EF, 1:7B20)" }
+
 [profile]
-capabilities = []
+capabilities = ["bench", "engine", "pats"]
+
+[profile.pats]
+route       = { v = "module", label = "INFERENCE", src = "research/05-hardware-io/abar0-definition/README.md section 8: EXIT queries a separate PATS module (S-ET20343, S-FSF) and judges its answer itself; route (d) changes nothing in the module" }
+immobilised = "ram.pats_immobilised"
+query       = { v = [67, 151], label = "FACT", src = "research/05-hardware-io/abar0-definition/README.md section 8: the frame EXIT sends, 43 97 10 (run e3-scp)" }
+ok          = { v = 127, label = "FACT", src = "research/05-hardware-io/abar0-definition/README.md section 8: 0x7F is the only answer that authorises (8:7060-8:7085)" }
+wrong       = { v = 0, label = "INFERENCE", src = "README section 8: FACT that 00 immobilises in state 0 or 3 with record 0x0A48 (P1260) (8:70C0-8:70DF); INFERENCE that a real module sends it for a refused key, as RUTH's" }
+none        = { v = 1, label = "INFERENCE", src = "README section 8: FACT that 01 (or 80) keeps the query going and immobilises with U1451 (record 0x0A46) once the timer 0x1710 passes 0x400 (8:708F-8:70D8); PLACEHOLDER that a module with no transponder to read answers 01, as RUTH's" }
