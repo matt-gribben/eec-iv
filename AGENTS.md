@@ -40,3 +40,15 @@ The system simulates and emulates how these ECUs are really used. Every fix, tes
 * **Single source of truth across front ends:** All front ends (`eec-bench`, `eec-ui`, future MCP servers) must drive the same core session/runtime layer rather than duplicating state machines or `RoutineHost` implementations.
 * **Bounded I/O and parsing:** Enforce explicit size limits on line/file reads and recursion depth limits in parsers (e.g., `src/toml.rs`), especially at CLI/agent boundaries.
 * **Typed domain contracts:** Prefer structured error enums and strongly typed domain models over `Result<T, String>` and untyped maps.
+
+## Tools: How to Investigate and Define a Strategy
+
+**Use the session's tools for research, not ad-hoc scripts.** Read [`emulator/docs/agent-tools.md`](emulator/docs/agent-tools.md) before tracing ROM behaviour or writing a ledger. It says which tool answers which question, the order to use them in, and how they serve the rules above:
+
+* **Code structure:** the program database (`program`, `function`, `xrefs`, `cal_reads`, `coverage`).
+* **Confirming at run time:** the debugger (`watch`, `break`, `step_over`, `stack`, `eval`, `last_writer`).
+* **The bytes:** the hex workspace (`regions`, `inspect`, `read_heat`, `find`, `checksum`).
+* **Defining tables and curves:** `census`, `axis`, `probe` and `sweep`, which replace the hand-run Python probe scripts.
+* **Writing the ledger with its evidence:** the draft (`draft_open`, `define_lookup`, `define`, `attach_evidence`, `draft_write`, `reverify`).
+
+They run through `eec-bench` (JSON lines; field reference in [`emulator/bench/README.md`](emulator/bench/README.md)) and answer the same in the UI. On an 8065, addresses are banked (`1:0x2132`).

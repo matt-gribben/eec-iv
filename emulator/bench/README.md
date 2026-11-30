@@ -1,7 +1,10 @@
 # eec-bench: drive the EEC-IV emulator with JSON lines
 
-`eec-bench` runs a Ford EEC-IV engine computer (Intel 8061) in emulation and lets a script or an
-AI agent drive it. You send one JSON request per line and get one JSON response per line. You can:
+`eec-bench` runs a Ford EEC-IV engine computer (Intel 8061, and EEC-V's 8065) in emulation and
+lets a script or an AI agent drive it. **Researching a strategy?** Start with
+[`../docs/agent-tools.md`](../docs/agent-tools.md): which command answers which question and in
+what order (program database, debugger, hex workspace, census and probes, ledger drafts). This
+file is the field-by-field reference. You send one JSON request per line and get one JSON response per line. You can:
 
 - load a ROM image and run it on emulated time;
 - set its inputs (A/D channels, HSI pins, square waves such as a crank signal), read them back,
