@@ -14,8 +14,8 @@ Local paths are relative to `research/` unless absolute URL.
 | ID | Title | Type | Location | Topics | Reliability | Notes |
 |----|-------|------|----------|--------|-------------|-------|
 | **F91** | EEC-IV Custom Integrated Circuits Pocket Reference Guide (Jan 1991, 1st ed.) | OEM pocket book (scans) | `10-sources/EEC_handbook.zip`, `10-sources/EEC-IV_hbook/*.jpg` | ISA, PSW, vectors, SFR, timing, pinouts | **A** | Best public 8061/8065 ISA authority for emulator |
-| **ARCH** | EEC-IV Custom Integrated Circuits Architecture and Hardware Reference | OEM hardware manual (scan) | `10-sources/8065/EEC-IV-Custom-IC-Architecture-Hardware-Reference.pdf` (~229 MB); also `10-sources/EEC-IV-Custom-ICs-Architecture-Hardware-Reference.pdf` | M-Bus, 8063/8065 Ch.6, HSI/HSO, electrical | **A** | Full scan present; OCR partial. Root `EEC-IV_Custom_IC_Architecture.pdf` is the same file; all copies are gitignored and kept locally ([`10-sources/LARGE-FILES.md`](../10-sources/LARGE-FILES.md)) |
-| **SWMAN** | EEC-IV Software Manual | OEM software manual (scan) | `10-sources/8065/EEC-IV-Software-Manual.pdf` (~173 MB) | Opcodes, banks, dual stack, prefixes | **A** | Full scan present. Root `EEC-IV_Software_Manual.pdf` is the same file; gitignored, kept locally ([`10-sources/LARGE-FILES.md`](../10-sources/LARGE-FILES.md)) |
+| **ARCH** | EEC-IV Custom Integrated Circuits Architecture and Hardware Reference | OEM hardware manual (scan) | `10-sources/8065/EEC-IV-Custom-IC-Architecture-Hardware-Reference.pdf` (~229 MB); also `10-sources/EEC-IV-Custom-ICs-Architecture-Hardware-Reference.pdf` | M-Bus, 8063/8065 Ch.6, HSI/HSO, electrical | **A** | Full scan present; OCR partial. Root `EEC-IV_Custom_IC_Architecture.pdf` is the same file; all copies are in Git LFS ([`10-sources/LARGE-FILES.md`](../10-sources/LARGE-FILES.md)) |
+| **SWMAN** | EEC-IV Software Manual | OEM software manual (scan) | `10-sources/8065/EEC-IV-Software-Manual.pdf` (~173 MB) | Opcodes, banks, dual stack, prefixes | **A** | Full scan present. Root `EEC-IV_Software_Manual.pdf` is the same file; in Git LFS ([`10-sources/LARGE-FILES.md`](../10-sources/LARGE-FILES.md)) |
 | **EC98** | Tom Cloud, *Technical Notes on the EEC-IV MCU* (1998) | Community compilation | `10-sources/ford_eectch98.pdf`, `eectch98.pdf`, `pdfs/ford_eectch98_cloud_1998.pdf`, `8065/eectch98-Tom-Cloud.pdf` | Map, opcodes, J3, A9L, sensors | **B** | Disclaimer: not guaranteed; OCR risks |
 | **EC97** | Tom Cloud technical notes (1997) | Community compilation | `10-sources/ford_eectec10.pdf`, `pdfs/ford_eectec10_cloud_1997.pdf`, `8065/eectec10-…` | Shorter precursor to EC98 | **B−** | |
 | **OPDOC** | 8065 opcodes (adapted from 8096) | Opcode grid | `10-sources/8061_opcodes.txt`, `.doc` | Opcode map | **B** | Aligns with F91 |
@@ -77,8 +77,8 @@ Local paths are relative to `research/` unless absolute URL.
 
 | Path | Size class | Action |
 |------|------------|--------|
-| `EEC-IV_Custom_IC_Architecture.pdf`, `EEC-IV-Custom-ICs-…`, `8065/EEC-IV-Custom-IC-…` | 228,696,860 B (same file) | Gitignored; restore from OpenEEC per [`10-sources/LARGE-FILES.md`](../10-sources/LARGE-FILES.md) |
-| `EEC-IV_Software_Manual.pdf`, `8065/EEC-IV-Software-Manual.pdf` | 173,317,856 B (same file) | Gitignored; restore per `LARGE-FILES.md` |
+| `EEC-IV_Custom_IC_Architecture.pdf`, `EEC-IV-Custom-ICs-…`, `8065/EEC-IV-Custom-IC-…` | 228,696,860 B (same file) | Git LFS; see [`10-sources/LARGE-FILES.md`](../10-sources/LARGE-FILES.md) |
+| `EEC-IV_Software_Manual.pdf`, `8065/EEC-IV-Software-Manual.pdf` | 173,317,856 B (same file) | Git LFS; see `LARGE-FILES.md` |
 
 `MCS96.pdf` and `8096_user_manual.pdf` are full files in git (checked 2026-11-21), not stubs.
 

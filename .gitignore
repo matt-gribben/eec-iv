@@ -5,14 +5,5 @@ target/
 # macOS
 .DS_Store
 
-# Ford manuals over GitHub's 100 MB limit (LFS budget exhausted). The Software Manual is in git
-# as parts (split/, rebuilt by join-large-files.sh); the Hardware Reference is kept locally.
-# Checksums and how to restore: research/10-sources/LARGE-FILES.md
-research/10-sources/EEC-IV_Custom_IC_Architecture.pdf
-research/10-sources/EEC-IV-Custom-ICs-Architecture-Hardware-Reference.pdf
-research/10-sources/8065/EEC-IV-Custom-IC-Architecture-Hardware-Reference.pdf
-research/10-sources/EEC-IV_Software_Manual.pdf
-research/10-sources/8065/EEC-IV-Software-Manual.pdf
-
 # Claude Code worktrees
 .claude/worktrees/

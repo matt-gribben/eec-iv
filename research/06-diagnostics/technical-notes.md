@@ -864,7 +864,7 @@ Full PID code map table: [tables.md](./tables.md) §14.
 | S20 | http://www.obdtester.com/videos/fcom_dcl_cart_eec_iv_diagnostics — FCOM DCL/CART on 1993 Mondeo |
 | S2 | GEARS 2000 PID-stream mention |
 | Community | eectuning “serial chip / DCL connector” notes on late EEC-IV (CBAZ\* class) |
-| HWREF | *EEC-IV Custom ICs Architecture and Hardware Reference*, chapter 16 (CART), local `../10-sources/EEC-IV_Custom_IC_Architecture.pdf` (gitignored) |
+| HWREF | *EEC-IV Custom ICs Architecture and Hardware Reference*, chapter 16 (CART), `../10-sources/EEC-IV_Custom_IC_Architecture.pdf` (Git LFS) |
 | ROM scan | [dcl-research/](./dcl-research/README.md) (2026-11-20): window scan, DCL by strategy, CART register map, tools and run logs |
 
 ---

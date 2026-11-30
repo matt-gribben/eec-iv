@@ -4,7 +4,7 @@ This note works out what the EEC-IV strategies do with each CART register, from 
 
 Labels: **FACT** = read directly from the disassembly, a ROM byte, a run log or a Ford document (cited). **INFERENCE** = a conclusion drawn from facts, with the reasoning given. **UNKNOWN** = not settled.
 
-Ford document: HWREF = "EEC-IV Custom ICs Architecture and Hardware Reference", `research/10-sources/EEC-IV_Custom_IC_Architecture.pdf` (gitignored local file). Chapter 16 (CART) is PDF pages 341-391; Table 16-2 is on PDF page 354, Figure 16-6 on 357, Table 16-10 on 391. I rendered these three pages and read the tables from the images; the rest of chapter 16 was read through `pdftotext`.
+Ford document: HWREF = "EEC-IV Custom ICs Architecture and Hardware Reference", `research/10-sources/EEC-IV_Custom_IC_Architecture.pdf` (Git LFS). Chapter 16 (CART) is PDF pages 341-391; Table 16-2 is on PDF page 354, Figure 16-6 on 357, Table 16-10 on 391. I rendered these three pages and read the tables from the images; the rest of chapter 16 was read through `pdftotext`.
 
 ## 1. Strategies examined
 
