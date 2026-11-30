@@ -57,6 +57,11 @@ Table of dumps stored under this directory. Compute `sha256` when adding a file 
   - 22CA's bank 1 above 0x1DFFF holds repeating 0xE0, 0xE1 ... values (tvrfan), outside the summed range.
   - INFERENCE: this 22NA may be crakrz's 216 KB file, which he runs on a 5.6 engine "with changes copied from 22KB". That would explain its failed checksum; the thread does not say which file was posted.
 - **Nearest strategies:** the NG prefix is shared with NGIC9 and NGICA (AU Falcon). The two images are different strategies (different keys).
+- **Forum attachments** (owner-supplied, 2026-12-01; from the same thread):
+  - `../NGVC0/defs/NGVC0.xls`: crakrz's NGVC0 definition, sha256 `3b5f4860129f4874224e75a2587797246d0c030e2f8a022d8c0521dfee96b37f`. It holds VBA macros, which are never run here.
+  - `../NGVB5/defs/NGVB5R6_256k_DIR.txt` and `_CMT.txt`: jsa's SAD files for 12QB, 12RB and 22CA, from a zip with sha256 `c4c894e2cd5efab809b69cffe5229e878aaf8196def9b45c2b98175856ea74aa`.
+  - Both are kept as evidence and leads, never as sources.
+  - The definition's Config sheet sums bank 1 to 0xDFFF, where the module's loop stops at 0x9FFF. Over the definition's ranges 22NA sums to zero (FACT), so it was very likely balanced by a tool using those ranges, and fails the module's own check by the A000-DFFF part (0xE000 there, 0x2000 overall). 22CA sums to zero under neither.
 
 **2026-11-30 update — owner-supplied Scorpio/Granada Cosworth 2.9 24V images (BOA and BOB):**
 - 3 images given by the owner, each file named by its catch code. No download URL. Stored as supplied, byte for byte.

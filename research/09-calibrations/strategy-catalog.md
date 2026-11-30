@@ -2751,6 +2751,7 @@ Census grouping (FACT, [EVC][ROM]): 6676 instructions: bank 0 43, bank 1 41, ban
 | Emulator support | load and run: the walk by banks reaches the code (verdict ok); the image fails its own code checksum as supplied | FACT | ROM |
 
 - Added 2026-12-01 from an owner-supplied image [OWN01].
+- defs/NGVB5R6_256k_DIR.txt and _CMT.txt: SAD directory and comment files for 12QB, 12RB and 22CA (NGVB5R6, 2024), posted in the thread [ET23142], consolidated from a DMR file, TI Performance's NGVB5 XDF and an S6X. Kept as evidence and a lead, never a source.
 - Bank 1 above 0xDFFF holds repeating 0xE0, 0xE1 ... values, not ROM (as a forum member found [ET23142]): a read of something other than the ROM there; outside the code checksum (bank 1 is summed to 0x9FFF only, as sailorbob notes).
 
 #### v4-a732032110830e46
@@ -2774,7 +2775,7 @@ Census grouping (FACT, [EVC][ROM]): 6676 instructions: bank 0 43, bank 1 41, ban
 | Part no. / module | VID part field '2R23NA' | FACT | ROM |
 | Processor | 8065 | FACT | EV, CAT |
 | Banks | 4 (256 KB, banks [0, 1, 8, 9]; the VID in bank 9) | FACT | ROM |
-| Checksum | fails as supplied: the module's own loop (bank 0, 0:434A-0:43A4 in 22NA: 8:2000-FFFF, the data bank 2000-9FFF, 0:2000-FFFF, 9:2000-FEFF, compared with zero, 0:5051 called when not) sums to 0x2000 under the detected order, and to no zero under any other bank order. Modified after programming, or a read that differs from the chip: UNKNOWN which | FACT | ROM |
+| Checksum | fails the module's own loop as supplied: the loop in bank 0 (0:434A-0:43A4: 8:2000-FFFF, the data bank 2000-9FFF, 0:2000-FFFF, 9:2000-FEFF, compared with zero, 0:5051 called when not) sums to 0x2000; over the ranges of the forum definition defs/NGVC0.xls (its Config sheet: bank 1 to DFFF, the others the same) it sums to zero. INFERENCE: saved by a tool that balances bank 1 to DFFF while the module sums it to 9FFF only, so the module's ROM check fails on it | FACT | ROM, ET23142 |
 | Ignition | UNKNOWN: not traced yet (added 2026-12-01) | UNKNOWN | ROM |
 | DCL / CART | UNKNOWN: not traced yet (added 2026-12-01) | UNKNOWN | EV |
 | DUCE | UNKNOWN: not traced yet (added 2026-12-01) | UNKNOWN | EV |
@@ -2783,7 +2784,8 @@ Census grouping (FACT, [EVC][ROM]): 6676 instructions: bank 0 43, bank 1 41, ban
 
 - Added 2026-12-01 from an owner-supplied image [OWN01].
 - The owner named the file a stock read; the read holds bank 1 only to 0xDFFF (its checksum range ends at 0x9FFF).
-- INFERENCE: this may be the 216K file of one forum member who runs 22NA on a 5.6 engine with changes copied from 22KB [ET23142], which would explain the failed checksum; the thread does not say which file was posted.
+- INFERENCE: this may be the 216K file of one forum member who runs 22NA on a 5.6 engine with changes copied from 22KB [ET23142]; it sums to zero over his definition's checksum ranges, not the module's.
+- defs/NGVC0.xls: that member's definition, posted in the thread (416 scalars, 234 functions, 102 tables, 148 datalog items; addresses are offsets in the 216 KB file, so 0x10192 is 1:0x4192). Kept as evidence and a lead, never a source; it holds VBA macros, which nothing here runs.
 
 ## Targets with no public image
 

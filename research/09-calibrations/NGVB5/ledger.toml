@@ -66,6 +66,7 @@ catch_codes = { v = "22CA", label = "FACT", src = "S-OWN01, S-ROM" }
 emulator_support = { v = "load and run: the walk by banks reaches the code (verdict ok); the image fails its own code checksum as supplied", label = "FACT", src = "S-ROM" }
 notes = [
   "Added 2026-12-01 from an owner-supplied image [OWN01].",
+  "defs/NGVB5R6_256k_DIR.txt and _CMT.txt: SAD directory and comment files for 12QB, 12RB and 22CA (NGVB5R6, 2024), posted in the thread [ET23142], consolidated from a DMR file, TI Performance's NGVB5 XDF and an S6X. Kept as evidence and a lead, never a source.",
   "Bank 1 above 0xDFFF holds repeating 0xE0, 0xE1 ... values, not ROM (as a forum member found [ET23142]): a read of something other than the ROM there; outside the code checksum (bank 1 is summed to 0x9FFF only, as sailorbob notes).",
 ]
 
