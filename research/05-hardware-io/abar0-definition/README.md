@@ -184,8 +184,14 @@ so `Rd` as a word is 0x010C, `R9b` 0x019A, `Rb7` 0x01B6 and so on.
 
 ## 13. Open items for the owner
 
-- **The BOB engine file's idle and fuel placeholders against EXIT's own figures** (a shared file, not changed
-  here: the write scope is new definition files):
+- **Done 2026-12-01: the BOB engine files (`ford-cosworth-bob-2.9-24v.toml` and its VIS-switch variant) now
+  take EXIT's own idle valve (1.34 lb/min), closed-plate allowance (1:3166 = 1966, 0.48 lb/min, subtracted from
+  the desired idle air at 8:A057-8:A063 before the valve air 0x114C) and injector slope (R73 = 48627, 2.629 g/s;
+  its input word 0x112E reads 0 at idle and at a WOT hold, so one slope at every load).** EXIT's mixture now
+  follows its own command, including the decaying enrichment after the closed-loop flag (lambda command down
+  to about 0.8 for some 10 s). The idle rose from about 1140 to about 1230 rpm against EXIT's 720-736: with the
+  module's own air figures, the remaining difference is the file's friction (`[friction] a`, a prototype
+  PLACEHOLDER) or the torque model, not traced. What follows is the state before that change:
   - idle valve full flow: the file's 2.38 lb/min is a PLACEHOLDER (the mean of four other engines); EXIT's table
     1:3550 with its column curve 1:341E gives 1.34 lb/min at 91 % duty (§6, INFERENCE on the 1/4096 lb/min unit);
   - injector flow: the file's 2.393 g/s is a PLACEHOLDER within 2.29-2.62 g/s; EXIT's run-time high slope R73
