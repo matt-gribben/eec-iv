@@ -924,3 +924,32 @@ fn the_plant_reads_the_cold_burn_and_its_map_follows_it() {
     // The 4.6 has no [model]: no closed-cycle map and no cold burn.
     assert!(plant("ford-modular-4.6-sohc-2v").cold_burn.is_none());
 }
+
+/// The exhaust afterfire (r16-overrun-burble.md section 7): RUTH's engine files give it, and the
+/// slug test lights what can burn in a pipe and nothing else, per Duratec charge (0.5 g of air):
+/// - a rich misfire (λ 0.45, nothing burned): vapour about 4 % of the moles, the slug air: lights;
+/// - a late burn at λ 1 with 2 % of its fuel left in its own burned gas: about 0.04 % vapour and
+///   no oxygen to speak of: does not;
+/// - a rich burn (λ 0.7) burned out: fuel left, its oxygen used: does not;
+/// - a cut cylinder's film vapour at λ 3: under the lean limit: does not.
+#[test]
+fn the_exhaust_afterfire_lights_only_what_can_burn() {
+    use eec_emu::defs::ExhaustDef;
+    let plant = |id: &str| PlantDef::from_doc(&Doc::parse(&read(&format!("engines/{id}.toml")), id).unwrap()).unwrap();
+    for id in ["ford-duratec-2.5-24v-v6", "ford-cosworth-bob-2.9-24v", "ford-cosworth-bob-2.9-24v-vis-switch"] {
+        assert!(plant(id).exhaust.is_some(), "{id} gives its [exhaust]");
+    }
+    assert!(plant("ford-302-ho-1989").exhaust.is_none(), "no [exhaust], no afterfire");
+    let x = plant("ford-duratec-2.5-24v-v6").exhaust.unwrap();
+    let (afr, air) = (14.64, 0.5);
+    let mol = |air_g: f64, burned_g: f64, fuel_g: f64| (air_g + burned_g) * 1e-3 / ExhaustDef::AIR_MOLAR_KG + fuel_g * 1e-3 / x.fuel_molar_kg;
+    let rich_misfire = air / (afr * 0.45);
+    assert!(x.flammable(rich_misfire, air, mol(air, 0.0, rich_misfire)), "a rich misfire lights");
+    let late = air / afr;
+    let burned = 0.98 * late;
+    assert!(!x.flammable(late - burned, air - burned * afr, mol(air - burned * afr, burned * (1.0 + afr), late - burned)), "a late burn's trace does not");
+    let rich = air / (afr * 0.7);
+    assert!(!x.flammable(rich - air / afr, 0.0, mol(0.0, air + air / afr, rich - air / afr)), "a burned-out rich slug has no oxygen");
+    let film = air / (afr * 3.0);
+    assert!(!x.flammable(film, air, mol(air, 0.0, film)), "a cut cylinder's film vapour is too lean");
+}

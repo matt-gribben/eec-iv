@@ -360,6 +360,54 @@ Nothing carries fuel or oxygen past EVO.
   - the stock lift-off: no window, about 1 s of retard, then dry;
   - this remap: 2.2 s at -9 degrees, then the ramp.
 
+### 7.4 Built (2026-11-30): a slug per bank, lit by the next hot blowdown
+
+What was built, and how it differs from 7.2:
+- **`cycle.rs`.** `CycleOut::xb_evo` is the Wiebe burned fraction at EVO.
+  - The torque map keeps it with the blowdown temperature for every speed, load, spark and burn
+    multiplier (`burned_at_evo`, `exhaust_k`).
+  - A light load's gas, below 1 atm at EVO, leaves at its own temperature. The expansion law
+    would heat it.
+- **Measured on the Duratec map, which reshaped the model.** The cycle finishes the burn before
+  EVO even at large retard:
+  - 98 % burned at 9 degrees ATDC (4000 rpm, load 0.1);
+  - 95 % at 20 degrees ATDC.
+
+  A late burn at λ 1 therefore leaves about 0.04 % fuel vapour by moles, diluted in its own burned
+  gas. That is far under gasoline's 1 % lean limit. A well-stirred pool (7.2 step 4) would never
+  light it. What can light is a **whole unburned charge**: a misfire, too rich (λ under 0.5) or
+  too lean (over 1.6), or a cylinder with no spark. Such a charge leaves as a slug of vapour and
+  air, which then:
+  - waits in its bank's pipe, merging with any further unburned slugs;
+  - burns when the bank's next blowdown is at least `afterfire_ignition_temp`, the vapour's mole
+    fraction is within the limits, and the slug's oxygen is at least `limiting_oxygen`;
+  - releases its burnable fuel's heat (air-limited) as the pop;
+  - otherwise is pushed on down the pipe.
+- **Data.** `[exhaust]` in the Duratec and both BOB files:
+  - ignition 1300 K (INFERENCE, S-YANG00);
+  - limits 1.0-7.6 % (FACT);
+  - vapour 100 g/mol (INFERENCE);
+  - limiting oxygen 12 % (INFERENCE, to confirm against Zabetakis and NFPA 69).
+
+  An engine without the section has no afterfire.
+- **Sound.** A firing that lit a slug carries `Firing::afterfire`, its heat as a share of a full
+  charge's. The voice adds a crack at that blowdown's time:
+  - a noise burst (0.6 ms rise) over a 3 ms thump;
+  - level 2.5 times the square root of the share;
+  - sound design, INFERENCE.
+- **Runs** (`ruth_overrun_burble.rs`, Duratec, lift-off at 4335 rpm in third):
+  - On both maps the tip-out's film dump makes the first charges misfire rich (λ about 0.5). Two
+    afterfires light at the lift-off, about 3 kJ together.
+  - Remapped, **nothing lights in the window or in the ramp after it.** The loop holds λ about 1
+    and the burn is complete by EVO. The cut cylinders' film vapour is far too lean.
+- **What would make this remap pop: a rich overrun window.** It would leave fuel past the flame
+  to meet the air of the cut cylinders. That needs two things not yet done:
+  - the closed-throttle open-loop and enrichment path traced in RUTH (Still open);
+  - the model's merge extended to carry a rich burned slug (fuel left, no oxygen) until an air
+    slug reaches it. Today only unburned slugs merge.
+
+  Rich combustion's CO and H2 are carried as fuel-equivalent, not as their own species.
+
 ## 8. Generic gaps in the session (described, not built)
 
 - **No patch file loader.** The test reads its own TOML and applies `poke_cal` and

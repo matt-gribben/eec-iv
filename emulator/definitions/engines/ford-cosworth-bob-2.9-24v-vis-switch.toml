@@ -181,12 +181,27 @@ y_unit = "1"
 x = [-15, 1, 16, 31, 49, 69, 86, 90]
 y = [0.36, 0.22, 0.13, 0.067, 0.052, 0.035, 0.019, 0.0]
 
+[exhaust]
+# Afterfire (emulator/src/defs.rs ExhaustDef; research/05-hardware-io/ataff-definition/r16-overrun-burble.md section 7): a charge that leaves a cylinder unburned
+# (a misfire, a cut cylinder the port film still feeds, no spark) goes down its bank's pipe as a
+# slug of fuel vapour and air; within the vapour's flammability limits, the bank's next blowdown at
+# or above the ignition temperature lights it: a pop. Not the exhaust's own hardware: no volume,
+# length or wall figure of this engine's exhaust is known (UNKNOWN), and the slug model needs none.
+afterfire_ignition_temp = { v = 1300, unit = "K", label = "INFERENCE", src = "The blowdown as the source, not the fuel's autoignition (246-280 degC for gasoline, long contact in still gas): exhaust-port oxidation of unburned fuel happens early in the exhaust stroke above about 1300 K, a cut-off of 1300-1500 K by species (S-YANG00, abstract); research/05-hardware-io/ataff-definition/r16-overrun-burble.md section 7.1" }
+fuel_lean_limit         = { v = 1.0, unit = "%", label = "FACT", src = "Gasoline vapour's lower flammability limit in air, 1.0-1.4 vol % by source (S-ETB-FL, S-CEP12); the lower figure. In a slug with burned gas in it the limit is read against all its moles, so a late burn's few percent of unburned fuel diluted in its own burned gas does not light (INFERENCE: inert dilution narrows the range)" }
+fuel_rich_limit         = { v = 7.6, unit = "%", label = "FACT", src = "Gasoline vapour's upper flammability limit in air (S-ETB-FL, S-CEP12)" }
+fuel_vapour_molar_mass  = { v = 100, unit = "g/mol", label = "INFERENCE", src = "Gasoline vapour, the lighter fractions that evaporate: about 100 g/mol, below iso-octane's 114.2 (FACT) and the liquid's average; not measured for any fuel here" }
+limiting_oxygen         = { v = 12, unit = "%", label = "INFERENCE", src = "The oxygen mole fraction below which a hydrocarbon vapour does not burn whatever its share, with nitrogen as the diluent: about 12 vol % for gasoline as commonly tabulated after Zabetakis (US Bureau of Mines Bulletin 627, 1965) and NFPA 69; not read in this session (to confirm). Burned gas stands for the nitrogen: a rich charge's burned slug, its oxygen used, does not light" }
+
 [sources]
 S-TG-ST220     = "Top Gear, Ford Mondeo 3.0 V6 ST220 4dr specification (search summary 2026-11-29): 226 bhp, 280 Nm: https://www.topgear.com/car-reviews/ford/30-v6-st220-4dr/spec-0"
 S-FS-BROCH94   = "fordscorpio.co.uk, Flat spot page, the 2.9i 24V torque and power graphs 'reproduced from December 1994 Scorpio brochure - Ford Copyright' (fetched 2026-11-29): https://www.fordscorpio.co.uk/flatspot.htm, image https://www.fordscorpio.co.uk/images/pow24v.jpg"
 S-DAR          = "N. J. Darnton, Fuel consumption and pollutant emissions of spark ignition engines during cold-started drive cycles, PhD thesis, Univ. of Nottingham, 1997: https://repository.nottingham.ac.uk/server/api/core/bitstreams/d3679b27-dffb-4a58-813a-f13123580fed/content"
 S-MOR          = "T. J. Morgan, The modelling of internal combustion engine thermal systems and behaviour, PhD thesis, Univ. of Nottingham, 2003: https://repository.nottingham.ac.uk/server/api/core/bitstreams/e84e6a01-0a2d-4692-b4fb-001a1aadbd6a/content"
 S-BUR          = "J. A. Burrows, An investigation into the cold start performance of automotive diesel engines, PhD thesis, Univ. of Nottingham, 1998: https://repository.nottingham.ac.uk/server/api/core/bitstreams/c8d341a0-6871-4733-89e9-ec632f3b1b80/content"
+S-YANG00       = "Yang et al., SAE 2000-01-1945 (abstract): exhaust-port oxidation of unburned fuel early in the exhaust stroke, above about 1300 K"
+S-ETB-FL       = "The Engineering ToolBox, Fuels and chemicals - explosive concentration limits: https://engineeringtoolbox.com/explosive-concentration-limits-d_423.html"
+S-CEP12        = "AIChE, Chemical Engineering Progress, April 2012, flammability limits table: https://www.aiche.org/sites/default/files/cep/20120428.pdf"
 S-SP13         = "J. Serras-Pereira, P. G. Aleiferis, D. Richardson, An analysis of the combustion behavior of ethanol, butanol, iso-octane, gasoline, and methane in a direct-injection spark-ignition research engine, Combust. Sci. Technol. 185: 484-513, 2013, doi:10.1080/00102202.2012.728650"
 S-LMH22        = "D. Li, R. Matthews, M. Hall, Improved correlations for the unstretched laminar flame properties of iso-octane/air mixtures, COMODIA 2022 (restating Metghalchi and Keck, Combust. Flame 48: 191-210, 1982)"
 S-BOSCH-DW     = "Robert Bosch, microfiche W-001/501, DM/DW starting motors, sections A2-A3 'Test specifications - electrical': https://archive.org/download/warchive/W-001_501_text.pdf"

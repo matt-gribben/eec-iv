@@ -405,6 +405,8 @@ pub struct EngineConfig {
     /// The engine's cold burn ([`crate::defs::ColdBurn`]): the torque map is read at its burn
     /// multiplier. `None`: at the warm engine's.
     pub cold_burn: Option<crate::defs::ColdBurn>,
+    /// The engine's exhaust afterfire ([`crate::defs::ExhaustDef`]); `None`: none.
+    pub exhaust: Option<crate::defs::ExhaustDef>,
     /// The engine's switched intake runners (`[induction] runner_*`); `None`: fixed runners.
     pub runner: Option<crate::defs::RunnerDef>,
     /// PLACEHOLDER (an engine with no Chen-Flynn data only): friction mean effective pressure
@@ -613,6 +615,7 @@ impl EngineConfig {
             friction: k.friction,
             oil: k.oil.clone(),
             cold_burn: k.cold_burn,
+            exhaust: k.exhaust,
             runner: k.runner.clone(),
             fmep_bar: (0.97, 0.15),
             inertia: k.inertia_kgm2.unwrap_or(INERTIA_STAND_IN_KGM2),
@@ -1275,6 +1278,10 @@ pub struct EngineOutputs {
     pub spark_landed: Option<f64>,
     /// Coil firings.
     pub sparks: u64,
+    /// Afterfires in the exhaust, and their heat, J, since the engine was built
+    /// ([`crate::defs::ExhaustDef`]).
+    pub afterfires: u64,
+    pub afterfire_j: f64,
     /// Latest pulse width per injector (in [`IoMap::inj_hso`] order: cylinders 1-8 on A9L), ms.
     pub inj_pw_ms: Vec<f64>,
     /// Where each cylinder's latest injection ended, in the plant's convention: crank degrees
@@ -1619,6 +1626,20 @@ pub struct Firing {
     /// as the torque model counts them; 0 when nothing burns (no fuel, a mixture past the
     /// limits, the ignition supply off).
     pub burn: f64,
+    /// An afterfire this firing's blowdown lit in its bank's pipe: the unburned slug waiting
+    /// there burned, its heat as a share of a full charge's fuel heat (a cylinder of air at the
+    /// barometric pressure and intake temperature, stoichiometric); 0 for none
+    /// ([`crate::defs::ExhaustDef`]).
+    pub afterfire: f64,
+}
+
+/// A bank's unburned slug waiting in its pipe for a hot blowdown ([`crate::defs::ExhaustDef`]):
+/// fuel vapour and air, grams, and the slug's moles (with any burned gas in it).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ExhaustSlug {
+    pub fuel_g: f64,
+    pub air_g: f64,
+    pub gas_mol: f64,
 }
 
 /// Firings kept for the engine sound: well over one 50 ms audio buffer at 8000 RPM on 8
@@ -1726,6 +1747,8 @@ pub struct EngineSim {
     recent_sparks: std::collections::VecDeque<(u64, f64)>,
     /// The latest firings as the exhaust hears them, oldest first, at most [`FIRING_LOG`].
     firings: std::collections::VecDeque<Firing>,
+    /// Each bank's unburned slug waiting in its pipe ([`ExhaustSlug`]).
+    exhaust_slugs: [Option<ExhaustSlug>; 2],
     /// The state of the last `update`, to notice a rebuilt CPU (states going backwards).
     last_state: u64,
     next_step: u64,
@@ -1912,6 +1935,7 @@ impl EngineSim {
             coil_spark: Vec::new(),
             recent_sparks: std::collections::VecDeque::with_capacity(RECENT_SPARKS + 1),
             firings: std::collections::VecDeque::with_capacity(FIRING_LOG),
+            exhaust_slugs: [None; 2],
             ctl: EngineControls::default(),
             out: EngineOutputs { inj_pw_ms: vec![0.0; injectors], ..EngineOutputs::default() },
             // The ignition model owns IDM, so the bench's heartbeat is off; its rest-low lines
@@ -2499,33 +2523,63 @@ impl EngineSim {
         let (rpm_now, map_now) = (self.state.rpm, self.state.map_ratio);
         let load_now = if rpm_now > 0.0 { self.state.cyl_air_kgh / 3.6 / (rpm_now / 120.0) / (crate::cycle::TorqueMap::RHO_STD * self.cfg.geometry.displacement_l) } else { 0.0 };
         let tmap = self.cfg.torque_map.clone();
-        let burn = self.cfg.cold_burn.map_or(1.0, |c| c.k(self.state.ect_c, self.state.intake_c));
-        let mbt = tmap.as_deref().map_or_else(|| mbt_deg(self.is_charged(), map_now), |m| m.mbt(rpm_now, load_now, burn));
+        let burn_k = self.cfg.cold_burn.map_or(1.0, |c| c.k(self.state.ect_c, self.state.intake_c));
+        let mbt = tmap.as_deref().map_or_else(|| mbt_deg(self.is_charged(), map_now), |m| m.mbt(rpm_now, load_now, burn_k));
         let spark_eff = |a: f64| match tmap.as_deref() {
             Some(m) => {
-                let best = m.torque_per_gram(rpm_now, load_now, mbt, burn);
-                if best > 0.0 { (m.torque_per_gram(rpm_now, load_now, a, burn) / best).clamp(0.0, 1.0) } else { 0.0 }
+                let best = m.torque_per_gram(rpm_now, load_now, mbt, burn_k);
+                if best > 0.0 { (m.torque_per_gram(rpm_now, load_now, a, burn_k) / best).clamp(0.0, 1.0) } else { 0.0 }
             }
             None => spark_efficiency(a, mbt),
         };
         let lit = fires(self.state.mode, &self.ctl);
         let rho = self.cfg.baro_kpa * 1000.0 / (crate::cycle::R_GAS * (self.state.intake_c + 273.15));
         let swept_g = rho * self.cfg.geometry.displacement_l / self.cfg.geometry.cylinders().max(1) as f64;
+        let lhv = crate::cycle::FuelProps::gasoline().lhv;
+        let full_charge_j = swept_g / self.cfg.stoich * 1e-3 * lhv;
         for s in &self.ign_out.sparks {
             let port = self.ports.get(s.cyl as usize - 1);
-            let (fill, burn) = port.map_or((0.0, 0.0), |p| {
-                let fill = if swept_g > 0.0 { p.charge_air / swept_g } else { 0.0 };
-                let burn = if lit && p.charge_vapour > 0.0 && p.charge_air > 0.0 {
-                    mixture_efficiency(p.charge_air / (p.charge_vapour * self.cfg.stoich)) * spark_eff(s.adv_deg)
-                } else {
-                    0.0
+            let (air, vapour) = port.map_or((0.0, 0.0), |p| (p.charge_air, p.charge_vapour));
+            let fill = if swept_g > 0.0 { air / swept_g } else { 0.0 };
+            let burn = if lit && vapour > 0.0 && air > 0.0 { mixture_efficiency(air / (vapour * self.cfg.stoich)) * spark_eff(s.adv_deg) } else { 0.0 };
+            let bank = self.cfg.geometry.bank(s.cyl) as u8;
+            let afterfire_j = self.cfg.exhaust.map_or(0.0, |x| {
+                // What the charge leaves in the pipe: the cycle's flame inside the closed-cycle
+                // limits (λ 0.5-1.6, `cycle`'s misfire test) burns the share the torque map's
+                // sweep has burned at EVO; anything else leaves whole.
+                let lambda = if vapour > 0.0 { air / (vapour * self.cfg.stoich) } else { f64::INFINITY };
+                let flame = lit && air > 0.0 && (0.5..=1.6).contains(&lambda);
+                let xb = if flame { tmap.as_deref().map_or(1.0, |m| m.burned_at_evo(rpm_now, load_now, s.adv_deg, burn_k)).clamp(0.0, 1.0) } else { 0.0 };
+                let burned = xb * vapour.min(air / self.cfg.stoich);
+                let slug = ExhaustSlug { fuel_g: vapour - burned, air_g: (air - burned * self.cfg.stoich).max(0.0), gas_mol: (air + burned) * 1e-3 / crate::defs::ExhaustDef::AIR_MOLAR_KG + (vapour - burned) * 1e-3 / x.fuel_molar_kg };
+                let pulse_k = if flame { tmap.as_deref().map_or(0.0, |m| m.exhaust_k(rpm_now, load_now, s.adv_deg, burn_k)) } else { 0.0 };
+                let slot = &mut self.exhaust_slugs[(bank as usize).min(1)];
+                let waiting = slot.take();
+                // A hot blowdown lights the slug waiting ahead of it if that is flammable; else
+                // the slug is pushed on down the pipe, merged with this charge if it too left
+                // unburned.
+                let lit_j = match waiting {
+                    Some(w) if pulse_k >= x.ignition_k && x.flammable(w.fuel_g, w.air_g, w.gas_mol) => w.fuel_g.min(w.air_g / self.cfg.stoich) * 1e-3 * lhv,
+                    Some(w) if !flame => {
+                        *slot = Some(ExhaustSlug { fuel_g: w.fuel_g + slug.fuel_g, air_g: w.air_g + slug.air_g, gas_mol: w.gas_mol + slug.gas_mol });
+                        0.0
+                    }
+                    _ => 0.0,
                 };
-                (fill, burn)
+                if slot.is_none() && x.flammable(slug.fuel_g, slug.air_g, slug.gas_mol) {
+                    *slot = Some(slug);
+                }
+                lit_j
             });
+            if afterfire_j > 0.0 {
+                self.out.afterfires += 1;
+                self.out.afterfire_j += afterfire_j;
+            }
+            let afterfire = if full_charge_j > 0.0 { afterfire_j / full_charge_j } else { 0.0 };
             if self.firings.len() == FIRING_LOG {
                 self.firings.pop_front();
             }
-            self.firings.push_back(Firing { state: s.state, cylinder: s.cyl, bank: self.cfg.geometry.bank(s.cyl) as u8, advance_deg: s.adv_deg, fill, burn });
+            self.firings.push_back(Firing { state: s.state, cylinder: s.cyl, bank, advance_deg: s.adv_deg, fill, burn, afterfire });
             self.out.sparks += 1;
             self.out.spark_adv = Some(s.adv_deg);
             self.out.spark_landed = landed_advance(&self.crank, &self.cfg.geometry, s.state, s.cyl);

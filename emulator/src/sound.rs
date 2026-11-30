@@ -30,9 +30,23 @@
 //!   from the plant's starter), all heard through the engine bay (a low pass). The solenoid
 //!   clacks and the pinion thunks home on engagement; on release the solenoid clacks and the
 //!   motor coasts down.
+//! - The overrun: a charge that does not burn (the fuel cut) leaves its cylinder at about the
+//!   manifold's pressure, under the pipe's when the throttle is shut, so when its exhaust valve
+//!   opens the pipe's gas rushes back in: a suction pulse, as big as [`Voicing::suction`] times
+//!   the share of the cylinder left unfilled (INFERENCE: the gap between the pipe's pressure and
+//!   the cylinder's at EVO, about 1 bar against a quarter on a closed-throttle overrun, of the
+//!   order of an idle blowdown's). This is the overrun's beat: a smooth dip, with no click or
+//!   turbulence of its own.
 //! - Motoring: a cylinder turned over with no firing heard still pumps its air out through the
 //!   exhaust, as a faint pulse ([`Voicing::unburned`]): the chuff of cranking before the first
 //!   spark, and of an engine coasting to rest after the key goes off.
+//! - Afterfire: a firing whose blowdown lit an unburned slug in its pipe
+//!   ([`Firing::afterfire`], the plant's [`crate::defs::ExhaustDef`]) adds a crack at the
+//!   blowdown's time in its bank: a burst of broadband noise rising in [`Voicing::crack_ms`] and
+//!   gone in a few times that, over a low thump of [`Voicing::thump_ms`], as loud as
+//!   [`Voicing::afterfire_level`] times the square root of its heat as a share of a full charge's
+//!   (a pressure from an energy): the thump through the bank's pipe and muffler as the pulses
+//!   go, the burst past the muffler (it burns down the pipe, near the tail).
 //!
 //! UNKNOWN: no engine file gives its exhaust (pipe lengths, muffler), so every engine gets
 //! [`Voicing::default`]. A `[sound]` section in the engine file is the place for it.
@@ -54,6 +68,9 @@ pub struct Voicing {
     pub blowdown_deg: f64,
     /// A charge that did not burn blows down this share of a burned one's pulse.
     pub unburned: f64,
+    /// An unburned charge's suction pulse for a cylinder left empty (fill 0); it shrinks with
+    /// the fill.
+    pub suction: f64,
     /// Each bank's pipe, metres, bank 1 first (a second bank's pipe is a little longer).
     pub pipe_m: [f64; 2],
     /// The first runner's length and each further runner's extra, metres.
@@ -80,6 +97,11 @@ pub struct Voicing {
     pub starter_level: f64,
     /// The gain before the soft limiter.
     pub drive: f64,
+    /// An afterfire's crack: its level for a slug holding a full charge's fuel heat, the noise
+    /// burst's rise and the thump's rise, ms.
+    pub afterfire_level: f64,
+    pub crack_ms: f64,
+    pub thump_ms: f64,
 }
 
 impl Default for Voicing {
@@ -88,6 +110,7 @@ impl Default for Voicing {
             evo_atdc: 130.0,
             blowdown_deg: 40.0,
             unburned: 0.12,
+            suction: 0.15,
             pipe_m: [1.9, 2.05],
             runner_m: (0.45, 0.09),
             exhaust_sound_ms: 550.0,
@@ -103,6 +126,9 @@ impl Default for Voicing {
             compression_ripple: 0.3,
             starter_level: 0.08,
             drive: 1.6,
+            afterfire_level: 2.5,
+            crack_ms: 0.6,
+            thump_ms: 3.0,
         }
     }
 }
@@ -122,7 +148,12 @@ pub struct Ambient {
 impl Ambient {
     /// The plant's speed, throttle and mode.
     pub fn of(e: &EngineSim) -> Ambient {
-        Ambient { rpm: e.state.rpm, throttle: e.ctl.throttle.clamp(0.0, 1.0), starter: e.starter_engaged(), starter_load: e.starter_load().clamp(0.0, 1.0) }
+        Ambient {
+            rpm: e.state.rpm,
+            throttle: e.ctl.throttle.clamp(0.0, 1.0),
+            starter: e.starter_engaged(),
+            starter_load: e.starter_load().clamp(0.0, 1.0),
+        }
     }
 }
 
@@ -236,8 +267,12 @@ struct Pulse {
     at: f64,
     bank: usize,
     amp: f64,
-    /// Rise time to the peak, seconds.
+    /// Rise time to the peak, seconds (an afterfire: its thump's).
     tau: f64,
+    /// An afterfire's crack, not a blowdown.
+    crack: bool,
+    /// An unburned charge's suction: the body alone, no click or turbulence.
+    smooth: bool,
 }
 
 /// Shortest and longest blowdown rise, seconds (the crank-angle rise at 8000 and at 100 RPM
@@ -324,6 +359,7 @@ pub struct Voice {
     dc: [(f64, f64); 2],
     intake: Biquad,
     intake_now: f64,
+
     crank: Cranking,
     /// Each cylinder's bank (index = cylinder − 1).
     bank_of: Vec<u8>,
@@ -363,6 +399,7 @@ impl Voice {
             dc: [(0.0, 0.0); 2],
             intake: Biquad::bandpass(sr, v.intake_hz, 0.8),
             intake_now: 0.0,
+
             crank: Cranking::new(sr),
             bank_of: bank_of.to_vec(),
             last_fire: f64::NEG_INFINITY,
@@ -400,20 +437,34 @@ impl Voice {
     /// Hears a firing whose spark came at `t` engine seconds.
     pub fn fire(&mut self, t: f64, f: &Firing) {
         self.last_fire = self.last_fire.max(t);
-        let amp = f.fill.clamp(0.0, 3.0) * (self.v.unburned + (1.0 - self.v.unburned) * f.burn.clamp(0.0, 1.0));
-        self.pulse(t, f.cylinder, f.advance_deg, amp);
+        let (fill, burn) = (f.fill.clamp(0.0, 3.0), f.burn.clamp(0.0, 1.0));
+        let suction = self.v.suction * (1.0 - fill).max(0.0) * (1.0 - burn);
+        let amp = fill * (self.v.unburned + (1.0 - self.v.unburned) * burn);
+        self.pulse(t, f.cylinder, f.advance_deg, amp, false);
+        if suction > 0.0 {
+            self.queue(t, f.cylinder, f.advance_deg, -suction, false, true);
+        }
+        if f.afterfire > 0.0 {
+            self.pulse(t, f.cylinder, f.advance_deg, self.v.afterfire_level * f.afterfire.min(4.0).sqrt(), true);
+        }
     }
 
-    /// Queues cylinder `cylinder`'s blowdown pulse for a top dead centre `advance_deg` after `t`.
-    fn pulse(&mut self, t: f64, cylinder: u8, advance_deg: f64, amp: f64) {
+    /// Queues cylinder `cylinder`'s blowdown pulse (or, `crack`, the afterfire it lights) for a
+    /// top dead centre `advance_deg` after `t`.
+    fn pulse(&mut self, t: f64, cylinder: u8, advance_deg: f64, amp: f64, crack: bool) {
+        self.queue(t, cylinder, advance_deg, amp, crack, false);
+    }
+
+    /// As [`Self::pulse`], `smooth` for a suction's body alone.
+    fn queue(&mut self, t: f64, cylinder: u8, advance_deg: f64, amp: f64, crack: bool, smooth: bool) {
         let rpm = self.ambient.rpm.max(50.0);
         let deg_s = 1.0 / (6.0 * rpm);
         let ix = cylinder.saturating_sub(1) as usize;
         let runner = self.runner_s.get(ix).copied().unwrap_or(0.0);
         let at = t + (advance_deg + self.v.evo_atdc) * deg_s + runner;
-        let tau = (self.v.blowdown_deg * deg_s).clamp(TAU_RANGE.0, TAU_RANGE.1);
+        let tau = if crack { self.v.thump_ms * 1e-3 } else { (self.v.blowdown_deg * deg_s).clamp(TAU_RANGE.0, TAU_RANGE.1) };
         let bank = self.bank_of.get(ix).map_or(0, |&b| b as usize).min(self.banks - 1);
-        let p = Pulse { at, bank, amp, tau };
+        let p = Pulse { at, bank, amp, tau, crack, smooth };
         if self.pending.len() == MAX_PENDING {
             self.pending.pop_front();
         }
@@ -450,6 +501,8 @@ impl Voice {
                 }
             }
             let mut bank_in = [0.0f64; 2];
+            // An afterfire's burst is heard past the muffler: it burns down the pipe.
+            let mut crack = [0.0f64; 2];
             let mut i = 0;
             while i < self.active.len() {
                 let p = self.active[i];
@@ -459,8 +512,21 @@ impl Voice {
                     continue;
                 }
                 let x = age / p.tau;
-                let c = age / CLICK_TAU;
+                if p.crack {
+                    let c = age / (self.v.crack_ms * 1e-3);
+                    let burst = if c < 20.0 { c * (1.0 - c).exp() * self.noise() } else { 0.0 };
+                    crack[p.bank] += p.amp * 0.35 * burst;
+                    bank_in[p.bank] += p.amp * 0.6 * x * (1.0 - x).exp();
+                    i += 1;
+                    continue;
+                }
                 let body = x * (1.0 - x).exp();
+                if p.smooth {
+                    bank_in[p.bank] += p.amp * body;
+                    i += 1;
+                    continue;
+                }
+                let c = age / CLICK_TAU;
                 let click = if c < 12.0 { 0.35 * c * (1.0 - c).exp() } else { 0.0 };
                 let hiss = 0.18 * (-x).exp() * self.noise();
                 bank_in[p.bank] += p.amp * (body + click + hiss);
@@ -471,9 +537,11 @@ impl Voice {
                 bank_out[b] = self.pipes[b].run(bank_in[b], &self.v);
             }
             let (l, r) = if self.banks == 2 { (0.7 * bank_out[0] + 0.3 * bank_out[1], 0.3 * bank_out[0] + 0.7 * bank_out[1]) } else { (bank_out[0], bank_out[0]) };
+            let (cl, cr) = if self.banks == 2 { (0.7 * crack[0] + 0.3 * crack[1], 0.3 * crack[0] + 0.7 * crack[1]) } else { (crack[0], crack[0]) };
             self.intake_now += smooth * (intake_target - self.intake_now);
             let n = self.noise();
             let intake = self.intake.run(n) * self.intake_now;
+
             for (ch, x) in [l, r].into_iter().enumerate() {
                 let first = self.muffler[ch][0].run(x);
                 let m = self.muffler[ch][1].run(first);
@@ -481,7 +549,8 @@ impl Voice {
                 let (x1, y1) = self.dc[ch];
                 let y = m - x1 + (1.0 - 2.0 * PI * 20.0 / self.sr) * y1;
                 self.dc[ch] = (m, y);
-                s[ch] = ((y + intake + starter) * self.v.drive).tanh() as f32;
+                let pop = if ch == 0 { cl } else { cr };
+                s[ch] = ((y + pop + intake + starter) * self.v.drive).tanh() as f32;
             }
             self.clock += step;
         }
@@ -504,7 +573,7 @@ impl Voice {
             let event_s = 120.0 / (a.rpm * n_cyl);
             if self.clock - self.last_fire > MOTORING_GAP * event_s {
                 let cyl = (self.crank.events.floor() as usize % self.bank_of.len().max(1)) as u8 + 1;
-                self.pulse(self.clock, cyl, 0.0, MOTORING_FILL * v.unburned);
+                self.pulse(self.clock, cyl, 0.0, MOTORING_FILL * v.unburned, false);
             }
         }
         // Engagement and release.
@@ -555,7 +624,7 @@ mod tests {
     const SR: f64 = 48_000.0;
 
     fn firing(state: u64, cylinder: u8, bank: u8, burn: f64) -> Firing {
-        Firing { state, cylinder, bank, advance_deg: 15.0, fill: 0.3, burn }
+        Firing { state, cylinder, bank, advance_deg: 15.0, fill: 0.3, burn, afterfire: 0.0 }
     }
 
     /// `seconds` of a 6-cylinder engine (banks 1-3, 4-6) at `rpm`, every cylinder firing with
@@ -643,7 +712,7 @@ mod tests {
     #[test]
     fn the_starter_whines_while_cranking() {
         let mut v = Voice::new(SR, &[0, 0, 0, 0], Voicing::default());
-        v.set_ambient(Ambient { rpm: 200.0, throttle: 0.0, starter: true, starter_load: 0.6 });
+        v.set_ambient(Ambient { rpm: 200.0, throttle: 0.0, starter: true, starter_load: 0.6, ..Ambient::default() });
         let mut out = vec![[0.0f32; 2]; 9600];
         v.render(&mut out, 1.0 / SR);
         // 200 RPM × 11 = 36.7 Hz at the pinion.
@@ -673,7 +742,7 @@ mod tests {
     #[test]
     fn cranking_beats_with_each_compression() {
         let mut v = Voice::new(SR, &[0, 0, 0, 1, 1, 1], Voicing::default());
-        v.set_ambient(Ambient { rpm: 200.0, throttle: 0.0, starter: true, starter_load: 0.6 });
+        v.set_ambient(Ambient { rpm: 200.0, throttle: 0.0, starter: true, starter_load: 0.6, ..Ambient::default() });
         let mut out = vec![[0.0f32; 2]; (2.0 * SR) as usize];
         v.render(&mut out, 1.0 / SR);
         let (on, off) = beat(&out[(0.5 * SR) as usize..], 10.0);
@@ -685,7 +754,7 @@ mod tests {
     #[test]
     fn the_starter_engages_and_coasts_down() {
         let mut v = Voice::new(SR, &[0, 0, 0, 0], Voicing::default());
-        v.set_ambient(Ambient { rpm: 0.0, throttle: 0.0, starter: true, starter_load: 1.0 });
+        v.set_ambient(Ambient { rpm: 0.0, throttle: 0.0, starter: true, starter_load: 1.0, ..Ambient::default() });
         let mut clunk = vec![[0.0f32; 2]; (0.05 * SR) as usize];
         v.render(&mut clunk, 1.0 / SR);
         assert!(rms(&clunk) > 0.005, "the clunk at rest: {}", rms(&clunk));
@@ -713,7 +782,7 @@ mod tests {
     #[test]
     fn cranking_sits_low() {
         let mut v = Voice::new(SR, &[0, 0, 0, 1, 1, 1], Voicing::default());
-        v.set_ambient(Ambient { rpm: 200.0, throttle: 0.0, starter: true, starter_load: 0.6 });
+        v.set_ambient(Ambient { rpm: 200.0, throttle: 0.0, starter: true, starter_load: 0.6, ..Ambient::default() });
         let mut out = vec![[0.0f32; 2]; (1.5 * SR) as usize];
         v.render(&mut out, 1.0 / SR);
         let x: Vec<f64> = out[(0.5 * SR) as usize..].iter().map(|s| s[0] as f64).collect();
@@ -729,6 +798,68 @@ mod tests {
         // The squeal this replaced (a pure gear tone near 450 Hz) put about 80 % up here.
         assert!(power(&upper) < 0.25 * all, "above 300 Hz: {:.3}", power(&upper) / all);
         assert!(power(&mid) > 0.1 * all, "150-600 Hz: {:.3}", power(&mid) / all);
+    }
+
+    /// `seconds` of a 6-cylinder engine at `rpm` with ambient `a`, every cylinder's charge at
+    /// `fill` burning `burn`, with voicing `v`.
+    fn scene(rpm: f64, a: Ambient, fill: f64, burn: f64, v: Voicing) -> Vec<[f32; 2]> {
+        let mut voice = Voice::new(SR, &[0, 0, 0, 1, 1, 1], v);
+        voice.set_ambient(Ambient { rpm, ..a });
+        let period = 120.0 / rpm / 6.0;
+        let n = (0.6 / period) as u64;
+        for k in 0..n {
+            let mut f = firing(k, [1u8, 4, 2, 5, 3, 6][k as usize % 6], 0, burn);
+            f.bank = if f.cylinder > 3 { 1 } else { 0 };
+            f.fill = fill;
+            voice.fire(k as f64 * period, &f);
+        }
+        let mut out = vec![[0.0f32; 2]; (SR * 0.6) as usize];
+        voice.render(&mut out, 1.0 / SR);
+        out[(SR * 0.2) as usize..].to_vec()
+    }
+
+    /// The overrun is heard (in gear at 3000 rpm, the throttle shut and the fuel cut): the
+    /// suction pulses carry it at more than a third of a warm idle's level and under it, as a beat
+    /// with no noise of its own; the old voicing (no suction) left only the faint motoring pulses.
+    #[test]
+    fn the_overrun_is_heard() {
+        let closed = Ambient { throttle: 0.0, ..Ambient::default() };
+        let now = rms(&scene(3000.0, closed, 0.25, 0.0, Voicing::default()));
+        let before = rms(&scene(3000.0, closed, 0.25, 0.0, Voicing { suction: 0.0, ..Voicing::default() }));
+        let at_idle = rms(&scene(750.0, closed, 0.3, 1.0, Voicing::default()));
+        eprintln!("overrun {now:.4} (the old voicing {before:.4}), idle {at_idle:.4}");
+        assert!(now > 0.35 * at_idle && now < at_idle && now > 2.0 * before, "overrun {now} against idle {at_idle}, the old voicing {before}");
+    }
+
+    #[test]
+    fn an_afterfire_cracks() {
+        // Two 6-cylinder runs at 3000 rpm, the second with one afterfire lit at 0.2 s: the crack
+        // is heard as broadband energy (above 3 kHz) that the plain run does not have, and as a
+        // louder peak.
+        let run = |pop: bool| {
+            let mut v = Voice::new(SR, &[0, 0, 0, 1, 1, 1], Voicing::default());
+            v.set_ambient(Ambient { rpm: 3000.0, throttle: 0.1, ..Ambient::default() });
+            let mut out = vec![[0.0f32; 2]; (SR * 0.4) as usize];
+            for k in 0..60u64 {
+                let t = k as f64 * 0.02 / 3.0;
+                let mut f = firing(k, [1u8, 4, 2, 5, 3, 6][k as usize % 6], 0, 1.0);
+                f.bank = if f.cylinder > 3 { 1 } else { 0 };
+                if pop && k == 30 {
+                    f.afterfire = 1.0;
+                }
+                v.fire(t, &f);
+            }
+            v.render(&mut out, 1.0 / SR);
+            out
+        };
+        let (plain, popped) = (run(false), run(true));
+        let peak = |x: &[[f32; 2]]| x.iter().map(|s| s[0].abs().max(s[1].abs())).fold(0.0f32, f32::max);
+        // Broadband energy in the 30 ms after the crack's blowdown (the firing at 0.2 s, its
+        // exhaust valve 145 degrees later at 3000 rpm), over the mechanical noise's floor.
+        let at = |t: f64| (t * SR) as usize;
+        let hf = |x: &[[f32; 2]]| x[at(0.2)..at(0.23)].windows(2).map(|w| ((w[1][0] - w[0][0]) as f64).powi(2)).sum::<f64>();
+        assert!(peak(&popped) > 1.2 * peak(&plain), "louder: {} against {}", peak(&popped), peak(&plain));
+        assert!(hf(&popped) > 3.0 * hf(&plain), "broadband: {} against {}", hf(&popped), hf(&plain));
     }
 
     #[test]

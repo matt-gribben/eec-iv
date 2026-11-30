@@ -108,6 +108,7 @@ pub fn unit_si(unit: &str) -> Option<(&'static str, f64, f64)> {
         "us" => ("s", 1e-6, 0.0),
         "K" => ("K", 1.0, 0.0),
         "1/K" => ("1/K", 1.0, 0.0),
+        "g/mol" => ("kg/mol", 1e-3, 0.0),
         "degC" => ("K", 1.0, 273.15),
         "V" => ("V", 1.0, 0.0),
         "ohm" => ("ohm", 1.0, 0.0),
@@ -1312,6 +1313,9 @@ pub struct PlantDef {
     /// with cold air ([`ColdBurn`]). `None` where the file gives none: the torque map is the warm
     /// engine's at every temperature.
     pub cold_burn: Option<ColdBurn>,
+    /// `[exhaust]`: when unburned charge left in the exhaust ignites there ([`ExhaustDef`]).
+    /// `None` where the file gives none: no afterfire.
+    pub exhaust: Option<ExhaustDef>,
     /// `[thermal]`: what the engine's coolant sensor has to warm ([`ThermalDef`]). `None` where
     /// the file gives no `[thermal]` key: the plant then warms its stand-in heat capacity
     /// ([`crate::engine::HEAT_CAPACITY_STAND_IN_J_PER_K`]), a PLACEHOLDER.
@@ -1418,6 +1422,45 @@ pub struct ColdBurn {
     pub charge_exponent: f64,
     /// `model.charge_burn_ref_temp`, degC.
     pub charge_ref_c: f64,
+}
+
+/// Afterfire in the exhaust (research/05-hardware-io/ataff-definition/r16-overrun-burble.md
+/// section 7): a cylinder's charge that leaves unburned (a misfire, a cut cylinder the port film
+/// still feeds, no spark) goes down its bank's pipe as a slug of fuel vapour and air; when that
+/// slug is within the fuel's flammability limits and the bank's next blowdown is at least the
+/// ignition temperature, it burns there: a pop.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ExhaustDef {
+    /// `exhaust.afterfire_ignition_temp`: the blowdown temperature that lights a slug, K.
+    pub ignition_k: f64,
+    /// `exhaust.fuel_lean_limit`, `exhaust.fuel_rich_limit`: the fuel vapour's flammability
+    /// limits in air, mole (volume) fractions.
+    pub lean: f64,
+    pub rich: f64,
+    /// `exhaust.fuel_vapour_molar_mass`, kg/mol.
+    pub fuel_molar_kg: f64,
+    /// `exhaust.limiting_oxygen`: the oxygen mole fraction below which no fuel share burns (the
+    /// burned gas in a slug is the inert diluent).
+    pub limiting_o2: f64,
+}
+
+impl ExhaustDef {
+    pub const KEYS: [&'static str; 5] = ["exhaust.afterfire_ignition_temp", "exhaust.fuel_lean_limit", "exhaust.fuel_rich_limit", "exhaust.fuel_vapour_molar_mass", "exhaust.limiting_oxygen"];
+    /// Air's molar mass, kg/mol, and its oxygen mole fraction (FACT, dry air).
+    pub const AIR_MOLAR_KG: f64 = 0.028_96;
+    pub const AIR_O2: f64 = 0.2095;
+
+    /// Whether `fuel_g` of vapour with `air_g` of air in `gas_mol` moles of slug (the vapour,
+    /// its air and any burned gas) can burn: the vapour's mole fraction within the limits and
+    /// the oxygen's at or above the limiting concentration.
+    pub fn flammable(&self, fuel_g: f64, air_g: f64, gas_mol: f64) -> bool {
+        if fuel_g <= 0.0 || air_g <= 0.0 || gas_mol <= 0.0 {
+            return false;
+        }
+        let x = fuel_g * 1e-3 / self.fuel_molar_kg / gas_mol;
+        let o2 = Self::AIR_O2 * air_g * 1e-3 / Self::AIR_MOLAR_KG / gas_mol;
+        (self.lean..=self.rich).contains(&x) && o2 >= self.limiting_o2
+    }
 }
 
 impl ColdBurn {
@@ -2174,6 +2217,22 @@ impl PlantDef {
         } else {
             None
         };
+        // The exhaust's afterfire: its four keys all or none.
+        let exhaust = if ExhaustDef::KEYS.iter().any(|p| doc.field(p).is_some()) {
+            let e = ExhaustDef {
+                ignition_k: n.positive(ExhaustDef::KEYS[0], "K"),
+                lean: n.positive(ExhaustDef::KEYS[1], "1"),
+                rich: n.positive(ExhaustDef::KEYS[2], "1"),
+                fuel_molar_kg: n.positive(ExhaustDef::KEYS[3], "kg/mol"),
+                limiting_o2: n.positive(ExhaustDef::KEYS[4], "1"),
+            };
+            if e.lean >= e.rich || e.rich > 1.0 {
+                n.pr.add(ExhaustDef::KEYS[1], "the lean limit is below the rich limit, both under 100 %");
+            }
+            Some(e)
+        } else {
+            None
+        };
         let torque_model = match EngineDef::from_doc(doc) {
             Ok(d) => Ok(crate::cycle::TorqueMap::of(&crate::cycle::CycleEngine::from_def(&d), (residual("model.residual_idle", 0.15), residual("model.residual_wot", 0.05)), cold_burn.is_some())),
             Err(r) => Err(format!("the closed-cycle model cannot read this file ({}): the plant takes its stand-in MBT line and torque per gram", r.problems.iter().map(|p| p.field.as_str()).collect::<Vec<_>>().join(", "))),
@@ -2187,6 +2246,7 @@ impl PlantDef {
             friction,
             oil,
             cold_burn,
+            exhaust,
             thermal,
             runner,
             rated_rpm,
@@ -3269,7 +3329,7 @@ impl<'a> Ledger<'a> {
 // ---------------------------------------------------------------------------------------------
 
 /// Sections of each layer (an override's first path segment picks the layer).
-const ENGINE_SECTIONS: [&str; 9] = ["geometry", "cam", "induction", "ratings", "fuel", "friction", "oil", "model", "thermal"];
+const ENGINE_SECTIONS: [&str; 10] = ["geometry", "cam", "induction", "ratings", "fuel", "friction", "oil", "model", "thermal", "exhaust"];
 const HARDWARE_SECTIONS: [&str; 15] =
     ["throttle", "maf", "injectors", "fuel_regulator", "thermistor", "ego", "ignition", "knock", "idle_air", "tps", "bp", "exhaust", "air_pump", "egr", "module"];
 const VEHICLE_SECTIONS: [&str; 6] = ["driveline", "wheels", "body", "evap", "ac", "steering"];
