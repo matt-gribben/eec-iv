@@ -150,6 +150,9 @@ struct Walker<'a> {
     /// already reached, not a branch into data. The key's walk keeps refusing it, so keys do not
     /// change.
     prefix_tails: bool,
+    /// The wide walk only: the machine after its start-up code, for a second sandbox run of a
+    /// callee the fresh machine found abandoning (see [`Walker::start_registers`]).
+    started: Option<Cpu>,
 }
 
 /// Successors of `ins` in `bank`, and whether it falls through (with how far past its end).
@@ -179,7 +182,31 @@ impl<'a> Walker<'a> {
             x.expand = true;
             x.bank_select = (x.bank_select & 0xF0) | (db & 0x0F);
         }
-        Walker { bus, template, banks, owner: HashMap::new(), starts: BTreeMap::new(), args: HashMap::new(), sites: BTreeMap::new(), illegal: 0, pushed: BTreeSet::new(), abandon_sites: BTreeSet::new(), pushed_kept: Vec::new(), tables_done: BTreeSet::new(), table_sites: Vec::new(), prefix_tails: false }
+        Walker { bus, template, banks, owner: HashMap::new(), starts: BTreeMap::new(), args: HashMap::new(), sites: BTreeMap::new(), illegal: 0, pushed: BTreeSet::new(), abandon_sites: BTreeSet::new(), pushed_kept: Vec::new(), tables_done: BTreeSet::new(), table_sites: Vec::new(), prefix_tails: false, started: None }
+    }
+
+    /// A callee the fresh sandbox finds abandoning is run again in the wide
+    /// walk from the machine after its own start-up code ([`run_start`]): the base registers and
+    /// RAM the reset path sets, so a callee that writes through a RAM base register
+    /// (`stb R35,[R82+a]`) writes RAM, not the register file and the SFRs below it (EXIT's spark
+    /// task 1:A22D: with R82 at 0 the store hit SFR 0x0A and the sandbox returned in the wrong
+    /// bank, so the walk took the task's callers for abandoning ones and lost 1:A293-1:A7B5). A
+    /// return found there is taken; any other answer stays the fresh machine's. Only an abandoning
+    /// answer is retried: the key's walk does not go on after such a call, so taking the return
+    /// adds code and loses none of what the key's walk reaches (an unsettled callee, walked on as
+    /// returning with no arguments, keeps that reading).
+    fn start_registers(&mut self, data_bank: Option<u8>) {
+        let mut c = start_sandbox(self.bus);
+        if !run_start(&mut c, |_| {}) {
+            return;
+        }
+        c.bus.periph.watchdog_enabled = false;
+        c.f.i = false;
+        if let (Some(db), Some(x)) = (data_bank, c.bus.x65.as_deref_mut()) {
+            x.expand = true;
+            x.bank_select = (x.bank_select & 0xF0) | (db & 0x0F);
+        }
+        self.started = Some(c);
     }
 
     fn in_code_range(&self, bank: u8, a: u16) -> bool {
@@ -197,13 +224,20 @@ impl<'a> Walker<'a> {
         if let Some(&e) = self.args.get(&callee) {
             return e;
         }
-        let e = self.sandbox(bank, site);
+        let mut e = self.sandbox(&self.template, bank, site);
+        if e == CallEnd::Abandons {
+            if let Some(started) = &self.started {
+                if let r @ CallEnd::Returns(_) = self.sandbox(started, bank, site) {
+                    e = r;
+                }
+            }
+        }
         self.args.insert(callee, e);
         e
     }
 
-    fn sandbox(&self, bank: u8, site: &Instr) -> CallEnd {
-        let mut cpu = self.template.clone();
+    fn sandbox(&self, template: &Cpu, bank: u8, site: &Instr) -> CallEnd {
+        let mut cpu = template.clone();
         {
             let x = cpu.bus.x65.as_deref_mut().expect("an 8065 image");
             x.fetch_bank = bank;
@@ -531,6 +565,7 @@ impl<'a> Walker<'a> {
 pub fn walk_wide(bus: &Bus, data_bank: Option<u8>) -> Walk65 {
     let mut w = Walker::new(bus, data_bank);
     w.prefix_tails = true;
+    w.start_registers(data_bank);
     let (mut kept, mut refused) = w.run();
     loop {
         let before = w.starts.len();

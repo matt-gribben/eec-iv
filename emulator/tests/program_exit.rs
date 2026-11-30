@@ -8,6 +8,9 @@
 //!   8:2D3A and 8:AEB0 (the A/D pass and the gearbox scheduler), about 6000 instructions. The
 //!   wide walk now takes the tail of a prefixed instruction as a second entry to it; the key's
 //!   walk does not (keys do not change).
+//! - **The call sandbox starts from the started machine.** A callee run with the base registers at
+//!   0 stored through `[R82+a]` into the SFRs and came back in another bank, so the walk took EXIT's
+//!   spark task 1:A22D for one that drops its return address and lost 1:A293-1:A7B5.
 //! - **A word access to an odd register is RAM.** On an 8065 a word store to R95 goes to 0x0194
 //!   under the word-direct rule; it is not a write of R94. Counted as one, it made EXIT's RAM
 //!   base registers R82-R9C pointers, and some 3000 references through them unresolved.
@@ -32,6 +35,9 @@ fn the_tasks_past_a_rombank_prefix_are_walked() {
     // The prefixed load and its tail: both are reached code.
     assert!(!p.functions_at(loc_of(Some(8), 0xD0CD)).is_empty());
     assert!(!p.functions_at(loc_of(Some(8), 0xD0D4)).is_empty());
+    // The spark task's body after its calls (1:A293 on, the inline curve arguments at 1:A2FF).
+    assert!(!p.functions_at(loc_of(Some(1), 0xA293)).is_empty());
+    assert!(!p.functions_at(loc_of(Some(1), 0xA6A3)).is_empty());
     // The gearbox scheduler's shift solenoid writer (8:BFBB, r-transmission.md section 5).
     assert!(!p.functions_at(loc_of(Some(8), 0xBFBB)).is_empty());
 }
