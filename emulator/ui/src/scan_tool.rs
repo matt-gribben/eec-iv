@@ -14,6 +14,8 @@ pub const SEGMENTS: [&str; 5] = ["Live data", "Codes", "Self-test", "Frames", "R
 /// The buttons and choices (their glossary keys).
 #[cfg(test)]
 pub const BUTTONS: [&str; 15] = ["Connect", "Disconnect", "Read", "Stream", "Stop", "Stored", "Pending", "Clear", "Freeze frame", "Send", "Functional", "Physical", "Run KOEO", "Run KOER", "Cancel"];
+/// The note on the segments the self-test connector cannot serve.
+pub const FLASH_ONLY: &str = "This connector carries flash codes only: run KOEO or KOER under Self-test.";
 /// Frames the Frames segment lists.
 pub const FRAMES: usize = 24;
 

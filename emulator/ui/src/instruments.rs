@@ -180,6 +180,71 @@ struct FlashSnap {
     texts: Vec<(String, String)>,
     koeo: Result<(), &'static str>,
     koer: Result<(), &'static str>,
+    /// The KOEO or KOER routine running now, or the last one run (its outcome).
+    test: Option<TestView>,
+}
+
+/// A self-test routine (the built-in KOEO or KOER) as the scan tool and the Flash codes tab show
+/// it: its progress while it runs, its outcome after.
+struct TestView {
+    name: String,
+    running: bool,
+    elapsed_s: f64,
+    /// What the routine is doing: its last log line.
+    step: String,
+    passed: usize,
+    failed: usize,
+    aborted: Option<String>,
+}
+
+/// The names of the built-in self-test routines (`koeo.routine`, `koer.routine`).
+pub(crate) fn self_test_names() -> &'static [String] {
+    static NAMES: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    NAMES.get_or_init(|| {
+        ["koeo.routine", "koer.routine"]
+            .iter()
+            .filter_map(|f| crate::routines::builtin_file(f).and_then(|(_, t)| eec_emu::routine::parse(t).ok()))
+            .map(|r| r.name)
+            .collect()
+    })
+}
+
+/// The app's routine as a [`TestView`] when it is one of the self-test routines.
+fn test_view(run: Option<&eec_emu::routine::RoutineRun>, now_s: f64) -> Option<TestView> {
+    use eec_emu::routine::RunStatus;
+    let run = run.filter(|r| self_test_names().contains(&r.routine.name))?;
+    Some(TestView {
+        name: run.routine.name.clone(),
+        running: run.is_running(),
+        elapsed_s: run.started_s().map_or(0.0, |t0| (now_s - t0).max(0.0)),
+        step: run.log.last().map(|l| l.text.clone()).unwrap_or_default(),
+        passed: run.passed,
+        failed: run.failed,
+        aborted: match &run.status {
+            RunStatus::Aborted(why) => Some(why.clone()),
+            _ => None,
+        },
+    })
+}
+
+#[cfg(test)]
+mod test_view_tests {
+    use super::{self_test_names, test_view};
+
+    /// The built-in KOEO and KOER routines are the self-test routines; another routine gets no
+    /// test line, and a test not yet started shows no time.
+    #[test]
+    fn only_koeo_and_koer_get_a_test_line() {
+        let names = self_test_names();
+        assert_eq!(names.len(), 2, "{names:?}");
+        let routine = |file: &str| eec_emu::routine::parse(crate::routines::builtin_file(file).unwrap().1).unwrap();
+        let koer = eec_emu::routine::RoutineRun::new(routine("koer.routine"));
+        let t = test_view(Some(&koer), 12.0).expect("KOER is a self-test");
+        assert!(t.running && t.elapsed_s == 0.0 && t.aborted.is_none());
+        let stall = eec_emu::routine::RoutineRun::new(routine("stall.routine"));
+        assert!(test_view(Some(&stall), 12.0).is_none());
+        assert!(test_view(None, 12.0).is_none());
+    }
 }
 
 struct EngineSnap {
@@ -378,6 +443,7 @@ impl Instruments {
                 texts,
                 koeo: crate::panels::periph::builtin_gate(m, "koeo.routine"),
                 koer: crate::panels::periph::builtin_gate(m, "koer.routine"),
+                test: test_view(app.routine.as_ref(), m.session().now_s()),
             }
         };
         let scan = crate::scan_tool::ScanSnap {
@@ -1281,6 +1347,11 @@ impl Instruments {
             self.scan_note = None;
             self.scan_test = None;
             self.scan_confirm = false;
+            // A strategy whose only link is the self-test connector opens on Self-test, where its
+            // tests are.
+            if !sc.links.is_empty() && sc.links.iter().all(|o| o.kind == LinkKind::SelfTest) {
+                self.scan_seg = 2;
+            }
         }
         // Keep what the last jobs gave, for their segments.
         match &sc.state {
@@ -1361,6 +1432,9 @@ impl Instruments {
         );
         let note = |text: String| div().text_size(px(t.t_note)).text_color(theme::muted()).child(text);
         let mut body = v_flex().gap_1().w_full();
+        if kind == Some(LinkKind::SelfTest) && self.scan_seg != 2 && self.scan_seg != 3 {
+            body = body.child(note(st::FLASH_ONLY.into()));
+        }
         match self.scan_seg {
             0 => {
                 let streaming = busy && matches!(sc.state, ScanState::Busy { op: ScanOp::Live, .. });
@@ -1436,6 +1510,7 @@ impl Instruments {
                 let (g_koeo, g_koer) = (lock.and(g_koeo), lock.and(g_koer));
                 body = body.child(h_flex().gap_2().child(button("scan-koeo", "Run KOEO", g_koeo, test(SelfTestKind::Koeo, "koeo.routine"), cx)).child(button("scan-koer", "Run KOER", g_koer, test(SelfTestKind::Koer, "koer.routine"), cx)));
                 if sto {
+                    body = body.children(s.flash.test.as_ref().map(|t| test_line(t, "scan-test-cancel", cx)));
                     body = body.children(flash_rows(&s.flash));
                 } else {
                     match &self.scan_test {
@@ -1511,7 +1586,38 @@ fn flash_rows(f: &FlashSnap) -> Vec<Div> {
     if f.blocks.is_empty() {
         return vec![div().text_size(px(theme::tok().t_note)).text_color(theme::muted()).child("None")];
     }
-    f.blocks.iter().map(|(label, b)| crate::panels::periph::code_row(label, b, &text)).collect()
+    let heading = div().pt_1().font_weight(FontWeight::SEMIBOLD).child("Codes the ECU sent");
+    std::iter::once(heading).chain(f.blocks.iter().map(|(label, b)| crate::panels::periph::code_row(label, b, &text))).collect()
+}
+
+/// The self-test routine's line: while it runs, its name, the time since it started, what it is
+/// doing and a Cancel button; after, how it ended.
+fn test_line(t: &TestView, id: &'static str, cx: &mut Context<Instruments>) -> Div {
+    let tok = theme::tok();
+    if t.running {
+        let cancel = div().id(id).flex_none().tooltip(theme::gloss("scan.Cancel")).child(theme::button(
+            Button::new(id).xsmall().label("Cancel").tab_stop(false).on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                this.on_app(cx, |a, _| a.cancel_routine("Stopped"));
+                window.focus(&this.focus, cx);
+                cx.notify();
+            })),
+            false,
+        ));
+        h_flex()
+            .gap_3()
+            .items_center()
+            .child(div().font_weight(FontWeight::SEMIBOLD).child(format!("Running {}", t.name)))
+            .child(div().font_family(tok.mono).child(format!("{:.0} s", t.elapsed_s)))
+            .child(div().flex_1().min_w_0().text_color(theme::muted()).whitespace_nowrap().overflow_hidden().child(t.step.clone()))
+            .child(cancel)
+    } else {
+        let outcome = match (&t.aborted, t.failed) {
+            (Some(why), _) => format!("{} stopped: {why}", t.name),
+            (None, 0) => format!("{} finished in {:.0} s: {} checks passed", t.name, t.elapsed_s, t.passed),
+            (None, n) => format!("{} finished in {:.0} s: {} checks passed, {n} failed", t.name, t.elapsed_s, t.passed),
+        };
+        h_flex().child(div().text_color(theme::muted()).child(outcome))
+    }
 }
 
 impl Instruments {
@@ -1547,6 +1653,7 @@ impl Instruments {
             .overflow_y_scroll()
             .child(h_flex().gap_4().items_center().child(lamp).child(counting))
             .child(h_flex().gap_2().child(run("flash-koeo", "Run KOEO", "koeo.routine", f.koeo, cx)).child(run("flash-koer", "Run KOER", "koer.routine", f.koer, cx)))
+            .children(f.test.as_ref().map(|t| test_line(t, "flash-cancel", cx)))
             .children(flash_rows(f))
     }
 }

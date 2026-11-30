@@ -1163,6 +1163,11 @@ impl RoutineRun {
         self.log.push(LogEntry { t, line, kind, text });
     }
 
+    /// The host time the routine started at (its first poll), seconds; `None` before it starts.
+    pub fn started_s(&self) -> Option<f64> {
+        self.t0
+    }
+
     /// Stop the routine (the vehicle is left as it is).
     pub fn cancel(&mut self, host: &mut dyn RoutineHost) {
         if self.is_running() {

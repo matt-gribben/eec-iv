@@ -71,9 +71,34 @@ impl EecApp {
     }
 
     pub(super) fn report_routine_end(&mut self, run: &RoutineRun) {
-        if let Some(t) = routine_toast(run, self.tab == BottomTab::Routines) {
+        if let Some(mut t) = routine_toast(run, self.tab == BottomTab::Routines) {
+            if let Some(codes) = self.self_test_codes(run) {
+                t.text = format!("{}: codes {codes}", t.text);
+            }
             self.toasts.push(t);
         }
+    }
+
+    /// The codes a self-test routine (the built-in KOEO or KOER) got: the last fast block the
+    /// ECU sent since the routine started, each code with its description where it has one.
+    fn self_test_codes(&self, run: &RoutineRun) -> Option<String> {
+        if !crate::instruments::self_test_names().contains(&run.routine.name) {
+            return None;
+        }
+        let since = run.started_s()?;
+        let block = self.machine.sto_blocks_now().into_iter().rev().find(|b| b.class == eec_emu::sto::PulseClass::Fast && !b.codes.is_empty() && b.start >= since)?;
+        let words: Vec<String> = block
+            .codes
+            .iter()
+            .map(|c| {
+                let c = c.to_string();
+                match self.machine.code_text(&c) {
+                    Some(t) => format!("{c} ({t})"),
+                    None => c,
+                }
+            })
+            .collect();
+        Some(words.join(", "))
     }
 
     /// A routine took the engine (keep the user's controls) or let it go (put them back in the
