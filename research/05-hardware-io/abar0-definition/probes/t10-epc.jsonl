@@ -1,0 +1,28 @@
+{"cmd":"load","path":"../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd":"plant","plant":"engine"}
+{"cmd":"routine","text":"ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 5\n","max_seconds":30}
+{"cmd":"track_writes","on":true}
+{"cmd":"run","seconds":3}
+{"cmd":"last_writer","addr":"0x0F63","len":1}
+{"cmd":"last_writer","addr":"0x1256","len":2}
+{"cmd":"last_writer","addr":"0x120B","len":1}
+{"cmd":"last_writer","addr":"0x1201","len":3}
+{"cmd":"last_writer","addr":"0x005A","len":2}
+{"cmd":"last_writer","addr":"0x0164","len":2}
+{"cmd":"last_writer","addr":"0x134A","len":2}
+{"cmd":"last_writer","addr":"0x1264","len":2}
+{"cmd":"read","addr":"0x1200","len":16}
+{"cmd":"read","addr":"0x1250","len":16}
+{"cmd":"read","addr":"0x0F40","len":48}
+{"cmd":"read","addr":"0x119C","len":16}
+{"cmd":"routine","text":"ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 5\n","max_seconds":30}
+{"cmd":"watch","addr":"0x01A2","len":2,"on":"read"}
+{"cmd":"routine","text":"throttle 20\nwait 3\nthrottle 0\nwait 2\n","max_seconds":30}
+{"cmd":"run","seconds":2}
+{"cmd":"unwatch"}
+{"cmd":"watch","addr":"0x01BE","len":2,"on":"read"}
+{"cmd":"run","seconds":2}
+{"cmd":"unwatch"}
+{"cmd":"watch","addr":"0x01B8","len":2,"on":"read"}
+{"cmd":"run","seconds":2}
+{"cmd":"unwatch"}

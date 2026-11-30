@@ -1,0 +1,36 @@
+# Vehicle definition (schema vehicle/1): the driveline onwards. Format: docs/plans/engine-physics.md
+# §3, §6; an automatic names its transmission file (docs/plans/automatics.md §1). The car EXIT's
+# application names (research/09-calibrations/ABAR0/ledger.toml: a 1995 Scorpio Cosworth 2.9 24V,
+# automatic only). Body, wheels and axle as the MT-75 conversion's file
+# (ford-scorpio-24v-mt75-1995.toml), which took them from this car's sources.
+
+schema = "vehicle/1"
+id     = "ford-scorpio-24v-auto-1995"
+name   = "1995-98 Ford Scorpio 2.9 24V Cosworth saloon, A4LDE automatic"
+note   = "The 24V Scorpio was sold automatic only (S-WSM95-MT75); its box is the A4LDE with every shift electronic (research/05-hardware-io/ford-automatics.md section 2.3, r-transmission.md section 1)."
+
+[driveline]
+transmission = { v = "a4lde", label = "FACT", src = "S-AD-SCO (a parts catalogue, as research/05-hardware-io/ford-automatics.md section 2.3 cites it): the 24V Scorpio's box is the A4LDE; S-FSCO-24V: its transmission unit has a TSS, a TOT and five solenoids" }
+final_drive  = { v = 3.64, label = "FACT", src = "S-WSM95-AXLE '2,9 V6 Cosworth Automatic transmission 3,64 7 1/2'''" }
+efficiency   = { v = 0.90, label = "INFERENCE", src = "a torque-converter automatic, as the Explorer and Thunderbird files; not measured" }
+
+[wheels]
+tyre   = { v = "205/65R15", label = "INFERENCE", src = "S-ADAC-BOB 205/65R15 (the 2.9 V6 24V saloon 01/95-08/96 and Ghia). CONFLICT: the workshop manual lists 195/65 R15, 205/60 R15 and 205/55 ZR16 for the saloon (S-WSM95-TYRE)" }
+radius = { v = 0.314, unit = "m", label = "INFERENCE", src = "calc: 205/65R15 unloaded (15 * 25.4 + 2 * 205 * 0.65) / 2 = 323.8 mm, less about 3 % for load (as the Mondeo file) = 314 mm; 205/60R15 would give 304 mm" }
+slide_friction      = { v = 0.7, label = "INFERENCE", src = "a locked tyre on dry asphalt, as the Thunderbird file (S-BAST-SKID's 0.4-0.76 g); not measured for this car" }
+vss_pulses_per_mile = { v = 8000, label = "INFERENCE", src = "EXIT divides its road speed by 1:56F4 = 8000 (8:3E2B, r-transmission.md section 4), so the module expects 8000 pulses a mile; the sensor's own count was not read from the car" }
+
+[body]
+mass = { v = 1564, unit = "kg", label = "INFERENCE", src = "S-ADAC-BOB 'Leergewicht (EU)' 1564 kg for the automatic saloon (FACT for that car; INFERENCE that the EU figure includes a 75 kg driver). CONFLICT: 1618 kg (auto-data, saloon)" }
+cda  = { v = 0.657, unit = "m2", label = "INFERENCE", src = "PLACEHOLDER: no Scorpio Cd or frontal area was found; the Mondeo file's figure" }
+crr  = { v = 0.012, label = "INFERENCE", src = "placeholder: the value the other vehicle files use; no Scorpio source" }
+driven_axle_share = { v = 0.47, label = "INFERENCE", src = "PLACEHOLDER: a front-engined rear-drive saloon carries a little under half its weight on the rear axle; no published split found for the Scorpio" }
+
+[sources]
+S-WSM95-MT75 = "https://workshop-manuals.com/ford/scorpio_1995_10.1994-06.1998/mechanical_repairs/3_powertrain/316_manual_transmission_and_clutch/316-01_mt_75_manual_transmission_and_clutch/specificationsgeneral_specifications/ (Scorpio 1995 workshop manual, 316-01 MT-75 general specifications; fetched 2026-11-28)"
+S-WSM95-AXLE = "http://www.fordscorpio.co.uk/manual/rearaxle/RAxleSpecs.pdf (Ford, Scorpio '95 manual page 00-01-1 (09/97), Rear Axle Usage; fetched 2026-11-28)"
+S-WSM95-TYRE = "https://workshop-manuals.com/ford/scorpio_1995_10.1994-06.1998/mechanical_repairs/2_chassis/211_wheels_tyres/211-01_wheels_tyres/specificationsgeneral_specifications/ (Scorpio 1995 workshop manual, 211-01 wheels and tyres; fetched 2026-11-28)"
+S-ADAC-BOB   = "https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/ford/scorpio/ii/255427/ (ADAC Autokatalog, Ford Scorpio 2.9 V6 24V Automatik 01/95-08/96; fetched 2026-11-28)"
+S-AD-SCO     = "as cited in research/05-hardware-io/ford-automatics.md ([AD-SCO])"
+S-FSCO-24V   = "fordscorpio.co.uk: 24V looms (A40 transmission unit; fetched 2026-11-30): https://fordscorpio.co.uk/24vlooms.htm"
+S-BAST-SKID  = "as cited in emulator/definitions/vehicles/ford-thunderbird-46-auto-1997.toml"

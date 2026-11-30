@@ -66,8 +66,9 @@ so `Rd` as a word is 0x010C, `R9b` 0x019A, `Rb7` 0x01B6 and so on.
   byte 0x1144 after a filter (8:2F9D). With VCAL at 512 counts the byte is counts x 0.4374, volts x 16 at
   0.02734 V a count (INFERENCE: A9L's 0.02737).
 - FACT: A/D 3 (0x019E) is copied each pass into 0x01A0 and 0x01A2 and taken over VCAL (8:2D45-8:2D86, the
-  quotient clamped 0x79-0x86); A/D 0 is read with it into 0x0196. INFERENCE: A/D 3 is the throttle (a ratiometric
-  sensor on the reference); A/D 0's role is UNKNOWN (driving it from 176 to 900 counts moved nothing at idle, run x1-ch0).
+  quotient clamped 0x79-0x86); A/D 0 is read with it into 0x0196. Corrected 2026-12-01 (r-transmission.md section
+  8): A/D 3 is the EPC solenoid's monitor (0x01A0 into 0x1256, read only by the EPC test 1:9629), not the
+  throttle; the throttle is A/D 7 (the J1979 PID 11 byte 0x043C, run t9-tp); A/D 0 is the oil temperature.
 - FACT: A/D 8 (0x01BC) and A/D 9 (0x01BA) go through the word curve Rf0 + 0xB0 = 1:2110 (inline `B0 00` after
   8:281C at 8:318D and 8:3014), asr 3, into 0x142E and 0x1428. Out of range, A/D 8 sets the records 0x0906 / 0x0908
   (P0117 / P0118, 8:31DE) and A/D 9 0x0902 / 0x0904 (P0112 / P0113, 8:303F, 8:305C): ECT on 8, ACT on 9.
@@ -75,7 +76,7 @@ so `Rd` as a word is 0x010C, `R9b` 0x019A, `Rb7` 0x01B6 and so on.
 - FACT: A/D 11, 14, 4 and 15 (0x0390, 0x0394, 0x0398, 0x039C) are taken over VCAL by the loop 8:5158 (count
   2 x 1:30F0 = 4) into 0x0392, 0x0396, 0x039A, 0x039E (8:5219: x 0x0A00 / VCAL, clamp 0x1400). §7.
 - FACT: A/D 7 (0x01B8) feeds the DUCE channel 7 directly: 0x136C = 0x8000 - (0.4 x word + 0x0CCC) (8:2D93-8:2DB2);
-  its role is UNKNOWN. A/D 10 (0x01C0, read at 8:3595, 8:36DA) and A/D 12 (0x01BE, 8:60C5): roles UNKNOWN.
+  it is the throttle (r-transmission.md section 8); what DCO7 drives is UNKNOWN. A/D 10 (0x01C0, read at 8:3595, 8:36DA) and A/D 12 (0x01BE, 8:60C5): roles UNKNOWN.
 
 ## 5. MAF
 
@@ -181,6 +182,10 @@ so `Rd` as a word is 0x010C, `R9b` 0x019A, `Rb7` 0x01B6 and so on.
   t5-range); unread it sits at 512 counts, D. The ledger holds it in Park (`plant.inputs.held`, 902 counts) until
   the plant has a gearbox for EXIT. A/D 0 is the oil temperature (0x1434), HSI3 the transmission speed sensor.
 - With both: idle 1136 rpm warm in Park, closed loop on both banks, lambda 0.98-1.01 (run i21-vss).
+- 2026-12-01: the car is the A4LDE automatic (`ford-scorpio-24v-auto-1995`): the range sensor comes from the
+  gearbox's lever (the `held` Park stand-in is gone), and the plant drives HSI5 as a short pulse resting low
+  (`[plant] vss_pulse_us`, r-transmission.md section 4), so the engine plant no longer needs
+  `bench.koeo_hsi_low`; the bench (no engine) still holds the line low with it, a car standing still.
 
 ## 13. Open items for the owner
 
@@ -201,7 +206,13 @@ so `Rd` as a word is 0x010C, `R9b` 0x019A, `Rb7` 0x01B6 and so on.
     plant's injector model does not have;
   - with the closed loop working (§12) the mixture is corrected, but the idle stays near 1140 rpm against the
     module's 720-736: the file's closed-plate leak and friction placeholders are the remaining candidates.
-- **Generic mechanisms missing** (r-transmission.md §6, r-obd.md §3): a pin kind for the expander's output bits
+- **Done 2026-12-01: the throttle.** EXIT reads its throttle on A/D 7, not A/D 3 (r-transmission.md section 8). With
+  it at closed throttle the warm idle in Park is about 840 rpm (desired 720-736), the
+  closed loop holds lambda 1 with a command near 1.06-1.10 (the plant gives about 8 % more fuel than EXIT expects
+  at this pulse: an open item for the engine file's idle fuelling). The 1140-1230 rpm idles above were EXIT
+  reading a half-open throttle.
+- **Generic mechanisms built 2026-12-01** (r-transmission.md §6; the pump monitor on LSI A bit 6 is not mapped
+  yet, it can use `[plant.inputs] monitors`). Before: a pin kind for the expander's output bits
   (shift solenoids A-C, the warning lamp on R61 bit 1) and its input bits (the pump monitor on LSI A bit 6, the
   solenoid monitors), expander inputs that follow an output driver inverted, and a gearbox-driven speed on an HSI
   pin. Until then the gearbox's on-board tests (P0750, P0755, P0760, P0743, P1747) fail on the plant.

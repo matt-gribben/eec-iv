@@ -8,6 +8,11 @@
 
 use crate::defs::{Drive, TransmissionDef};
 
+/// The output roles of an automatic's valve body in the ledger's vocabulary (automatics plan §3):
+/// shift solenoids, the coast clutch, the converter clutch and the pressure control. A signal of
+/// one of these names drives a load that is there only with a gearbox fitted.
+pub const SOLENOID_ROLES: [&str; 8] = ["ss1", "ss2", "ss3", "ss4", "ss5", "ccs", "tcc", "epc"];
+
 /// What the lever connects the output to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Range {

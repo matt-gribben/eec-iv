@@ -1,0 +1,22 @@
+{"cmd":"load","path":"../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd":"plant","plant":"engine"}
+{"cmd":"routine","text":"ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 30\n","max_seconds":120}
+{"cmd":"read","addr":"0x09D8","len":6}
+{"cmd":"read","addr":"0x00BC","len":1}
+{"cmd":"routine","text":"brake 100\nlever D\nwait 0.3\n","max_seconds":120}
+{"cmd":"read","addr":"0x09D8","len":6}
+{"cmd":"read","addr":"0x00BC","len":1}
+{"cmd":"read","addr":"0x1200","len":2}
+{"cmd":"routine","text":"wait 3\n","max_seconds":120}
+{"cmd":"read","addr":"0x09D8","len":6}
+{"cmd":"read","addr":"0x00BC","len":1}
+{"cmd":"read","addr":"0x1200","len":2}
+{"cmd":"plant","plant":"engine"}
+{"cmd":"routine","text":"ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 30\nbrake 100\nlever D\nwait 3\n","max_seconds":120}
+{"cmd":"read","addr":"0x1200","len":4}
+{"cmd":"read","addr":"0x00DC","len":1}
+{"cmd":"break","addr":"8:0xBAF3","log":"R44 {R44.b} R45 {byte[0x45]} R46 {byte[0x46]} rdc {byte[0xDC]}"}
+{"cmd":"break","addr":"8:0xBB02","log":"forced 2: R46 {byte[0x46]}"}
+{"cmd":"break","addr":"8:0xBA6B","log":"desired R3c {byte[0x3C]}"}
+{"cmd":"run","seconds":0.3}
+{"cmd":"debug_log","last":8}

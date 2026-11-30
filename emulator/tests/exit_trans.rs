@@ -1,0 +1,248 @@
+//! EXIT (ABAR0, the 1995 Scorpio Cosworth 2.9 24V automatic) on its own gearbox: the A4LDE
+//! (`definitions/transmissions/a4lde.toml`, through `ford-scorpio-24v-auto-1995.toml`). It reads
+//! the lever through its range sensor, drives the car through its gears, locks its converter, and
+//! its solenoid, converter clutch and EPC monitors pass. Addresses are EXIT's (test data, from
+//! research/05-hardware-io/abar0-definition/r-transmission.md); the gearbox and its pins are the
+//! ledger's and the definition files'.
+//!
+//! Nothing here writes the module's RAM, calibration or code: the checks read RAM and the plant as
+//! a datalogger would.
+mod common;
+
+use eec_emu::session::{Command, PlantKind, RoutineSource, RunLength, Session, Value};
+
+const IMAGE: &str = "ABAR0/roms/EXIT.bin";
+const KEY: &str = "v4-7e0aa9cc7544d2ae";
+
+/// The range code (r-transmission.md section 2).
+const RANGE: u16 = 0x1269;
+/// The commanded gear (2 1st, 4 2nd, 6 3rd, 8 4th), written at 8:BB0F.
+const GEAR: u16 = 0x1201;
+/// The converter clutch duty (0x8000 full), r-transmission.md section 5.
+const TCC_DUTY: u16 = 0x1264;
+/// The turbine speed sensor's period, 5.33 us ticks; EXIT's speed is 60 x 187500 / (period x 8).
+const TSS_PERIOD: u16 = 0x129A;
+/// Road speed, mph x 256, filtered (0x1312, from the raw 0x130E through [Rfa+E2], 8:3D91-8:3DA7; its
+/// high byte 0x1313 the speed byte EXIT tests): r-transmission.md section 4.
+const VSS_WORD: u16 = 0x1312;
+/// The oil temperature, 1/8 degF.
+const TOT: u16 = 0x1434;
+
+fn exit() -> Option<Session> {
+    let rom = common::required(IMAGE)?;
+    let mut s = Session::with_registry(common::library().clone());
+    s.execute(Command::Load { path: "EXIT.bin".into(), image: rom, layout: None }).unwrap();
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    Some(s)
+}
+
+fn routine(s: &mut Session, text: &str) {
+    let run = s.execute(Command::Routine { source: RoutineSource::Text(text.into()), max_seconds: Some(600.0) }).unwrap();
+    assert_eq!(run.get("status").and_then(Value::as_str), Some("finished"), "{text}: {run:?}");
+}
+
+fn byte(s: &Session, a: u16) -> u8 {
+    s.cpu().unwrap().bus.peek8(a)
+}
+
+fn word(s: &Session, a: u16) -> u16 {
+    s.cpu().unwrap().bus.peek16(a)
+}
+
+/// The trouble records with a state (byte 0 & 0x2F), as their codes from EXIT's table 1:5878.
+fn codes_set(s: &Session) -> Vec<String> {
+    let bus = &s.cpu().unwrap().bus;
+    (0..166u16)
+        .filter(|i| bus.peek8(0x0900 + 2 * i) & 0x2F != 0)
+        .filter_map(|i| {
+            let at = eec_emu::addr::Addr::banked(1, 0x5878 + 2 * i);
+            eec_emu::ledger::CodeFormat::Obd2.code(u16::from_le_bytes([bus.rom_at(at), bus.rom_at(at.offset(1))]))
+        })
+        .collect()
+}
+
+/// The gearbox's own codes: range sensor, oil temperature, speed sensors, the converter clutch,
+/// the four shift solenoids and the EPC.
+const GEARBOX_CODES: [&str; 16] = ["P0705", "P0707", "P0708", "P0712", "P0713", "P0715", "P0500", "P0741", "P0743", "P0750", "P0755", "P0760", "P0765", "P1754", "P1746", "P1747"];
+
+#[track_caller]
+fn no_gearbox_code(s: &Session) {
+    let set = codes_set(s);
+    let bad: Vec<&String> = set.iter().filter(|c| GEARBOX_CODES.contains(&c.as_str())).collect();
+    assert!(bad.is_empty(), "gearbox codes {bad:?} (all set: {set:?})");
+}
+
+/// EXIT reads each lever position in its own range windows (1:3F76): P 0E, R 0C, N 0A, D 08,
+/// 2 04, 1 02, from the A4LDE's ladder through its 560 ohm pull-up. It starts in P: the plant's
+/// lever rests there and the engine starts and idles. No range code.
+#[test]
+fn exit_starts_in_park_and_reads_every_lever_position() {
+    let Some(mut s) = exit() else { return };
+    routine(&mut s, "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 20\nbrake 100\n");
+    assert_eq!(byte(&s, RANGE), 0x0E, "P at the start");
+    let rpm = s.engine().unwrap().state.rpm;
+    assert!((600.0..1100.0).contains(&rpm), "idling in P: {rpm} rpm");
+    for (lever, code) in [("R", 0x0C), ("N", 0x0A), ("D", 0x08), ("2", 0x04), ("1", 0x02), ("N", 0x0A), ("P", 0x0E)] {
+        routine(&mut s, &format!("lever {lever}\nwait 2\n"));
+        assert_eq!(byte(&s, RANGE), code, "lever {lever}");
+        let rpm = s.engine().unwrap().state.rpm;
+        assert!(rpm > 500.0, "lever {lever}: still running ({rpm} rpm)");
+    }
+    no_gearbox_code(&s);
+}
+
+/// One second of a drive: EXIT's commanded gear, the plant's range, engine rpm, road speed, the
+/// plant's turbine and EXIT's reading of it, EXIT's road speed word, its clutch duty, the
+/// plant's lock-up and slip.
+struct Sample {
+    gear: u8,
+    range: String,
+    rpm: f64,
+    mph: f64,
+    turbine: f64,
+    tss: f64,
+    vss: f64,
+    duty: u16,
+    lock: f64,
+    slip: f64,
+}
+
+fn sample(s: &mut Session) -> Sample {
+    let period = f64::from(word(s, TSS_PERIOD));
+    let tss = if period > 0.0 { 60.0 * 187_500.0 / (period * 8.0) } else { 0.0 };
+    let (gear, vss, duty) = (byte(s, GEAR), f64::from(word(s, VSS_WORD)) / 256.0, word(s, TCC_DUTY));
+    let e = s.engine().unwrap();
+    let gb = e.gearbox.as_ref().unwrap();
+    Sample { gear, range: gb.range.name(), rpm: e.state.rpm, mph: e.state.mph, turbine: gb.turbine_rpm, tss, vss, duty, lock: gb.lock, slip: e.state.rpm - gb.turbine_rpm }
+}
+
+/// EXIT drives its car from rest: idling in P, D on the brake, then 30 % throttle to 50 mph and
+/// 12 % for the rest of 100 s. It commands 2nd, 3rd and 4th in order (its 2nd-gear start is
+/// traced, r-transmission.md section 9: an expander switch input under the loopback rule), the
+/// plant follows its solenoids through the A4LDE's table, each upshift drops the turbine speed by
+/// the ratio step as EXIT's own TSS reading shows, and in 4th at light throttle it applies the
+/// converter clutch and the slip goes to nothing. Its TSS and road speed words follow the plant
+/// within 3 %, and its solenoid, clutch and EPC monitors raise no code.
+#[test]
+fn exit_drives_through_its_gears_and_locks_its_converter() {
+    let Some(mut s) = exit() else { return };
+    routine(&mut s, "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 30\nbrake 100\nlever D\nwait 3\nbrake 0\nthrottle 30\n");
+    let mut seen: Vec<Sample> = Vec::new();
+    let mut cruising = false;
+    for _ in 0..100 {
+        if !cruising && seen.last().is_some_and(|x: &Sample| x.mph >= 50.0) {
+            routine(&mut s, "throttle 12\n");
+            cruising = true;
+        }
+        s.execute(Command::Run(RunLength::Seconds(1.0))).unwrap();
+        seen.push(sample(&mut s));
+    }
+    let mut gears: Vec<u8> = seen.iter().map(|x| x.gear).collect();
+    gears.dedup();
+    assert_eq!(gears, [0x04, 0x06, 0x08], "commanded gears");
+    // The plant is in the commanded gear once a second has passed since the command.
+    for w in seen.windows(2) {
+        if w[0].gear == w[1].gear {
+            assert_eq!(w[1].range, (w[1].gear / 2).to_string(), "the plant follows the solenoids at {} mph", w[1].mph);
+        }
+    }
+    // EXIT's own turbine and road speed readings give the box's ratio steps: in each gear held
+    // for a second the turbine per mph is the gear's ratio times one constant (the axle and the
+    // tyre), so 2nd over 3rd is 1.474 and 3rd over 4th 1 / 0.75.
+    let per_mph = |g: u8| {
+        let v: Vec<f64> = seen.windows(2).filter(|w| w[0].gear == g && w[1].gear == g && w[1].mph > 5.0).map(|w| w[1].tss / w[1].vss).collect();
+        assert!(!v.is_empty(), "gear code {g} held");
+        v.iter().sum::<f64>() / v.len() as f64
+    };
+    let (second, third, fourth) = (per_mph(4), per_mph(6), per_mph(8));
+    assert!((second / third / 1.474 - 1.0).abs() < 0.05, "2nd / 3rd {:.3}", second / third);
+    assert!((third / fourth * 0.75 - 1.0).abs() < 0.05, "3rd / 4th {:.3}", third / fourth);
+    for x in seen.iter().filter(|x| x.mph > 10.0) {
+        assert!((x.tss / x.turbine - 1.0).abs() < 0.03, "TSS {:.0} against the turbine's {:.0} at {:.0} mph", x.tss, x.turbine, x.mph);
+    }
+    // The filtered road speed lags a hard acceleration (about 7 % at 13 mph a second after the
+    // pull starts), so it is read once the car gathers speed more slowly.
+    for x in seen.iter().filter(|x| x.mph > 25.0) {
+        assert!((x.vss / x.mph - 1.0).abs() < 0.03, "VSS {:.1} against {:.1} mph", x.vss, x.mph);
+    }
+    // Locked in 4th at light throttle: EXIT's duty high, the clutch applied, no slip.
+    let last = seen.last().unwrap();
+    assert_eq!(last.gear, 0x08);
+    assert!(last.duty >= 0x6000 && last.lock > 0.9, "duty 0x{:04X}, lock {:.2}", last.duty, last.lock);
+    assert!(last.slip.abs() < 10.0, "slip {} rpm", last.slip);
+    no_gearbox_code(&s);
+}
+
+/// In 1 EXIT commands 1st (code 2) with the coast clutch (A and D, its table's manual row), and
+/// the plant is in 1st.
+#[test]
+fn exit_takes_first_in_manual_1() {
+    let Some(mut s) = exit() else { return };
+    routine(&mut s, "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 30\nbrake 100\nlever 1\nwait 3\n");
+    assert_eq!(byte(&s, GEAR), 0x02);
+    let gb = s.engine().unwrap().gearbox.as_ref().unwrap();
+    assert_eq!(gb.range.name(), "1");
+    assert_eq!(gb.solenoids[..4], [true, false, false, true], "A and D");
+    no_gearbox_code(&s);
+}
+
+/// The oil temperature EXIT reads through its own thermistor curve (0x1434, 1/8 degF) follows the
+/// plant's fluid within 3 K, warm and cold, through the ledger's 19.2 k / 220 k network and the
+/// transmission file's thermistor table.
+#[test]
+fn exit_reads_its_oil_temperature() {
+    let Some(mut s) = exit() else { return };
+    for c in [88.0, 20.0, -15.0] {
+        routine(&mut s, &format!("engine-temp {c}\nwait 2\n"));
+        let plant = s.engine().unwrap().gearbox.as_ref().unwrap().tft_c;
+        let read_c = (f64::from(word(&s, TOT) as i16) / 8.0 - 32.0) / 1.8;
+        assert!((read_c - plant).abs() < 3.0, "{c} C: EXIT reads {read_c:.1} C for {plant:.1} C");
+    }
+}
+
+/// The ledger's new keys are checked: a monitor needs an expander or port input and an output
+/// signal, with levels 0 or 1; the road speed pulse is 1-10000 us.
+#[test]
+fn exits_monitor_and_pulse_keys_are_checked() {
+    let held = common::library().by_key(KEY.parse().unwrap()).expect("EXIT's ledger");
+    let text = std::fs::read_to_string(&held.source).unwrap();
+    let sig = std::fs::read(std::path::Path::new(&held.source).with_file_name("code.sig")).unwrap();
+    let parse = |t: &str| eec_emu::ledger::StrategyLedger::parse(t, &held.source, &sig);
+    let l = parse(&text).expect("the ledger loads");
+    let e = l.profile.engine.as_ref().expect("engine profile");
+    assert_eq!(e.inputs.monitors.len(), 5);
+    assert_eq!(e.vss_pulse_us, Some(1.0));
+    for (from, to, field) in [
+        (r#"["ss1_monitor", "ss1", 0, 0]"#, r#"["ss1_monitor", "ss1", 2, 0]"#, "plant.inputs.monitors"),
+        (r#"["ss1_monitor", "ss1", 0, 0]"#, r#"["range", "ss1", 0, 0]"#, "plant.inputs.monitors"),
+        (r#"["ss1_monitor", "ss1", 0, 0]"#, r#"["ss1_monitor", "range", 0, 0]"#, "plant.inputs.monitors"),
+        ("vss_pulse_us   = { v = 1,", "vss_pulse_us   = { v = 0,", "plant.vss_pulse_us"),
+    ] {
+        assert_eq!(text.matches(from).count(), 1, "{from}");
+        let r = parse(&text.replacen(from, to, 1)).err().unwrap_or_else(|| panic!("{to}: loaded"));
+        assert!(r.problems.iter().any(|p| p.field == field), "{to}: {r}");
+    }
+}
+
+/// EXIT in a car with no automatic (the Scorpio converted to the MT-75 manual, the vehicle file
+/// of the RUTH-on-BOB swap): its solenoid drivers have no coils on them, so each monitor line
+/// rests at the open-circuit level its off-state check rejects. With no range sensor A/D 10 rests
+/// at 512 counts, which EXIT reads as D, and standing in D it holds A and B on (2nd), so it
+/// checks C, D and the converter clutch off and records their codes: P0760, P1754 (D's code in
+/// this calibration, 8:C1DC, record 0x0A06) and P0743. The engine still starts and idles.
+#[test]
+fn exit_in_a_manual_car_finds_no_solenoids() {
+    let Some(rom) = common::required(IMAGE) else { return };
+    let mut s = Session::with_registry(common::library().clone());
+    s.execute(Command::Load { path: "EXIT.bin".into(), image: rom, layout: None }).unwrap();
+    s.execute(Command::PlantFiles { engine: None, vehicle: Some("ford-scorpio-24v-mt75-1995".into()) }).unwrap();
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    assert!(s.engine().unwrap().gearbox.is_none(), "a manual car");
+    routine(&mut s, "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 30\n");
+    let rpm = s.engine().unwrap().state.rpm;
+    assert!((600.0..1500.0).contains(&rpm), "idling: {rpm} rpm");
+    let set = codes_set(&s);
+    for code in ["P0760", "P1754", "P0743"] {
+        assert!(set.iter().any(|c| c == code), "{code} in {set:?}");
+    }
+}

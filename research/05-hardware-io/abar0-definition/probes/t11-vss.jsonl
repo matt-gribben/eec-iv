@@ -1,0 +1,19 @@
+{"cmd":"load","path":"../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd":"plant","plant":"engine"}
+{"cmd":"routine","text":"ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 30\nbrake 100\nlever D\nwait 5\nbrake 0\nhold-speed 10\nwait 10\n","max_seconds":120}
+{"cmd":"engine"}
+{"cmd":"read","addr":"0x1300","len":32}
+{"cmd":"read","addr":"0x1201","len":3}
+{"cmd":"routine","text":"hold-speed 30\nwait 10\n","max_seconds":120}
+{"cmd":"engine"}
+{"cmd":"read","addr":"0x1300","len":32}
+{"cmd":"read","addr":"0x1201","len":3}
+{"cmd":"routine","text":"hold-speed 60\nwait 10\n","max_seconds":120}
+{"cmd":"engine"}
+{"cmd":"read","addr":"0x1300","len":32}
+{"cmd":"read","addr":"0x1201","len":3}
+{"cmd":"read","addr":"0x129A","len":2}
+{"cmd":"break","addr":"1:0x6171","log":"t {t} r79 {byte[0x79]} r7d {byte[0x7D]} r7a {word[0x7A]}"}
+{"cmd":"break","addr":"8:0x3CF2","log":"task r6e {byte[0x6E]}"}
+{"cmd":"run","seconds":0.3}
+{"cmd":"debug_log","last":200}

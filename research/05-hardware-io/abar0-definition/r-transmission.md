@@ -2,7 +2,9 @@
 
 Thread of `README.md` (same conventions: `bank:addr`, FACT / INFERENCE / UNKNOWN, runs are the `probes/t*.jsonl`
 scripts). Short-indexed offsets 0x80-0xFF are negative: [R94+e9] = 0x1280 - 0x17 = 0x1269.
-Proposed ledger lines: `proposed-transmission.toml` (loaded and run in a scratch library, run t8-parked).
+Proposed ledger lines: `proposed-transmission.toml` (loaded and run in a scratch library, run t8-parked); merged
+into the ledger 2026-12-01 with the gearbox (sections 8-10), which also gives the definition files
+`emulator/definitions/transmissions/a4lde.toml` and `emulator/definitions/vehicles/ford-scorpio-24v-auto-1995.toml`.
 
 ## 1. The gearbox on the car (sources)
 
@@ -60,11 +62,22 @@ Proposed ledger lines: `proposed-transmission.toml` (loaded and run in a scratch
   then 0x1304 while HSI5 reads high and counts R6E (1:616E-1:61A2); the speed task 8:3CAD-8:3E79 turns the stamps
   into 0x130E / 0x130A / 0x1300 through 0x5B8DE100 / [Rfe+126] (1:56F4 = 8000, pulses a mile by INFERENCE, RUTH's
   and FTE1's figure). P0500 (record 0x0918, 8:3F20) when the timer 0x1667 passes 1:56FC ([Rfe+12E]) under load.
-- OPEN: with a 50 % square wave on HSI5 (set_hsi_wave) the speed words do not scale with the frequency: 0x130E
-  reads 50, 60 and 90 (/256) at 22, 67 and 133 Hz (run t2-vss). The handler counts every HSI capture taken
-  while HSI5 is high, PIP edges included, so the result depends on the duty and the PIP rate. What the real
-  speed sensor's pulse looks like at HSI5 (a short pulse, as a conditioned VR sensor might give) is UNKNOWN;
-  until it is traced the plant's 50 % VSS wave is not a fit for this input.
+- FACT (settled 2026-12-01): what the handler expects. The HSI loop takes each capture's pin levels into R79
+  (1:612F) and, whatever pin moved, counts a road-speed pulse in R6E and stamps it (0x1304 / 0x1308, the first
+  after a stop in 0x1306 / 0x1309) when R79 bit 5 (HSI5's level) is set (1:616E-1:61A2). The speed task
+  8:3CAD-8:3E79 takes the count and the span from the last stamp it used to the newest (8:3CF2-8:3D10) and makes
+  the speed 0x5B8DE100 x count / (span x [Rfe+126]) (8:3E10-8:3E4A) into 0x130E (mph x 256) and 0x130A (x 512),
+  filtered into 0x1312 ([Rfa+E2], 8:3D91-8:3DA7; its high byte 0x1313 is the speed byte the fuel cut tests)
+  and 0x1300, 0x130C. So the module needs exactly one capture with HSI5 high per sensor cycle: HSI5 high for
+  less than the gap to any other pin's next capture. With a 50 % wave every PIP, IDM and TSS capture in the
+  high half counted (the t2-vss result above).
+- INFERENCE: what gives that on the board (a one-shot after the VR interface, or the HSI unit marking the pin
+  that moved for a rising-only pin) is UNKNOWN. The plant now drives HSI5 as a short pulse resting low
+  (`[plant] vss_pulse_us = 1`, a PLACEHOLDER stand-in): at 10 and 5 us a PIP or IDM edge inside the pulse
+  added a count every second or two of a pull (spikes of up to 20 % in 0x130E, run t11-vss); at 1 us about one
+  pulse in 1000 shares a capture. With it 0x130E reads mph x 256 exactly at 10, 30 and 60 mph on the rollers
+  (2559, 7681, 15362; run t11-vss), and the filtered 0x1312 follows the plant within 3 % on a road run
+  (tests/exit_trans.rs).
 - HSI2: unused in this calibration (1:30CD = 00 and 1:22B8 = 00 skip both handlers, 1:614D-1:616B).
 
 ## 5. Outputs
@@ -89,9 +102,41 @@ Proposed ledger lines: `proposed-transmission.toml` (loaded and run in a scratch
 - FACT: the converter clutch: the duty word 0x1264 written in 8:D946-8:D9A2 (P0743 record 0x0922 at 8:D95F,
   8:D974, 8:D9CD; slip P0741 0x09E0 at 8:DACF) goes to DCO3 (8:E556, index 6, through 8:E8BF). [FSCO-24V] calls
   it a modulated lock-up solenoid.
-- UNKNOWN: the EPC output. P1747 (0x0916, 1:96B9) and P1746 (0x0A16, 1:968F) count in 0x12C6 / 0x12C7; which
-  output drives the EPC is not traced. Candidates: DCO1 (duty word 0x0164, a closed-loop writer 8:63BD-8:63FF)
-  and DCO2 (0x134A, 8:AAD0, 8:AE8B).
+- FACT (2026-12-01): the converter clutch's monitor is Rab bit 5 (LSI A bit 5). With the duty 0x1264 at 0 it must
+  read set (8:D953-8:D959: `cmpw R24,[R94+e4]` with R24 = 0, run t12-tcc), else the count 0x16EC passes 1:5669
+  ([Rfe+9B]) and P0743 is reported (8:D974); with a duty above 0 it is not checked (no check logged in 4th at
+  0x73D7, run t12-tcc). A tester path 8:D981-8:D9CD steps the duty and waits for the line (P0743 at 8:D9CD).
+  Under the loopback LSI A bit 5 read R61 bit 5 (solenoid A), so P0743 set as soon as A went off in 4th.
+- FACT: D's monitor fault (8:C1BF-8:C1E1) reports record 0x0932 (P0765) through 8:768F when [1:40AC] = 1 and
+  record 0x0A06 (P1754) through 8:80D7 otherwise; in EXIT it is P1754 (the manual-car test).
+- FACT: the gear-to-solenoid table. The pattern byte R24 comes from table 1:213C (6 columns; 1:48E8, 5
+  columns, when Rb8 bit 1 is set) through the table lookup 8:2906 (8:BE14-8:BE39), row = range code / 2 and
+  column = commanded gear code / 2 (8:2906 shifts both by 4 and takes the high bytes; 8:2919 row x columns +
+  column). Bit 0 is A, 1 B, 2 C (to R5B bits 5-7 by `shlb R24,5`, 8:BF7D-8:BF83) and 3 D (R5B bit 4,
+  8:BF74-8:BF7A). The bytes (rows by range code 00, 02 (1), 04 (2), 06, 08 (D), 0A (N), 0C (R); columns by gear
+  code 0, 2 (1st), 4 (2nd), 6 (3rd), 8 (4th), 0A):
+
+  | range | 0 | 1st | 2nd | 3rd | 4th | 0A |
+  |---|---|---|---|---|---|---|
+  | 00 | 9 | 9 | 10 | 8 | 4 | 4 |
+  | 02 (1) | 9 | 9 | 10 | 8 | 4 | 4 |
+  | 04 (2) | 9 | 9 | 10 | 8 | 4 | 4 |
+  | 06 | 9 | 9 | 11 | 8 | 12 | 12 |
+  | 08 (D) | 1 | 1 | 3 | 0 | 4 | 4 |
+  | 0A (N) | 1 | 1 | 1 | 1 | 1 | 1 |
+  | 0C (R) | 1 | 1 | 1 | 1 | 1 | 1 |
+
+  So in D 1st is A, 2nd A+B, 3rd none, 4th C; in 2 and 1 the same with D (the coast clutch) except 2nd B+D; code
+  06 (no range window gives it) adds D everywhere. Other patterns are used outside the table: 1:40A3 = 0 with
+  [0x0424] bit 4 (8:BDFB-8:BE0A), 1:40A2 = 0x0F in a timed 1st-gear case (8:BE3C-8:BE5D), 1:4098 = 2 or
+  1:2082 = 7 while the timer 0x1642 runs (8:BE8B-8:BEA7), and 1:4094-1:4097 (6, 7, 3, 0) ORed in during a
+  2-3 / 3-2 (8:BED5-8:BF38). The gear codes are FACT from the road run: the plant in the table's gear for
+  each commanded code agrees with EXIT's turbine and road speed readings (section 10). `a4lde.toml` takes
+  the table rows as its shift table (INFERENCE that the box gives those gears; the other patterns hold).
+- FACT (2026-12-01): the EPC output is the byte register 0x0F63: the command 0x120B (written 1:953D) goes to
+  0x0F63 at 1:959D (less [1:40B7] in a timed window, 1:9586-1:959B), FTE1's EPC register. Section 8 has its
+  monitor. (DCO1 and DCO2 are not it: DCO2 0x134A is the purge valve, whose monitor P0443 reads LSI D bit 6 or
+  LSI C bit 1, 8:8C31-8:8D22.)
 - FACT: 1:55D0 ([Rfe+2]) = 05 gates the gearbox code (8:3862, 8:3543, 8:C00B ... `cmpb 3`): above 3 the
   automatic's tasks run. INFERENCE: a transmission type byte (RUTH's 1:36F4 plays that part).
 
@@ -112,9 +157,10 @@ Proposed ledger lines: `proposed-transmission.toml` (loaded and run in a scratch
    square wave on an HSI pin, as the plant already does for `vss` on HSI.
 4. **The VSS waveform** (§4 open item): whether the plant's 50 % VSS wave fits EXIT's HSI5 handler.
 
-Without 1 and 2 an A4LDE transmission file cannot be linked: the plant would read A-C off and the module
-would fail them anyway. So no transmission or vehicle file is written by this thread; the facts a vehicle
-file would carry (§1, and the MT75 file's wheels, body and axle) are ready for when they are.
+Built 2026-12-01 (`emulator/docs/plans/ledger-format.md` §4.11, §4.16): 1 is the pin kind `lso_x`; 2 is the
+pin kind `lsi_x` with `[plant.inputs] monitors` (a driver's line through its load, the open-circuit level
+with none); 3 is `tss` / `oss` on HSI pins; 4 is `[plant] vss_pulse_us` (section 4). The transmission and
+vehicle files and the ledger's gearbox follow (sections 8-10).
 
 ## 7. Other findings for the parent
 
@@ -123,12 +169,81 @@ file would carry (§1, and the MT75 file's wheels, body and axle) are ready for 
   unlike RUTH's "ecu".
 - The idle runs so far had the range at code 08 (D, A/D 10 at its 512-count default).
 
+## 8. The throttle is A/D 7; A/D 3 is the EPC monitor (2026-12-01)
+
+- FACT: A/D 7 (word 0x01B8) is read at 8:9206 into the J1979 throttle byte 0x043C (8:9206-8:9215, PID 11):
+  0x80 with the line at its undriven 512 counts, 44 with it at 176 (run t9-tp). It also feeds DCO7
+  (0x136C = 0x8000 - (0.4 x word + 0x0CCC), 8:2D93-8:2DB2; what DCO7 drives is UNKNOWN).
+- FACT (run t9-tp, the ledger then naming TP on A/D 3): with A/D 7 driven at a closed-throttle 176 counts
+  EXIT's warm idle fell from 1227 to 839 rpm, its idle duty 0x0104 from 0x3B00 to 0x1980, and 677 RAM bytes
+  moved (idle, spark and fuel words). So EXIT had read a half-open throttle on every run before; the 1140-1230
+  rpm idles of README section 13 were that. The ledger's `tp` is now `ad:7`.
+- FACT: A/D 3 (word 0x019E) is stored into 0x01A0 on the passes with R61 bit 0 set and into 0x01A2 on the
+  others (8:2D45-8:2D56); 0x01A2 is never read in a 3 s run with a throttle step, 0x01A0 only at 8:2D80, which
+  takes it over VCAL into 0x1256 (8:2D5C-8:2D8C: x (0x200 << 13 / VCAL, clamped 0x79-0x86) >> 7, x 1 with VCAL
+  at 512), and 0x1256 is read only at 1:9629 (watchpoints, run t10-epc).
+- FACT: 1:95E6-1:9684 is the EPC test. Expected = [1:4124] = 28511 - [1:4126] = 101 x 0x120B (the EPC
+  command) + 2 x [1:4127] = 216 x (supply byte 0x1144 - 0xA0), FTE1's EPC monitor law (28511, 104, 216). If
+  0x1256 is below it, the first pass sets Rb4 bit 4 and later ones add [1:561D] = 2 to 0x12C7 (P1747 record
+  0x0916 at [1:561B] = 250, 1:96B9); a pass at or above it after one below adds [1:561E] = 2 to 0x12C6 (P1746
+  0x0A16 at [1:561C] = 100); otherwise both count down. It runs with R61 bit 0 clear, the supply byte at least
+  [1:4113], within [1:4128] of 0x118D, and the timer 0x16CE past [Rfc+5] (1:95A2-1:95DD).
+- INFERENCE: A/D 3 carries the EPC solenoid's low side through a divider, as FTE1's `epc_monitor` does on its
+  converter channel 9: the slope of 216 words per supply count is 54 counts per volt, 0.264 of the battery at
+  the pin, FTE1's gain; the ledger's `pressure_sense_gain` = 0.2639 and `pressure_amps_per_count` = 0.00713 (101
+  words a count through the gain and the file's 4.1 ohm PLACEHOLDER) put the line 94 counts above the test's
+  threshold at every command. With the throttle on A/D 3 (176 counts) the test saw the line far below and set
+  P1747 (README section 5's 0x0916 failure state).
+- What R61 bit 0 switches (it toggles each A/D pass and goes out on LSO A bit 0) is UNKNOWN; the code reads the
+  two inputs on alternate passes, so no multiplexer is needed to explain the stores.
+
+## 9. The second-gear start (2026-12-01)
+
+- FACT: on the plant EXIT commands 2nd (code 4) at rest in D at any throttle up to wide open, and holds it to
+  4750 rpm on a WOT pull (run t13-start-gear). The scheduler starts its first gear at 2 and moves to 2nd at
+  8:B74B when Rbc bit 4 is set (also at 8:B74E with P0731's record 0x09D8 bit 7). Rbc bit 4 is set at
+  8:B55B-8:B56E when [1:3F72] = 01, P1768's record 0x09F8 bit 7 is clear and R64 bit 2 is set; R64 bit 2 is set
+  at 8:2FDD-8:2FF6 from Raa bit 7, the debounced LSI B bit 7 inverted (Raa = LSI B ^ 0x82, 1:6452-1:6470).
+  Under the loopback rule LSI B reads 0 outside a converter command, so the input reads active (Rbc = 0x10 in
+  D at rest, run t13-start-gear).
+- UNKNOWN: what the switch on LSI B bit 7 is (a mode or winter switch, the Scorpio's E/S selector?) and its
+  level at rest; LSI B bit 1 (Raa bit 1, R67 bit 4) beside it likewise. A search found no Scorpio source for a
+  winter mode (2026-12-01). The plant leaves the loopback's level; in 1 EXIT commands 1st (code 2, A and D).
+
+## 10. On the plant: the A4LDE (2026-12-01)
+
+- The ledger maps ss1-ss3 to `lso_x:A.5`-`A.7`, ss4 to HSO6, their monitors to `lsi_x:A.4`, `A.3`, `A.2`,
+  `D.0` and the clutch's to `lsi_x:A.5` (`[plant.inputs] monitors`, each 0 with the driver on and open); epc to
+  `reg:0x0F63` with `epc_monitor` on A/D 3; TSS on HSI3; the range sensor, oil temperature and EPC monitor
+  through `[plant.transmission]`; the car `ford-scorpio-24v-auto-1995` with `a4lde`.
+- Converter: with the 4R70W's K of 140 (behind a 4.6 V8) the BOB stalled as the car crept off in D with no
+  brake (the engagement dipped it to 430 rpm). The A4LD's stall of 2550-2950 rpm behind the 4.0 (Ford's
+  figure as owners' forums quote it; search extracts only, the pages refused a fetch) gives K about 185 at
+  stall; with it the car creeps off at 630-840 rpm. That the Scorpio's A4LDE has that converter is INFERENCE.
+- tests/exit_trans.rs: EXIT reads P, R, N, D, 2 and 1 in its windows and starts in P; from a D start on the
+  brake and a 30 % pull it commands 2nd, 3rd (between 6 and 13 mph) and 4th (between 34 and 37 mph), the plant
+  follows its solenoids, its TSS readings per mph step by 1.474 and 1/0.75 between the gears, and at 12 % in
+  4th from about 50 mph it applies the clutch (duty 0x6CD4-0x6F57, the plant's lock-up 0.93-0.96, no slip);
+  its TSS and filtered road speed follow the plant within 3 %; no gearbox code (P0705-08, P0712/13, P0715,
+  P0500, P0741, P0743, P0750-65, P1754, P1746/47). Its oil temperature reads the plant's within 3 K at 88, 20
+  and -15 C. In the MT-75 car (no gearbox) the coils are missing: standing in "D" (A/D 10 undriven) with A and
+  B on, EXIT records P0760, P1754 and P0743.
+- Codes the drive still sets that are not the gearbox's: P0135, P0141, P0155 (HEGO heaters, not modelled),
+  P0230 / P0231 (the pump monitor on LSI A bit 6, r-obd.md section 3), P0443 (the purge valve's monitor,
+  section 5), P1000, P1479.
+- Open: the A4LDE's own solenoid chart, converter, lock-up gears and clutch duties (PLACEHOLDER / INFERENCE in
+  the file); the switch on LSI B bit 7 (section 9); what R61 bit 0 switches; the VSS conditioning (section 4);
+  at its true closed-throttle idle EXIT's closed loop holds lambda 1 with a command near 1.06-1.10 (the plant's
+  idle fuelling, README section 13).
+
 ## Sources
 
 - [FSCO-24V] <https://fordscorpio.co.uk/24vlooms.htm> (fetched 2026-11-30; the solenoid-to-pin table did not
   render readably).
 - [FSC-MLPS], [TRS-A4LD], [AD-SCO], [FSL]: as cited in `research/05-hardware-io/ford-automatics.md` and
   `research/05-hardware-io/boards/eec-v/connector-104.md`.
+- [SRCH-A4LD-STALL] web search 2026-12-01, "A4LD torque converter stall speed": explorerforum.com threads quoting
+  the Ford shop manual (2550-2950 rpm, 10 1/4 in converter, 4.0; 2720-3165 for the 3.0); pages refused a fetch.
 - Search 2026-11-30 for a 4R44E solenoid apply chart: no chart naming the box (TransGo SK4455E
   <https://res.cloudinary.com/transgo/wbiss/sk/SK4455E.pdf> gives a three-solenoid sequence for an unnamed box;
   not used).

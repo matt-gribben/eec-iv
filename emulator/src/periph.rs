@@ -719,6 +719,21 @@ impl Periph {
         self.hsi_square_next[i] = (last_edge + half_period_states).max(self.states);
     }
 
+    /// Change a running pulse train's high and low times without restarting it (a speed sensor's
+    /// pulse as the speed changes): the edge already due stays, unless the new time from now
+    /// brings it nearer. Starts the train if it is off, stops it with a high time of 0.
+    pub fn retune_hsi_pulse_wave(&mut self, pin: u8, high_states: u64, low_states: u64) {
+        let i = (pin & 7) as usize;
+        if self.hsi_square_half[i] == 0 || high_states == 0 {
+            self.set_hsi_pulse_wave(pin, high_states, low_states);
+            return;
+        }
+        self.hsi_square_half[i] = high_states;
+        self.hsi_square_low[i] = if low_states != high_states { low_states } else { 0 };
+        let wait = if self.hsi_pins >> i & 1 == 1 || self.hsi_square_low[i] == 0 { high_states } else { self.hsi_square_low[i] };
+        self.hsi_square_next[i] = self.hsi_square_next[i].min(self.states.saturating_add(wait));
+    }
+
     /// Half period (machine states) of the square wave on HSI pin `pin`, 0 = off.
     pub fn hsi_square_wave(&self, pin: u8) -> u64 {
         self.hsi_square_half[(pin & 7) as usize]
@@ -1083,6 +1098,34 @@ mod tests {
             p.tick(12);
         }
         assert_eq!(p.hsi_captures, 4);
+    }
+
+    /// A pulse train retuned while it runs keeps the edge already due, or brings it nearer.
+    #[test]
+    fn a_pulse_train_retunes_without_restarting() {
+        let mut p = Periph::new();
+        p.set_hsi_pins(0x00);
+        // 100 states high, 900 low: rises after 100, falls at 200, rises at 1100.
+        p.set_hsi_pulse_wave(5, 100, 900);
+        let mut rises = Vec::new();
+        let mut last = false;
+        for t in 0..6_000u64 {
+            if t == 1_150 {
+                // Faster: 100 high, 400 low; the fall due at 1200 stands, the next rise comes
+                // 400 after it.
+                p.retune_hsi_pulse_wave(5, 100, 400);
+            }
+            p.tick(1);
+            let high = p.hsi_pins() >> 5 & 1 == 1;
+            if high && !last {
+                rises.push(t);
+            }
+            last = high;
+        }
+        assert_eq!(rises[..4], [99, 1_099, 1_599, 2_099], "{rises:?}");
+        // A high time of 0 stops the train.
+        p.retune_hsi_pulse_wave(5, 0, 0);
+        assert_eq!(p.hsi_square_wave(5), 0);
     }
 
     /// A pulse train stays low for its low time and high for its half period; the pin's level

@@ -124,6 +124,12 @@ impl BenchPlant {
         self.rest_low
     }
 
+    /// Stops holding the HSI lines in `mask` low: a plant that drives them itself (the engine's
+    /// road and gearbox speed sensors) takes them over.
+    pub fn release_hsi(&mut self, mask: u8) {
+        self.rest_low &= !mask;
+    }
+
     /// The IDM heartbeat as the bench drives it: (HSI pin, half period in states, low time in
     /// states or 0 for a square wave), while `idm`.
     pub fn idm_wave(&self) -> Option<(u8, u64, u64)> {

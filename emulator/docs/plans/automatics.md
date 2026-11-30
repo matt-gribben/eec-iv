@@ -115,3 +115,22 @@ from the latched channel only.
   x an orifice's share at the manifold pressure ratio (choked below 0.528), and drives
   `signal.purge_flow` through the curve where `driven_ad` names it. Purge vapour's effect on the
   mixture is not modelled (FTE1 has no purge fuel term: its closed loop takes it).
+- EXIT's A4LDE (2026-12-01; research/05-hardware-io/abar0-definition/r-transmission.md): the
+  second strategy on its own gearbox, an 8065 whose shift solenoids A-C sit on the I/O expander.
+  Generic additions: the pin kinds `lso_x:<A-D>.<bit>` (an expander output latch bit) and
+  `lsi_x:<A-D>.<bit>` (an expander input line), `[plant.inputs] monitors` (a driver's monitor
+  line through its load, the open-circuit level with none: a solenoid role's load is there only
+  with the gearbox that has it, so a manual car reads its lines open), `tss`/`oss` on HSI pins
+  (a square wave retuned without restarting), and `[plant] vss_pulse_us` (a short road speed
+  pulse resting low). `a4lde.toml` takes EXIT's own gear table (1:213C) as its shift table
+  (INFERENCE: no A4LDE or 4R44E chart was found), the A4LD ratios, and a converter K of 185 at
+  stall from the A4LD's 2550-2950 rpm stall behind the 4.0 (the 4R70W's 140 stalled the BOB as
+  the car crept off in D). `ford-scorpio-24v-auto-1995.toml` links it (3.64 axle). On a 30 %
+  pull from rest in D, EXIT starts in 2nd (an expander switch input, LSI B bit 7, reads active
+  under the loopback: r-transmission.md section 9), shifts 2-3 between 6 and 13 mph and 3-4
+  between 34 and 37 mph (one-second samples),
+  and at 12 % in 4th applies its converter clutch (duty about 0x6F00, plant lock-up 0.93-0.96,
+  no slip) from about 50 mph; in 1 it commands 1st (A and D). Its TSS reading and its filtered
+  road speed follow the plant within 3 %, and no gearbox code is set (tests/exit_trans.rs).
+  Open: the A4LDE's own truth table, converter and clutch duty figures; the switch on LSI B bit
+  7; the purge valve's monitor (P0443 on a drive, LSI D bit 6 or LSI C bit 1, not mapped).

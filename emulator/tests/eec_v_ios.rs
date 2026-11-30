@@ -1553,3 +1553,39 @@ fn p3m_boot_reserves_slots_15_to_0() {
     let cam = &cpu.bus.x65.as_deref().unwrap().cam;
     assert_eq!((cam.reserved(), cam.reserve), (0xFFFF, false));
 }
+
+/// An expander output bit pin (`lso_x`) reads the byte the module last wrote to the LSO register,
+/// where a read of the address gives the inputs; an expander input bit pin (`lsi_x`) reads LSI
+/// as the last refresh shifted it in, and a line the host drives there (a driver's monitor,
+/// `[plant.inputs] monitors`) takes the place of the loopback's bit at the next refresh.
+#[test]
+fn expander_bit_pins_read_the_output_written_and_the_input_driven() {
+    use eec_emu::ledger::{Pin, PinReading};
+    let mut cpu = irq_machine(&[], &[]);
+    let refresh = |cpu: &mut Cpu| {
+        for _ in 0..EXPANDER_REFRESH_STATES {
+            cpu.tick_halted(1);
+        }
+    };
+    cpu.bus.write65(0x15, 0xA1, Space::Data);
+    cpu.bus.write65(0x1D, 0x01, Space::Data);
+    refresh(&mut cpu);
+    let a5 = Pin::parse("lso_x:A.5").unwrap();
+    assert_eq!(a5, Pin::LsoX { reg: 0, bit: 5 });
+    assert_eq!((a5.reading(&cpu.bus), Pin::LsoX { reg: 0, bit: 6 }.reading(&cpu.bus)), (PinReading::Level(true), PinReading::Level(false)));
+    assert!(a5.is_output() && a5.output_on(0, 0, &cpu.bus));
+    assert_eq!(Pin::parse("lso_x:D.0").unwrap().reading(&cpu.bus), PinReading::Level(true));
+    // Under the loopback LSI A is LSO A's low seven bits with bit 7 set: bit 4 reads 0.
+    let a4 = Pin::parse("lsi_x:A.4").unwrap();
+    assert_eq!((a4, a4.is_output()), (Pin::LsiX { reg: 0, bit: 4 }, false));
+    assert_eq!(a4.reading(&cpu.bus), PinReading::Level(false));
+    cpu.bus.x65.as_deref_mut().unwrap().drive_lsi(0, 4, Some(true));
+    assert_eq!(a4.reading(&cpu.bus), PinReading::Level(false), "not before the next refresh");
+    refresh(&mut cpu);
+    assert_eq!(a4.reading(&cpu.bus), PinReading::Level(true));
+    assert_eq!(cpu.bus.read65(0x15, Space::Data), 0xB1, "the other bits stay the loopback's");
+    assert_eq!((a5.to_string(), a4.to_string()), ("lso_x:A.5".to_string(), "lsi_x:A.4".to_string()));
+    for bad in ["lso_x:E.1", "lso_x:A.8", "lsi_x:a.1", "lso_x:A", "lsi_x:0x15.1"] {
+        assert!(Pin::parse(bad).is_err(), "{bad}");
+    }
+}

@@ -729,6 +729,18 @@ src    = "a9l-tables-and-idle.md (Lugtmr blend); ui/src/instruments.rs:475-486 a
 - `reg:0xHHHH` (automatics T3): a byte the module writes below 0x2000 (0x0024-0x1FFF), read as
   0-255 (a pressure control's command, such as a register in the DUCE window; in the device
   window, the byte last written there). A reset clears the device window's bytes and channels.
+- `lso_x:<A-D>.<bit>` (EXIT gearbox, 2026-12-01): bit 0-7 of the byte the module last wrote to
+  the I/O expander's output register A, B, C or D (0x15, 0x17, 0x19, 0x1D). A read of those
+  addresses gives the expander's inputs, so a `port_out` cannot name an expander output; this
+  pin reads the latch (`Ext65::lso_exp`). A level: an on/off output such as a shift solenoid,
+  usable wherever an output pin is (a solenoid role, `follows`, `fpm_follows`, the monitors
+  below). EXIT's shift solenoids A-C are `lso_x:A.5` to `lso_x:A.7` (R61 goes to LSO A every
+  tick, 1:6419-1:6423, the only write of 0x15).
+- `lsi_x:<A-D>.<bit>` (EXIT gearbox): bit 0-7 of the expander's input register A-D as its last
+  refresh shifted it in. An input the plant may drive itself (`[plant.inputs] monitors`): the
+  host's level replaces the input model's bit (the loopback's, or a fixed model's) at the next
+  refresh (`Ext65::drive_lsi`); bits nobody drives keep the model's. On an 8061 it reads low (no
+  expander).
 - The plant's analogue signals (`maf`, `tp`, `ect`, `act`, `ego1`, `ego2`, `vpwr`) take an `ad`
   or an `ext` pin; `isc` may be a `dev` channel.
 
@@ -1005,6 +1017,7 @@ but `fuel_in_sync`, `lugtmr` (RUTH R4), `map`, `boost_duty` and `idle_rpm` (RUTH
 | `pips_per_rev` | field, integer | 4 | FACT (PIPsC 8 per cycle) |
 | `boost_solenoid` (optional; F1, boost plan B2) | field, `v` = a signal id on an `lso`, `hso` or `dco` pin | absent (no solenoid) | T4J1: `"sbs"` (LSO 4, the supercharger bypass), ANTI: `"boost"` (HSO 6, WGCV), FACT |
 | `map_input` (optional; F2, boost plan B4) | field, `v` = a signal id on an `hsi` pin named in `driven_hsi` | absent (the bench's fixed BP wave) | ANTI: `"bp"` (HSI2), FACT |
+| `vss_pulse_us` (optional; EXIT gearbox) | field, `v` = a pulse width 1-10000 µs | absent (a 50 % square wave) | EXIT: 1, INFERENCE/PLACEHOLDER (below) |
 
 - The injector count is the number of `inj1`…`injN` signals, numbered from 1 with no gaps.
 - `injector_cylinders` gives the cylinders each injector signal feeds, in `inj1`…`injN` order
@@ -1065,6 +1078,7 @@ but `fuel_in_sync`, `lugtmr` (RUTH R4), `map`, `boost_duty` and `idle_rpm` (RUTH
 | `states` (optional; RUTH R9) | absent: none | analogue inputs that read one of two levels by a state of the car, `v` an array of `[input signal, state, counts off, counts on]` rows: the input as for `follows`; the state `ac_high_pressure` (the high-pressure switch of the vehicle file's `[ac]` is closed) or `steering` (the driver steers against a load, the engine control `steer`). RUTH's A/C pressure switch and power-steering pressure switch (`r9-inputs.md` sections 9 and 10), INFERENCE for the levels | `held` for those two |
 | `runner` (optional; RUTH R9) | absent: none | the module's side of an engine's switched intake runners, `v` one row `[feedback input signal, output signal, open-line counts]`: the plant moves the engine file's runners (`[induction] runner_kind`, `runner_travel`) after the output and puts the engine's position switch on the input (`runner_feedback_rest`, `runner_feedback_moved`, volts); on an engine with no switch the input rests at the open-line counts (0-1023) | none |
 | `ac_clutch`, `fans` (optional; RUTH R9) | absent: none | the module's A/C clutch output and its cooling-fan outputs, `v` an array of `[output signal, level]` rows (`ac_clutch` one row), the level (0 or 1) at which the clutch is engaged or the fan runs. With the vehicle file's `[ac]` the engaged clutch loads the engine with the compressor and raises the refrigerant's high side, and a running fan cools the condenser | none |
+| `monitors` (optional; EXIT gearbox) | absent: none | digital inputs that read one of the module's output drivers, `v` an array of `[input signal, output signal, on level, open level]` rows: the input a signal on an `lsi_x` pin (or a `port_in` pin outside the DUCE/HLOS window and LSI B) the plant does not drive already; the output a signal on an output pin (as `follows`); the levels 0 or 1. With the driver on (a level, or a duty of at least half) the line reads `on level`, load or none; with it off the load pulls it to the other level, and with no load fitted it rests at `open level`. A load is fitted unless the output's signal name is a solenoid role of the automatics' vocabulary (`ss1`-`ss5`, `ccs`, `tcc`, `epc`) or of the car's transmission file and the car has no such gearbox (a manual car; a gearbox connector unplugged joins this condition). EXIT's shift solenoid monitors (LSI A bits 4, 3, 2, LSI D bit 0) and its converter clutch's (LSI A bit 5): `[[ "ss1_monitor", "ss1", 0, 0 ], ...]`, a low-side driver's line, INFERENCE | the loopback's bit |
 | `switches` (optional; RUTH R9) | absent: none | switch inputs the driver works, `v` an array of `[input signal, control]` rows: the input a signal on a `port_in` pin the plant does not drive already, the control `brake` (on while the pedal is pressed at all) or `ac` (the air-conditioning request, the engine control `ac`). On an 8065 a `port_in` at 0x0017 is a bit of the switch inputs the expander returns in LSI B for the machine's inputs command (`[machine] expander`). The plant has no compressor: `ac` works the switch and nothing else. RUTH's brake and A/C demand bits (`r9-inputs.md` section 6), INFERENCE for the polarity | none |
 
 - **TAR and SCCS are optional** (EDIS E4 S6): ANY1 converts neither (FACT). `tar_counts` is
@@ -1105,6 +1119,13 @@ with no function in that role (RUTH) the plant takes none.
 - **`evr`** is an `lso` bit or a `dco` channel (VET1: DCO 1), `EngineProfile.evr: Pin`.
 - **`vss`** is an `hsi` pin, or (automatics T4) a `cap:` capture the device times
   (`EngineProfile.vss_cap`; "signal.vss on an hsi or cap pin").
+- **`vss_pulse_us`** (EXIT gearbox): the road speed sensor reaches its HSI pin as a pulse this long
+  once a cycle, resting low, in place of a square wave; the plant retunes the train without
+  restarting it as the speed changes (`Periph::retune_hsi_pulse_wave`) and holds the line low
+  while the car stands. For a handler that counts every HSI capture taken while the pin is high
+  (EXIT 1:616E-1:61A2), which needs one such capture per sensor cycle: the shorter the pulse, the
+  rarer an edge of another pin inside it. The bench's `koeo_hsi_low` no longer holds low a speed
+  sensor line (`vss`, `tss`, `oss` on an `hsi` pin) the engine plant drives itself.
 
 **`[plant.transmission]`** (automatics T4, optional): the module's networks under an automatic's
 sensors. The transmission file (`definitions/transmissions/<id>.toml`, named by the vehicle's
@@ -1112,7 +1133,9 @@ sensors. The transmission file (`definitions/transmissions/<id>.toml`, named by 
 roles: each solenoid's role (`ss1`, `ss2`, `tcc`, `epc`, ...: on/off solenoids on level pins such
 as `dev:0xHHHH.C.B`, `lso`, `bidi` or `port_out`; a PWM clutch on `dco`, `dev` or a level pin; a
 pressure control on `reg:`, `dco` or `dev`), and the inputs `range`, `tft` (`ad` or `ext`), `oss`,
-`tss` (`cap:` or `hsi`). Keys, each a field with its label and source:
+`tss` (`cap:` or `hsi`: on a capture the plant sets its frequency, on an HSI pin it drives a
+square wave of the shaft's speed times the file's `pulses_per_rev`, retuned without restarting;
+EXIT's TSS on HSI3). Solenoid roles may be `lso_x` bits. Keys, each a field with its label and source:
 
 | Key | Meaning |
 |---|---|
