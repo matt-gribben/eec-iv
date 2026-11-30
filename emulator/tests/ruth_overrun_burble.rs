@@ -81,6 +81,9 @@ struct Row {
     fired: f64,
     rejects: i64,
     lambda: f64,
+    /// Afterfires in the exhaust in the 0.1 s before this row, and their heat, J.
+    afterfires: u64,
+    afterfire_j: f64,
 }
 
 fn pulses(s: &Session) -> u64 {
@@ -121,13 +124,18 @@ fn lift_off(s: &mut Session) -> (Vec<Row>, f64) {
     routine(s, "throttle 0\n", 5.0);
     let mut rows = Vec::new();
     let mut last = pulses(s);
+    let fired = |s: &Session| s.engine().map_or((0, 0.0), |e| (e.out.afterfires, e.out.afterfire_j));
+    let mut last_af = fired(s);
     for i in 1..=60 {
         s.execute(Command::Run(RunLength::Seconds(0.1))).unwrap();
         let e = s.execute(Command::Engine(Default::default())).unwrap();
         let ign = e.get("ignition").unwrap();
         let l = e.get("lambda").and_then(Value::as_list).unwrap();
         let now = pulses(s);
+        let af = fired(s);
         rows.push(Row {
+            afterfires: af.0 - last_af.0,
+            afterfire_j: af.1 - last_af.1,
             t: f64::from(i) * 0.1,
             rpm: e.get("rpm").and_then(Value::as_f64).unwrap(),
             pulses: now - last,
@@ -138,11 +146,12 @@ fn lift_off(s: &mut Session) -> (Vec<Row>, f64) {
             lambda: l.iter().filter_map(Value::as_f64).sum::<f64>() / l.len() as f64,
         });
         last = now;
+        last_af = af;
     }
     for r in &rows {
         eprintln!(
-            "t {:3.1} s  {:4.0} rpm  pulses {:2}  cut {}  commanded {:6.2}  fired {:6.2}  rejects {}  lambda {:.2}",
-            r.t, r.rpm, r.pulses, r.cut as u8, r.commanded, r.fired, r.rejects, r.lambda
+            "t {:3.1} s  {:4.0} rpm  pulses {:2}  cut {}  commanded {:6.2}  fired {:6.2}  rejects {}  lambda {:.2}  afterfires {} ({:.0} J)",
+            r.t, r.rpm, r.pulses, r.cut as u8, r.commanded, r.fired, r.rejects, r.lambda, r.afterfires, r.afterfire_j
         );
     }
     (rows, cylinders)
@@ -230,6 +239,9 @@ fn stock_ruth_cuts_the_fuel_soon_after_the_throttle_closes() {
     assert!(full.iter().all(|r| r.fired > -1.0), "stock fires no later than TDC on a full fuelling: {full:?}");
     assert!(full.len() <= 16, "all six fuelled for {} rows of 0.1 s", full.len());
     assert!(rows[0].pulses as f64 >= 0.9 * full_rate(&rows[0], cyl) && rows[0].fired > 20.0, "{:?}", rows[0]);
+    // The exhaust (r16 section 7): the tip-out's rich, misfiring charges (the port film released
+    // as the manifold empties, λ about 0.5) light in the pipe at the lift-off.
+    assert!(rows.iter().filter(|r| r.t <= 0.2).map(|r| r.afterfires).sum::<u64>() >= 1, "the lift-off pops: {rows:?}");
     let (mil, p) = scan(&mut s);
     eprintln!("stock: MIL bit and stored count {mil:02X}, pending {p:04X?}");
     coast_down(&mut s);
@@ -260,9 +272,48 @@ fn remapped_ruth_burbles_on_the_overrun_then_cuts() {
         assert_eq!(r.rejects, rejects, "no SAW rejected at {:.1} s", r.t);
         assert!((0.85..1.15).contains(&r.lambda), "the loop holds the mixture: {:.2} at {:.1} s", r.lambda, r.t);
     }
+    // The exhaust (r16 section 7.4): the lift-off pops as stock does; in the window nothing is
+    // left to light. The loop holds λ about 1 and at 9 degrees ATDC the cycle burns about 98 % of
+    // each charge before EVO, so each slug is burned gas with a trace of fuel and no oxygen; nor
+    // in the ramp after it, where the cut cylinders' film vapour is far under the lean limit.
+    // A rich overrun (not this remap: the closed-throttle open loop is untraced) is what would
+    // leave fuel to meet air.
+    assert!(rows.iter().filter(|r| r.t <= 0.2).map(|r| r.afterfires).sum::<u64>() >= 1, "the lift-off pops: {rows:?}");
+    assert_eq!(rows.iter().filter(|r| r.t >= 0.3).map(|r| r.afterfires).sum::<u64>(), 0, "nothing lights in the window or the ramp: {rows:?}");
     let (mil, p) = scan(&mut s);
     eprintln!("remapped: MIL bit and stored count {mil:02X}, pending {p:04X?}");
     assert_eq!(mil, 0, "no MIL and no stored code");
     assert!(!p.iter().any(|c| (0x0300..=0x0306).contains(c)), "no misfire code from the late spark: {p:04X?}");
     coast_down(&mut s);
+}
+
+/// The remap as its own image, for the UI and other tools: RUTH.bin with the patch file applied
+/// by the session (the edits, then the checksum word), written out in RUTH.bin's own layout
+/// (`Session::current_image`). The saved bin is that image byte for byte (`EEC_WRITE_GOLDEN=1`
+/// writes it), differs from RUTH.bin only at the patch's addresses, and loads as RUTH's strategy
+/// with the remap's bytes in place.
+#[test]
+fn the_remapped_image_is_saved_as_its_own_bin() {
+    let Some(mut s) = ruth() else { return };
+    apply_patch(&mut s);
+    let got = s.current_image().unwrap();
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../research/09-calibrations/ATAFF/tunes/RUTH-overrun-burble.bin");
+    if std::env::var_os("EEC_WRITE_GOLDEN").is_some() {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, &got).unwrap();
+    }
+    let saved = std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    assert!(saved == got, "the saved bin is the patched image");
+    let stock = common::required("ATAFF/roms/RUTH.bin").unwrap();
+    assert_eq!(saved.len(), stock.len());
+    let changed = saved.iter().zip(&stock).filter(|(a, b)| a != b).count();
+    assert!((1..=32).contains(&changed), "only the patch's bytes and the checksum word differ: {changed}");
+    // Loaded fresh, it is RUTH's strategy with the remap in place.
+    let mut t = Session::with_registry(common::library().clone());
+    t.execute(Command::Load { path: "RUTH-overrun-burble.bin".into(), image: saved, layout: None }).unwrap();
+    let r = t.execute(Command::Read { addr: Addr::parse("1:0x34B5").unwrap(), len: 1 }).unwrap();
+    let Some(Value::List(b)) = r.get("bytes") else { panic!("{r:?}") };
+    assert_eq!(b[0].as_f64(), Some(16.0), "the 2 s window");
+    t.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    assert!(t.engine().is_some(), "RUTH's ledger applies: the engine plant runs it");
 }
