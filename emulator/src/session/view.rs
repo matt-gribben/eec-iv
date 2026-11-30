@@ -61,6 +61,9 @@ pub(super) struct PreviewState {
     pub seen: Option<(String, u64)>,
     /// Counts the preview's changes (a front end rebuilds what the naming feeds when it moves).
     pub generation: u64,
+    /// The preview names the loaded image: worked out when the preview or the image changes
+    /// (it hashes the image when the draft marks a member `definition_differs`).
+    pub applies: bool,
 }
 
 /// A table's column count and where it came from.
@@ -81,31 +84,39 @@ pub struct ColumnGuess {
 impl Session {
     /// Loads the draft again for the preview when it changed (a draft that does not load keeps
     /// the last preview that did); drops the preview when it is off or the draft is closed.
-    pub(super) fn sync_preview(&mut self) {
+    pub(super) fn sync_preview(&mut self, image_changed: bool) {
         let Some(d) = self.draft.as_deref().filter(|_| self.preview.on) else {
             if self.preview.preview.take().is_some() {
                 self.preview.generation += 1;
             }
             self.preview.seen = None;
+            self.preview.applies = false;
             return;
         };
         let now = (d.source.clone(), d.generation());
-        if self.preview.seen.as_ref() == Some(&now) {
+        if self.preview.seen.as_ref() == Some(&now) && !image_changed {
             return;
         }
-        if let Ok(l) = d.ledger() {
-            let definition = l.preview_definition();
-            self.preview.preview = Some(Arc::new(Preview { ledger: l, definition }));
-            self.preview.generation += 1;
+        if self.preview.seen.as_ref() != Some(&now) {
+            if let Ok(l) = d.ledger() {
+                let definition = l.preview_definition();
+                self.preview.preview = Some(Arc::new(Preview { ledger: l, definition }));
+            }
+            self.preview.seen = Some(now);
         }
-        self.preview.seen = Some(now);
+        self.preview.applies = match (self.preview.preview.as_deref(), self.loaded.as_ref()) {
+            (Some(p), Some(l)) => {
+                let img = &l.image;
+                img.identity.key() == p.ledger.key && !p.ledger.marks_definition_differs(&img.bytes, &img.identity.calibration.to_string())
+            }
+            _ => false,
+        };
+        self.preview.generation += 1;
     }
 
     /// The draft's preview, while it is on and names the loaded image.
     pub fn preview(&self) -> Option<&Preview> {
-        let p = self.preview.preview.as_deref()?;
-        let img = &self.loaded.as_ref()?.image;
-        (img.identity.key() == p.ledger.key && !p.ledger.marks_definition_differs(&img.bytes, &img.identity.calibration.to_string())).then_some(p)
+        self.preview.preview.as_deref().filter(|_| self.preview.applies && self.loaded.is_some())
     }
 
     /// Whether the preview is on (whether or not it names the loaded image).
@@ -160,7 +171,7 @@ impl Session {
     pub(super) fn draft_text(&mut self, text: &str) -> Response {
         let d = self.draft.as_mut().ok_or(authoring::NO_DRAFT)?;
         let changed = d.set_text(text)?;
-        self.sync_preview();
+        self.sync_preview(false);
         let d = self.draft_ref()?;
         let problems: Vec<Value> = d.check_text(&d.text()).iter().map(|p| map([("line", p.line.into()), ("field", p.field.clone().into()), ("reason", p.reason.clone().into())])).collect();
         let mut v = d.status();
@@ -177,7 +188,7 @@ impl Session {
         check(!on || self.draft.is_some(), || authoring::NO_DRAFT.into())?;
         self.preview.on = on;
         self.preview.seen = None;
-        self.sync_preview();
+        self.sync_preview(false);
         Ok(self.preview_value())
     }
 

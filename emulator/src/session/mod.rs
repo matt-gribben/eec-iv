@@ -627,7 +627,7 @@ impl Session {
         let rebuilds = matches!(cmd, Command::Load { .. } | Command::Reset | Command::KeyCycle | Command::Restore { .. });
         let r = self.dispatch(cmd);
         // A draft edit (any of the draft commands) shows in the preview at once.
-        self.sync_preview();
+        self.sync_preview(false);
         if rebuilds && r.is_ok() {
             self.debug.machine_changed();
         }
@@ -961,6 +961,15 @@ impl Session {
     /// index and may write a ledger beside the ROM). `find` returns what the lookup found and the
     /// strategy to use (a ledger held in memory where the lookup's folder cannot be written).
     pub fn load_found(&mut self, path: String, bytes: Vec<u8>, layout: Option<BankLayout>, find: impl FnOnce(&[u8], &identity::Identity) -> (library::Located, Option<Strategy>)) -> Response {
+        let r = self.load_found_inner(path, bytes, layout, find);
+        // A draft kept across the load previews the new image only if it is of its strategy.
+        if r.is_ok() {
+            self.sync_preview(true);
+        }
+        r
+    }
+
+    fn load_found_inner(&mut self, path: String, bytes: Vec<u8>, layout: Option<BankLayout>, find: impl FnOnce(&[u8], &identity::Identity) -> (library::Located, Option<Strategy>)) -> Response {
         let name = path.rsplit(['/', '\\']).next().filter(|n| !n.is_empty()).unwrap_or(&path).to_string();
         check(!bytes.is_empty(), || "the image is empty".into())?;
         // A dump whose bank order detection cannot find loads with the order a ledger's member

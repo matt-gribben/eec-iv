@@ -168,3 +168,29 @@ fn ruth_bank_one_tables_view_and_preview_in_bank_one() {
     let r = s.execute(Command::Inspect { addr: at }).unwrap();
     assert!(format!("{r:?}").contains(&format!("table.{}\"", t.id)) || format!("{r:?}").contains(&format!("table.{})", t.id)), "back to the verified ledger: {r:?}");
 }
+
+/// The draft is kept across loads: its preview names only an image of its strategy, and names it
+/// again when one is loaded back.
+#[test]
+fn a_preview_follows_the_draft_across_loads() {
+    let Some(mut s) = load("CZAW0-e708e5b1/roms/T4J1.BIN") else { return };
+    let t4j1 = common::required("CZAW0-e708e5b1/roms/T4J1.BIN").unwrap();
+    let a9l = common::a9l_image().unwrap();
+    s.execute(Command::DraftOpen { path: None }).unwrap();
+    s.execute(Command::DraftPreview { on: true }).unwrap();
+    let ledger = common::library().ledgers.iter().find(|l| l.strategy == "CZAW0-e708e5b1").unwrap();
+    let full = std::fs::read_to_string(&ledger.source).unwrap();
+    // A renamed definition, so the preview's is told from the verified one.
+    let old = ledger.name.as_deref().unwrap();
+    let at = full.find(&format!("\"{old}\"")).expect("the name in the file");
+    let renamed = format!("{}\"T4J1 draft\"{}", &full[..at], &full[at + old.len() + 2..]);
+    s.execute(Command::DraftText { text: renamed }).unwrap();
+    let name = |s: &mut Session| s.execute(Command::Definition).unwrap().get("name").and_then(Value::as_str).map(str::to_string);
+    assert_eq!(name(&mut s).as_deref(), Some("T4J1 draft"));
+    s.execute(Command::Load { path: "A9L.bin".into(), image: a9l, layout: None }).unwrap();
+    let v = s.execute(Command::DraftPreview { on: true }).unwrap();
+    assert_eq!(v.get("applies").and_then(Value::as_bool), Some(false), "{v:?}");
+    assert_eq!(name(&mut s).as_deref(), common::gufb().name.as_deref(), "another strategy: the verified ledger");
+    s.execute(Command::Load { path: "T4J1.BIN".into(), image: t4j1, layout: None }).unwrap();
+    assert_eq!(name(&mut s).as_deref(), Some("T4J1 draft"), "the draft's strategy again");
+}
