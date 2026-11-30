@@ -4688,3 +4688,8 @@ families = { v = ["ford-eec-iv-2digit"], label = "FACT", src = "research/06-diag
 [codes.text]
 "81" = { v = "Air management 2 (AM2) circuit failure", label = "INFERENCE", src = "research/05-hardware-io/hsi-koeo-research/sto-format.md section 3.1: A9L's 81 test toggles R47 bit 4, which the A9L listing names AM2; GUFB 26-18 agrees (OC1 = AM2 -> 81); GUFB 30-3 says AM1 (conflict, hsi-sti-sto.md C21). research/06-diagnostics/code-descriptions.md section 8" }
 "82" = { v = "Air management 1 (AM1) circuit failure", label = "INFERENCE", src = "as 81: R47 bit 3, the listing's AM1. research/06-diagnostics/code-descriptions.md section 8" }
+
+[checksum]
+fix   = "0x200A"
+label = "FACT"
+src   = "research/08-emulator-notes/checksum-fix-words.md (GUFB): Do_Csum 0x7844 sums the words of 0x2000-0x9FFE from its table at 0x786A and saves code 15 unless the sum is 0; 0x200A is a header word inside it that no instruction reads (xrefs) and only Do_Csum reads at run time (read heat over KOEO, start, run, WOT, KOER); it alone differs between A9L and A9L2"

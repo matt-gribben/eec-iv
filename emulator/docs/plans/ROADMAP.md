@@ -156,6 +156,9 @@ Everything below is on `main`, except where marked.
    - the virtual dyno: power runs, torque and power graphs, A/B compare (`dyno.md`, re-baselined
      2026-11-28; D1 with D3, then D4; owner decisions 5 and 11-15 in its §10 before D1);
    - the ghost-cam patch lab (`ghost-cam-patch-lab.md`);
+   - **Workspace tabs** (`workspace-tabs.md`, owner 2026-11-30): the main window's tab strip
+     (Emulator, Instruments, Tables, Curves, Constants, Edits, Hex, Authoring), each tab
+     torn off into its own window by a drag. W1-W3, before the editor's CE1.
    - **The calibration editor** (`constants-editor.md`, written 2026-11-30 with Fable's design,
      owner decisions D1-D10 taken): edit any value (constants, flags, tables, curves, raw bytes)
      on the running module, and File > Save / Save As… for the edited image. CE0 (the core edit

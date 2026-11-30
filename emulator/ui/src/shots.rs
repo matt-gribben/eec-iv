@@ -152,7 +152,17 @@ impl Session {
         self.app(|a, window, cx| a.run_for(Duration::from_secs_f64(secs), window, cx));
     }
 
+    /// Brings the Emulator tab forward (workspace-tabs.md W1): the main-panel helpers below act on
+    /// its panels, wherever the last step left the tab strip.
+    fn emulator(&mut self) {
+        if self.app(|a, _, _| a.view) != crate::app::ViewTab::Emulator {
+            self.app(|a, _, cx| a.select_view(crate::app::ViewTab::Emulator, cx));
+            self.cx.run_until_parked();
+        }
+    }
+
     fn tab(&mut self, tab: BottomTab) {
+        self.emulator();
         self.app(|a, _, cx| {
             a.select_tab(tab);
             cx.notify();
@@ -182,6 +192,7 @@ impl Session {
     /// Scroll-wheel `lines` (negative scrolls the content up, as the wheel moving down) over the
     /// middle of the probed panel `panel`, `dy` points below its centre.
     fn scroll(&mut self, panel: &'static str, dy: f32, lines: f32) {
+        self.emulator();
         let b = self.draw(self.main);
         let [x, y, w, h] = *b.get(panel).unwrap_or_else(|| panic!("no panel {panel}"));
         let at = point(px(x as f32 + w as f32 / 2.), px(y as f32 + h as f32 / 2. + dy));
@@ -196,6 +207,7 @@ impl Session {
 
     /// The centre of the probed box `name` in the main window.
     fn centre(&mut self, name: &'static str) -> (f32, f32) {
+        self.emulator();
         let main = self.main;
         self.centre_in(main, name)
     }
@@ -296,6 +308,7 @@ impl Session {
 
     /// The centre of segment `i` (each `seg_w` wide) of the segmented control probed as `probe`.
     fn segment_centre(&mut self, probe: &'static str, i: usize, seg_w: f32) -> (f32, f32) {
+        self.emulator();
         let b = self.draw(self.main);
         let [x, y, _, h] = *b.get(probe).unwrap_or_else(|| panic!("no probe {probe}"));
         (x as f32 + seg_w * i as f32 + seg_w / 2., y as f32 + h as f32 / 2.)
@@ -367,20 +380,47 @@ impl Session {
     }
 
     fn shot_main(&mut self, out: &mut Out, name: &str) {
+        self.emulator();
         let main = self.main;
         self.shot(out, name, main);
     }
 
-    /// The Instruments window, opened as the toolbar button opens it.
+    /// The Instruments tab, shown as its tab (or Cmd-I) shows it.
+    /// The Instruments tab, shown in the main window (workspace-tabs.md W1): the main window's
+    /// handle and the tab's view, built on the draw after the tab is selected.
     fn instruments(&mut self) -> (AnyWindowHandle, Entity<Instruments>) {
         self.app(|a, _, cx| a.open_instruments(cx));
-        let win = self.app(|a, _, _| a.instruments_window()).expect("Instruments opened");
-        let view = self.cx.update_window(win, |_, w, cx| gpui_kit::base::Root::read(w, cx).view().clone().downcast::<Instruments>()).expect("window").expect("Instruments view");
-        (win, view)
+        self.cx.run_until_parked();
+        let _ = self.draw(self.main);
+        self.cx.run_until_parked();
+        let view = self.app(|a, _, _| a.instruments_view()).expect("the Instruments tab's view");
+        (self.main, view)
     }
 
+    /// The Tables or Curves tab, shown in the main window (workspace-tabs.md W3), and its view.
+    fn ins_tab(&mut self, t: crate::app::ViewTab) -> Entity<Instruments> {
+        self.app(|a, _, cx| a.select_view(t, cx));
+        self.cx.run_until_parked();
+        let _ = self.draw(self.main);
+        self.cx.run_until_parked();
+        self.app(|a, _, _| a.views.instruments_of(t).and_then(|v| v.clone())).expect("the tab's view")
+    }
+
+    /// Shows Instruments' tab `tab` (0 Dashboard, 1 Tables, 2 Curves) with these picks, as the
+    /// clicks would. Tables and Curves are tabs of the main window of their own (W3): they show
+    /// there, the table pick in Tables and the curve pick in Curves.
     fn show(&mut self, win: AnyWindowHandle, view: &Entity<Instruments>, tab: usize, table: Pick, func: Pick, afr: bool) {
-        let view = view.clone();
+        use crate::app::ViewTab;
+        let (view, table, func) = match tab {
+            1 => (self.ins_tab(ViewTab::Tables), table, Pick::Default),
+            2 => (self.ins_tab(ViewTab::Curves), Pick::Default, func),
+            _ => {
+                if win == self.main {
+                    self.app(|a, _, cx| a.select_view(ViewTab::Instruments, cx));
+                }
+                (view.clone(), table, func)
+            }
+        };
         self.cx.update_window(win, |_, _, cx| view.update(cx, |v, cx| v.show(tab, table, func, afr, cx))).expect("Instruments");
         self.run(1.0);
     }
@@ -568,9 +608,10 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
     s.show(win, &ins, 1, Pick::Named("Open-loop fuel (λ)"), Pick::Named("Closed-throttle spark vs RPM"), true);
     s.shot(out, "21-tables-live-afr", win);
     // The same table as a 3-D surface, then back to the grid for the shots after.
-    s.cx.update_window(win, |_, _, cx| ins.update(cx, |v, cx| v.show_3d(true, cx))).expect("Instruments");
+    let tables = s.ins_tab(crate::app::ViewTab::Tables);
+    s.cx.update_window(win, |_, _, cx| tables.update(cx, |v, cx| v.show_3d(true, cx))).expect("Tables");
     s.shot(out, "151-tables-3d", win);
-    s.cx.update_window(win, |_, _, cx| ins.update(cx, |v, cx| v.show_3d(false, cx))).expect("Instruments");
+    s.cx.update_window(win, |_, _, cx| tables.update(cx, |v, cx| v.show_3d(false, cx))).expect("Tables");
     s.show(win, &ins, 1, Pick::FirstUndefined, Pick::Named("Closed-throttle spark vs RPM"), true);
     s.shot(out, "22-tables-found", win);
     copy_details_checks(&mut s, out, win, &ins);
@@ -633,7 +674,7 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
     s.cx.update_window(s.main, |_, w, cx| w.dispatch_action(Box::new(crate::app::OpenInstruments), cx)).expect("main window");
     s.cx.update_window(s.main, |_, w, cx| w.dispatch_action(Box::new(crate::app::ResetMachine), cx)).expect("main window");
     s.cx.run_until_parked();
-    assert!(s.app(|a, _, _| a.instruments_window().is_none() && !a.has_rom() && a.banner.is_some()), "a shortcut acted with no ROM");
+    assert!(s.app(|a, _, _| a.view == crate::app::ViewTab::Emulator && !a.has_rom() && a.banner.is_some()), "a shortcut acted with no ROM");
     // Tooltips that show the real key binding.
     let at = s.centre("@tb-open");
     s.hover(at); // Open ROM
@@ -696,6 +737,221 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
     anti_boost(kind, out);
     faults_tab(kind, rom, out);
     clusters(kind, rom, out);
+    view_tabs(kind, rom, out);
+    torn_tabs(kind, rom, out);
+    constants_and_edits(kind, rom, out);
+}
+
+/// The calibration editor CE1 (constants-editor.md): on A9L, the Constants tab stores a value
+/// typed in its units, rounded to what the bytes hold and read back (183); the Edits tab lists the
+/// change by its entry (184); Revert all puts the image back, and Undo takes the revert back.
+fn constants_and_edits(kind: ThemeKind, rom: &Path, out: &mut Out) {
+    use crate::app::ViewTab;
+    let mut s = Session::launch(kind, rom);
+    run_paused(&mut s, 2.0);
+    let main = s.main;
+    s.app(|a, _, cx| a.select_view(ViewTab::Constants, cx));
+    s.cx.run_until_parked();
+    s.draw(main);
+    s.cx.run_until_parked();
+    let view = s.app(|a, _, _| a.views.constants.clone()).expect("the Constants tab's view");
+    s.draw(main);
+    let row = |s: &mut Session, key: &str| {
+        let view = view.clone();
+        s.cx.update(|cx| view.read(cx).rows().iter().find(|r| format!("{}#{}", r.entry, r.index.unwrap_or(0)) == key).cloned()).expect(key)
+    };
+    let before = row(&mut s, "scalar.ct_spark_add#0");
+    assert!(before.locked.is_none() && before.was.is_none(), "{before:?}");
+    s.cx
+        .update_window(main, |_, w, cx| {
+            view.update(cx, |v, cx| {
+                v.select("scalar.ct_spark_add#0".into(), w, cx);
+                v.type_value("-3.6", w, cx);
+                v.apply(w, cx);
+            })
+        })
+        .expect("main");
+    s.cx.run_until_parked();
+    let after = row(&mut s, "scalar.ct_spark_add#0");
+    assert_eq!((after.value, after.was), (Some(-3.5), before.value), "stored as the nearest x0.25 and read back");
+    assert!(row(&mut s, "scalar.pump_timeout#0").locked.is_some(), "a constant inside the code is locked");
+    s.draw(main);
+    s.shot(out, "183-constants-edited", main);
+    // The Edits tab lists it by its entry.
+    s.app(|a, _, cx| a.select_view(ViewTab::Edits, cx));
+    s.cx.run_until_parked();
+    s.draw(main);
+    s.cx.run_until_parked();
+    let edits = s.app(|a, _, _| a.views.edits.clone()).expect("the Edits tab's view");
+    s.draw(main);
+    let entries = |s: &mut Session| {
+        let e = edits.clone();
+        s.cx.update(|cx| e.read(cx).rows().iter().map(|r| r.entry.clone().unwrap_or_default()).collect::<Vec<_>>())
+    };
+    assert_eq!(entries(&mut s), vec!["scalar.ct_spark_add".to_string()]);
+    s.shot(out, "184-edits", main);
+    // Revert all, then Undo the revert.
+    s.cx.update_window(main, |_, _, cx| edits.update(cx, |v, cx| v.revert_all(cx))).expect("main");
+    s.draw(main);
+    assert!(entries(&mut s).is_empty(), "reverted");
+    s.app(|a, _, _| a.machine.undo_edits(Some(1)).map(|_| ())).expect("undo");
+    s.draw(main);
+    s.draw(main);
+    assert_eq!(entries(&mut s), vec!["scalar.ct_spark_add".to_string()], "the revert undone");
+    // CE2: the edit marks the image unsaved (the title, the Edits tab's count); a save with the
+    // checksum fixed clears them and makes the file the image's; an undo marks it unsaved again.
+    assert!(s.app(|a, _, _| a.unsaved_now()), "edited");
+    assert_eq!(s.app(|a, _, _| a.net_count()), 1);
+    let name = s.app(|a, _, _| a.machine.rom().map(|r| r.name.clone())).expect("a ROM");
+    assert_eq!(crate::app::window_title(Some(&name), true), format!("{name}, edited"));
+    let dir = std::env::temp_dir().join(format!("eec-shots-save-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("scratch folder");
+    let tuned = format!("tuned-{name}");
+    let file = dir.join(&tuned);
+    assert!(s.app(|a, _, _| a.write_save(&file, true)), "saved");
+    s.draw(main);
+    assert!(s.app(|a, _, _| !a.unsaved_now() && a.net_count() == 0), "saved: nothing differs from the file");
+    assert_eq!(s.app(|a, _, _| a.machine.rom().map(|r| r.name.clone())), Some(tuned.clone()), "the file is the image's");
+    assert!(entries(&mut s).is_empty(), "the Edits tab measures from the file");
+    let saved = std::fs::read(&file).expect("the saved file");
+    let stock = std::fs::read(rom).expect("the ROM");
+    assert_eq!(saved.len(), stock.len());
+    let words = |b: &[u8]| (0..0x8000).step_by(2).fold(0u16, |acc, i| acc.wrapping_add(u16::from_le_bytes([b[i], b[i + 1]])));
+    assert_eq!(words(&saved), 0, "the checksum balanced at the strategy's word");
+    s.app(|a, _, _| a.machine.undo_edits(Some(1)).map(|_| ())).expect("undo the fix");
+    s.draw(main);
+    assert!(s.app(|a, _, _| a.unsaved_now()), "an undo after the save differs from the file");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Workspace tabs W2 (workspace-tabs.md): a tab torn off into its own window keeps what was
+/// chosen in it (182, the Tables tab), the settings keep the window, Window > Dock and Cmd-W dock it back with its
+/// state, the strip reorders, and a drag of a tab onto the content tears it off.
+fn torn_tabs(kind: ThemeKind, rom: &Path, out: &mut Out) {
+    use crate::app::ViewTab;
+    use crate::torn_window::{TornView, TornWindow};
+    let mut s = Session::launch(kind, rom);
+    run_paused(&mut s, 2.0);
+    let (main, ins) = s.instruments();
+    s.show(main, &ins, 1, Pick::Named("Open-loop fuel (λ)"), Pick::Default, true);
+    let tables = s.ins_tab(ViewTab::Tables);
+    let row = s.cx.update_window(main, |_, _, cx| tables.read(cx).table_row(cx)).expect("main");
+    drop(tables);
+    let windows = s.cx.update(|cx| cx.windows().len());
+    s.app(|a, _, cx| a.tear_off(ViewTab::Tables, None, cx));
+    s.cx.run_until_parked();
+    s.run(1.0);
+    let torn = s.app(|a, _, _| a.torn.first().copied()).expect("Tables torn off");
+    assert_eq!((torn.tab, s.cx.update(|cx| cx.windows().len())), (ViewTab::Tables, windows + 1), "a window of its own");
+    assert!(s.app(|a, _, _| !a.docked_tabs().contains(&ViewTab::Tables) && a.view != ViewTab::Tables), "the tab left the strip");
+    assert_eq!(s.app(|a, _, _| a.settings.torn.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>()), vec!["Tables".to_string()], "the settings keep the window");
+    let torn_view = |s: &mut Session| {
+        s.cx.update_window(torn.window, |_, w, cx| gpui_kit::base::Root::read(w, cx).view().clone().downcast::<TornWindow>()).expect("window").expect("torn view")
+    };
+    let tv = torn_view(&mut s);
+    let ins2 = s.cx.update(|cx| match tv.read(cx).view() {
+        TornView::Instruments(v) => v.clone(),
+        _ => panic!("Tables in the window"),
+    });
+    assert_eq!(s.cx.update_window(torn.window, |_, _, cx| ins2.read(cx).table_row(cx)).expect("torn"), row, "the table chosen came with it");
+    let b = s.draw(torn.window);
+    assert!(b.contains_key("torn-line") && b.contains_key("torn-run-chip") && b.contains_key("torn-body"), "Dock and the transport above the view");
+    s.shot(out, "182-torn-tables", torn.window);
+    // The strip reorders by a drop: Authoring before Hex.
+    s.app(|a, _, cx| a.move_tab(ViewTab::Authoring, ViewTab::Hex, cx));
+    assert_eq!(s.app(|a, _, _| a.docked_tabs()), vec![ViewTab::Emulator, ViewTab::Instruments, ViewTab::Curves, ViewTab::Constants, ViewTab::Edits, ViewTab::Authoring, ViewTab::Hex]);
+    // Window > Dock Tables: the window closes, the tab is back and shown, with its table.
+    // (The views are let go first: the torn-off view docks when it is released.)
+    drop((tv, ins2));
+    let i = ViewTab::ALL.iter().position(|&t| t == ViewTab::Tables).expect("listed");
+    s.cx.update_window(main, |_, w, cx| w.dispatch_action(Box::new(crate::app::DockTab(i)), cx)).expect("main window");
+    s.cx.run_until_parked();
+    s.draw(main);
+    s.cx.run_until_parked();
+    assert_eq!((s.cx.update(|cx| cx.windows().len()), s.app(|a, _, _| (a.torn.len(), a.view))), (windows, (0, ViewTab::Tables)), "docked back and shown");
+    assert!(s.app(|a, _, _| a.settings.torn.is_empty()), "the settings drop the window");
+    let ins3 = s.ins_tab(ViewTab::Tables);
+    assert_eq!(s.cx.update_window(main, |_, _, cx| ins3.read(cx).table_row(cx)).expect("main"), row, "and its table with it");
+    // Cmd-W in a torn-off window docks it too.
+    s.app(|a, _, cx| a.tear_off(ViewTab::Hex, None, cx));
+    s.cx.run_until_parked();
+    let hex = s.app(|a, _, _| a.torn.first().map(|x| x.window)).expect("Hex torn off");
+    s.draw(hex);
+    s.key(hex, "cmd-w");
+    s.cx.run_until_parked();
+    assert_eq!(s.app(|a, _, _| (a.torn.len(), a.view)), (0, ViewTab::Hex), "Cmd-W docked Hex");
+    // A drag of the Instruments tab onto the content tears it off at the release point.
+    let from = s.centre_in(main, ViewTab::Instruments.probe());
+    let to = s.centre_in(main, "view-body");
+    let (p0, p1) = (point(px(from.0), px(from.1)), point(px(to.0), px(to.1)));
+    let events = [
+        MouseMoveEvent { position: p0, pressed_button: None, modifiers: Modifiers::default() }.to_platform_input(),
+        MouseDownEvent { button: MouseButton::Left, position: p0, modifiers: Modifiers::default(), click_count: 1, first_mouse: false }.to_platform_input(),
+        MouseMoveEvent { position: point(p0.x, p0.y + px(20.)), pressed_button: Some(MouseButton::Left), modifiers: Modifiers::default() }.to_platform_input(),
+        MouseMoveEvent { position: p1, pressed_button: Some(MouseButton::Left), modifiers: Modifiers::default() }.to_platform_input(),
+        MouseUpEvent { button: MouseButton::Left, position: p1, modifiers: Modifiers::default(), click_count: 1 }.to_platform_input(),
+    ];
+    for ev in events {
+        s.draw(main);
+        s.cx.update_window(main, |_, w, cx| {
+            w.dispatch_event(ev, cx);
+        })
+        .expect("main window");
+        s.cx.run_until_parked();
+    }
+    s.cx.run_until_parked();
+    assert_eq!(s.app(|a, _, _| a.torn.iter().map(|x| x.tab).collect::<Vec<_>>()), vec![ViewTab::Instruments], "the drag tore Instruments off");
+    // Quit with it torn off: the next launch opens it again, where it was.
+    let kept = s.app(|a, _, _| a.settings.torn.clone());
+    crate::app::set_quitting();
+    drop(s);
+    crate::app::clear_quitting();
+    let mut s = Session::relaunch(kind, rom);
+    run_paused(&mut s, 1.0);
+    s.cx.run_until_parked();
+    let main = s.main;
+    assert_eq!(s.app(|a, _, _| (a.torn.iter().map(|x| x.tab).collect::<Vec<_>>(), a.settings.torn.clone())), (vec![ViewTab::Instruments], kept), "the next launch re-opens it");
+    // Docked again so the settings end as they began.
+    let i = ViewTab::ALL.iter().position(|&t| t == ViewTab::Instruments).expect("listed");
+    s.cx.update_window(main, |_, w, cx| w.dispatch_action(Box::new(crate::app::DockTab(i)), cx)).expect("main window");
+    s.cx.run_until_parked();
+    assert!(s.app(|a, _, _| a.torn.is_empty() && a.settings.torn.is_empty()), "Window > Dock docked it");
+    s.app(|a, _, cx| a.move_tab(ViewTab::Hex, ViewTab::Authoring, cx));
+}
+
+/// Workspace tabs W1 (workspace-tabs.md): Hex and Authoring are tabs of the main window (180,
+/// 181), their shortcuts select them and open no window, a bottom-panel item of the View menu
+/// brings the Emulator back, and with no ROM the tabs cannot be selected.
+fn view_tabs(kind: ThemeKind, rom: &Path, out: &mut Out) {
+    use crate::app::ViewTab;
+    let mut s = Session::launch(kind, rom);
+    run_paused(&mut s, 2.0);
+    let windows = s.cx.update(|cx| cx.windows().len());
+    let main = s.main;
+    for (action, tab, name) in [(Box::new(crate::app::OpenHex) as Box<dyn Action>, ViewTab::Hex, "180-tab-hex"), (Box::new(crate::app::OpenAuthoring), ViewTab::Authoring, "181-tab-authoring")] {
+        s.cx.update_window(main, |_, w, cx| w.dispatch_action(action, cx)).expect("main window");
+        s.cx.run_until_parked();
+        s.draw(main);
+        s.cx.run_until_parked();
+        s.run(1.0);
+        assert_eq!(s.app(|a, _, _| a.view), tab, "{name}: the shortcut selects the tab");
+        let b = s.draw(main);
+        assert!(b.contains_key("view-tabs") && b.contains_key("view-body") && !b.contains_key("cpu"), "{name}: the strip and the tab's view, not the Emulator's panels");
+        s.shot(out, name, main);
+    }
+    assert!(s.app(|a, _, _| a.views.hex.is_some() && a.views.authoring.is_some()), "each view built once, kept");
+    assert_eq!(s.cx.update(|cx| cx.windows().len()), windows, "no window opened");
+    s.cx.update_window(main, |_, w, cx| w.dispatch_action(Box::new(crate::app::ShowMemory), cx)).expect("main window");
+    s.cx.run_until_parked();
+    assert_eq!(s.app(|a, _, _| (a.view, a.tab)), (ViewTab::Emulator, BottomTab::Memory), "View > Memory brings the Emulator back");
+    drop(s);
+    let mut s = Session::launch(kind, Path::new("/nonexistent/rom.bin"));
+    let main = s.main;
+    for action in [Box::new(crate::app::OpenHex) as Box<dyn Action>, Box::new(crate::app::OpenAuthoring), Box::new(crate::app::OpenInstruments)] {
+        s.cx.update_window(main, |_, w, cx| w.dispatch_action(action, cx)).expect("main window");
+    }
+    s.cx.run_until_parked();
+    assert_eq!(s.app(|a, _, _| a.view), ViewTab::Emulator, "with no ROM no tab but the Emulator is selected");
 }
 
 /// The Faults tab (faults plan F2) on the main ROM, the engine idling hot.
@@ -1123,8 +1379,9 @@ fn instruments_checks(s: &mut Session, win: AnyWindowHandle, ins: &Entity<Instru
     let ([_, ly, lw, lh], [_, by, bw, _]) = (b["dash-lamps"], b["ins-body"]);
     assert_eq!(lh, crate::instruments::DASH_LAMPS_H as i32, "one lamp row");
     assert!(ly < by + 20 && lw > bw / 2, "the lamps across the top: {:?}", b["dash-lamps"]);
-    // L9: the transport and the app's keys work in Instruments.
-    assert!(b.contains_key("ins-run-chip"), "the run chip in the tab bar");
+    // L9: the transport and the app's keys work in Instruments. As a tab of the main window its
+    // own transport is not drawn: the toolbar above carries it (workspace-tabs.md W1).
+    assert!(!b.contains_key("ins-run-chip") && b.contains_key("@tb-open"), "the toolbar's transport, not the tab's own");
     assert!(s.app(|a, _, _| a.running()), "running at the start");
     s.key(win, "space");
     assert!(s.app(|a, _, _| !a.running()), "Space in Instruments pauses");
@@ -1137,12 +1394,13 @@ fn instruments_checks(s: &mut Session, win: AnyWindowHandle, ins: &Entity<Instru
     assert!(s.app(|a, _, _| a.running()), "Space in Instruments runs");
     let windows = s.cx.update(|cx| cx.windows().len());
     s.key(win, "cmd-i");
-    assert_eq!((s.cx.update(|cx| cx.windows().len()), s.app(|a, _, _| a.instruments_window())), (windows, Some(win)), "Cmd-I in Instruments opens no second window");
+    assert_eq!((s.cx.update(|cx| cx.windows().len()), s.app(|a, _, _| a.view)), (windows, crate::app::ViewTab::Instruments), "Cmd-I in Instruments opens no second window");
     // L13: a click on the Tables list gives it the keys; the arrows, Home and End move the
     // selection.
     s.show(win, ins, 1, Pick::Default, Pick::Default, false);
-    let row = |s: &mut Session| s.cx.update_window(win, |_, _, cx| ins.read(cx).table_row(cx)).expect("Instruments");
-    let rows = s.cx.update_window(win, |_, _, cx| ins.read(cx).table_rows(cx)).expect("Instruments");
+    let tables = s.ins_tab(crate::app::ViewTab::Tables);
+    let row = |s: &mut Session| s.cx.update_window(win, |_, _, cx| tables.read(cx).table_row(cx)).expect("Tables");
+    let rows = s.cx.update_window(win, |_, _, cx| tables.read(cx).table_rows(cx)).expect("Tables");
     assert_eq!(row(s), Some(0), "the top row by default");
     let at = s.centre_in(win, "@list-sel");
     s.click_in(win, at);

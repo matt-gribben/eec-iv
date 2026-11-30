@@ -63,7 +63,7 @@ impl Session {
             return Err(CalEditError::Length { max: caledit::MAX_BYTES });
         }
         let img = self.loaded.as_ref().ok_or(CalEditError::NoImage)?;
-        let base = baseline(&self.st().edits);
+        let base = baseline(&self.st().edits, &img.image.saved);
         let mut plan = Vec::with_capacity(targets.len());
         for target in targets {
             let rom = |a: Addr| self.image_byte(a);
@@ -115,7 +115,7 @@ impl Session {
     /// a ledger entry's changed values before and after.
     pub fn net_changes(&self) -> Vec<NetChange> {
         let Some(st) = self.state() else { return Vec::new() };
-        let base = baseline(&st.edits);
+        let base = baseline(&st.edits, &self.img().saved);
         let differing: Vec<Diff> = base
             .iter()
             .filter_map(|(&k, &old)| {
@@ -227,6 +227,28 @@ impl Session {
         (was, now)
     }
 
+    /// Changes whenever the image's bytes, or the baseline they are measured from, can have
+    /// changed for the editor's views: an edit, an undo or a revert (the record's length and its
+    /// newest group), a host route laid or lifted, or a save. A front end caches
+    /// [`Session::constants`] and [`Session::net_changes`] on it.
+    pub fn edit_version(&self) -> EditVersion {
+        let saves = self.image().map_or(0, |i| i.saves);
+        self.state().map_or((0, 0, 0, 0), |st| (st.edits.len(), st.edits.last().map_or(0, |e| e.group), st.host_patches.len(), saves))
+    }
+
+    /// Whether any byte of the image differs from its file (as loaded, or as last saved).
+    pub fn unsaved(&self) -> bool {
+        let Some(loaded) = self.loaded.as_ref() else { return false };
+        baseline(&loaded.state.edits, &loaded.image.saved).iter().any(|(&k, &b)| self.image_byte(addr_of_key(k)) != b)
+    }
+
+    /// Every byte an edit has touched (or a save recorded), with the image's value now: what a
+    /// save makes the baseline.
+    pub(super) fn touched_now(&self) -> Vec<(ByteKey, u8)> {
+        let Some(loaded) = self.loaded.as_ref() else { return Vec::new() };
+        baseline(&loaded.state.edits, &loaded.image.saved).keys().map(|&k| (k, self.image_byte(addr_of_key(k)))).collect()
+    }
+
     /// The verified ledger's constants: each scalar (each element of one with `count` > 1) and
     /// each flag, in ledger order, with its value now, as loaded where they differ, and in the
     /// reference member, and why it cannot be edited here if so. Empty with no ledger.
@@ -235,7 +257,7 @@ impl Session {
         let image = &loaded.image;
         let Some(l) = image.ledger.as_deref() else { return Vec::new() };
         let st = &loaded.state;
-        let base = baseline(&st.edits);
+        let base = baseline(&st.edits, &image.saved);
         let prog = self.program();
         let rom = |a: Addr| self.image_byte(a);
         let patched: Vec<ByteKey> = st.host_patches.iter().map(|p| byte_key(p.at)).collect();
@@ -278,7 +300,11 @@ impl Session {
 }
 
 /// A byte's address with the 8065 boot bank as no bank ([`byte_key`]).
-type ByteKey = (Option<u8>, u16);
+pub(super) type ByteKey = (Option<u8>, u16);
+
+/// [`Session::edit_version`]: the edit record's length and newest group, the host patches laid,
+/// and the saves made.
+pub type EditVersion = (usize, u32, usize, u32);
 
 /// A byte that differs: where, as loaded, now.
 type Diff = (ByteKey, u8, u8);
@@ -293,8 +319,8 @@ fn field_keys(f: &Field) -> Vec<ByteKey> {
 
 /// The image's bytes as loaded, for every byte the edit record touches: each byte's `old` in the
 /// first edit that wrote it (the record holds every ROM change since the load).
-fn baseline(edits: &[CalEdit]) -> BTreeMap<ByteKey, u8> {
-    let mut base = BTreeMap::new();
+fn baseline(edits: &[CalEdit], saved: &BTreeMap<ByteKey, u8>) -> BTreeMap<ByteKey, u8> {
+    let mut base = saved.clone();
     for e in edits {
         for (k, &b) in e.old.iter().enumerate() {
             base.entry(byte_key(e.addr.offset(k as u16))).or_insert(b);

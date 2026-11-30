@@ -510,6 +510,31 @@ impl AuthoringWindow {
     }
 }
 
+/// What a user had in Authoring, carried when its tab moves to another window (workspace-tabs.md
+/// W2): the census board (a census takes a while), the selected row, the board's switches and
+/// the panel's tab.
+#[derive(Clone)]
+pub(crate) struct AuthoringState {
+    census: Option<Vec<BoardRow>>,
+    sel: Option<(LookupKind, Option<Addr>, String)>,
+    engine: bool,
+    heat: bool,
+    queue_only: bool,
+    tab: Tab,
+}
+
+impl AuthoringWindow {
+    pub(crate) fn save_state(&self) -> AuthoringState {
+        AuthoringState { census: self.census.clone(), sel: self.sel.clone(), engine: self.engine, heat: self.heat, queue_only: self.queue_only, tab: self.tab }
+    }
+
+    pub(crate) fn restore_state(&mut self, s: AuthoringState) {
+        self.census = s.census;
+        self.sel = s.sel;
+        (self.engine, self.heat, self.queue_only, self.tab) = (s.engine, s.heat, s.queue_only, s.tab);
+    }
+}
+
 impl Render for AuthoringWindow {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = theme::tok();

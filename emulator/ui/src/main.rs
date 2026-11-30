@@ -22,6 +22,8 @@ mod app;
 mod cluster;
 mod authoring;
 mod authoring_window;
+mod constants_view;
+mod edits_view;
 mod controls;
 #[cfg(test)]
 mod copy_lint;
@@ -52,6 +54,7 @@ mod test_library;
 #[cfg(all(test, feature = "shots"))]
 mod shots;
 mod theme;
+mod torn_window;
 mod units;
 
 use app::{Args, EecApp, Quit};
@@ -73,13 +76,15 @@ fn main() {
         gpui_kit::init(cx);
         theme::install(cx);
         app::bind_keys(cx);
-        cx.on_action(|_: &Quit, cx: &mut App| cx.quit());
+        // Quit asks first when the image has unsaved edits.
+        cx.on_action(|_: &Quit, cx: &mut App| app::quit(cx));
         // Quit when the emulator window closes (the Instruments window goes with it), or when the
         // last window does (macOS keeps the process alive otherwise).
         let main_window: std::rc::Rc<std::cell::Cell<Option<WindowId>>> = Default::default();
         let main_id = main_window.clone();
         cx.on_window_closed(move |cx, id| {
             if cx.windows().is_empty() || main_id.get() == Some(id) {
+                app::set_quitting();
                 cx.quit();
             }
         })
@@ -88,7 +93,7 @@ fn main() {
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size(px(1280.), px(820.)), cx))),
             window_min_size: Some(size(px(MIN_SIZE.0), px(MIN_SIZE.1))),
-            titlebar: Some(TitlebarOptions { title: Some(app::window_title(None).into()), ..Default::default() }),
+            titlebar: Some(TitlebarOptions { title: Some(app::window_title(None, false).into()), ..Default::default() }),
             ..Default::default()
         };
         let args = args.clone();

@@ -14,6 +14,8 @@ use gpui_kit::*;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MenuState {
     pub has_rom: bool,
+    /// The image differs from its file (File > Save).
+    pub unsaved: bool,
     pub can_key_cycle: bool,
     /// The key may go to Off and Acc (the key-cycle profile, no routine running).
     pub can_key_off: bool,
@@ -33,6 +35,9 @@ pub struct MenuState {
     /// The library folders' names, in order (File > Library Folders: one item each, which
     /// removes it).
     pub library: Vec<String>,
+    /// The tabs torn off into windows of their own: (index in `ViewTab::ALL`, name), one
+    /// Window > Dock item each.
+    pub torn: Vec<(usize, &'static str)>,
 }
 
 /// The menu bar for `s`. The first menu is the application menu.
@@ -45,6 +50,8 @@ pub fn menus(s: &MenuState) -> Vec<Menu> {
         Menu::new("EEC-IV").items([item("Quit", Quit)]),
         Menu::new("File").items([
             item("Open ROM…", OpenRom),
+            item("Save", Save).disabled(!s.has_rom || !s.unsaved),
+            item("Save As…", SaveAs).disabled(!s.has_rom),
             MenuItem::separator(),
             item("Add Library Folder…", AddLibraryFolder),
             MenuItem::submenu(Menu::new("Library Folders").items(s.library.iter().enumerate().map(|(i, name)| MenuItem::action(name.clone(), RemoveLibraryFolder(i))))),
@@ -113,7 +120,7 @@ pub fn menus(s: &MenuState) -> Vec<Menu> {
                 item("UK", UnitsUk).checked(s.units == UnitSystem::Uk),
             ])),
         ]),
-        Menu::new("Window").items([item("Minimize", Minimize), item("Zoom", Zoom)]),
+        Menu::new("Window").items([item("Minimize", Minimize), item("Zoom", Zoom)].into_iter().chain(s.torn.iter().map(|&(i, name)| MenuItem::action(format!("Dock {name}"), crate::app::DockTab(i))))),
     ]
 }
 
@@ -139,7 +146,7 @@ mod tests {
     }
 
     fn state() -> MenuState {
-        MenuState { has_rom: true, can_key_cycle: true, can_key_off: true, can_key_on: true, can_crank: true, speed: Speed::X10, break_on: BreakOn { breakpoints: true, illegal: false, watchdog: true, ..BreakOn::default() }, trace: true, coverage: false, theme: ThemeKind::Retro, cluster: crate::cluster::ClusterKind::Digital, units: UnitSystem::Uk, library: vec!["ledgers".into(), "mine".into()] }
+        MenuState { has_rom: true, unsaved: true, can_key_cycle: true, can_key_off: true, can_key_on: true, can_crank: true, speed: Speed::X10, break_on: BreakOn { breakpoints: true, illegal: false, watchdog: true, ..BreakOn::default() }, trace: true, coverage: false, theme: ThemeKind::Retro, cluster: crate::cluster::ClusterKind::Digital, units: UnitSystem::Uk, library: vec!["ledgers".into(), "mine".into()], torn: Vec::new() }
     }
 
     /// L10: the menus as the spec lists them, each item with the binding the spec gives it. macOS
@@ -150,6 +157,8 @@ mod tests {
         let want: &[(&str, Option<&str>)] = &[
             ("EEC-IV > Quit", Some("cmd-q")),
             ("File > Open ROM…", Some("cmd-o")),
+            ("File > Save", Some("cmd-s")),
+            ("File > Save As…", Some("cmd-shift-s")),
             ("File > Add Library Folder…", None),
             ("File > Library Folders > ledgers", None),
             ("File > Library Folders > mine", None),
@@ -281,6 +290,11 @@ mod tests {
             assert!(find(&off, p).1, "{p} is disabled with no ROM");
         }
         assert_eq!(find(&off, "File > Open ROM…"), (false, false));
+        assert!(find(&off, "File > Save").1 && find(&off, "File > Save As…").1, "nothing to save with no ROM");
+        // Save waits for an edit; Save As… writes the image whenever there is one.
+        let saved = marks(&MenuState { unsaved: false, ..state() });
+        assert!(find(&saved, "File > Save").1 && !find(&saved, "File > Save As…").1);
+        assert!(!find(&on, "File > Save").1);
         // A ROM whose strategy has no key-cycle profile: only Key cycle is disabled.
         let no_kam = marks(&MenuState { can_key_cycle: false, ..state() });
         assert!(!off.iter().any(|(p, _, _)| p.starts_with("File > Library Folders >")), "no folder, no item");

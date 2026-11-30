@@ -29,6 +29,8 @@ mod commands;
 mod key;
 mod routine_runs;
 mod run_loop;
+mod save;
+pub(crate) use save::{quit, Leave};
 
 actions!(eec_ui, [RunPause, StepOnce, StepOver, StepOut, ResetMachine, KeyCycle, OpenRom, OpenInstruments, OpenHex, OpenAuthoring, OpenProgram, ToggleBreakpoint, Quit]);
 // The ignition key: its positions, a step either way, the starter held while C is down, and a
@@ -45,6 +47,32 @@ actions!(eec_ui, [
 
 // File > Add Library Folder… and File > Library Folders.
 actions!(eec_ui, [AddLibraryFolder]);
+
+// File > Save and Save As… (constants-editor.md CE2).
+actions!(eec_ui, [Save, SaveAs]);
+
+/// Window > Dock *name*: puts torn-off tab `ViewTab::ALL[n]` back in the main window's strip.
+#[derive(Clone, Debug, PartialEq, Eq, Action)]
+#[action(namespace = eec_ui, no_json)]
+pub struct DockTab(pub usize);
+
+/// Set once the app is quitting: torn-off windows closing with it stay torn off in the settings,
+/// so they come back at the next launch.
+static QUITTING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub(crate) fn set_quitting() {
+    QUITTING.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub(crate) fn quitting() -> bool {
+    QUITTING.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Harness: the next session starts with the app not quitting.
+#[cfg(all(test, feature = "shots"))]
+pub(crate) fn clear_quitting() {
+    QUITTING.store(false, std::sync::atomic::Ordering::Relaxed);
+}
 
 /// File > Library Folders > a folder: stops reading the `n`th library folder (after a confirm).
 #[derive(Clone, Debug, PartialEq, Eq, Action)]
@@ -73,6 +101,8 @@ pub fn key_bindings() -> Vec<KeyBinding> {
         KeyBinding::new("cmd-r", ResetMachine, Some("EecUi")),
         KeyBinding::new("cmd-k", KeyCycle, Some("EecUi")),
         KeyBinding::new("cmd-o", OpenRom, Some("EecUi")),
+        KeyBinding::new("cmd-s", Save, Some("EecUi")),
+        KeyBinding::new("cmd-shift-s", SaveAs, Some("EecUi")),
         KeyBinding::new("cmd-i", OpenInstruments, Some("EecUi")),
         KeyBinding::new("cmd-shift-h", OpenHex, Some("EecUi")),
         KeyBinding::new("f9", ToggleBreakpoint, Some("EecUi && !Input")),
@@ -138,6 +168,15 @@ pub fn move_sel<T: Copy + PartialEq>(order: &[T], current: Option<T>, nav: Nav) 
 /// menu items then work in either window. C coming up lets go a starter C pressed (a raw key-up,
 /// with no key context, so it also arrives while a field has the keys).
 pub fn forward_app_actions(el: Stateful<Div>, app: &WeakEntity<EecApp>) -> Stateful<Div> {
+    fn on_w<A: Action>(app: &WeakEntity<EecApp>, f: fn(&mut EecApp, &mut Window, &mut Context<EecApp>)) -> impl Fn(&A, &mut Window, &mut App) + 'static {
+        let app = app.clone();
+        move |_, window, cx| {
+            let _ = app.update(cx, |a, cx| {
+                f(a, window, cx);
+                cx.notify();
+            });
+        }
+    }
     fn on<A: Action>(app: &WeakEntity<EecApp>, f: fn(&mut EecApp, &mut Context<EecApp>)) -> impl Fn(&A, &mut Window, &mut App) + 'static {
         let app = app.clone();
         move |_, _, cx| {
@@ -169,7 +208,9 @@ pub fn forward_app_actions(el: Stateful<Div>, app: &WeakEntity<EecApp>) -> State
         .on_action(on::<KeyPrev>(app, |a, _| a.key_step(-1)))
         .on_action(on::<StarterPress>(app, |a, _| a.starter_press(Press::Key)))
         .on_action(on::<CrankHold>(app, |a, _| a.crank()))
-        .on_action(on::<OpenRom>(app, |a, cx| a.open_rom_dialog(cx)))
+        .on_action(on_w::<OpenRom>(app, |a, window, cx| a.open_rom_dialog(window, cx)))
+        .on_action(on_w::<Save>(app, |a, window, cx| a.save(false, None, window, cx)))
+        .on_action(on_w::<SaveAs>(app, |a, window, cx| a.save(true, None, window, cx)))
         .on_action(on::<AddLibraryFolder>(app, |a, cx| a.add_library_dialog(cx)))
         .on_action({
             let app = app.clone();
@@ -195,7 +236,16 @@ pub fn forward_app_actions(el: Stateful<Div>, app: &WeakEntity<EecApp>) -> State
         .on_action(on::<UnitsImperial>(app, |a, cx| a.set_units(crate::units::UnitSystem::Imperial, cx)))
         .on_action(on::<UnitsMetric>(app, |a, cx| a.set_units(crate::units::UnitSystem::Metric, cx)))
         .on_action(on::<UnitsUk>(app, |a, cx| a.set_units(crate::units::UnitSystem::Uk, cx)))
-        .on_action(|_: &CloseWindow, window: &mut Window, _: &mut App| window.remove_window())
+        .on_action({
+            // The main window asks first with unsaved edits; any other window closes.
+            let app = app.clone();
+            move |_: &CloseWindow, window: &mut Window, cx: &mut App| {
+                let main = app.upgrade().is_some_and(|a| a.read(cx).main_window == window.window_handle());
+                if !main || app.update(cx, |a, cx| a.leave(Leave::Close, window, cx)).is_err() {
+                    window.remove_window();
+                }
+            }
+        })
         .on_action(|_: &Minimize, window: &mut Window, _: &mut App| window.minimize_window())
         .on_action(|_: &Zoom, window: &mut Window, _: &mut App| window.zoom_window())
 }
@@ -379,6 +429,136 @@ pub enum BottomTab {
     Faults = 6,
 }
 
+/// The main window's top-level tabs (workspace-tabs.md W1), in strip order.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum ViewTab {
+    /// CPU, disassembly, the right column and the bottom panel.
+    #[default]
+    Emulator,
+    Instruments,
+    /// The calibration's tables, and its curves: tabs of their own (W3).
+    Tables,
+    Curves,
+    /// The calibration editor's constants, and its net changes (constants-editor.md CE1).
+    Constants,
+    Edits,
+    Hex,
+    Authoring,
+}
+
+impl ViewTab {
+    pub const ALL: [ViewTab; 8] = [ViewTab::Emulator, ViewTab::Instruments, ViewTab::Tables, ViewTab::Curves, ViewTab::Constants, ViewTab::Edits, ViewTab::Hex, ViewTab::Authoring];
+
+    /// The tab named `name` (its label), any case.
+    pub fn from_name(name: &str) -> Option<ViewTab> {
+        ViewTab::ALL.iter().copied().find(|t| t.name().eq_ignore_ascii_case(name))
+    }
+
+    /// Whether the tab can be torn off: every tab but the Emulator, whose panels are the main
+    /// window's.
+    pub fn can_tear(self) -> bool {
+        self != ViewTab::Emulator
+    }
+
+    /// The tab's probe name in the strip (the shots harness finds it by this).
+    pub fn probe(self) -> &'static str {
+        match self {
+            ViewTab::Emulator => "@tab-Emulator",
+            ViewTab::Instruments => "@tab-Instruments",
+            ViewTab::Tables => "@tab-Tables",
+            ViewTab::Curves => "@tab-Curves",
+            ViewTab::Constants => "@tab-Constants",
+            ViewTab::Edits => "@tab-Edits",
+            ViewTab::Hex => "@tab-Hex",
+            ViewTab::Authoring => "@tab-Authoring",
+        }
+    }
+
+    /// The tab's glossary key (its tooltip).
+    pub fn key(self) -> &'static str {
+        match self {
+            ViewTab::Emulator => "view.Emulator",
+            ViewTab::Instruments => "view.Instruments",
+            ViewTab::Tables => "view.Tables",
+            ViewTab::Curves => "view.Curves",
+            ViewTab::Constants => "view.Constants",
+            ViewTab::Edits => "view.Edits",
+            ViewTab::Hex => "view.Hex",
+            ViewTab::Authoring => "view.Authoring",
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            ViewTab::Emulator => "Emulator",
+            ViewTab::Instruments => "Instruments",
+            ViewTab::Tables => "Tables",
+            ViewTab::Curves => "Curves",
+            ViewTab::Constants => "Constants",
+            ViewTab::Edits => "Edits",
+            ViewTab::Hex => "Hex",
+            ViewTab::Authoring => "Authoring",
+        }
+    }
+}
+
+/// What a tab's user chose, carried when the tab moves between the strip and a window of its own.
+#[derive(Clone)]
+pub(crate) enum ViewState {
+    Instruments(crate::instruments::InstrumentsState),
+    Constants(crate::constants_view::ConstantsState),
+    /// Edits keeps nothing of its own.
+    Edits,
+    Hex(crate::hex_window::HexState),
+    Authoring(crate::authoring_window::AuthoringState),
+}
+
+/// A tab torn off into a window of its own.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Torn {
+    pub(crate) tab: ViewTab,
+    pub(crate) window: AnyWindowHandle,
+    /// The window's bounds, as last laid out.
+    pub(crate) bounds: Bounds<Pixels>,
+}
+
+/// The views of the tabs, built in the main window the first time their tab is shown.
+#[derive(Default)]
+pub(crate) struct Views {
+    pub(crate) instruments: Option<Entity<crate::instruments::Instruments>>,
+    pub(crate) tables: Option<Entity<crate::instruments::Instruments>>,
+    pub(crate) curves: Option<Entity<crate::instruments::Instruments>>,
+    pub(crate) constants: Option<Entity<crate::constants_view::ConstantsView>>,
+    pub(crate) edits: Option<Entity<crate::edits_view::EditsView>>,
+    pub(crate) hex: Option<Entity<crate::hex_window::HexWindow>>,
+    pub(crate) authoring: Option<Entity<crate::authoring_window::AuthoringWindow>>,
+}
+
+impl Views {
+    /// The Instruments view of tab `t` (Instruments, Tables or Curves), as a slot.
+    pub(crate) fn instruments_of(&mut self, t: ViewTab) -> Option<&mut Option<Entity<crate::instruments::Instruments>>> {
+        match t {
+            ViewTab::Instruments => Some(&mut self.instruments),
+            ViewTab::Tables => Some(&mut self.tables),
+            ViewTab::Curves => Some(&mut self.curves),
+            _ => None,
+        }
+    }
+}
+
+impl ViewTab {
+    /// The Instruments mode of an Instruments-family tab.
+    pub(crate) fn ins_mode(self) -> Option<crate::instruments::InsMode> {
+        use crate::instruments::InsMode;
+        match self {
+            ViewTab::Instruments => Some(InsMode::Instruments),
+            ViewTab::Tables => Some(InsMode::Tables),
+            ViewTab::Curves => Some(InsMode::Curves),
+            _ => None,
+        }
+    }
+}
+
 /// The right column's segments.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum RightPane {
@@ -493,15 +673,24 @@ pub struct EecApp {
     pub(crate) routine_list_scroll: ScrollHandle,
     /// A key moved the routine selection: scroll it into view on the next draw.
     pub(crate) routine_reveal: bool,
-    /// The Instruments window, while open.
-    instruments: Option<AnyWindowHandle>,
-    /// The Hex window, while open.
-    pub(crate) hex: Option<AnyWindowHandle>,
-    /// What the Hex window selects and scrolls to when it next draws (another window's "Show in
-    /// Hex").
+    /// The top-level tab shown, and the views of the tabs shown so far.
+    pub(crate) view: ViewTab,
+    pub(crate) views: Views,
+    /// The strip's order (every tab, torn off or not), the tabs torn off into windows of their
+    /// own, and the state a tab carried back from its window, waiting for its view to be built.
+    pub(crate) order: Vec<ViewTab>,
+    pub(crate) torn: Vec<Torn>,
+    pub(crate) pending: Vec<(ViewTab, ViewState)>,
+    /// Each tab's window size when it last docked, for its next tear.
+    pub(crate) torn_sizes: Vec<(ViewTab, Size<Pixels>)>,
+    /// The windows torn off at the last quit, re-opened on the first draw with a ROM (at launch,
+    /// or when one is opened later).
+    pub(crate) restore_torn: Vec<(ViewTab, [f32; 4])>,
+    /// The main window, to give it the focus back when a tab leaves or rejoins its strip (its
+    /// keys and menu actions route from the focused element).
+    pub(crate) main_window: AnyWindowHandle,
+    /// What the Hex tab selects and scrolls to when it next draws (another tab's "Show in Hex").
     pub(crate) hex_reveal: Option<(eec_emu::program::Loc, eec_emu::program::Loc)>,
-    /// The Authoring window, while open.
-    pub(crate) authoring: Option<AnyWindowHandle>,
     /// The Program window, while open.
     pub(crate) program: Option<AnyWindowHandle>,
     /// Watchdog resets already reported, to toast new ones while "break on watchdog" is off.
@@ -514,15 +703,25 @@ pub struct EecApp {
     memory_toasted: Vec<PathBuf>,
     /// The window title last set.
     title: String,
+    /// The edit version last read, whether the image then differed from its file, and its net
+    /// change count (`save.rs`).
+    pub(crate) edit_marks: std::cell::Cell<Option<((u64, eec_emu::session::EditVersion), bool, usize)>>,
+    /// The user chose Discard for a close or a quit: the window goes without asking again.
+    pub(crate) discarded: bool,
     /// What the menu bar was last set with.
     menu_state: Option<crate::menus::MenuState>,
     pub(crate) _subs: Vec<Subscription>,
     _run: Task<()>,
 }
 
-/// The main window's title: the ROM's file name, or "EEC-IV" with no ROM.
-pub fn window_title(rom: Option<&str>) -> String {
-    rom.unwrap_or("EEC-IV").to_string()
+/// The main window's title: the ROM's file name (", edited" while it differs from its file), or
+/// "EEC-IV" with no ROM.
+pub fn window_title(rom: Option<&str>, edited: bool) -> String {
+    match rom {
+        Some(r) if edited => format!("{r}, edited"),
+        Some(r) => r.to_string(),
+        None => "EEC-IV".to_string(),
+    }
 }
 
 impl EecApp {
@@ -530,6 +729,10 @@ impl EecApp {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         let mut subs = Vec::new();
+        // Quit and the close button ask first with unsaved edits (save.rs).
+        let me = cx.entity().downgrade();
+        cx.set_global(save::MainApp { window: window.window_handle(), app: me.clone() });
+        window.on_window_should_close(cx, move |window, cx| me.update(cx, |a, cx| a.should_close(window, cx)).unwrap_or(true));
 
         // The ledgers of the library folders: none is compiled in.
         let settings = Settings { theme: theme::kind(), units: crate::units::system(), ..settings::load() };
@@ -700,16 +903,23 @@ impl EecApp {
             routine_list_focus: cx.focus_handle(),
             routine_list_scroll: ScrollHandle::new(),
             routine_reveal: false,
-            instruments: None,
-            hex: None,
+            view: ViewTab::Emulator,
+            views: Views::default(),
+            order: ViewTab::ALL.to_vec(),
+            torn: Vec::new(),
+            pending: Vec::new(),
+            torn_sizes: Vec::new(),
+            restore_torn: Vec::new(),
+            main_window: window.window_handle(),
             hex_reveal: None,
-            authoring: None,
             program: None,
             seen_wd_resets: 0,
             last_wd_toast: None,
             identity_open: false,
             memory_toasted: Vec::new(),
-            title: window_title(None),
+            title: window_title(None, false),
+            edit_marks: std::cell::Cell::new(None),
+            discarded: false,
             menu_state: None,
             _subs: subs,
             _run: run,
@@ -725,16 +935,14 @@ impl EecApp {
         }
         // Windows to open at start (`EEC_UI_OPEN=instruments,program`): for the Linux screenshot harness
         // (`ui/shoot-linux.sh`) and scripted checks, where GPUI draws no menu bar to click.
+        // The strip's order and the windows torn off at the last quit (with a ROM to show).
+        app.order = EecApp::order_from(&app.settings.tabs);
+        app.restore_torn = app.settings.torn.iter().filter_map(|(n, b)| ViewTab::from_name(n).map(|t| (t, *b))).collect();
+        // Tabs to show at start (`EEC_UI_OPEN=instruments`; the last named wins).
         if let Ok(list) = std::env::var("EEC_UI_OPEN") {
             for w in list.split(',').map(str::trim) {
-                if w == "instruments" {
-                    app.open_instruments(cx);
-                }
-                if w == "hex" {
-                    app.open_hex(cx);
-                }
-                if w == "authoring" {
-                    app.open_authoring(cx);
+                if let Some(&t) = ViewTab::ALL.iter().find(|t| t.name().eq_ignore_ascii_case(w)) {
+                    app.select_view(t, cx);
                 }
                 if w == "program" {
                     app.open_program(cx);
@@ -791,6 +999,17 @@ impl EecApp {
         window.focus(&self.focus, cx);
     }
 
+    /// Gives the main window's focus back to the app after this update, from where no window is
+    /// at hand (a tab torn off or docked: the focus was in its view).
+    pub(crate) fn refocus_later(&self, cx: &mut Context<Self>) {
+        let (w, app) = (self.main_window, cx.entity().downgrade());
+        cx.defer(move |cx: &mut App| {
+            let _ = w.update(cx, |_, window, cx| {
+                let _ = app.update(cx, |a, cx| a.refocus(window, cx));
+            });
+        });
+    }
+
 }
 
 /// Hooks for the headless screenshot harness (`shots.rs`).
@@ -812,9 +1031,10 @@ impl EecApp {
         }
     }
 
-    /// The Instruments window, while open.
-    pub(crate) fn instruments_window(&self) -> Option<AnyWindowHandle> {
-        self.instruments
+    /// The Instruments tab's view, once it has been shown.
+    #[cfg(all(test, feature = "shots"))]
+    pub(crate) fn instruments_view(&self) -> Option<Entity<crate::instruments::Instruments>> {
+        self.views.instruments.clone()
     }
 }
 
@@ -906,9 +1126,12 @@ impl Render for EecApp {
         // A routine stopped by a click (Stop, Reset, Open) hands the controls back before this draw.
         self.track_held(window, cx);
         self.lamp_since = self.lamp.draw(self.machine.lamp_clock(), self.running());
-        let title = window_title(self.machine.rom().map(|r| r.name.as_str()));
+        self.refresh_edit_marks();
+        let edited = self.unsaved_now();
+        let title = window_title(self.machine.rom().map(|r| r.name.as_str()), edited);
         if self.title != title {
             window.set_window_title(&title);
+            window.set_window_edited(edited);
             self.title = title;
         }
         let c = theme::tok().c;
@@ -943,18 +1166,34 @@ impl Render for EecApp {
                     .child(theme::probe(self.render_bottom(window, cx), "bottom")),
             );
 
+        // The windows torn off at the last quit come back once there is a ROM to show in them.
+        if !self.restore_torn.is_empty() && self.has_rom() {
+            for (t, b) in std::mem::take(&mut self.restore_torn) {
+                self.reopen_torn(t, b, cx);
+            }
+        }
+        // The body: the Emulator's panels, or the view of the tab shown (built on first show).
+        let body = match self.view_element(window, cx) {
+            Some(view) => view,
+            None => split.into_any_element(),
+        };
+        let body = self.tear_target(body, cx);
+
         // The menu bar, set again when one of its marks or enabled states changes.
         let menu_state = self.menu_state();
         if self.menu_state.as_ref() != Some(&menu_state) {
             cx.set_menus(crate::menus::menus(&menu_state));
             self.menu_state = Some(menu_state);
         }
+        // A bottom-panel or right-column item of the View menu shows the Emulator tab with it.
         let tab = |t: BottomTab| move |this: &mut EecApp, window: &mut Window, cx: &mut Context<EecApp>| {
+            this.view = ViewTab::Emulator;
             this.select_tab(t);
             this.refocus(window, cx);
             cx.notify();
         };
         let pane = |p: RightPane| move |this: &mut EecApp, _: &mut Window, cx: &mut Context<EecApp>| {
+            this.view = ViewTab::Emulator;
             this.right = p;
             cx.notify();
         };
@@ -964,6 +1203,11 @@ impl Render for EecApp {
             .on_action(cx.listener(|this, _: &OpenHex, _, cx| this.open_hex(cx)))
             .on_action(cx.listener(|this, _: &OpenAuthoring, _, cx| this.open_authoring(cx)))
             .on_action(cx.listener(|this, _: &OpenProgram, _, cx| this.open_program(cx)))
+            .on_action(cx.listener(|this, d: &DockTab, _, cx| {
+                if let Some(&t) = ViewTab::ALL.get(d.0) {
+                    this.dock(t, cx);
+                }
+            }))
             .on_action(cx.listener(|this, _: &ToggleBreakpoint, _, cx| {
                 this.toggle_breakpoint();
                 cx.notify();
@@ -987,8 +1231,9 @@ impl Render for EecApp {
             .bg(bg)
             .text_color(fg)
             .text_size(px(theme::tok().t_ui))
+            .child(self.render_view_tabs(cx))
             .child(self.render_toolbar(cx))
-            .child(div().flex_1().min_h_0().child(split))
+            .child(theme::probe(div().flex_1().min_h_0().child(body), "view-body"))
             .child(self.render_status(f32::from(window.viewport_size().width), cx))
     }
 }
