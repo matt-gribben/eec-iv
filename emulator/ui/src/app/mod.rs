@@ -404,12 +404,15 @@ pub enum ViewTab {
     #[default]
     Emulator,
     Instruments,
+    /// The calibration's tables, and its curves: tabs of their own (W3).
+    Tables,
+    Curves,
     Hex,
     Authoring,
 }
 
 impl ViewTab {
-    pub const ALL: [ViewTab; 4] = [ViewTab::Emulator, ViewTab::Instruments, ViewTab::Hex, ViewTab::Authoring];
+    pub const ALL: [ViewTab; 6] = [ViewTab::Emulator, ViewTab::Instruments, ViewTab::Tables, ViewTab::Curves, ViewTab::Hex, ViewTab::Authoring];
 
     /// The tab named `name` (its label), any case.
     pub fn from_name(name: &str) -> Option<ViewTab> {
@@ -427,6 +430,8 @@ impl ViewTab {
         match self {
             ViewTab::Emulator => "@tab-Emulator",
             ViewTab::Instruments => "@tab-Instruments",
+            ViewTab::Tables => "@tab-Tables",
+            ViewTab::Curves => "@tab-Curves",
             ViewTab::Hex => "@tab-Hex",
             ViewTab::Authoring => "@tab-Authoring",
         }
@@ -437,6 +442,8 @@ impl ViewTab {
         match self {
             ViewTab::Emulator => "view.Emulator",
             ViewTab::Instruments => "view.Instruments",
+            ViewTab::Tables => "view.Tables",
+            ViewTab::Curves => "view.Curves",
             ViewTab::Hex => "view.Hex",
             ViewTab::Authoring => "view.Authoring",
         }
@@ -446,6 +453,8 @@ impl ViewTab {
         match self {
             ViewTab::Emulator => "Emulator",
             ViewTab::Instruments => "Instruments",
+            ViewTab::Tables => "Tables",
+            ViewTab::Curves => "Curves",
             ViewTab::Hex => "Hex",
             ViewTab::Authoring => "Authoring",
         }
@@ -473,8 +482,35 @@ pub(crate) struct Torn {
 #[derive(Default)]
 pub(crate) struct Views {
     pub(crate) instruments: Option<Entity<crate::instruments::Instruments>>,
+    pub(crate) tables: Option<Entity<crate::instruments::Instruments>>,
+    pub(crate) curves: Option<Entity<crate::instruments::Instruments>>,
     pub(crate) hex: Option<Entity<crate::hex_window::HexWindow>>,
     pub(crate) authoring: Option<Entity<crate::authoring_window::AuthoringWindow>>,
+}
+
+impl Views {
+    /// The Instruments view of tab `t` (Instruments, Tables or Curves), as a slot.
+    pub(crate) fn instruments_of(&mut self, t: ViewTab) -> Option<&mut Option<Entity<crate::instruments::Instruments>>> {
+        match t {
+            ViewTab::Instruments => Some(&mut self.instruments),
+            ViewTab::Tables => Some(&mut self.tables),
+            ViewTab::Curves => Some(&mut self.curves),
+            _ => None,
+        }
+    }
+}
+
+impl ViewTab {
+    /// The Instruments mode of an Instruments-family tab.
+    pub(crate) fn ins_mode(self) -> Option<crate::instruments::InsMode> {
+        use crate::instruments::InsMode;
+        match self {
+            ViewTab::Instruments => Some(InsMode::Instruments),
+            ViewTab::Tables => Some(InsMode::Tables),
+            ViewTab::Curves => Some(InsMode::Curves),
+            _ => None,
+        }
+    }
 }
 
 /// The right column's segments.

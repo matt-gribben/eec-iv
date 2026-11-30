@@ -37,8 +37,31 @@ enum Sel {
     Found(u16),
 }
 
+/// What an Instruments view shows (workspace-tabs.md W3): the Instruments tab (Dashboard, Engine
+/// bay, Scan tool, Flash codes), or the calibration's Tables or Curves as tabs of their own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum InsMode {
+    Instruments,
+    Tables,
+    Curves,
+}
+
+impl InsMode {
+    /// The inner tabs this mode shows (0 Dashboard, 1 Tables, 2 Curves, 3 Engine bay, 4 Scan tool,
+    /// 5 Flash codes).
+    fn tabs(self) -> &'static [usize] {
+        match self {
+            InsMode::Instruments => &[0, 3, 4, 5],
+            InsMode::Tables => &[1],
+            InsMode::Curves => &[2],
+        }
+    }
+}
+
 pub struct Instruments {
     app: WeakEntity<EecApp>,
+    /// Which tabs this view shows; Tables and Curves show their one view with no tab bar.
+    pub(crate) mode: InsMode,
     /// The window root's focus: the app's keys (`EecUi`) work here while it has focus.
     focus: FocusHandle,
     tab: usize,
@@ -204,6 +227,7 @@ impl Instruments {
             }
         });
         Instruments {
+            mode: InsMode::Instruments,
             docked: false,
             body: Default::default(),
             app,
@@ -487,43 +511,44 @@ impl Render for Instruments {
         // Gate: CONSUMERS[dashboard] "ui Dashboard": without a dashboard profile the tab is
         // disabled and the window shows the tables.
         let dash_tip = snap.as_ref().filter(|s| s.has_rom).and_then(|s| s.dash_gate.err());
-        let dash_off = dash_tip.is_some();
-        if dash_off && self.tab == 0 {
-            self.tab = 1;
-        }
         // Gate: CONSUMERS[engine] "ui Engine bay": without an engine profile the tab is disabled.
         let bay_tip = snap.as_ref().filter(|s| s.has_rom).and_then(|s| s.bay_gate.err());
-        let bay_off = bay_tip.is_some();
-        if bay_off && self.tab == 3 {
-            self.tab = 1;
-        }
         // No scan link: the tab is disabled with its reason.
         let scan_tip = snap.as_ref().filter(|s| s.has_rom && s.scan.links.is_empty()).map(|_| crate::gates::NO_SCAN_LINK);
-        let scan_off = scan_tip.is_some();
-        if scan_off && self.tab == 4 {
-            self.tab = 1;
-        }
         // Gate: CONSUMERS[self_test] "ui Codes": the Flash codes tab needs the self-test profile.
         let flash_tip = snap.as_ref().filter(|s| s.has_rom).and_then(|s| s.flash.gate.err());
-        let flash_off = flash_tip.is_some();
-        if flash_off && self.tab == 5 {
-            self.tab = 1;
+        // Each inner tab: its label, glossary key and why it is disabled (if so).
+        let inner = |ix: usize| -> (&'static str, &'static str, Option<&'static str>) {
+            match ix {
+                0 => ("Dashboard", "ins.Dashboard", dash_tip),
+                1 => ("Tables", "ins.Tables", None),
+                2 => ("Curves", "ins.Curves", None),
+                3 => ("Engine bay", "ins.Engine bay", bay_tip),
+                4 => ("Scan tool", "ins.Scan tool", scan_tip),
+                _ => ("Flash codes", "ins.Flash codes", flash_tip),
+            }
+        };
+        // A disabled tab on show gives way to the mode's first enabled one.
+        let shown: &'static [usize] = self.mode.tabs();
+        if inner(self.tab).2.is_some() || !shown.contains(&self.tab) {
+            self.tab = shown.iter().copied().find(|&ix| inner(ix).2.is_none()).unwrap_or(shown[0]);
         }
+        let all_off = shown.iter().all(|&ix| inner(ix).2.is_some());
         let tabs = TabBar::new("instrument-tabs")
             .underline()
             .xsmall()
-            .selected_index(self.tab)
-            .on_click(cx.listener(|this, ix: &usize, window, cx| {
-                this.tab = *ix;
+            .selected_index(shown.iter().position(|&ix| ix == self.tab).unwrap_or(0))
+            .on_click(cx.listener(move |this, pos: &usize, window, cx| {
+                if let Some(&ix) = shown.get(*pos) {
+                    this.tab = ix;
+                }
                 window.focus(&this.focus, cx);
                 cx.notify();
             }))
-            .child(Tab::new().label("Dashboard").disabled(dash_off).tooltip(theme::tip(glossary::with("ins.Dashboard", dash_tip.unwrap_or("")))))
-            .child(Tab::new().label("Tables").tooltip(theme::gloss("ins.Tables")))
-            .child(Tab::new().label("Curves").tooltip(theme::gloss("ins.Curves")))
-            .child(Tab::new().label("Engine bay").disabled(bay_off).tooltip(theme::tip(glossary::with("ins.Engine bay", bay_tip.unwrap_or("")))))
-            .child(Tab::new().label("Scan tool").disabled(scan_off).tooltip(theme::tip(glossary::with("ins.Scan tool", scan_tip.unwrap_or("")))))
-            .child(Tab::new().label("Flash codes").disabled(flash_off).tooltip(theme::tip(glossary::with("ins.Flash codes", flash_tip.unwrap_or("")))));
+            .children(shown.iter().map(|&ix| {
+                let (label, key, off) = inner(ix);
+                Tab::new().label(label).disabled(off.is_some()).tooltip(theme::tip(glossary::with(key, off.unwrap_or(""))))
+            }));
         // The transport at the right end of the tab bar: the run chip, Run or Pause, and Step. As a
         // tab of the main window the toolbar above carries it.
         let transport = snap.as_ref().filter(|_| !self.docked).map(|s| {
@@ -570,6 +595,7 @@ impl Render for Instruments {
         let body = match snap {
             None => div().into_any_element(),
             Some(s) if !s.has_rom => div().into_any_element(),
+            Some(_) if all_off => div().p_4().text_color(theme::muted()).child(NOTHING_TO_SHOW).into_any_element(),
             Some(s) => match self.tab {
                 0 => self.render_dash(&s, window, cx).into_any_element(),
                 1 => self.render_tables(&s, cx).into_any_element(),
@@ -595,10 +621,13 @@ impl Render for Instruments {
             .bg(bg)
             .text_color(fg)
             .text_size(px(theme::tok().t_ui))
-            .child(theme::probe(
-                h_flex().px_2().gap_2().bg(c.surface).border_b_1().border_color(border).child(div().flex_1().child(tabs)).children(transport),
-                "ins-tabs",
-            ))
+            // Tables and Curves are one view each: no tab bar (nor transport, when docked).
+            .when(self.mode == InsMode::Instruments || transport.is_some(), |d| {
+                d.child(theme::probe(
+                    h_flex().px_2().gap_2().bg(c.surface).border_b_1().border_color(border).child(div().flex_1().when(self.mode == InsMode::Instruments, |d| d.child(tabs))).children(transport),
+                    "ins-tabs",
+                ))
+            })
             .child(theme::probe(div().relative().flex_1().min_h_0().child(body).child(measure(self.body.clone())), "ins-body"))
     }
 }
@@ -615,15 +644,28 @@ pub(crate) struct InstrumentsState {
 }
 
 impl Instruments {
+    /// Shows `mode`'s tabs, on its first when the tab on show is not one of them.
+    pub(crate) fn set_mode(&mut self, mode: InsMode) {
+        self.mode = mode;
+        if !mode.tabs().contains(&self.tab) {
+            self.tab = mode.tabs()[0];
+        }
+    }
+
     pub(crate) fn save_state(&self) -> InstrumentsState {
         InstrumentsState { tab: self.tab, table: self.table, func: self.func, afr: self.afr, table_3d: self.table_3d }
     }
 
     pub(crate) fn restore_state(&mut self, s: InstrumentsState) {
         (self.tab, self.table, self.func, self.afr, self.table_3d) = (s.tab, s.table, s.func, s.afr, s.table_3d);
+        let mode = self.mode;
+        self.set_mode(mode);
         self.reveal = true;
     }
 }
+
+/// The Instruments tab when the strategy has no dashboard, engine, scan or self-test profile.
+const NOTHING_TO_SHOW: &str = "Nothing to show for this strategy: no dashboard, engine, scan link or self-test profile. Its tables and curves are in their own tabs.";
 
 /// An empty layer over the body that records the body's size when it is laid out, and asks for
 /// another draw when it changed (the dials then fit the new size).

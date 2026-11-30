@@ -274,7 +274,9 @@ pub const TERMS: &[(&str, &str)] = &[
     // emulator/ui/src/instruments.rs
     ("torn.Dock", "Dock\nPuts this tab back in the main window's strip, as it is now."),
     ("view.Emulator", "Emulator\nThe ECU: CPU, disassembly, outputs and inputs, and the bottom panel."),
-    ("view.Instruments", "Instruments\nThe dashboard, tables and curves, engine bay, scan tool and flash codes."),
+    ("view.Instruments", "Instruments\nThe dashboard, engine bay, scan tool and flash codes."),
+    ("view.Tables", "Tables\nThe calibration's 2-D maps, with the cell in use."),
+    ("view.Curves", "Curves\nThe calibration's 1-D functions, with the point in use."),
     ("view.Hex", "Hex\nThe image as hex, each byte coloured by what it is."),
     ("view.Authoring", "Authoring\nThe census board and the draft of the strategy's definition file."),
     // 00-index/GLOSSARY.md (Strategy, Catch code)
@@ -1574,6 +1576,8 @@ mod tests {
         ("torn-off window", "Dock", "torn.Dock"),
         ("view tabs", "Emulator", "view.Emulator"),
         ("view tabs", "Instruments", "view.Instruments"),
+        ("view tabs", "Tables", "view.Tables"),
+        ("view tabs", "Curves", "view.Curves"),
         ("view tabs", "Hex", "view.Hex"),
         ("view tabs", "Authoring", "view.Authoring"),
         ("toolbar", "ROM name, size, strategy", "tb.rom"),

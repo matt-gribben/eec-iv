@@ -20,8 +20,8 @@ impl EecApp {
     pub(crate) fn view_gate(&self, t: ViewTab) -> Result<(), &'static str> {
         match t {
             ViewTab::Emulator => Ok(()),
-            ViewTab::Instruments | ViewTab::Hex | ViewTab::Authoring if !self.has_rom() => Err(NO_ROM),
-            ViewTab::Instruments | ViewTab::Hex | ViewTab::Authoring => Ok(()),
+            _ if !self.has_rom() => Err(NO_ROM),
+            _ => Ok(()),
         }
     }
 
@@ -36,6 +36,10 @@ impl EecApp {
                 let _ = w.update(cx, |_, window, _| window.activate_window());
             });
             return;
+        }
+        if self.view != t {
+            // The focus may be in the view leaving: give it to the window, so its keys still act.
+            self.refocus_later(cx);
         }
         self.view = t;
         cx.notify();
@@ -126,7 +130,7 @@ impl EecApp {
     fn take_state(&mut self, t: ViewTab, cx: &mut Context<Self>) -> Option<ViewState> {
         let built = match t {
             ViewTab::Emulator => None,
-            ViewTab::Instruments => self.views.instruments.take().map(|v| ViewState::Instruments(v.read(cx).save_state())),
+            ViewTab::Instruments | ViewTab::Tables | ViewTab::Curves => self.views.instruments_of(t).and_then(|v| v.take()).map(|v| ViewState::Instruments(v.read(cx).save_state())),
             ViewTab::Hex => self.views.hex.take().map(|v| ViewState::Hex(v.read(cx).save_state())),
             ViewTab::Authoring => self.views.authoring.take().map(|v| ViewState::Authoring(v.read(cx).save_state())),
         };
@@ -150,11 +154,17 @@ impl EecApp {
 
     /// The strip's order from the settings: the tabs named there first, then any it lacks.
     pub(crate) fn order_from(names: &[String]) -> Vec<ViewTab> {
-        let mut order: Vec<ViewTab> = names.iter().filter_map(|n| ViewTab::from_name(n)).collect();
-        order.dedup();
-        for t in ViewTab::ALL {
+        let mut order: Vec<ViewTab> = Vec::new();
+        for t in names.iter().filter_map(|n| ViewTab::from_name(n)) {
             if !order.contains(&t) {
                 order.push(t);
+            }
+        }
+        // A tab the saved order lacks (one added since) goes after its built-in predecessor.
+        for (i, t) in ViewTab::ALL.into_iter().enumerate() {
+            if !order.contains(&t) {
+                let at = ViewTab::ALL[..i].iter().rev().find_map(|p| order.iter().position(|x| x == p)).map_or(0, |p| p + 1);
+                order.insert(at, t);
             }
         }
         order
@@ -226,6 +236,8 @@ impl EecApp {
         let shown = match self.view {
             ViewTab::Emulator => return None,
             ViewTab::Instruments => self.views.instruments.clone().map(|v| v.into_any_element()),
+            ViewTab::Tables => self.views.tables.clone().map(|v| v.into_any_element()),
+            ViewTab::Curves => self.views.curves.clone().map(|v| v.into_any_element()),
             ViewTab::Hex => self.views.hex.clone().map(|v| v.into_any_element()),
             ViewTab::Authoring => self.views.authoring.clone().map(|v| v.into_any_element()),
         };
@@ -247,6 +259,8 @@ fn build_view(t: ViewTab, app: WeakEntity<EecApp>, window: &mut Window, cx: &mut
     let missing = match t {
         ViewTab::Emulator => false,
         ViewTab::Instruments => views.instruments.is_none(),
+        ViewTab::Tables => views.tables.is_none(),
+        ViewTab::Curves => views.curves.is_none(),
         ViewTab::Hex => views.hex.is_none(),
         ViewTab::Authoring => views.authoring.is_none(),
     };
@@ -257,16 +271,19 @@ fn build_view(t: ViewTab, app: WeakEntity<EecApp>, window: &mut Window, cx: &mut
     let state = this.update(cx, |a, _| a.pending.iter().position(|(x, _)| *x == t).map(|i| a.pending.remove(i).1));
     match t {
         ViewTab::Emulator => {}
-        ViewTab::Instruments => {
+        ViewTab::Instruments | ViewTab::Tables | ViewTab::Curves => {
             let v = cx.new(|cx| crate::instruments::Instruments::new(app.clone(), window, cx));
             v.update(cx, |v, _| {
                 v.docked = true;
+                v.set_mode(t.ins_mode().expect("an Instruments tab"));
                 if let Some(ViewState::Instruments(s)) = state {
                     v.restore_state(s);
                 }
             });
             this.update(cx, |a, cx| {
-                a.views.instruments = Some(v);
+                if let Some(slot) = a.views.instruments_of(t) {
+                    *slot = Some(v);
+                }
                 cx.notify();
             });
         }
@@ -309,7 +326,7 @@ fn default_size(t: ViewTab) -> Size<Pixels> {
     match t {
         ViewTab::Hex => size(px(1180.), px(760.)),
         ViewTab::Authoring => size(px(1240.), px(800.)),
-        ViewTab::Instruments | ViewTab::Emulator => size(px(1240.), px(760.)),
+        ViewTab::Instruments | ViewTab::Tables | ViewTab::Curves | ViewTab::Emulator => size(px(1240.), px(760.)),
     }
 }
 
@@ -345,6 +362,16 @@ fn open_torn(app: WeakEntity<EecApp>, t: ViewTab, state: Option<ViewState>, boun
 mod tests {
     // Not `use super::*`: that brings in gpui's `test` attribute, which shadows the built-in one.
     use crate::app::ViewTab;
+
+    /// A saved order keeps its tabs' order; a tab it lacks goes after its built-in predecessor.
+    #[test]
+    fn a_saved_order_gains_new_tabs_in_place() {
+        use crate::app::EecApp;
+        let names = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let order = EecApp::order_from(&names(&["Hex", "Emulator", "Instruments", "Authoring"]));
+        assert_eq!(order, vec![ViewTab::Hex, ViewTab::Emulator, ViewTab::Instruments, ViewTab::Tables, ViewTab::Curves, ViewTab::Authoring]);
+        assert_eq!(EecApp::order_from(&[]), ViewTab::ALL.to_vec());
+    }
 
     #[test]
     fn every_tab_has_a_glossary_entry() {

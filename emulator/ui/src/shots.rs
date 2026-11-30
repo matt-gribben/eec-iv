@@ -397,8 +397,30 @@ impl Session {
         (self.main, view)
     }
 
+    /// The Tables or Curves tab, shown in the main window (workspace-tabs.md W3), and its view.
+    fn ins_tab(&mut self, t: crate::app::ViewTab) -> Entity<Instruments> {
+        self.app(|a, _, cx| a.select_view(t, cx));
+        self.cx.run_until_parked();
+        let _ = self.draw(self.main);
+        self.cx.run_until_parked();
+        self.app(|a, _, _| a.views.instruments_of(t).and_then(|v| v.clone())).expect("the tab's view")
+    }
+
+    /// Shows Instruments' tab `tab` (0 Dashboard, 1 Tables, 2 Curves) with these picks, as the
+    /// clicks would. Tables and Curves are tabs of the main window of their own (W3): they show
+    /// there, the table pick in Tables and the curve pick in Curves.
     fn show(&mut self, win: AnyWindowHandle, view: &Entity<Instruments>, tab: usize, table: Pick, func: Pick, afr: bool) {
-        let view = view.clone();
+        use crate::app::ViewTab;
+        let (view, table, func) = match tab {
+            1 => (self.ins_tab(ViewTab::Tables), table, Pick::Default),
+            2 => (self.ins_tab(ViewTab::Curves), Pick::Default, func),
+            _ => {
+                if win == self.main {
+                    self.app(|a, _, cx| a.select_view(ViewTab::Instruments, cx));
+                }
+                (view.clone(), table, func)
+            }
+        };
         self.cx.update_window(win, |_, _, cx| view.update(cx, |v, cx| v.show(tab, table, func, afr, cx))).expect("Instruments");
         self.run(1.0);
     }
@@ -586,9 +608,10 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
     s.show(win, &ins, 1, Pick::Named("Open-loop fuel (λ)"), Pick::Named("Closed-throttle spark vs RPM"), true);
     s.shot(out, "21-tables-live-afr", win);
     // The same table as a 3-D surface, then back to the grid for the shots after.
-    s.cx.update_window(win, |_, _, cx| ins.update(cx, |v, cx| v.show_3d(true, cx))).expect("Instruments");
+    let tables = s.ins_tab(crate::app::ViewTab::Tables);
+    s.cx.update_window(win, |_, _, cx| tables.update(cx, |v, cx| v.show_3d(true, cx))).expect("Tables");
     s.shot(out, "151-tables-3d", win);
-    s.cx.update_window(win, |_, _, cx| ins.update(cx, |v, cx| v.show_3d(false, cx))).expect("Instruments");
+    s.cx.update_window(win, |_, _, cx| tables.update(cx, |v, cx| v.show_3d(false, cx))).expect("Tables");
     s.show(win, &ins, 1, Pick::FirstUndefined, Pick::Named("Closed-throttle spark vs RPM"), true);
     s.shot(out, "22-tables-found", win);
     copy_details_checks(&mut s, out, win, &ins);
@@ -718,7 +741,7 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
 }
 
 /// Workspace tabs W2 (workspace-tabs.md): a tab torn off into its own window keeps what was
-/// chosen in it (182), the settings keep the window, Window > Dock and Cmd-W dock it back with its
+/// chosen in it (182, the Tables tab), the settings keep the window, Window > Dock and Cmd-W dock it back with its
 /// state, the strip reorders, and a drag of a tab onto the content tears it off.
 fn torn_tabs(kind: ThemeKind, rom: &Path, out: &mut Out) {
     use crate::app::ViewTab;
@@ -727,41 +750,43 @@ fn torn_tabs(kind: ThemeKind, rom: &Path, out: &mut Out) {
     run_paused(&mut s, 2.0);
     let (main, ins) = s.instruments();
     s.show(main, &ins, 1, Pick::Named("Open-loop fuel (λ)"), Pick::Default, true);
-    let row = s.cx.update_window(main, |_, _, cx| ins.read(cx).table_row(cx)).expect("main");
+    let tables = s.ins_tab(ViewTab::Tables);
+    let row = s.cx.update_window(main, |_, _, cx| tables.read(cx).table_row(cx)).expect("main");
+    drop(tables);
     let windows = s.cx.update(|cx| cx.windows().len());
-    s.app(|a, _, cx| a.tear_off(ViewTab::Instruments, None, cx));
+    s.app(|a, _, cx| a.tear_off(ViewTab::Tables, None, cx));
     s.cx.run_until_parked();
     s.run(1.0);
-    let torn = s.app(|a, _, _| a.torn.first().copied()).expect("Instruments torn off");
-    assert_eq!((torn.tab, s.cx.update(|cx| cx.windows().len())), (ViewTab::Instruments, windows + 1), "a window of its own");
-    assert!(s.app(|a, _, _| !a.docked_tabs().contains(&ViewTab::Instruments) && a.view != ViewTab::Instruments), "the tab left the strip");
-    assert_eq!(s.app(|a, _, _| a.settings.torn.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>()), vec!["Instruments".to_string()], "the settings keep the window");
+    let torn = s.app(|a, _, _| a.torn.first().copied()).expect("Tables torn off");
+    assert_eq!((torn.tab, s.cx.update(|cx| cx.windows().len())), (ViewTab::Tables, windows + 1), "a window of its own");
+    assert!(s.app(|a, _, _| !a.docked_tabs().contains(&ViewTab::Tables) && a.view != ViewTab::Tables), "the tab left the strip");
+    assert_eq!(s.app(|a, _, _| a.settings.torn.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>()), vec!["Tables".to_string()], "the settings keep the window");
     let torn_view = |s: &mut Session| {
         s.cx.update_window(torn.window, |_, w, cx| gpui_kit::base::Root::read(w, cx).view().clone().downcast::<TornWindow>()).expect("window").expect("torn view")
     };
     let tv = torn_view(&mut s);
     let ins2 = s.cx.update(|cx| match tv.read(cx).view() {
         TornView::Instruments(v) => v.clone(),
-        _ => panic!("Instruments in the window"),
+        _ => panic!("Tables in the window"),
     });
     assert_eq!(s.cx.update_window(torn.window, |_, _, cx| ins2.read(cx).table_row(cx)).expect("torn"), row, "the table chosen came with it");
     let b = s.draw(torn.window);
     assert!(b.contains_key("torn-line") && b.contains_key("torn-run-chip") && b.contains_key("torn-body"), "Dock and the transport above the view");
-    s.shot(out, "182-torn-instruments", torn.window);
+    s.shot(out, "182-torn-tables", torn.window);
     // The strip reorders by a drop: Authoring before Hex.
     s.app(|a, _, cx| a.move_tab(ViewTab::Authoring, ViewTab::Hex, cx));
-    assert_eq!(s.app(|a, _, _| a.docked_tabs()), vec![ViewTab::Emulator, ViewTab::Authoring, ViewTab::Hex]);
-    // Window > Dock Instruments: the window closes, the tab is back and shown, with its table.
+    assert_eq!(s.app(|a, _, _| a.docked_tabs()), vec![ViewTab::Emulator, ViewTab::Instruments, ViewTab::Curves, ViewTab::Authoring, ViewTab::Hex]);
+    // Window > Dock Tables: the window closes, the tab is back and shown, with its table.
     // (The views are let go first: the torn-off view docks when it is released.)
     drop((tv, ins2));
-    let i = ViewTab::ALL.iter().position(|&t| t == ViewTab::Instruments).expect("listed");
+    let i = ViewTab::ALL.iter().position(|&t| t == ViewTab::Tables).expect("listed");
     s.cx.update_window(main, |_, w, cx| w.dispatch_action(Box::new(crate::app::DockTab(i)), cx)).expect("main window");
     s.cx.run_until_parked();
     s.draw(main);
     s.cx.run_until_parked();
-    assert_eq!((s.cx.update(|cx| cx.windows().len()), s.app(|a, _, _| (a.torn.len(), a.view))), (windows, (0, ViewTab::Instruments)), "docked back and shown");
+    assert_eq!((s.cx.update(|cx| cx.windows().len()), s.app(|a, _, _| (a.torn.len(), a.view))), (windows, (0, ViewTab::Tables)), "docked back and shown");
     assert!(s.app(|a, _, _| a.settings.torn.is_empty()), "the settings drop the window");
-    let ins3 = s.app(|a, _, _| a.instruments_view()).expect("rebuilt in the strip");
+    let ins3 = s.ins_tab(ViewTab::Tables);
     assert_eq!(s.cx.update_window(main, |_, _, cx| ins3.read(cx).table_row(cx)).expect("main"), row, "and its table with it");
     // Cmd-W in a torn-off window docks it too.
     s.app(|a, _, cx| a.tear_off(ViewTab::Hex, None, cx));
@@ -803,6 +828,7 @@ fn torn_tabs(kind: ThemeKind, rom: &Path, out: &mut Out) {
     let main = s.main;
     assert_eq!(s.app(|a, _, _| (a.torn.iter().map(|x| x.tab).collect::<Vec<_>>(), a.settings.torn.clone())), (vec![ViewTab::Instruments], kept), "the next launch re-opens it");
     // Docked again so the settings end as they began.
+    let i = ViewTab::ALL.iter().position(|&t| t == ViewTab::Instruments).expect("listed");
     s.cx.update_window(main, |_, w, cx| w.dispatch_action(Box::new(crate::app::DockTab(i)), cx)).expect("main window");
     s.cx.run_until_parked();
     assert!(s.app(|a, _, _| a.torn.is_empty() && a.settings.torn.is_empty()), "Window > Dock docked it");
@@ -1229,8 +1255,9 @@ fn instruments_checks(s: &mut Session, win: AnyWindowHandle, ins: &Entity<Instru
     // L13: a click on the Tables list gives it the keys; the arrows, Home and End move the
     // selection.
     s.show(win, ins, 1, Pick::Default, Pick::Default, false);
-    let row = |s: &mut Session| s.cx.update_window(win, |_, _, cx| ins.read(cx).table_row(cx)).expect("Instruments");
-    let rows = s.cx.update_window(win, |_, _, cx| ins.read(cx).table_rows(cx)).expect("Instruments");
+    let tables = s.ins_tab(crate::app::ViewTab::Tables);
+    let row = |s: &mut Session| s.cx.update_window(win, |_, _, cx| tables.read(cx).table_row(cx)).expect("Tables");
+    let rows = s.cx.update_window(win, |_, _, cx| tables.read(cx).table_rows(cx)).expect("Tables");
     assert_eq!(row(s), Some(0), "the top row by default");
     let at = s.centre_in(win, "@list-sel");
     s.click_in(win, at);

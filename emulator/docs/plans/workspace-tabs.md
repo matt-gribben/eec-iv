@@ -114,7 +114,7 @@ check must pass unchanged in substance.
   - In the shots harness, Instruments' checks run on the tab, and a new `view_tabs` section adds shots 180 (Hex) and 181 (Authoring) and checks the shortcuts and the no-ROM gate in both themes.
   - The harness helpers that act on the Emulator's panels bring its tab forward.
 
-**W2 built (2026-11-30, same branch).**
+**W2 built (2026-11-30, same branch).** (Shot 182 became the torn-off Tables tab in W3.)
 - **Tearing off:** drag a tab (not the Emulator) out of the strip and release it over the content. A note says "Release here to open the tab in its own window" during the drag. The tab opens in its own window (`ui/src/torn_window.rs`) at the release point, at its last size; the first time, at the size its old window had.
 - **The torn-off window:** a line with Dock, the run chip, Run/Pause and Step, then the view, which is built in that window from the state the tab carried (`InstrumentsState`, `HexState`, `AuthoringState`).
 - **Docking back:** Dock, Cmd-W, the window's close button and Window > Dock *name* all close the window. Its release docks the tab with its state, so every way of closing behaves the same. While the app quits, the tab stays torn off for the next launch.
@@ -131,6 +131,20 @@ check must pass unchanged in substance.
   - a relaunch reopens the window where it was.
   - Settings round-trip in a unit test.
 - **Not offered:** dragging a window's tab back onto the main strip (GPUI drags do not cross windows; Dock does it).
+
+**W3 built (2026-11-30, same branch).**
+- **New tabs:** Tables and Curves are tabs of their own, in the strip between Instruments and Hex.
+- **One view type, three modes:** each of the three tabs is an `Instruments` view in a mode (`InsMode`).
+  - Instruments shows Dashboard, Engine bay, Scan tool and Flash codes. A disabled tab gives way to the first enabled one, and a strategy with none says so.
+  - Tables and Curves show their one view with no tab bar.
+  - The table, curve, live-cursor, copy and 3-D code is unchanged.
+- **Saved orders:** a saved strip order from before W3 gains Tables and Curves after Instruments, where they belong.
+- **Focus:** selecting a tab gives the window the focus back, so its keys act after a tab change made with a menu or a shortcut, not only after a click.
+- **Proof:**
+  - The harness's table and curve shots (17-22, 151) are taken on the Tables and Curves tabs, and the L13 list keys run there.
+  - The tear-off test now tears off Tables, keeping its table and AFR (shot 182, `182-torn-tables`).
+  - All of these lay out the same in both themes.
+  - A unit test covers the order migration.
 
 **The shots harness does not finish on `main` either.** These failures predate W1; they were found while running W1's shots and are left for their own fix:
 1. **The Vehicle tab's readout table is longer than the bottom panel.** It reaches 1025 at the default height against the panel's 798, against the check that every readout row is above the fold. Its rows grew after the check was written.

@@ -44,11 +44,12 @@ impl TornWindow {
     /// Builds `tab`'s view in `window` from `state` (the tab's, when it had one).
     pub(crate) fn new(app: WeakEntity<EecApp>, tab: ViewTab, state: Option<ViewState>, window: &mut Window, cx: &mut Context<Self>) -> TornWindow {
         let view = match tab {
-            ViewTab::Instruments | ViewTab::Emulator => {
+            ViewTab::Instruments | ViewTab::Tables | ViewTab::Curves | ViewTab::Emulator => {
                 let v = cx.new(|cx| Instruments::new(app.clone(), window, cx));
                 v.update(cx, |v, _| {
                     // The transport is on this window's own line.
                     v.docked = true;
+                    v.set_mode(tab.ins_mode().unwrap_or(crate::instruments::InsMode::Instruments));
                     if let Some(ViewState::Instruments(s)) = state {
                         v.restore_state(s);
                     }
