@@ -1,0 +1,8 @@
+# EXPERIMENT (a tuner's edit): BABY hot on the dyno at 1500 rpm and 10 % throttle, 6 s after the crank; the low slope 0xC566 halved, then the high slope 0xC564 halved: 0x035C and the slopes in use 0x0314, 0x0312 in each pair of runs
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "engine", "ambient": 20, "temperature": 88, "hold": true, "rpm": 1500, "throttle": 10}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "engine", "mode": "crank"}
+{"cmd": "run", "seconds": 6}
+{"cmd": "probe", "change": [{"cmd": "poke_cal", "addr": "0xC566", "bytes": "5c 1b"}], "watch": ["word[0x035C]", "word[0x0314]", "word[0x0312]"], "seconds": 0.5}
+{"cmd": "probe", "change": [{"cmd": "poke_cal", "addr": "0xC564", "bytes": "87 16"}], "watch": ["word[0x035C]", "word[0x0314]", "word[0x0312]"], "seconds": 0.5}

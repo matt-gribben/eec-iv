@@ -1,0 +1,7 @@
+# EXPERIMENT (a tuner's edit): 1GAA hot on the dyno at 1500 rpm and 10 % throttle, 6 s after the crank (open loop: Atmr1 below the hot 20 s); every cell of table 0xC958 raised by 8 counts: Lambse1 and the open-loop flag in both runs
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "engine", "ambient": 20, "temperature": 88, "hold": true, "rpm": 1500, "throttle": 10}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "engine", "mode": "crank"}
+{"cmd": "run", "seconds": 6}
+{"cmd": "probe", "change": [{"cmd": "poke_cal", "addr": "0xC958", "bytes": "57 5e 6c 7f 82 88 88 88 88 88 57 5e 6c 7f 80 88 88 88 88 88 55 5e 6b 7f 80 88 88 88 88 88 55 5b 6b 7f 80 88 88 88 88 88 52 5b 69 7e 7f 88 88 88 88 88 52 5b 69 76 7b 88 88 88 88 88 50 5b 67 71 88 88 88 88 88 88 4e 59 67 6e 88 88 88 88 88 88"}], "watch": ["word[0x0360]", "ram.olflg", "ram.atmr1"], "seconds": 1}

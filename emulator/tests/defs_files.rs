@@ -339,7 +339,10 @@ fn a_build_missing_manifold_volume_is_refused_naming_it() {
 fn t4j1_on_boa_is_refused_for_exactly_the_plans_list() {
     // Plan §6.6 status: "regulator base pressure, EGO count, idle-valve kind and curve, throttle
     // Cd and leak, TPS swing, BP curve, exhaust back-pressure, the vehicle file, and the T4J1
-    // ledger itself". The ledger shows up as the strategy and as each cal:T4J1 override.
+    // ledger itself". The ledger shows up as the strategy and as each cal:T4J1 override. The EGO
+    // count and the idle-valve kind left the list when the BOA's own modules answered them (1GAA
+    // and BABY: two HEGOs, a bypass valve on a 160 Hz duty; research
+    // boa-definition/GTAS4.md section 13).
     let r = set().build("t4j1-on-boa", &[&common::gufb_cal()]).unwrap_err();
     let mut got = r.fields();
     got.sort_unstable();
@@ -352,8 +355,6 @@ fn t4j1_on_boa_is_refused_for_exactly_the_plans_list() {
         "injectors.dead_time",
         "fuel_regulator.base_pressure",
         "thermistor.curve",
-        "ego.count",
-        "idle_air.kind",
         "idle_air.curve",
         "tps.closed_counts",
         "tps.wot_counts",

@@ -1,0 +1,12 @@
+# The definition's tables as the code reads them: 1GAA hot on the dyno at 2500 rpm and 20 % throttle (open loop for the first seconds, so the fuel tables are read too), then axis on each table, and the lookups
+{"cmd":"plant","plant":"engine"}
+{"cmd":"engine","ambient":20,"temperature":88,"hold":true,"rpm":2500,"throttle":20}
+{"cmd":"run","seconds":0.5}
+{"cmd":"engine","mode":"crank"}
+{"cmd":"run","seconds":8}
+{"cmd":"axis","addr":"0xD0D0"}
+{"cmd":"axis","addr":"0xC958"}
+{"cmd":"axis","addr":"0xC908"}
+{"cmd":"axis","addr":"0xC6F2"}
+{"cmd":"axis","addr":"0xCAE8"}
+{"cmd":"lookups"}

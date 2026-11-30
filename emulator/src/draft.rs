@@ -652,8 +652,18 @@ pub fn image_checks(l: &StrategyLedger, image: &[u8], bus: &crate::bus::Bus, rom
     for s in &l.scalars {
         let (Some(r), Some(a), Some(w)) = (&s.reference, s.addr, s.width) else { continue };
         let size = if w == Width::Byte { 1 } else { 2 };
-        let got: Vec<i64> = (0..s.count as u16).map(|i| word(s.bank, a + i * size, w) as i64).collect();
-        push(format!("scalar.{}", s.id), "reference", got == *r, if got == *r { format!("{} value(s)", r.len()) } else { format!("image {got:?}, ledger {r:?}") });
+        // A signed scalar's reference is written either way in the ledgers: as the raw value
+        // (GUFB's psibrn, 63898) or as the signed one (ANTI's overboost_cut_error, -4260). Each
+        // value may be either.
+        let raw: Vec<i64> = (0..s.count as u16).map(|i| word(s.bank, a + i * size, w) as i64).collect();
+        let as_signed = |v: i64| match (s.signed, w) {
+            (true, Width::Byte) => v as u8 as i8 as i64,
+            (true, Width::Word) => v as u16 as i16 as i64,
+            _ => v,
+        };
+        let ok = raw.len() == r.len() && raw.iter().zip(r).all(|(&g, &want)| g == want || as_signed(g) == want);
+        let got: Vec<i64> = if s.signed { raw.iter().map(|&v| as_signed(v)).collect() } else { raw };
+        push(format!("scalar.{}", s.id), "reference", ok, if ok { format!("{} value(s)", r.len()) } else { format!("image {got:?}, ledger {r:?}") });
     }
     for fl in &l.flags {
         let Some(r) = fl.reference else { continue };

@@ -1,0 +1,20 @@
+{"ok":true,"cmd":"load","name":"BABY.bin","size":57344,"rom_start":"0x2000","rom_end":"0xFFFF","image_first":"0x2000","image_last":"0xFFFF","bank_map":[],"hooks":{"table":"0x635F","byte_function":"0x623D","word_function":"0x62B3"},"definition":"7af4e252 (BABY)","definition_match":{"kind":"verified","definition":"7af4e252 (BABY)","text":"verified: 7af4e252 (BABY)"},"a9l_features":true,"ledger":"v3-7af4e252a55a96f0","ledger_source":"/Users/matthew/Development/Personal/eec-iv/.claude/worktrees/agent-abc9cd3f8e653e979/research/05-hardware-io/boa-definition/../../09-calibrations/7af4e252/ledger.toml","ledger_state":"beside","capabilities":["definition","cal","labels","key_cycle","self_test","dashboard","bench","engine","phase"],"identity":{"strategy":"v3-7af4e252a55a96f0","calibration":"807a368083cfb4fd","fingerprint":"ck@38b6-reseta3a1aa8df9111f63","verdict":"ok"},"dcl":null,"plant":"none","time_s":0.0,"states":0,"instructions":0,"pc":"0x2000","edits":0,"pats":{"route":null,"ledger_route":null,"transponder":"valid","patches":[],"held":0},"snapshots":[]}
+{"ok":true,"cmd":"plant","plant":"bench","owned_ad":8,"owned_hsi":144}
+{"ok":true,"cmd":"run","instructions":3494783,"seconds":5.0000014,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":5.0000014,"pc":"0x4775"}
+{"ok":true,"cmd":"key_cycle","time_s":5.0000014}
+{"ok":true,"cmd":"set_hsi","requested":247,"pins":231,"driven_elsewhere":148}
+{"ok":true,"cmd":"break","addr":"0x3BF9","condition":null,"log":null,"temporary":false,"ignore":0,"hits":0}
+{"ok":true,"cmd":"run","instructions":3270639,"seconds":4.575275,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":9.5752764,"pc":"0x3BF9","stop":{"kind":"breakpoint","text":"Breakpoint at 3BF9","addr":"0x3BF9"}}
+{"ok":true,"cmd":"unbreak","removed":1}
+{"ok":true,"cmd":"read","addr":"0x0930","bytes":[0]}
+{"ok":true,"cmd":"run","instructions":714169,"seconds":1.0000006,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":10.575277,"pc":"0x629A"}
+{"ok":true,"cmd":"write_ram","addr":"0x0930","written":1}
+{"ok":true,"cmd":"run","instructions":35678,"seconds":0.0499996,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":10.6252766,"pc":"0x4775"}
+{"ok":true,"cmd":"read","addr":"0x0930","bytes":[8]}
+{"ok":true,"cmd":"read","addr":"0x00C7","bytes":[161]}
+{"ok":true,"cmd":"read","addr":"0x00E5","bytes":[28]}
+{"ok":true,"cmd":"run","instructions":712266,"seconds":1.000001,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":11.6252776,"pc":"0x668D"}
+{"ok":true,"cmd":"read","addr":"0x00D9","bytes":[4]}
+{"ok":true,"cmd":"write_ram","addr":"0x0930","written":1}
+{"ok":true,"cmd":"run","instructions":21456739,"seconds":29.999999,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":41.6252766,"pc":"0x4A87"}
+{"ok":true,"cmd":"codes","blocks":[{"class":"fast","start_s":5.006179,"end_s":5.0258566,"pulses":1,"codes":[10],"texts":[null]},{"class":"hyper","start_s":5.2807438,"end_s":5.2868398,"pulses":2,"codes":[],"texts":[]},{"class":"slow","start_s":9.9654814,"end_s":10.3655086,"pulses":1,"codes":[10],"texts":[null]},{"class":"fast","start_s":12.642655,"end_s":12.873930999999999,"pulses":7,"codes":[111,10,111],"texts":["System pass",null,"System pass"]},{"class":"slow","start_s":16.1646958,"end_s":40.566547,"pulses":8,"codes":[111,111,10],"texts":["System pass","System pass",null]}]}

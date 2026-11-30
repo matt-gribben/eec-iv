@@ -1,0 +1,7 @@
+# EXPERIMENT (a tuner's edit): as fuel_probe_c958, every cell of table 0xC908 raised by 8 counts: Lambse1 and the open-loop flag in both runs
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "engine", "ambient": 20, "temperature": 88, "hold": true, "rpm": 1500, "throttle": 10}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "engine", "mode": "crank"}
+{"cmd": "run", "seconds": 6}
+{"cmd": "probe", "change": [{"cmd": "poke_cal", "addr": "0xC908", "bytes": "3b 3f 37 2d 2c 17 1f 1a 15 2e 37 39 2e 1f 1b 12 1c 15 10 1b 2c 2b 1f 17 10 10 17 10 0d 08 24 25 1a 15 0d 0d 10 08 08 08 1f 22 15 10 08 08 08 08 08 08 17 1c 12 08 08 08 08 08 08 08 11 15 0c 08 08 08 08 08 08 08 08 08 08 08 08 08 08 08 08 08"}], "watch": ["word[0x0360]", "ram.olflg", "ram.atmr1"], "seconds": 1}

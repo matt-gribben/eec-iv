@@ -1,0 +1,5 @@
+# The built-in KOER routine on the engine plant (warm idle in neutral, STI grounded, the brake pressed and released, the goose), then the codes
+{"cmd":"plant","plant":"engine"}
+{"cmd":"routine","builtin":"koer","max_seconds":300}
+{"cmd":"codes"}
+{"cmd":"read","addr":"0x0724","len":10}

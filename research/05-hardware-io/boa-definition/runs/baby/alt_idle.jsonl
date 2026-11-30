@@ -1,0 +1,25 @@
+# BABY's added latch (BABY.md section 3): a hot start on the dyno as eng_hot_start; KAM 0x077A-0x077B, Rdd, 0x01FA and 0x015C (word) while cranking and after; then a second start cranked with STI grounded for 6 s
+{"cmd":"plant","plant":"engine"}
+{"cmd":"engine","ambient":20,"temperature":88,"hold":true,"rpm":200}
+{"cmd":"run","seconds":0.5}
+{"cmd":"engine","mode":"crank"}
+{"cmd":"run","seconds":1}
+{"cmd":"read","addr":"0x077A","len":2}
+{"cmd":"read","addr":"0x00DD","len":1}
+{"cmd":"read_word","addr":"0x01FA"}
+{"cmd":"read_word","addr":"0x015C"}
+{"cmd":"engine","rpm":700}
+{"cmd":"run","seconds":3}
+{"cmd":"engine","hold":false}
+{"cmd":"run","seconds":10}
+{"cmd":"read","addr":"0x077A","len":2}
+{"cmd":"read","addr":"0x00DD","len":1}
+{"cmd":"engine","mode":"off"}
+{"cmd":"run","seconds":3}
+{"cmd":"set_hsi","pins":247}
+{"cmd":"engine","hold":true,"rpm":200,"mode":"crank"}
+{"cmd":"run","seconds":6}
+{"cmd":"read","addr":"0x077A","len":2}
+{"cmd":"read","addr":"0x00DD","len":1}
+{"cmd":"read_word","addr":"0x01FA"}
+{"cmd":"read_word","addr":"0x015C"}

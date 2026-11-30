@@ -1,19 +1,28 @@
 schema = "ledger/1"
 
-# Strategy ledger for 7af4e252: a Scorpio/Granada Cosworth 2.9 24V (BOA, EMA-100) image, BABY.
-# Added 2026-11-30 from an owner-supplied image (roms/MANIFEST.md). Written first by eec-emu's
-# base-ledger writer (ledger-format.md section 14.12), then given the sourced application facts.
-# Its definitions and profile are being traced (research/09-calibrations/7af4e252/). Edit this
-# file, then regenerate the catalogue with tools/strategy-catalog/gen.py.
+# Strategy ledger for 7af4e252: the Scorpio/Granada Cosworth 2.9 24V (BOA, EMA-100) image BABY.
+# Added 2026-11-30 from an owner-supplied image (roms/MANIFEST.md); first written by eec-emu's
+# base-ledger writer (ledger-format.md section 14.12), then ported from GTAS4's (1GAA) full ledger
+# by matching code. The research behind every value is
+# research/05-hardware-io/boa-definition/BABY.md: BABY's code is 1GAA's at moved addresses (9340
+# of its 9515 walked instructions align with 1GAA's in order) and its calibration is 1GAA's,
+# relaid with inserted blocks (15902 of 16384 bytes in order), so every entry is GTAS4's at BABY's
+# address, its reference BABY's own bytes; GTAS4's ledger and research/05-hardware-io/
+# boa-definition/GTAS4.md carry the lineage to ANY1. Runs are in
+# research/05-hardware-io/boa-definition/runs/baby/. Proof: emulator/tests/ledger_baby.rs. Edit
+# this file, then regenerate the catalogue with tools/strategy-catalog/gen.py.
 
 [identity]
 key        = "v3-7af4e252a55a96f0"
 strategy   = "7af4e252"
+name       = "7af4e252 (BABY)"
 short_name = "BABY"
+signature  = "code.sig"
 reference  = "owner-baby"
 label      = "FACT"
-src        = "the image's identity scheme 3 key (computed by eec-emu)"
+src        = "the image's identity scheme 3 key (computed by eec-emu); code.sig written from BABY.bin by cargo run --release --example identity_groups -- --signatures"
 
+# definition_checked: emulator/tests/ledger_baby.rs, baby_definition_is_confirmed_by_its_lookups.
 [members.owner-baby]
 catch              = "BABY"
 image              = "roms/BABY.bin"
@@ -21,7 +30,7 @@ size               = 57344
 sha256             = "cfb89ae1e9e89752058615c34c1a7a40ae7e5d0309b7b7d5bd3f1bc6c54b2b5a"
 calibration        = "807a368083cfb4fd"
 fingerprint        = "ck@38b6-reseta3a1aa8df9111f63"
-definition_checked = false
+definition_checked = true
 label              = "FACT"
 src                = "computed from the image file by eec-emu; roms/public/catalog.tsv (size, sha256); catch code as the owner named the file (S-OWN30)"
 
@@ -36,6 +45,9 @@ S-CMP = "BOA comparison: research/09-calibrations/comparison.md"
 S-XA = "xanthefin 'EEC-IV Lista': https://web.archive.org/web/20260312044215/http://xanthe.cc/?lang=fi&a=09"
 S-OWN30 = "Owner-supplied Scorpio 24V images (2026-11-30): research/09-calibrations/roms/MANIFEST.md"
 S-GK = "General knowledge: no fetched source"
+S-BOA = "The BOA trace: research/05-hardware-io/boa-definition/GTAS4.md"
+S-BABYT = "The BABY trace: research/05-hardware-io/boa-definition/BABY.md"
+S-DCL = "DCL by strategy: research/06-diagnostics/dcl-research/dcl-by-strategy.md"
 
 [application.all]
 summary = "1991-93 Scorpio/Granada Cosworth 2.9 24V (BOA), BABY"
@@ -46,7 +58,9 @@ engine_code = { v = "BOA", label = "FACT", src = "S-CALR, S-G1" }
 displacement = { v = "2.9", label = "FACT", src = "S-XA, S-CALR" }
 valves = { v = "24", label = "FACT", src = "S-XA, S-CALR" }
 aspiration = { v = "naturally aspirated", label = "INFERENCE", src = "S-GK" }
-transmission = { label = "UNKNOWN", src = "S-XA", note = "UNKNOWN: the BOA came with a manual and an automatic gearbox; not traced in the image yet" }
+transmission = { v = "four-speed automatic (A4LD class): the image drives a converter clutch (HSO 1) and a 3-4 shift solenoid (LSO 4)", label = "INFERENCE", src = "S-BABYT, S-BOA", note = "BABY.md section 2: the gearbox switch [0xD828] = 2, as 1GAA's (FACT, bytes and KOEO 629/566); that the box is an A4LD is INFERENCE" }
+engine = { v = "ford-cosworth-boa-2.9-24v", label = "FACT", src = "S-G1, S-BABYT" }
+vehicle_def = { v = "ford-scorpio-24v-mt75-1995", label = "INFERENCE", src = "a stand-in, as GTAS4's: emulator/definitions/vehicles/ford-scorpio-24v-mt75-1995.toml is the 1995-98 Scorpio 24V body converted to an MT-75 manual; BABY drives an automatic, and no 1991-93 Scorpio automatic vehicle file exists (GTAS4.md section 13)" }
 
 [features]
 processor = { v = "8061", label = "FACT", src = "S-GOLD, S-REG" }
@@ -54,57 +68,1766 @@ banks = { v = "1 (56 KB image)", label = "FACT", src = "S-CAT" }
 checksum = { v = "2000-dffe @38b6 sums to zero", label = "FACT", src = "S-CAT, S-GOLD" }
 lookups   = { v = "2-D table routine at 0x635F (table R38, columns R34, row R33, column R31); byte function search at 0x623D (function R32, input R34); word function search at 0x62B3 (function R32, input R34)", label = "FACT", src = "S-EMU" }
 box_code = { v = "91GB-12A650-AC, module EMA-100", label = "FACT", src = "S-XA, S-CALR" }
-cylinders = { v = "6 (a 2.9 V6)", label = "FACT", src = "S-XA, S-CALR" }
-ignition = { v = "EDIS-6", label = "FACT", src = "S-CALR, S-G1" }
-fuel_metering = { label = "UNKNOWN", src = "S-XA", note = "UNKNOWN: not traced yet (added 2026-11-30)" }
-dcl = { label = "UNKNOWN", src = "S-XA", note = "UNKNOWN: not traced yet (added 2026-11-30)" }
-duce = { label = "UNKNOWN", src = "S-XA", note = "UNKNOWN: not traced yet (added 2026-11-30)" }
+cylinders = { v = "6 (a 2.9 V6): PIPsC [0xD829] = 6", label = "FACT", src = "S-XA, S-CALR, S-BABYT" }
+ignition = { v = "EDIS-6: type byte [0xD81C] = 4; SAW on HSO 5", label = "FACT", src = "S-CALR, S-G1, S-BABYT" }
+fuel_metering = { v = "MAF (ad6, curve 0xC03A); barometer inferred from load at WOT ([0xC30A] = 0); two HEGOs (ad11, ad4); EGR with pressure feedback (EGR type [0xD59A] = 1: PFE on ad12, the vacuum regulator on LSO 2)", label = "FACT", src = "S-BABYT", note = "BABY.md section 2: 1GAA's code and switches at BABY's addresses" }
+injection = { v = "bank fire: HSO 6 and 7, one per cylinder bank, each once per revolution running; width (2 x 0x035C + 0x030E) x 2.4 us", label = "FACT", src = "S-BABYT", note = "BABY.md section 2 (run baby/pw_1500); three cylinders per channel is INFERENCE" }
+transmission_control = { v = "[0xD828] = 2: converter clutch on HSO 1, 3-4 shift solenoid on LSO 4, brake input on port 0x0930 bit 4, and the driver switch on port 0x0930 bit 3 that the self-test asks for (576/577)", label = "FACT", src = "S-BABYT", note = "BABY.md section 2, as 1GAA (GTAS4.md section 6)" }
+dcl = { v = "the code of ANY1's 19200 group, as 1GAA's (start-up CCR store at 0x217E, Go CART store at 0x4DFA, aligned with 1GAA's 0x2158 and 0x4D1C)", label = "INFERENCE", src = "S-DCL, S-BABYT", note = "Not run against a DCL host" }
+duce = { v = "none", label = "INFERENCE", src = "S-DCL, S-BABYT", note = "1GAA's outputs, at BABY's addresses" }
 pats = { v = "none on the 1GAA and BABY cars of one field report", label = "FACT", src = "S-G1" }
 
 [catalogue]
 family = "EEC-IV"
 row = 57
 section = "eu"
-strategy_name = { label = "UNKNOWN", src = "S-CALR, S-CMP", note = "UNKNOWN: no source names it; the GTAS4/GTAS6 family is INFERENCE" }
+strategy_name = { label = "UNKNOWN", src = "S-CALR, S-CMP", note = "UNKNOWN: no source names it; its code is a revision of GTAS4's (1GAA) (BABY.md section 1), so GTAS4 or a later GTAS is INFERENCE" }
 catch_codes = { v = "BABY", label = "FACT", src = "S-OWN30, S-XA" }
-emulator_support = { v = "load and run: identity ok, checksum holds; definitions and profile being traced", label = "FACT", src = "S-GOLD, S-REG" }
+emulator_support = { v = "verified ledger, ported from GTAS4 (1GAA) by matching code: definition (its lookups confirmed on BABY), cal, labels, key cycle with KAM 0x0700-0x07FF, self-test codes decoded from STO on HSO 9 (fast-block digits sent second, third, first), the KOEO bench as 1GAA's (KOEO passes 111 once the driver switch on port 0x0930 bit 3 is worked at the test's prompt, and sends 576 when it is not) and the dashboard; on its own engine, the BOA, it starts, idles at about 720 rpm and closes the loop with lambda within 1 % of 1; the start phase from its own flags and closed-loop chain", label = "FACT", src = "S-BABYT" }
 notes = [
   "Added 2026-11-30 from an owner-supplied image [OWN30]; the first public-corpus BOA image.",
-  "Its code is a revision of GTAS4's (1GAA): about 94% of the first 24 KB matches in order, at moved addresses; a different strategy key.",
+  "Its code is a revision of GTAS4's (1GAA): 98 % of its walked code aligns with 1GAA's in order, at moved addresses, and 97 % of its calibration bytes are 1GAA's in order [BABYT].",
 ]
 
-[profile]
-capabilities = []
+# ---------------------------------------------------------------------------------------- axes
+# Breakpoints from BABY's normaliser functions' bytes, which are 1GAA's (INFERENCE by the format's rule,
+# section 3), inverted at whole rows and columns (GTAS4.md section 12).
 
-# 2-D table lookups the code reaches, found without a run: the call, and the table and its
-# column count where the code before the call gives them as constants. A table address
-# formed from a register is shown as its instruction. The bench's `undefined` and
-# call at 0x6911 to 0x635F: table from `ad3w R38,Rf2,112`, ncols = 10
-# call at 0x692F to 0x635F: table from `ad3w R38,Rf2,ae`, ncols = 10
-# call at 0x695B to 0x635F: table from `ad3w R38,Rf2,176`, ncols = 11
-# call at 0x69A4 to 0x635F: table from `ad3w R38,Rf2,ae`, ncols = 10
-# call at 0x700B to 0x635F: table from `ad3w R38,Rf4,1fe`, ncols = 8
-# call at 0x715A to 0x635F: table from `ad3w R38,Rf4,2cf`, ncols = 5
-# call at 0x7180 to 0x635F: table from `ad3w R38,Rf4,2b6`, ncols = 5
-# call at 0x7234 to 0x635F: table from `ad3w R38,Rf4,2e8`, ncols = 5
-# call at 0x738C to 0x635C: table from `ad3w R38,Rf4,60c`, ncols = 10
-# call at 0x74C6 to 0x6350: table from `ad3w R38,Rf4,120`, columns not a constant
-# call at 0x7503 to 0x6350: table from `ad3w R38,Rf4,4cc`, ncols = 10
-# call at 0x754C to 0x635F: table from `ad3w R38,Rf4,47c`, ncols = 10
-# call at 0x77E0 to 0x635C: table from `ad3w R38,Rf4,5ec`, ncols = 4
-# call at 0x7FFE to 0x635F: a table in RAM at 0x0040, ncols = 2
-# call at 0x8011 to 0x635F: a table in RAM at 0x003C, ncols = 2
-# call at 0x80A6 to 0x6350: table from `ad3w R38,Rf4,6ac`, ncols = 10
-# call at 0x80C2 to 0x6350: table from `ad3w R38,Rf4,65c`, ncols = 10
-# call at 0x83F5 to 0x635F: table from `ad3w R38,Rfa,d8`, ncols = 10
-# call at 0x8413 to 0x635F: table from `ad3w R38,Rfa,128`, ncols = 10
-# call at 0x8485 to 0x635F: table from `ad3w R38,Rfa,23e`, ncols = 10
-# call at 0x8B51 to 0x635C: table from `ad3w R38,Rf8,94`, columns not a constant
-# call at 0x8C14 to 0x635F: table from `ad3w R38,Rf8,3c6`, ncols = 10
-# call at 0x8D95 to 0x635F: table from `ad3w R38,Rf8,454`, ncols = 10
-# call at 0x8E03 to 0x635F: table address not set before the call, ncols = 10
-# call at 0x8E22 to 0x635C: table from `ad3w R38,Rf8,41c`, ncols = 7
-# call at 0x9461 to 0x635F: table from `ad3w R38,Rf6,1ce`, ncols = 7
-# call at 0x9CEB to 0x635F: table address not set before the call, ncols = 10
-# call at 0x9D09 to 0x635F: table address not set before the call, ncols = 10
-# call at 0xA940 to 0x635F: table from `ad3w R38,Rf8,4d8`, ncols = 10
+[axis.rpm]
+name   = "RPM"
+unit   = "rpm"
+values = [700, 900, 1200, 1500, 1900, 2200, 2500, 4000, 5000, 5500]
+source = "function.rpm_norm"
+label  = "INFERENCE"
+src    = "BABY.md section 2: GTAS4's entry (GTAS4.md section 12) at BABY's addresses: fn 0xC248 (RPM x 4 to column x 256): 2800 -> 0, 3600 -> 1, 6000 -> 3, 7600 -> 4, 10000 -> 6, 16000 -> 7, 20000 -> 8, 22000 -> 9"
+
+[axis.load]
+name   = "Load"
+unit   = ""
+values = [0.2, 0.3, 0.4, 0.5, 0.625, 0.75, 0.875, 1.0]
+source = "function.load_norm"
+label  = "INFERENCE"
+src    = "BABY.md section 2: GTAS4's entry (GTAS4.md section 12) at BABY's addresses: fn 0xC278 (Load x 32768 to row x 256): 6554 -> 0, 16384 -> 3, 32768 -> 7"
+
+[axis.perload]
+name   = "Perload"
+unit   = ""
+values = [0.2, 0.3, 0.4, 0.5, 0.625, 0.75, 0.875, 1.0]
+source = "function.perload_norm"
+label  = "INFERENCE"
+src    = "BABY.md section 2: GTAS4's entry (GTAS4.md section 12) at BABY's addresses: fn 0xC294 (Perload x 32768 to row x 16): 6554 -> 0, 16384 -> 3, 32768 -> 7"
+
+[axis.ect_fuel]
+name   = "ECT"
+unit   = "°F"
+values = [-30, 0, 30, 60, 90, 120, 150, 180, 210, 240]
+source = "function.ect_fuel_norm"
+label  = "INFERENCE"
+src    = "BABY.md section 2: GTAS4's entry (GTAS4.md section 12) at BABY's addresses: fn 0xC23C (ECT in 2 deg F units, signed, to column x 16): -15 -> 0, 120 -> 9, linear between"
+
+[axis.atmr1]
+name   = "Time since start"
+unit   = "s"
+values = [0, 3, 8, 14, 25, 53.3, 81.7, 110]
+source = "function.atmr1_norm"
+label  = "INFERENCE"
+src    = "BABY.md section 2: GTAS4's entry (GTAS4.md section 12) at BABY's addresses: fn 0xC204 (Atmr1 to row x 16): 3 -> 1, 8 -> 2, 14 -> 3, 25 -> 4, 110 -> 7, linear between"
+
+[axis.am_trim]
+name   = "AM"
+unit   = ""
+values = [0, 2048, 3072, 4096, 8192]
+source = "function.am_trim_norm"
+label  = "INFERENCE"
+src    = "BABY.md section 2: GTAS4's entry (GTAS4.md section 12) at BABY's addresses: fn 0xC728 (AM R9E to row x 256): 0 -> 0, 2048 -> 1, 4096 -> 3, 8192 -> 4"
+
+[axis.atmr3_trim]
+name   = "Atmr3"
+unit   = ""
+values = [10, 15, 20, 40, 60]
+source = "function.atmr3_trim_norm"
+label  = "INFERENCE"
+src    = "BABY.md section 2: GTAS4's entry (GTAS4.md section 12) at BABY's addresses: fn 0xC740 (Atmr3 0x015A to column x 256): 10 -> 0, 20 -> 2, 60 -> 4"
+# -------------------------------------------------------------------------------------- tables
+# The four part-throttle spark tables: one call site 0x8C8A-0x8C99 (10 columns, Ra0 = fn 0xC238 of
+# RPM x 4, Ra2 = fn 0xC268 of Load, set at 0x89BF-0x89D0), 80 bytes apart (FACT, listing aligned
+# with ANY1's 0x8D4B-0x8D5A and 0x8A80-0x8A91; GTAS4.md section 12).
+
+[table.spark_base]
+addr      = "0xD186"
+name      = "Base part-throttle spark"
+group     = "spark"
+signed    = false
+scale     = 0.25
+unit      = "° BTDC"
+decimals  = 1
+rows      = "load"
+cols      = "rpm"
+used_when = "Only while the load-management timer is below its limit. The timer is cleared at or below a load limit, off full throttle, and counts up above it; with that load limit at zero, as here, the table is out of use once the engine runs."
+note      = "In the ROM's terms: while Lugtmr is below scalar.lug_full. Lugtmr is cleared while Load is at or below function.lug_load and not WOT, and counts up to the limit above it. function.lug_load is 0 in BABY, so this table is never used once the engine runs."
+label     = "FACT"
+src       = "BABY.md section 2: GTAS4's entry (GTAS4.md section 12) at BABY's addresses: lookup at 0x8D3E, unsigned, added unscaled to the quarter-degree sum at 0x8D43-0x8D5B; with Lugtmr >= [0xCF1B] = 2 its weight is zero"
+
+[table.spark_lom_sea]
+addr      = "0xD1D6"
+name      = "Load-management spark, sea level"
+group     = "spark"
+signed    = true
+scale     = 0.5
+unit      = "° BTDC"
+decimals  = 1
+rows      = "load"
+cols      = "rpm"
+used_when = "Part throttle, once the load-management timer has counted up; scaled by the barometric correction."
+note      = "Role named after A9L's 0x97CE through ANY1's 0xD1F4. In the ROM's terms: once Lugtmr has counted up; scaled by the barometer factor 0x02FB / 128."
+label     = "FACT"
+field_labels = { scale = "FACT" }
+src       = "BABY.md section 2: GTAS4's entry (GTAS4.md section 12) at BABY's addresses: lookup at 0x8D0E, sexb and x2 (0x8D10-0x8D12), times [0x02FB] / 128 (0x8D15-0x8D19); probe on BABY's engine (run baby/spark_probe_d0d0): every cell +4 counts moves the spark word by +8 (2 degrees)"
+evidence  = [
+  { kind = "probe", src = "BABY.md section 2: every cell of 0xD1D6 +4 counts moves the spark word +2.0 deg at 2500 rpm and 20 % throttle on the dyno (Lugtmr 2, 0x02FB 128): 0.5 deg a count", label = "FACT", log = "evidence/table-spark_lom_sea-1.jsonl", result = "probe: ram.saftot 24.25 -> 26.25 (2); ram.lugtmr 2 -> 2 (0); byte[0x02FB] 128 -> 128 (0); ram.load 0.626801 -> 0.626801 (0)", expect = "probe: ram.saftot 24.25 -> 26.25 (2); ram.lugtmr 2 -> 2 (0); byte[0x02FB] 128 -> 128 (0); ram.load 0.626801 -> 0.626801 (0)" },
+]
+
+[table.spark_lom_alt]
+addr      = "0xD226"
+name      = "Load-management spark, altitude"
+group     = "spark"
+signed    = true
+scale     = 0.5
+unit      = "° BTDC"
+decimals  = 1
+rows      = "load"
+cols      = "rpm"
+used_when = "Part throttle, once the load-management timer has counted up; weighted by the altitude curve."
+note      = "In the ROM's terms: once Lugtmr has counted up; weighted by the barometer function 0xD074 (function.bp_alt_mult), which is 0 everywhere in BABY, so this table has no effect."
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "BABY.md section 2: GTAS4's entry (GTAS4.md section 12) at BABY's addresses: lookup at 0x8D26, sexb and x2, times fn 0xD074 of Bp (0x070F) / 128 (0x8D2D-0x8D36)"
+
+[table.spark_egr]
+addr      = "0xD276"
+name      = "Spark adder per EGR"
+group     = "spark"
+signed    = false
+scale     = 0.25
+unit      = "° BTDC"
+decimals  = 1
+rows      = "load"
+cols      = "rpm"
+used_when = "Part throttle, times the EGR quantity."
+note      = "In the ROM's terms: times the EGR quantity 0x0228 / 64. EGR is calibrated on in BABY (scalar.egr_type = 1, PFE), so this adder is live wherever the EGR quantity is not zero."
+label     = "FACT"
+field_labels = { scale = "INFERENCE", name = "INFERENCE" }
+src       = "BABY.md section 2: GTAS4's entry (GTAS4.md section 12) at BABY's addresses: lookup at 0x8D64, unsigned, times [0x0228] / 64 (0x8D66-0x8D6D), A9L's 0x986E code (Egract) through ANY1; the per-percent unit is INFERENCE"
+
+[table.ol_lambda]
+addr      = "0xC9F2"
+name      = "Open-loop fuel (λ)"
+group     = "fuel"
+signed    = false
+scale     = "1/128"
+unit      = "λ"
+decimals  = 3
+rows      = "perload"
+cols      = "ect_fuel"
+used_when = "Open loop: the base lambda, less the startup enrichment."
+label     = "FACT"
+field_labels = { scale = "FACT" }
+src       = "BABY.md section 2: GTAS4's entry (GTAS4.md section 12) at BABY's addresses: UTabLu16 at 0x74BC, column fn 0xC23C of the ECT/ACT blend, row fn 0xC294 of Perload 0x0348; the cell is multiplied by function.ol_act_mult of ACT (0x74C2-0x74D4), so a count is 1/128 lambda while that function is 64, as it is everywhere in BABY; probe on BABY (run baby/fuel_probe_c958): +8 counts on every cell raise Lambse1 by 2048 in open loop"
+evidence  = [
+  { kind = "probe", src = "BABY.md section 2: every cell of 0xC9F2 +8 counts raises Lambse1 by 2048 (8/128 lambda) in open loop at 1500 rpm on the dyno", label = "FACT", log = "evidence/table-ol_lambda-1.jsonl", result = "probe: word[0x0360] 30464 -> 32512 (2048); ram.olflg 1 -> 1 (0); ram.atmr1 6 -> 6 (0)", expect = "probe: word[0x0360] 30464 -> 32512 (2048); ram.olflg 1 -> 1 (0); ram.atmr1 6 -> 6 (0)" },
+]
+
+[table.startup_enrichment]
+addr      = "0xC9A2"
+name      = "Startup enrichment (Δλ)"
+group     = "fuel"
+signed    = false
+scale     = "1/128"
+unit      = "Δλ"
+decimals  = 3
+rows      = "atmr1"
+cols      = "ect_fuel"
+used_when = "Open loop; subtracted from the open-loop λ, fading with the time since the start."
+note      = "Subtracted at 0x7506."
+label     = "FACT"
+field_labels = { scale = "FACT" }
+src       = "BABY.md section 2: GTAS4's entry (GTAS4.md section 12) at BABY's addresses: UTabLu16 at 0x7503, row fn 0xC204 of Atmr1 (Rc0); probe on BABY (run baby/fuel_probe_c908): +8 counts on every cell lower Lambse1 by 2048 in open loop"
+evidence  = [
+  { kind = "probe", src = "BABY.md section 2: every cell of 0xC9A2 +8 counts lowers Lambse1 by 2048 (8/128 lambda) in open loop at 1500 rpm on the dyno", label = "FACT", log = "evidence/table-startup_enrichment-1.jsonl", result = "probe: word[0x0360] 30464 -> 28416 (-2048); ram.olflg 1 -> 1 (0); ram.atmr1 6 -> 6 (0)", expect = "probe: word[0x0360] 30464 -> 28416 (-2048); ram.olflg 1 -> 1 (0); ram.atmr1 6 -> 6 (0)" },
+]
+
+[table.tf_ect_1]
+addr         = "0xCB82"
+name         = "Transient fuel vs ECT and load, after start"
+group        = "fuel"
+signed       = false
+scale        = 1
+unit         = ""
+decimals     = 0
+rows         = "load"
+cols         = "ect_fuel"
+used_when    = "Running, once a calibrated time since the start has passed; times a second calibrated factor."
+note         = "In the ROM's terms: running, after the time [0xC55D] since the start; times the byte from fn 0xCBD2 (0x80A9)."
+label        = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE" }
+src          = "BABY.md section 2: GTAS4's entry (GTAS4.md section 12) at BABY's addresses: UTabLu16 at 0x80A6, column fn 0xC23C (0x8081), row fn 0xC278 of Load / 16 (0x808B-0x8092); raw units, not traced"
+
+[table.tf_ect_2]
+addr         = "0xCB32"
+name         = "Transient fuel vs ECT and load, half weight"
+group        = "fuel"
+signed       = false
+scale        = 1
+unit         = ""
+decimals     = 0
+rows         = "load"
+cols         = "ect_fuel"
+used_when    = "Running: times a calibrated factor, halved, into the transient fuel."
+note         = "In the ROM's terms: times [0xC55B], halved, into Aisf (0x0250)."
+label        = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE" }
+src          = "BABY.md section 2: GTAS4's entry (GTAS4.md section 12) at BABY's addresses: UTabLu16 at 0x80C2 and the Aisf store 0x80F4; raw units, not traced"
+
+[table.inj_slope_trim]
+addr         = "0xC78C"
+name         = "Injector slope trim vs air mass and Atmr3"
+group        = "fuel"
+signed       = false
+scale        = 1
+unit         = ""
+decimals     = 0
+rows         = "am_trim"
+cols         = "atmr3_trim"
+used_when    = "Times a second table's value; the product divides both injector slopes, so the fuel part of each pulse grows by that factor and its fixed offset does not."
+note         = "In the ROM's terms: multiplies the byte from table 0xC7A5 (0x7183); the product (register R14, also stored to 0x0310 at 0x7186) divides both injector slopes by (4096 + product) / 4096 (0x718A-0x71AC)."
+label        = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE" }
+src          = "BABY.md section 2: GTAS4's entry (GTAS4.md section 12) at BABY's addresses: UTabLookUp at 0x7180, column fn 0xC740 of Atmr3 0x015A, row fn 0xC728 of AM (R9E); the slopes in use written at 0x718E-0x71AC"
+# ----------------------------------------------------------------------------------- functions
+
+[function.rpm_norm]
+addr       = "0xC248"
+name       = "RPM normaliser (spark columns)"
+group      = "spark"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = "1/256"
+y_unit     = "column"
+y_decimals = 2
+reference  = [[65535, 2304], [22000, 2304], [20000, 2048], [16000, 1792], [10000, 1536], [7600, 1024], [6000, 768], [3600, 256], [2800, 0], [0, 0]]
+label      = "FACT"
+src        = "BABY.md section 2: GTAS4's entry (GTAS4.md section 12) at BABY's addresses: inline call at 0x8B03 with input Ra6 (RPM x 4); result Ra0 is the column of the spark tables"
+
+[function.load_norm]
+addr       = "0xC278"
+name       = "Load normaliser (spark rows)"
+group      = "spark"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Load"
+x_scale    = "1/32768"
+x_unit     = ""
+y_scale    = "1/256"
+y_unit     = "row"
+y_decimals = 2
+reference  = [[65535, 1792], [32768, 1792], [16384, 768], [6554, 0], [0, 0]]
+label      = "FACT"
+src        = "BABY.md section 2: GTAS4's entry (GTAS4.md section 12) at BABY's addresses: inline call at 0x8B0D with input Load 0x0344; result Ra2 is the row of the spark tables"
+
+[function.injector_offset]
+addr       = "0xCC12"
+name       = "Injector offset vs battery"
+group      = "fuel"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Battery"
+x_scale    = "1/16"
+x_unit     = "V"
+y_scale    = 0.03125
+y_unit     = "ms"
+y_decimals = 3
+role       = "injectors.dead_time"
+axes       = "as_role"
+reference  = [[255, 27], [224, 27], [208, 29], [160, 43], [144, 54], [112, 80], [96, 114], [0, 114]]
+label      = "FACT"
+src        = "BABY.md section 2: GTAS4's entry (GTAS4.md section 5) at BABY's addresses: call 0x68B1, input 0x0366 = Vbat x 16; x 0x0D06 at 0x68C1; result Pwoff 0x030E (0x68C5); 31.25 us per count"
+note       = "Used as the plant injector's real dead time: INFERENCE that the calibration matches the injector."
+
+[function.isc_flow]
+addr       = "0xCDAC"
+name       = "Idle-air valve flow (ISC transfer)"
+group      = "air"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Bypass air"
+x_scale    = "1/4096"
+x_unit     = "lb/min"
+y_scale    = "100/32768"
+y_unit     = "% duty"
+y_decimals = 1
+role       = "idle_air.curve"
+axes       = "inverse"
+y_si       = "%"
+reference  = [[65535, 32768], [5530, 32768], [4710, 26051], [3686, 21135], [2867, 18022], [1434, 14746], [451, 11633], [205, 10322], [0, 6554]]
+label      = "FACT"
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE" }
+src        = "BABY.md section 2: GTAS4's entry (GTAS4.md section 4) at BABY's addresses: inline call at 0x980F with input 0x034A (desired air); the duty Rb2 drives HSO 8, 0x8000 = 100 % (0x98D9); X unit is A9L's through ANY1, INFERENCE"
+note       = "Unlike ANY1's, BABY's curve does not reach 0 duty at zero air: 20 % (6554) at X = 0."
+
+[function.maf]
+addr       = "0xC03A"
+name       = "MAF transfer"
+group      = "sensor"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "MAF signal"
+x_scale    = "1/4096"
+x_unit     = "V"
+y_scale    = 0.3168
+y_unit     = "kg/h"
+y_decimals = 1
+role       = "maf.curve"
+axes       = "as_role"
+reference  = [[65535, 2459], [18842, 2459], [18022, 2190], [17203, 1827], [16384, 1606], [15565, 1408], [14746, 1224], [13926, 1052], [13107, 902], [12288, 777], [11469, 661], [10650, 568], [9830, 476], [9011, 396], [8602, 360], [7782, 294], [7373, 265], [6963, 237], [6554, 212], [6144, 189], [5734, 168], [5325, 148], [4915, 130], [4096, 98], [3277, 73], [2458, 52], [1638, 37], [0, 11]]
+label        = "FACT"
+field_labels = { x_scale = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "BABY.md section 2: GTAS4's entry (GTAS4.md section 4) at BABY's addresses: Rf0 + 0x3A at 0x20C8; Vmaf = ad6 x 0x2800 / VCAL at 0x5D6B-0x5D73; result Maf 0x0338 (0x5DCD); scales are A9L's through ANY1"
+
+[function.thermistor]
+addr       = "0xC2E8"
+name       = "ECT / ACT thermistor"
+group      = "sensor"
+width      = "byte"
+x_signed   = false
+y_signed   = true
+x_name     = "Sensor input"
+x_scale    = 4
+x_unit     = "A/D counts"
+y_scale    = 2
+y_unit     = "°F"
+y_decimals = 0
+role       = "thermistor.curve"
+axes       = "through_input_network"
+y_si       = "degF"
+reference  = [[255, 236], [232, 236], [224, 251], [209, 10], [184, 23], [73, 67], [37, 90], [20, 111], [13, 127], [0, 127]]
+label        = "FACT"
+field_labels = { y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "BABY.md section 2: GTAS4's entry (GTAS4.md section 4) at BABY's addresses: byte lookups called at 0x64DA (ad8 to Rab) and 0x650F (ad9 to Rac), Y signed; the bytes are ANY1's and A9L's 0x8F40"
+
+[function.bp_alt_mult]
+addr       = "0xD074"
+name       = "Altitude spark weight vs BP"
+group      = "spark"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "BP"
+x_scale    = 0.125
+x_unit     = "inHg"
+y_scale    = "1/128"
+y_unit     = "× table"
+y_decimals = 2
+reference  = [[255, 0], [0, 0]]
+label        = "FACT"
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE" }
+src          = "BABY.md section 2: GTAS4's entry (GTAS4.md section 12) at BABY's addresses: inline call at 0x8D2D with input 0x070F (Bp); its result weights table 0xD226"
+
+[function.perload_norm]
+addr       = "0xC294"
+name       = "Perload normaliser (open-loop fuel rows)"
+group      = "fuel"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Perload"
+x_scale    = "1/32768"
+x_unit     = ""
+y_scale    = 0.0625
+y_unit     = "row"
+y_decimals = 2
+reference  = [[65535, 112], [32768, 112], [16384, 48], [6554, 0], [0, 0]]
+label      = "FACT"
+field_labels = { x_scale = "INFERENCE" }
+src        = "BABY.md section 2: GTAS4's entry (GTAS4.md section 12) at BABY's addresses: inline call at 0x74AA with input 0x0348"
+
+[function.ect_fuel_norm]
+addr       = "0xC23C"
+name       = "ECT normaliser (fuel columns)"
+group      = "fuel"
+width      = "byte"
+x_signed   = true
+y_signed   = false
+x_name     = "ECT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = 0.0625
+y_unit     = "column"
+y_decimals = 2
+reference  = [[127, 144], [120, 144], [241, 0], [128, 0]]
+label      = "FACT"
+src        = "BABY.md section 2: GTAS4's entry (GTAS4.md section 12) at BABY's addresses: inline calls at 0x74A0, 0x74DD and 0x8081 on R30 from the ECT/ACT blend at 0x775D"
+
+[function.atmr1_norm]
+addr       = "0xC204"
+name       = "Atmr1 normaliser (startup rows)"
+group      = "fuel"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Atmr1"
+x_scale    = 1
+x_unit     = "s"
+y_scale    = 0.0625
+y_unit     = "row"
+y_decimals = 2
+reference  = [[255, 112], [110, 112], [25, 64], [14, 48], [8, 32], [3, 16], [0, 0]]
+label      = "FACT"
+src        = "BABY.md section 2: GTAS4's entry (GTAS4.md section 12) at BABY's addresses: inline call at 0x74F1 with input Rc0 (A9L's Atmr1)"
+
+[function.am_trim_norm]
+addr       = "0xC728"
+name       = "Air-mass normaliser (injector slope trim rows)"
+group      = "fuel"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "AM"
+x_scale    = 1
+x_unit     = ""
+y_scale    = "1/256"
+y_unit     = "row"
+y_decimals = 2
+reference  = [[65535, 1024], [8192, 1024], [4096, 768], [2048, 256], [0, 0]]
+label      = "FACT"
+src        = "BABY.md section 2: GTAS4's entry (GTAS4.md section 12) at BABY's addresses: inline call at 0x716E with input R9E (A9L's AM)"
+
+[function.atmr3_trim_norm]
+addr       = "0xC740"
+name       = "Atmr3 normaliser (injector slope trim columns)"
+group      = "fuel"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Atmr3"
+x_scale    = 1
+x_unit     = ""
+y_scale    = "1/256"
+y_unit     = "column"
+y_decimals = 2
+reference  = [[65535, 1024], [60, 1024], [20, 512], [10, 0], [0, 0]]
+label      = "FACT"
+src        = "BABY.md section 2: GTAS4's entry (GTAS4.md section 12) at BABY's addresses: inline call at 0x7164 with input 0x015A"
+
+[function.ol_act_mult]
+addr       = "0xC88E"
+name       = "Open-loop λ multiplier vs ACT"
+group      = "fuel"
+width      = "byte"
+x_signed   = true
+y_signed   = false
+x_name     = "ACT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = "1/64"
+y_unit     = "× table"
+y_decimals = 2
+reference  = [[127, 64], [128, 64]]
+label      = "FACT"
+field_labels = { y_scale = "INFERENCE" }
+src        = "BABY.md section 2: GTAS4's entry (GTAS4.md section 12) at BABY's addresses: inline call 0x74C2 on Rac (ACT); ml2b with the table 0xC9F2 cell, clamp, shlw 2 (0x74C9-0x74D4)"
+note       = "64 everywhere in BABY."
+
+[function.lug_load]
+addr       = "0xD060"
+name       = "Lug load threshold vs RPM"
+group      = "spark"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = "1/32768"
+y_unit     = "load"
+y_decimals = 3
+reference  = [[65535, 0], [0, 0]]
+label      = "FACT"
+field_labels = { y_scale = "INFERENCE" }
+src        = "BABY.md section 2: GTAS4's entry (GTAS4.md section 12) at BABY's addresses: inline call 0xA35E on Ra6; Load 0x0344 above it (or WOT R24.0) lets Lugtmr count to scalar.lug_full, at or below it Lugtmr is cleared (0xA365-0xA38B)"
+note       = "0 in BABY: Lugtmr always runs to its limit."
+
+[function.hl_perload_ect]
+addr       = "0xC80A"
+name       = "High-load window: Perload vs ECT"
+group      = "fuel"
+width      = "word"
+x_signed   = true
+y_signed   = false
+x_name     = "ECT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = "1/32768"
+y_unit     = "Perload"
+y_decimals = 3
+reference  = [[32767, 32113], [32768, 32113]]
+label      = "FACT"
+field_labels = { y_scale = "INFERENCE" }
+src        = "BABY.md section 2: GTAS4's entry (GTAS4.md section 11) at BABY's addresses: inline call 0xA397 on ECT; Re5.7 set when Perload 0x0348 >= it, cleared below it less scalar.hl_perload_hyst (0xA39E-0xA3B3)"
+note       = "Flat 32113 (Perload 0.98) in BABY."
+
+[function.hl_perload_rpm]
+addr       = "0xC826"
+name       = "High-load window: Perload vs RPM"
+group      = "fuel"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = "1/32768"
+y_unit     = "Perload"
+y_decimals = 3
+reference  = [[65535, 32768], [0, 32768]]
+label      = "FACT"
+field_labels = { y_scale = "INFERENCE" }
+src        = "BABY.md section 2: GTAS4's entry (GTAS4.md section 11) at BABY's addresses: inline call 0xA3B6 on Ra6; R24.3 set when Perload >= it (hysteresis scalar.hl_perload_hyst, 0xA3BD-0xA3D2); Re5.6 = R24.3 and R26.2 (0xA3D5-0xA3DE)"
+note       = "Flat 32768 (Perload 1.0) in BABY."
+
+[function.ll_load_rpm]
+addr       = "0xC842"
+name       = "Low-load window: Load vs RPM"
+group      = "fuel"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = "1/32768"
+y_unit     = "load"
+y_decimals = 3
+reference  = [[65535, 0], [0, 0]]
+label      = "FACT"
+field_labels = { y_scale = "INFERENCE" }
+src        = "BABY.md section 2: GTAS4's entry (GTAS4.md section 11) at BABY's addresses: inline call 0xA3E1 on Ra6; R27.5 set when Load 0x0344 <= it (0xA3E8-0xA3FD); Re5.5 = R27.5 and Ra9 >= scalar.ll_speed_min and 0x0124 >= scalar.ll_ctt_min (0xA400-0xA430)"
+note       = "0 in BABY: Re5.5 is never set while the engine runs."
+
+[function.inj_breakpoint]
+addr       = "0xCBF2"
+name       = "Injector slope breakpoint vs battery"
+group      = "fuel"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Battery"
+x_scale    = "1/16"
+x_unit     = "V"
+y_scale    = "453592.37/1073741824"
+y_unit     = "mg"
+y_decimals = 3
+reference  = [[65535, 13422], [160, 13422], [128, 10898], [112, 0], [0, 0]]
+label      = "FACT"
+field_labels = { y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src        = "BABY.md section 2: GTAS4's entry (GTAS4.md section 5) at BABY's addresses: inline call 0x7ACA on Vbat x 16 (0x0366); breakpoint = Y x RPM x 4 / 2 against the bank fuel flow: low slope below it, both slopes above; also called at 0x708F. Y unit as ANY1's and GUFB's"
+# ------------------------------------------------------------------------------------- scalars
+
+[scalar.ign_type]
+name      = "Ignition type"
+addr      = "0xD81C"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 4
+label     = "FACT"
+src       = "BABY.md section 2: GTAS4's entry (GTAS4.md section 3) at BABY's addresses: decode 0x2661-0x2691 and SAW branch 0x5914; [Rfe+2], Rfe = 0xD81A; BABY sends the SAW on HSO 5 from the first crank (runs baby/eng_hot_start)"
+
+[scalar.pipsc]
+name      = "PIPsC"
+addr      = "0xD829"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 6
+label     = "FACT"
+src       = "BABY.md section 2: GTAS4's entry (GTAS4.md section 3) at BABY's addresses: [Rfe+0xF], 23 readers; PIPs per engine cycle (3 per revolution, a six-cylinder EDIS)"
+
+[scalar.trans_type]
+name      = "Gearbox control"
+addr      = "0xD828"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 2
+label     = "FACT"
+src       = "BABY.md section 2: GTAS4's entry (GTAS4.md section 6) at BABY's addresses: cmpb 2 with [Rfe+0xE] at 0x3AD9 and 0x3B23 in the output-circuit script: 2 tests the converter clutch (629, HSO 1) and 3-4 shift solenoid (566, LSO 4), ANY1's automatic members' value; runs baby/koeo_sti_only (629 and 566 without the OCC model) and baby/koeo_bench (none with it)"
+
+[scalar.bp_sensor]
+name      = "BP sensor fitted"
+addr      = "0xC30A"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "BABY.md section 2: GTAS4's entry (GTAS4.md section 4) at BABY's addresses: tested at 0x69D3; zero infers Bp from load at WOT (0x69DF-0x6A33), non-zero converts the HSI 2 period"
+
+[scalar.code_table]
+name         = "Continuous-memory code table"
+addr         = "0x2398"
+width        = "word"
+signed       = false
+count        = 75
+scale        = 1
+unit         = ""
+reference    = [274, 275, 279, 280, 289, 290, 291, 292, 293, 294, 313, 324, 343, 344, 369, 370, 371, 372, 373, 374, 375, 376, 377, 385, 386, 387, 388, 389, 390, 391, 392, 393, 401, 402, 404, 405, 529, 530, 532, 533, 534, 535, 536, 546, 547, 548, 551, 552, 553, 561, 562, 563, 564, 565, 566, 567, 568, 569, 577, 579, 806, 807, 808, 818, 820, 822, 823, 824, 825, 1106, 1320, 1334, 1346, 1347, 1366]
+label        = "FACT"
+src          = "BABY.md section 2: GTAS4's entry (GTAS4.md section 8) at BABY's addresses: read at 0x270B; BCD words, the same 75 codes as ANY1's table"
+note         = "In the code area below the calibration; the codes are BCD, so 0x0112 reads as code 112."
+
+[scalar.pump_timeout]
+name      = "Fuel-pump run-on after the last PIP"
+addr      = "0x8317"
+region    = "code"
+width     = "byte"
+signed    = false
+scale     = 0.25
+unit      = "s"
+reference = 4
+label     = "FACT"
+src       = "BABY.md section 2: GTAS4's entry (GTAS4.md section 4) at BABY's addresses: cmpw R14,0x0400 at 0x8315 with R14 = Tslpip (0x0144 in 1/1024 s, loaded at 0x8311): 1.0 s"
+note      = "The immediate word 0x0400 starts at the odd address 0x8316, which a word scalar cannot name (words are read at even addresses); its low byte there is 0, so the high byte here, 4 x 0.25 s, is the whole value."
+
+[scalar.pipnum]
+name      = "Pipnum"
+addr      = "0xC583"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 60
+label     = "FACT"
+src       = "BABY.md section 2: GTAS4's entry (GTAS4.md section 11) at BABY's addresses: cmpb Rae,[0xC583] at 0x73CC in the closed-loop chain"
+
+[scalar.cthigh]
+name      = "CThigh"
+addr      = "0xD81D"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 85
+label     = "FACT"
+src       = "BABY.md section 2: GTAS4's entry (GTAS4.md section 11) at BABY's addresses: Check_Timers 0x63C4 compares Tcstrt (Raa) with [Rfe+3]"
+
+[scalar.ctlow]
+name      = "CTlow"
+addr      = "0xD81E"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 28
+label     = "FACT"
+src       = "BABY.md section 2: GTAS4's entry (GTAS4.md section 11) at BABY's addresses: 0x63D3 and 0x83AD"
+
+[scalar.cl_timers]
+name      = "Closed-loop timers"
+addr      = "0xC504"
+width     = "byte"
+signed    = false
+count     = 5
+scale     = 1
+unit      = "s"
+reference = [20, 45, 0, 180, 60]
+label     = "FACT"
+src       = "BABY.md section 2: GTAS4's entry (GTAS4.md section 11) at BABY's addresses: Check_Timers 0x63C4 called from 0x7273 with Rf4 + 0x2E: hot Atmr1, mid Atmr1 and Atmr2, cold Atmr1 and Atmr2; Wrmego (Ref.2) set when they have run; run baby/eng_hot_start: closed loop by 63 s with Atmr1 past the hot 20"
+
+[scalar.koeo_idm_ok]
+name      = "KOEO IDM heartbeat width"
+addr      = "0xD8D6"
+width     = "word"
+signed    = false
+scale     = 0.0024
+unit      = "ms"
+reference = 27
+label     = "FACT"
+src       = "BABY.md section 2: GTAS4's entry (GTAS4.md section 8) at BABY's addresses: the last entry of the IDM width table [Rfe+0xAE] = 0xD8C8, compared at 0x45BA (routine 0x475C) with tolerance [0xD8DC] = 25 ticks; a match sets R2B.0 (0x45C8), which KOEO tests for code 226 (0x39CA). Runs baby/koeo_bench (a 64 us low pulse every 262 ms: no 226) and baby/koeo_sti_only (no heartbeat: 226)"
+
+[scalar.tkyon2]
+name      = "TKYON2"
+addr      = "0xD592"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 113
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "BABY.md section 2: GTAS4's entry (GTAS4.md section 11) at BABY's addresses: 0x657A-0x6582 compares Putmr (0x013E) with [0xD592] before the start-temperature averaging counted by Ectcnt"
+
+[scalar.vpiptm]
+name      = "Vpiptm"
+addr      = "0xD8DE"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 875
+label     = "INFERENCE"
+src       = "BABY.md section 2: GTAS4's entry (GTAS4.md section 11) at BABY's addresses: the IDM handler compares Tslpip (0x0144) with [Rfe+0xC4] at 0x45D8-0x45E3, where A9L compares Tslpip with Vpiptm; the role is INFERENCE"
+
+[scalar.hl_time_ect]
+name      = "High-load time limit, ECT window"
+addr      = "0xC514"
+width     = "byte"
+signed    = false
+scale     = "1/8"
+unit      = "s"
+reference = 4
+label     = "FACT"
+src       = "BABY.md section 2: GTAS4's entry (GTAS4.md section 11) at BABY's addresses: cmpb with 0x0159 at 0x73B4 when Re5.7; the 1/8 s unit from ANY1's run hltmr_step (the same code)"
+
+[scalar.hl_time_rpm]
+name      = "High-load time limit, RPM window"
+addr      = "0xC515"
+width     = "byte"
+signed    = false
+scale     = "1/8"
+unit      = "s"
+reference = 4
+label     = "FACT"
+src       = "BABY.md section 2: GTAS4's entry (GTAS4.md section 11) at BABY's addresses: cmpb with 0x0159 at 0x73BD when Re5.6"
+
+[scalar.ll_time]
+name      = "Low-load time limit"
+addr      = "0xC51E"
+width     = "byte"
+signed    = false
+scale     = "1/8"
+unit      = "s"
+reference = 4
+label     = "FACT"
+src       = "BABY.md section 2: GTAS4's entry (GTAS4.md section 11) at BABY's addresses: cmpb with 0x0159 at 0x73C6 when Re5.5"
+
+[scalar.hl_perload_hyst]
+name      = "High-load window hysteresis"
+addr      = "0xC516"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 66
+label     = "FACT"
+field_labels = { scale = "INFERENCE" }
+src       = "BABY.md section 2: GTAS4's entry (GTAS4.md section 11) at BABY's addresses: subtracted from both Perload thresholds at 0xA3A7 and 0xA3C6"
+
+[scalar.ll_speed_min]
+name      = "Low-load window: minimum vehicle speed"
+addr      = "0xC57B"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 40
+label     = "FACT"
+src       = "BABY.md section 2: GTAS4's entry (GTAS4.md section 11) at BABY's addresses: Ra9 (0.9 per Hz of VSS) against it at 0xA400-0xA419"
+
+[scalar.ll_ctt_min]
+name      = "Low-load window: minimum closed-throttle time"
+addr      = "0xC57A"
+width     = "byte"
+signed    = false
+scale     = "1/8"
+unit      = "s"
+reference = 200
+label     = "FACT"
+field_labels = { scale = "INFERENCE" }
+src       = "BABY.md section 2: GTAS4's entry (GTAS4.md section 11) at BABY's addresses: 0x0124 against it at 0xA425"
+
+[scalar.hl_warm_ect]
+name      = "RPM window: warm ECT"
+addr      = "0xC50A"
+width     = "byte"
+signed    = false
+scale     = 2
+unit      = "°F"
+reference = 90
+label     = "FACT"
+src       = "BABY.md section 2: GTAS4's entry (GTAS4.md section 11) at BABY's addresses: Re2.3 set at ECT >= it (hysteresis [0xC50C]) at 0x7280-0x7295; 0x015B (1 count per second) is cleared while Re2.3 is clear"
+
+[scalar.hl_warm_time]
+name      = "RPM window: warm time"
+addr      = "0xC50B"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 30
+label     = "FACT"
+src       = "BABY.md section 2: GTAS4's entry (GTAS4.md section 11) at BABY's addresses: R26.2 set when 0x015B > it"
+
+[scalar.ctntmr_max]
+name      = "Closed-throttle time limit"
+addr      = "0xCD07"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 255
+label     = "FACT"
+src       = "BABY.md section 2: GTAS4's entry (GTAS4.md section 11) at BABY's addresses: cmpb with 0x0150 at 0x73DA (jgtu 0x73F6: the loop opens above it) while Re8.2 is set; 0xA1FD-0xA212 clamp 0x0150 to it plus [0xCD08]"
+
+[scalar.ct_count_max]
+name      = "Closed-throttle count limit"
+addr      = "0xC51F"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 255
+label     = "FACT"
+src       = "BABY.md section 2: GTAS4's entry (GTAS4.md section 11) at BABY's addresses: cmpb with 0x0152 at 0x73F0"
+note      = "255, so the byte it is compared with never passes it."
+
+[scalar.lug_full]
+name      = "Lugtmr limit (load-management blend)"
+addr      = "0xCF1B"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 2
+label     = "FACT"
+src       = "BABY.md section 2: GTAS4's entry (GTAS4.md section 12) at BABY's addresses: Lugtmr is clipped at it (0xA371-0xA37E) and the spark blend divides by it (0x8D4F-0x8D53)"
+
+[scalar.egr_type]
+name      = "EGR type"
+addr      = "0xD59A"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "BABY.md section 2: GTAS4's entry (GTAS4.md section 7) at BABY's addresses: 0x2649-0x265E; 1 sets Re6.6 (Pfehp_flg) and selects the KOEO PFE window at 0x396D-0x398F (runs baby/koeo_sti_only: 335 at 512 counts; baby/koeo_bench: none at 655)"
+note      = "1 in BABY: EGR on, with pressure feedback."
+
+[scalar.inj_low_slope]
+name      = "Injector low slope"
+addr      = "0xC566"
+width     = "word"
+signed    = false
+scale     = 0.00171662
+unit      = "lb/h"
+reference = 14009
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "BABY.md section 2: GTAS4's entry (GTAS4.md section 5) at BABY's addresses: copied to 0x0314 at 0x20E0 and 0x718E-0x719B, loaded at 0x7ADA as the divisor of subroutine 0x7BA0/0x7BA8 (divw at 0x7BB1) for the fuel up to the breakpoint; probe on BABY (run baby/inj_probe_slopes): halved, it raises 0x035C. Unit from A9L's listing through ANY1: 24.05 lb/h"
+
+[scalar.inj_high_slope]
+name      = "Injector high slope"
+addr      = "0xC564"
+width     = "word"
+signed    = false
+scale     = 0.00171662
+unit      = "lb/h"
+reference = 11534
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "BABY.md section 2: GTAS4's entry (GTAS4.md section 5) at BABY's addresses: copied to 0x0312 at 0x20E9 and 0x719F-0x71AC, loaded at 0x7AE8 as the divisor for the fuel above the breakpoint. Unit from A9L's listing: 19.80 lb/h"
+
+[scalar.engdisp]
+name      = "Engine displacement (Load divisor)"
+addr      = "0xC4EA"
+width     = "word"
+signed    = false
+scale     = 0.0882816
+unit      = "cm³ per cylinder"
+reference = 5541
+label     = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE" }
+src       = "BABY.md section 2: GTAS4's entry (GTAS4.md section 5) at BABY's addresses: Load 0x0344 = Archg 0x033A x 8192 / [0xC4EA] at 0x6EA7-0x6EB9; probe on BABY (run baby/engdisp_probe): halved, it doubles Load at a steady air charge. Scale ANY1's"
+note      = "x 6 cylinders = 2935 cm³, the BOA's displacement in definitions/engines/ford-cosworth-boa-2.9-24v.toml (calc: 5541 x 0.0882816 x 6 = 2935.0)."
+evidence  = [
+  { kind = "probe", src = "BABY.md section 2: [0xC4EA] halved doubles Load (14983 to 29973) at 1500 rpm on the dyno, Maf unchanged", label = "FACT", log = "evidence/scalar-engdisp-1.jsonl", result = "probe: word[0x0344] 14983 -> 29973 (14990); word[0x0348] 5622 -> 6508 (886); word[0x0338] 228 -> 228 (0)", expect = "probe: word[0x0344] 14983 -> 29973 (14990); word[0x0348] 5622 -> 6508 (886); word[0x0338] 228 -> 228 (0)" },
+]
+
+[scalar.min_pip_period]
+name      = "Minimum PIP period"
+addr      = "0xC026"
+width     = "word"
+signed    = false
+scale     = 0.0024
+unit      = "ms"
+reference = 1225
+label     = "FACT"
+src       = "BABY.md section 2: GTAS4's entry (GTAS4.md section 5) at BABY's addresses: [Rf0 + 0x24 + PIPsC - 4] at 0x6E28-0x6E3D, into 0x03D4; a PIP edge sooner than this after the last is dropped (0x53B5-0x53C2). 2.94 ms = 6803 rpm at 3 PIPs per rev"
+
+[scalar.rev_cut_period]
+name      = "Fuel-cut PIP period"
+addr      = "0xC324"
+width     = "word"
+signed    = false
+scale     = 0.0024
+unit      = "ms"
+reference = 1322
+label     = "FACT"
+src       = "BABY.md section 2: GTAS4's entry (GTAS4.md section 5) at BABY's addresses: R2f.3 is set on a PIP when this PIP and the last are both shorter; 0x5F08 then schedules no injection. 3.173 ms = 6304 rpm at 3 PIPs per rev; run baby/rev_6400: no pulse on HSO 6 or 7"
+
+[scalar.rev_half_period]
+name      = "Half-fuel PIP period"
+addr      = "0xC326"
+width     = "word"
+signed    = false
+scale     = 0.0024
+unit      = "ms"
+reference = 1344
+label     = "FACT"
+src       = "BABY.md section 2: GTAS4's entry (GTAS4.md section 5) at BABY's addresses: R2f.0 is set when this PIP and the last are both shorter, cleared when both are at least it plus scalar.rev_half_hyst; R2f.2 = R2f.0 when R2f.3 is clear (0x540B), and 0x5F2D then skips the HSO 7 pulse. 3.226 ms = 6200 rpm; run baby/rev_6250: HSO 6 only"
+
+[scalar.rev_half_hyst]
+name      = "Half-fuel hysteresis"
+addr      = "0xC328"
+width     = "word"
+signed    = false
+scale     = 0.0024
+unit      = "ms"
+reference = 0
+label     = "FACT"
+src       = "BABY.md section 2: GTAS4's entry (GTAS4.md section 5) at BABY's addresses: added to scalar.rev_half_period at 0x53E7 for the clear test"
+
+[scalar.speed_limits]
+name      = "Vehicle-speed limiter: on, off, high-speed on, off"
+addr      = "0xD546"
+width     = "byte"
+signed    = false
+count     = 4
+scale     = 1
+unit      = ""
+reference = [255, 255, 255, 255]
+label     = "FACT"
+src       = "BABY.md section 2: GTAS4's entry (GTAS4.md section 5) at BABY's addresses: 0x6F71-0x6FBF compare Ra9 with [Rfa + 0x12] onward, enabled by [0xC2FE] = 1 (0x6F76); the compare sets the Slq1 latch R25.5 above the first and clears it below the second, and 0x6FA8-0x6FAB copy R25.5 to Fofflg Re7.0"
+note      = "All 255 in BABY: Ra9 (0.9 per Hz of VSS) never exceeds 255, so the limiter never acts."
+
+[scalar.spark_min]
+name      = "Spark-word minimum"
+addr      = "0xCF2C"
+width     = "byte"
+signed    = true
+scale     = 0.25
+unit      = "° BTDC"
+reference = -40
+label     = "FACT"
+src       = "BABY.md section 2: GTAS4's entry (GTAS4.md section 3) at BABY's addresses: ldsbw [Rf8 + 0x2C] at 0x58FA, a signed compare with the spark word (stored to 0x0258 at 0x58F6, before the clamp)"
+note      = "-10 degrees in BABY."
+
+[scalar.spark_max]
+name      = "Spark-word maximum"
+addr      = "0xCF2D"
+width     = "byte"
+signed    = false
+scale     = 0.25
+unit      = "° BTDC"
+reference = 200
+label     = "FACT"
+src       = "BABY.md section 2: GTAS4's entry (GTAS4.md section 3) at BABY's addresses: ldzbw [Rf8 + 0x2D] at 0x5908, a signed compare at 0x590C"
+
+[scalar.crank_enter]
+name      = "Cranking entry RPM"
+addr      = "0xD554"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 400
+label     = "FACT"
+src       = "BABY.md section 2: GTAS4's entry (GTAS4.md section 5) at BABY's addresses: Re2.7 set while not cranking when Ra6 is below it"
+
+[scalar.crank_exit]
+name      = "Cranking exit RPM"
+addr      = "0xD552"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 1600
+label     = "FACT"
+src       = "BABY.md section 2: GTAS4's entry (GTAS4.md section 5) at BABY's addresses: Re2.7 cleared when Ra6 is above it, Ectcnt has reached 8 and Pipcnt Raf has reached scalar.crank_pips; run baby/crank_thresholds"
+
+[scalar.crank_pips]
+name      = "Cranking exit PIP count"
+addr      = "0xD54C"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 2
+label     = "FACT"
+src       = "BABY.md section 2: GTAS4's entry (GTAS4.md section 5) at BABY's addresses: cmpb Raf,[Rfa + 0x18] at 0x6410"
+
+[scalar.undsp_on]
+name      = "Underspeed RPM"
+addr      = "0xD54E"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 1800
+label     = "FACT"
+src       = "BABY.md section 2: GTAS4's entry (GTAS4.md section 5) at BABY's addresses: Re2.2 set when Ra6 is below it (0x6448-0x6451), and always while cranking (0x6468-0x646D); run baby/crank_thresholds"
+
+[scalar.undsp_hyst]
+name      = "Underspeed clear margin"
+addr      = "0xD550"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 600
+label     = "FACT"
+src       = "BABY.md section 2: GTAS4's entry (GTAS4.md section 5) at BABY's addresses: Re2.2 cleared when Ra6 is above scalar.undsp_on plus this: 2400 = 600 rpm; run baby/crank_thresholds"
+
+[scalar.stoich]
+name  = "Stoichiometric A/F"
+value = 14.64
+raw   = 4476
+label = "FACT"
+src   = "BABY.md section 2: GTAS4's entry (GTAS4.md section 5) at BABY's addresses: the immediate 0x117C (2^16/14.64) of `ml2w R40,117c` at 0x7B59, then the divide and multiply at 0x7B5D-0x7B6C: ANY1's 0x7BED-0x7C00 aligned, A9L's Sub21 base-fuel multiply"
+# ----------------------------------------------------------------------------------------- RAM
+# Addresses of short-indexed operands are sign-extended (ANY1.md section 8). 1GAA keeps ANY1's
+# registers and RAM layout, except 0x0120-0x0177, where several bytes sit 1-4 lower (GTAS4.md
+# section 1).
+
+[ram.desired_idle]
+name   = "Desired idle speed"
+addr   = "0x0176"
+width  = "byte"
+signed = false
+scale  = 16
+unit   = "rpm"
+label  = "FACT"
+src    = "BABY.md section 2: GTAS4's entry (GTAS4.md section 13) at BABY's addresses: Update_Idle 0x9252-0x94C8, Dsdrpm stored at 0x94C4 (`stb R40,[R72+f6]`) = desired rpm / 16; run baby/eng_hot_start: warm in neutral it holds 45 (720 rpm: Nubase [0xCD0A] = 91 in rpm / 8, halved) and the engine idles at about 720 rpm"
+
+[ram.rpmx4]
+name   = "Rpmx4"
+addr   = "0x00A6"
+width  = "word"
+signed = false
+scale  = 0.25
+unit   = "rpm"
+label  = "FACT"
+src    = "BABY.md section 2: GTAS4's entry (GTAS4.md section 3) at BABY's addresses: Ra6, 83 aligned sites with ANY1's Rpmx4 (A9L's); run baby/eng_hot_start: the reading follows the engine"
+
+[ram.cranking]
+name  = "Cranking"
+addr  = "0x00E2"
+bit   = 7
+label = "FACT"
+src   = "BABY.md section 2: GTAS4's entry (GTAS4.md section 5) at BABY's addresses: Re2.7; run baby/crank_thresholds"
+
+[ram.underspeed]
+name  = "Undsp"
+addr  = "0x00E2"
+bit   = 2
+label = "FACT"
+src   = "BABY.md section 2: GTAS4's entry (GTAS4.md section 5) at BABY's addresses: Re2.2; run baby/crank_thresholds"
+
+[ram.sigsync]
+name  = "Signature PIP sync"
+addr  = "0x002E"
+bit   = 6
+label = "FACT"
+src   = "BABY.md section 2: GTAS4's entry (GTAS4.md section 10) at BABY's addresses: set only by the signature-PIP path (0x567A) and the CID path (0x581A); run baby/eng_hot_start: the reading stays 0 on the EDIS PIP"
+note  = "Never set on an EDIS PIP with CID off, so it reads 'not synced' all the time."
+
+[ram.ect]
+name   = "ECT"
+addr   = "0x00AB"
+width  = "byte"
+signed = true
+scale  = 2
+unit   = "°F"
+label  = "FACT"
+src    = "BABY.md section 2: GTAS4's entry (GTAS4.md section 4) at BABY's addresses: Rab from ad8 through fn 0xC2E8 (0x64DA); KOEO 117/118 test ad8; run baby/eng_hot_start: 194-196 deg F with the plant's coolant at 88-90 deg C"
+
+[ram.act]
+name   = "ACT"
+addr   = "0x00AC"
+width  = "byte"
+signed = true
+scale  = 2
+unit   = "°F"
+label  = "FACT"
+src    = "BABY.md section 2: GTAS4's entry (GTAS4.md section 4) at BABY's addresses: Rac from ad9 through fn 0xC2E8 (0x650F); KOEO 112/113 test ad9"
+
+[ram.vbat]
+name   = "Vbat"
+addr   = "0x0366"
+width  = "byte"
+signed = false
+scale  = 0.0625
+unit   = "V"
+label  = "FACT"
+src    = "BABY.md section 2: GTAS4's entry (GTAS4.md section 4) at BABY's addresses: Vbat x 16 from ad2 and VCAL; run baby/eng_hot_start: 14.25 V with the plant's 14.2 V"
+
+[ram.bp]
+name         = "Bp"
+addr         = "0x070F"
+width        = "byte"
+signed       = false
+scale        = 0.125
+unit         = "inHg"
+label        = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src          = "BABY.md section 2: GTAS4's entry (GTAS4.md section 4) at BABY's addresses: KAM byte, A9L's Bp through ANY1 (12 aligned sites); inferred at WOT, reset to [0xCD74] = 239 on a KAM fault (0x4885); unit A9L's"
+
+[ram.maf]
+name         = "Maf"
+addr         = "0x0338"
+width        = "word"
+signed       = false
+scale        = 0.3168
+unit         = "kg/h"
+label        = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src          = "BABY.md section 2: GTAS4's entry (GTAS4.md section 4) at BABY's addresses: written at 0x5DCD from curve 0xC03A"
+
+[ram.saftot]
+name   = "Spark word"
+addr   = "0x0258"
+width  = "word"
+signed = true
+scale  = 0.25
+unit   = "° BTDC"
+label  = "FACT"
+src    = "BABY.md section 2: GTAS4's entry (GTAS4.md section 3) at BABY's addresses: stored at 0x58F6 before the clamp; run baby/eng_hot_start: 18 deg at warm idle, the SAW 1080 us (1540 - 25.6 x 18 = 1079.2)"
+note   = "The SAW is computed after the min/max clamp at 0x58FA-0x5911 ([0xCF2C] = -40, [0xCF2D] = 200 in quarter-degrees)."
+
+[ram.fuelpw1]
+name   = "Fuel pulse width, bank 1"
+addr   = "0x035C"
+width  = "word"
+signed = false
+scale  = 0.0048
+unit   = "ms"
+label  = "FACT"
+src    = "BABY.md section 2: GTAS4's entry (GTAS4.md section 5) at BABY's addresses: HSO 6's entry 0x47E8 points at it (+0x0A), doubled at 0x6049; run baby/pw_1500"
+
+[ram.fuelpw2]
+name   = "Fuel pulse width, bank 2"
+addr   = "0x035E"
+width  = "word"
+signed = false
+scale  = 0.0048
+unit   = "ms"
+label  = "FACT"
+src    = "BABY.md section 2: GTAS4's entry (GTAS4.md section 5) at BABY's addresses: HSO 7's entry 0x4800; run baby/pw_1500"
+
+[ram.pwoff]
+name   = "Pwoff"
+addr   = "0x030E"
+width  = "word"
+signed = false
+scale  = 0.0024
+unit   = "ms"
+label  = "FACT"
+src    = "BABY.md section 2: GTAS4's entry (GTAS4.md section 5) at BABY's addresses: written at 0x68C5 from fn 0xCC12"
+
+[ram.inj_low_slope]
+name   = "Injector low slope in use"
+addr   = "0x0314"
+width  = "word"
+signed = false
+scale  = 0.00171662
+unit   = "lb/h"
+label  = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src    = "BABY.md section 2: GTAS4's entry (GTAS4.md section 5) at BABY's addresses: scalar.inj_low_slope x 4096 / (4096 + [0x0310]) at 0x718A-0x719B; read by the pulse width (0x7ADA)"
+
+[ram.inj_high_slope]
+name   = "Injector high slope in use"
+addr   = "0x0312"
+width  = "word"
+signed = false
+scale  = 0.00171662
+unit   = "lb/h"
+label  = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src    = "BABY.md section 2: GTAS4's entry (GTAS4.md section 5) at BABY's addresses: scalar.inj_high_slope x 4096 / (4096 + [0x0310]) at 0x719F-0x71AC; read by the pulse width (0x7AE8)"
+
+[ram.pw_total]
+name  = "Fuel pulse width, bank 1"
+sum   = [["fuelpw1", 2], ["pwoff", 1]]
+scale = 0.0024
+unit  = "ms"
+label = "FACT"
+src   = "BABY.md section 2: GTAS4's entry (GTAS4.md section 5) at BABY's addresses: (2 x 0x035C + 0x030E) x 2.4 us is HSO 6's high time within 1 % (run baby/pw_1500: 9547-9638 us against 9638 from the words read 0.1-0.2 s earlier)"
+
+[ram.lambse1]
+name   = "Lambse1"
+addr   = "0x0360"
+width  = "word"
+signed = false
+scale  = "1/32768"
+unit   = "λ"
+label  = "FACT"
+src    = "BABY.md section 2: GTAS4's entry (GTAS4.md section 5) at BABY's addresses: A9L's Lambse1 through ANY1 (14 aligned sites); run baby/ego_pairing: bank 1's lambda follows EGO1 (ad11)"
+
+[ram.lambse2]
+name   = "Lambse2"
+addr   = "0x0362"
+width  = "word"
+signed = false
+scale  = "1/32768"
+unit   = "λ"
+label  = "FACT"
+src    = "BABY.md section 2: GTAS4's entry (GTAS4.md section 5) at BABY's addresses: A9L's Lambse2 through ANY1 (11 aligned sites); run baby/ego_pairing: bank 2's lambda follows EGO2 (ad4)"
+
+[ram.olflg]
+name  = "Open loop"
+addr  = "0x0098"
+bit   = 2
+label = "FACT"
+src   = "BABY.md section 2: GTAS4's entry (GTAS4.md section 11) at BABY's addresses: cleared at 0x7392 and set at 0x73F6 when any closed-loop condition fails; run baby/eng_hot_start: clear, every chain item passing, by 63 s after a hot start"
+note  = "Set means open loop. The strategy clears it at 0x7392 before its tests on every pass and sets it again at 0x73F6 when one fails, so the flag alone reads clear between the two; the dashboard's closed_loop reading (\"!ram.olflg\") and the phase's closed loop are this flag clear with every [phase] chain item passing (ledger-format section 4.13)."
+
+[ram.load]
+name   = "Load"
+addr   = "0x0344"
+width  = "word"
+signed = false
+scale  = "1/32768"
+unit   = ""
+label  = "FACT"
+field_labels = { scale = "INFERENCE" }
+src    = "BABY.md section 2: GTAS4's entry (GTAS4.md section 5) at BABY's addresses: A9L's Load through ANY1 (26 aligned sites; the store at 0x6EB9); run baby/engdisp_probe"
+
+[ram.lugtmr]
+name   = "Lugtmr"
+addr   = "0x0151"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "BABY.md section 2: GTAS4's entry (GTAS4.md section 12) at BABY's addresses: the spark blend weight at 0x8D49; run baby/eng_hot_start: 2 (scalar.lug_full) at idle"
+
+[ram.putmr]
+name   = "Putmr"
+addr   = "0x013E"
+width  = "word"
+signed = false
+scale  = "1/1024"
+unit   = "s"
+label  = "INFERENCE"
+src    = "BABY.md section 2: GTAS4's entry (GTAS4.md section 11) at BABY's addresses: A9L's Putmr through ANY1"
+
+[ram.tslpip]
+name   = "Tslpip"
+addr   = "0x0144"
+width  = "word"
+signed = false
+scale  = "1/1024"
+unit   = "s"
+label  = "FACT"
+src    = "BABY.md section 2: GTAS4's entry (GTAS4.md section 4) at BABY's addresses: the pump test at 0x8311; cleared at 0xAA12"
+
+[ram.pump]
+name  = "Pump"
+addr  = "0x0046"
+bit   = 7
+label = "FACT"
+src   = "BABY.md section 2: GTAS4's entry (GTAS4.md section 4) at BABY's addresses: R46.7, LSO 7"
+
+[ram.apt]
+name   = "APT"
+addr   = "0x00D0"
+width  = "byte"
+signed = true
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "BABY.md section 2: GTAS4's entry (GTAS4.md section 11) at BABY's addresses: 0x64AA-0x64BE store 1 (WOT), -1 (closed) and 0 (part); run baby/eng_hot_start: the phase's region is idle"
+
+[ram.wot]
+name  = "WOT"
+addr  = "0x0024"
+bit   = 0
+label = "FACT"
+src   = "BABY.md section 2: GTAS4's entry (GTAS4.md section 11) at BABY's addresses: set with APT = 1 at 0x64AD, cleared at 0x64B4 and 0x64C0"
+
+[ram.atmr1]
+name   = "Atmr1"
+addr   = "0x00C0"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "s"
+label  = "FACT"
+src    = "BABY.md section 2: GTAS4's entry (GTAS4.md section 11) at BABY's addresses: A9L's Atmr1 through ANY1 (14 aligned sites); run baby/eng_hot_start: 63 at 63.5 s after the key"
+
+[ram.atmr2]
+name   = "Atmr2"
+addr   = "0x00C1"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "s"
+label  = "INFERENCE"
+src    = "BABY.md section 2: GTAS4's entry (GTAS4.md section 11) at BABY's addresses: A9L's Atmr2 through ANY1 (4 aligned sites); read by Check_Timers 0x63E0"
+
+[ram.tcstrt]
+name   = "Tcstrt"
+addr   = "0x00AA"
+width  = "byte"
+signed = true
+scale  = 2
+unit   = "°F"
+label  = "FACT"
+src    = "BABY.md section 2: GTAS4's entry (GTAS4.md section 11) at BABY's addresses: compared with CThigh and CTlow in Check_Timers 0x63C4; run baby/eng_hot_start: the phase's start ECT 190 deg F after an 88 deg C start"
+
+[ram.wrmego]
+name  = "Wrmego"
+addr  = "0x00EF"
+bit   = 2
+label = "FACT"
+src   = "BABY.md section 2: GTAS4's entry (GTAS4.md section 11) at BABY's addresses: set at 0x7278 when the closed-loop timers have run, cleared at 0x727D; required at 0x7398; run baby/eng_hot_start"
+
+[ram.chkair]
+name  = "Chkair"
+addr  = "0x0025"
+bit   = 6
+label = "INFERENCE"
+src   = "BABY.md section 2: GTAS4's entry (GTAS4.md section 11) at BABY's addresses: A9L's Chkair through ANY1 (aligned 0x9D89, 0x9DDD); required at 0x739B"
+
+[ram.hspflg]
+name  = "Hspflg"
+addr  = "0x00E7"
+bit   = 2
+label = "INFERENCE"
+src   = "BABY.md section 2: GTAS4's entry (GTAS4.md section 11) at BABY's addresses: A9L's Hspflg through ANY1 (aligned 0x9DDA); tested at 0x739E"
+
+[ram.ldflg]
+name  = "Ldflg"
+addr  = "0x00E9"
+bit   = 1
+label = "INFERENCE"
+src   = "BABY.md section 2: GTAS4's entry (GTAS4.md section 11) at BABY's addresses: A9L's Re9.1 Ldflg through ANY1; tested at 0x73A4"
+
+[ram.ppctr]
+name   = "Ppctr"
+addr   = "0x00AE"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "BABY.md section 2: GTAS4's entry (GTAS4.md section 11) at BABY's addresses: compared with Pipnum at 0x73CC; incremented at 0x5499"
+
+[ram.iscflg]
+name   = "Iscflg"
+addr   = "0x0177"
+width  = "byte"
+signed = true
+scale  = 1
+unit   = ""
+label  = "INFERENCE"
+src    = "BABY.md section 2: GTAS4's entry (GTAS4.md section 11) at BABY's addresses: A9L's Iscflg through ANY1"
+
+[ram.vip]
+name   = "VIP_flags"
+addr   = "0x002A"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "BABY.md section 2: GTAS4's entry (GTAS4.md section 8) at BABY's addresses: R2A, A9L's VIP_flags through ANY1 (aligned 0x2200 clear, 0x2445 No_start = b6, 0x245C Self_test = b5, 0x451F-0x4525); b6 is KOEO, b5 KOER"
+
+[ram.vip_no_start]
+name  = "No_start"
+addr  = "0x002A"
+bit   = 6
+label = "FACT"
+src   = "GTAS4.md section 8"
+
+[ram.vip_self_test]
+name  = "Self_test"
+addr  = "0x002A"
+bit   = 5
+label = "FACT"
+src   = "GTAS4.md section 8"
+
+[ram.fmem]
+name   = "Fmem flags"
+addr   = "0x00E0"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "INFERENCE"
+src    = "BABY.md section 2: GTAS4's entry (GTAS4.md section 11) at BABY's addresses: A9L's Fmem_flags through ANY1 (aligned 0x9D9B); bits 5 and 7 are the ACT and ECT failure flags at 0x64C7 and 0x64FC"
+bits         = [
+  { bit = 7, name = "ECT", about = "The ECT failure flag: aligned to A9L's Cfmflag at 0x64FC.", label = "INFERENCE", src = "research/05-hardware-io/boa-definition/GTAS4.md section 11" },
+  { bit = 5, name = "ACT", about = "The ACT failure flag: aligned to A9L's Afmflag at 0x64C7.", label = "INFERENCE", src = "research/05-hardware-io/boa-definition/GTAS4.md section 11" },
+]
+
+[ram.warm_up]
+name  = "Warm_up"
+addr  = "0x0025"
+bit   = 1
+label = "INFERENCE"
+src   = "BABY.md section 2: GTAS4's entry (GTAS4.md section 11) at BABY's addresses: A9L's Warm_up through ANY1 (aligned 0x3663); set at 0x3678"
+
+[ram.kam_error]
+name  = "Kam_error"
+addr  = "0x0028"
+bit   = 7
+label = "INFERENCE"
+src   = "BABY.md section 2: GTAS4's entry (GTAS4.md section 9) at BABY's addresses: A9L's Kam_error through ANY1 (aligned 0x4861) on the KAM check failure path"
+
+[ram.stored_codes]
+name   = "Continuous Memory codes"
+addr   = "0x0724"
+width  = "byte"
+signed = false
+count  = 10
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "BABY.md section 2: GTAS4's entry (GTAS4.md section 8) at BABY's addresses: one bit per entry of the 75-code table 0x22E8 (bits set at 0x3758-0x376D, `stb R1b,[R18+724]`; read at 0x270B)"
+
+[ram.ectcnt]
+name   = "Ectcnt"
+addr   = "0x0269"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "BABY.md section 2: GTAS4's entry (GTAS4.md section 11) at BABY's addresses: 0x6571-0x659F counts the start-temperature samples to 8"
+
+[ram.hltmr]
+name   = "Load-window timer"
+addr   = "0x0159"
+width  = "byte"
+signed = false
+scale  = "1/8"
+unit   = "s"
+label  = "FACT"
+src    = "BABY.md section 2: GTAS4's entry (GTAS4.md section 11) at BABY's addresses: counts at 0xA599 while Re5.7, Re5.6 or Re5.5 is set, cleared at 0xA43C when none is; compared at 0x73AD-0x73CA"
+
+[ram.hl_ect]
+name  = "High load (ECT window)"
+addr  = "0x00E5"
+bit   = 7
+label = "FACT"
+src   = "BABY.md section 2: GTAS4's entry (GTAS4.md section 11) at BABY's addresses: 0xA3A4 / 0xA3B3; the inverse of A9L's Hltmr_Off"
+
+[ram.hl_rpm]
+name  = "High load (RPM window, warm)"
+addr  = "0x00E5"
+bit   = 6
+label = "FACT"
+src   = "BABY.md section 2: GTAS4's entry (GTAS4.md section 11) at BABY's addresses: 0xA3D5-0xA3DE"
+
+[ram.ll_window]
+name  = "Low load at speed, closed throttle"
+addr  = "0x00E5"
+bit   = 5
+label = "FACT"
+src   = "BABY.md section 2: GTAS4's entry (GTAS4.md section 11) at BABY's addresses: 0xA41C-0xA430"
+
+[ram.fofflg]
+name  = "Fofflg"
+addr  = "0x00E7"
+bit   = 0
+label = "FACT"
+src   = "BABY.md section 2: GTAS4's entry (GTAS4.md section 11) at BABY's addresses: the vehicle-speed limiter's flag, copied from the Slq1 latch R25.5 at 0x6FA8-0x6FAB; tested at 0x73A1 in the closed-loop chain"
+
+[ram.count_over]
+name  = "Counter over limit"
+addr  = "0x00E1"
+bit   = 5
+label = "FACT"
+src   = "BABY.md section 2: GTAS4's entry (GTAS4.md section 11) at BABY's addresses: set at 0x8A5A when one of the counters 0x0262-0x0265 (as many as PIPsC asks, 0x8A40-0x8A52) is above [0xD7E9], cleared at 0x8A5E when none is or [0xD7EA] is 0; tested at 0x73A7. [0xD7EA] = 0 in BABY, so it is never set"
+
+[ram.high_vss]
+name  = "High vehicle speed"
+addr  = "0x00DD"
+bit   = 7
+label = "FACT"
+src   = "BABY.md section 2: GTAS4's entry (GTAS4.md section 11) at BABY's addresses: set at 0xA44A when Ra9 is above [0xC585], cleared at 0xA456 below [0xC584]; tested at 0x73AA"
+
+[ram.ctntmr]
+name   = "Ctntmr"
+addr   = "0x0150"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "BABY.md section 2: GTAS4's entry (GTAS4.md section 11) at BABY's addresses: compared with [0xCD07] at 0x73D6-0x73DF while Re8.2 is set, clamped to [0xCD07] + [0xCD08] at 0xA1FD-0xA212; the name is A9L's Ctntmr by its place in the chain"
+
+[ram.ctntmr_on]
+name  = "Closed-throttle idle test"
+addr  = "0x00E8"
+bit   = 2
+label = "FACT"
+src   = "BABY.md section 2: GTAS4's entry (GTAS4.md section 11) at BABY's addresses: cleared at 0xA1DC on every pass and set at 0xA1F4 when ECT Rab is above [Rfe+3], APT is negative, Re7.7 is clear and R24.1 is set; guards the Ctntmr test at 0x73D3"
+
+[ram.ct_count]
+name   = "Closed-throttle count"
+addr   = "0x0152"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "BABY.md section 2: GTAS4's entry (GTAS4.md section 11) at BABY's addresses: cleared at 0xA1B4 unless R26.6, APT negative and Re2.1 are all set; compared with [0xC51F] at 0x73EC-0x73F4"
+[ram.mfamul]
+name   = "Mfamul"
+addr   = "0x0275"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "BABY.md section 2: GTAS4's entry (GTAS4.md section 11) at BABY's addresses: ramped at 0x72F1-0x7314: up by [0xC535] to 0x80 while Rec.0 is set, down by [0xC534] to 0 while it is clear; while it is non-zero the closed-loop chain opens the loop when the lookup of table 0xCAE2 is non-zero (0x73E1-0x73EA), which it always is in BABY (all 80 cells 127). The name is A9L's Mfamul by ANY1's alignment (Rec.0 is A9L's Mfa_on), INFERENCE"
+# ------------------------------------------------------------------------------------ relations
+
+[relation.lom_blend]
+kind   = "blend"
+tables = ["spark_base", "spark_lom_sea", "spark_lom_alt"]
+a      = "spark_base"
+b      = "spark_lom_sea"
+weight = "ram.lugtmr"
+full   = 2
+label  = "FACT"
+src    = "BABY.md section 2: GTAS4's entry (GTAS4.md section 12) at BABY's addresses: R42 = base + (LOM - base) x Lugtmr / [0xCF1B] at 0x8D43-0x8D5B; Lugtmr is clipped at [0xCF1B] = 2 (0xA371-0xA37E), so full weight from Lugtmr = 2"
+note   = "full is scalar.lug_full ([0xCF1B])."
+
+# ------------------------------------------------------------------------------------- signals
+# The A/D scan table at 0x46C5 and the HSO command table at 0x4702 hold ANY1's bytes (0x4724 and
+# 0x4762 in ANY1), so every pin is ANY1's (GTAS4.md section 4); what 1GAA's calibration switches
+# on differs (sections 6 and 7).
+
+[signals]
+vcal     = { pin = "ad:1", display = "VCAL", label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 4) at BABY's addresses: divides Vmaf (0x5D73) and the battery scale (0x6861); A9L's VCAL through ANY1" }
+vpwr     = { pin = "ad:2", display = "VPWR", label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 4) at BABY's addresses: Vbat x 16 at 0x0366; run baby/eng_hot_start: 14.25 V with the plant's 14.2 V" }
+occ      = { pin = "ad:3", display = "OCC", label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 8) at BABY's addresses: the output-circuit check reads its change; runs baby/koeo_sti_only (565, 556, 558, 629, 566 with it still) and baby/koeo_bench (none with the OCC model)" }
+ego2     = { pin = "ad:4", display = "EGO2", label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 5) at BABY's addresses: [0x011A] against 855 counts sets Rea.6; run baby/ego_pairing: drives bank 2's lambda" }
+maf      = { pin = "ad:6", display = "MAF", label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 4) at BABY's addresses: Vmaf = ad6 x 0x2800 / VCAL at 0x5D6B-0x5D73; KOEO 159 with 512 counts, none with 16 (runs baby/koeo_sti_only, baby/koeo_bench)" }
+tp       = { pin = "ad:7", display = "TP", aliases = ["tps"], label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 8) at BABY's addresses: KOEO 121 at 512 counts, none at 176 (runs baby/koeo_sti_only, baby/koeo_bench)" }
+ect      = { pin = "ad:8", display = "ECT", label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 4) at BABY's addresses: Rab through fn 0xC2E8 at 0x64DA; KOEO 117/118" }
+act      = { pin = "ad:9", display = "ACT", label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 4) at BABY's addresses: Rac through fn 0xC2E8 at 0x650F; KOEO 112/113" }
+nds      = { pin = "ad:10", display = "NDS", label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 8) at BABY's addresses: KOEO 522 at 512 counts, none at 256 (runs baby/koeo_sti_only, baby/koeo_bench); read at 0x6741" }
+ego1     = { pin = "ad:11", display = "EGO1", label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 5) at BABY's addresses: [0x0118] against 855 counts sets Rea.7; run baby/ego_pairing: drives bank 1's lambda" }
+pfe      = { pin = "ad:12", display = "PFE", label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 7) at BABY's addresses: with scalar.egr_type = 1 the KOEO EGR check tests [0x0114] against [0xD99E] and [0xD9A0] (590-720 counts; 0x396D-0x398F, the routine 0x406B): 335 at 512 counts (run baby/koeo_sti_only), none at 655 (run baby/koeo_bench); running, 0x3283 tests the PFE word 0x01E6 against [0xD9A6] and [0xD9A8] (605-900 counts) for 326/336, [0xD99A] and [0xD99C] (40 and 985) for 327/337 (1GAA's run pfe_326_writer, GTAS4.md section 7: 326 stored at 4.1 s with the channel at 96 counts; BABY runs the same code)", note = "The EGR pressure feedback input. Its name is INFERENCE from codes 326/327/335/336/337 and the PFE branch of the EGR type" }
+pip      = { pin = "hsi:0", display = "PIP", label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 4) at BABY's addresses: dispatch bit 0 to 0x536E; run baby/eng_hot_start" }
+ki       = { pin = "hsi:1", display = "KI", label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 4) at BABY's addresses: in the mask only when [0xCF5C] is non-zero (0x21BD); 0 in BABY", note = "unused on BABY" }
+bp       = { pin = "hsi:2", display = "BP", label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 4) at BABY's addresses: the handler stores the period; [0xC30A] = 0 infers Bp instead", note = "unused on BABY: the barometer is inferred" }
+sti      = { pin = "hsi:3", display = "STI", label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 8) at BABY's addresses: Rb XOR 0x08 at 0x4CCE, debounced into Rc6.3; Re7.1 at 0x684F; run baby/koeo_sti_only" }
+acc      = { pin = "hsi:4", display = "A/C", label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 8) at BABY's addresses: KOEO 539 with the line high, none with it low (runs baby/koeo_sti_only, baby/koeo_bench)", note = "Name from code 539 (A/C on during self-test)." }
+vss      = { pin = "hsi:5", display = "VSS", label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 4) at BABY's addresses: handler 0x49A9; enabled by [0xC2FE] = 1" }
+cid      = { pin = "hsi:6", display = "CID", label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 4) at BABY's addresses: handler 0x57B3; [0xD81F] = 0 keeps it out of the mask", note = "unused on BABY" }
+idm      = { pin = "hsi:7", display = "IDM", label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 8) at BABY's addresses: handler 0x4538 stores the low time at each rising edge (0x4562-0x4567) and compares it at the falling edge with the width table 0xD8C8 (0x4597-0x45BA)" }
+tcc      = { pin = "hso:1", display = "TCC", label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 6) at BABY's addresses: 0x4BD4-0x4BED; tested by OCC with [0xD828] = 2: 629 without the OCC model (run baby/koeo_sti_only)", note = "Name from KOEO code 629." }
+dol      = { pin = "hso:2", display = "DOL", label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 4) at BABY's addresses: 0x4B66-0x4B74, A9L's DOL toggle through ANY1 (0x4BC6)" }
+kts      = { pin = "hso:4", display = "KTS", label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 4) at BABY's addresses: 0xA883, A9L's knock charging pulse; gated by [0xCF5C] = 0", note = "unused on BABY" }
+saw      = { pin = "hso:5", display = "SAW", aliases = ["spout"], label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 3) at BABY's addresses: command table 0x47D8 (0x55 set, 0xC5 clear, loaded at 0x59B5); run baby/eng_hot_start: SAW 1080 us for 18 deg", note = "With the type byte at 0-3 the same pin carries a TFI-like output." }
+inj1     = { pin = "hso:6", display = "INJ1", label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 5) at BABY's addresses: bank 1 (EGO1), once per revolution (run baby/pw_1500)" }
+inj2     = { pin = "hso:7", display = "INJ2", label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 5) at BABY's addresses: bank 2 (EGO2), once per revolution (run baby/pw_1500)" }
+isc      = { pin = "hso:8", display = "ISC", label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 4) at BABY's addresses: 160 Hz, high time Rb2 x 0x1458 / 65536 at 0x98D9; Rb2 is A9L's Iscdty; run baby/eng_hot_start: 33 % at warm idle" }
+sto      = { pin = "hso:9", display = "STO", aliases = ["mil"], label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 8) at BABY's addresses: R47.7 copied to HSO 9 at 0x4B41-0x4B4F; run baby/koeo_sti_only decodes from it", note = "R47.7 also reaches port 0x092F bit 5 (signal sto_port). Which sink is the STO pin and which the lamp is harness, INFERENCE." }
+am1      = { pin = "lso:0", display = "AM1", label = "INFERENCE", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 4) at BABY's addresses: A9L's Sbs1 code through ANY1 (aligned 0x9DA4); OCC 564 only when [0xCD57] = 1 (0 in BABY)", note = "AM1 or the fan relay by calibration; no thermactor or fan test in BABY ([0xD839] = 0)" }
+evr      = { pin = "lso:2", display = "EVR", label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 7) at BABY's addresses: EGR duty 0x4A21-0x4A57; OCC 558 (run baby/koeo_sti_only)", note = "Name from code 558. EGR is on in BABY (scalar.egr_type = 1)." }
+ss34     = { pin = "lso:4", display = "SS 3-4", label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 6) at BABY's addresses: 0x9C89-0x9CE1; OCC 566 with [0xD828] = 2 (run baby/koeo_sti_only)", note = "Name from code 566." }
+wac      = { pin = "lso:6", display = "WAC", label = "INFERENCE", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 4) at BABY's addresses: set at WOT under calibrated limits; the port bit is also the watchdog toggle", note = "A9L's LSO 6 is ACC/WD." }
+fp       = { pin = "lso:7", display = "FP", aliases = ["fp-relay"], label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 4) at BABY's addresses: on while Tslpip < 1 s (0x8311-0x8315); OCC 556 (run baby/koeo_sti_only)" }
+canp     = { pin = "bidi:1", display = "CANP", label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 4) at BABY's addresses: on-time 0x0127, period 0x0128 at 0x4BF6-0x4C0E; OCC 565 (run baby/koeo_sti_only)" }
+am2      = { pin = "port_out:0x092F.4", label = "INFERENCE", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 4) at BABY's addresses: R47.6, A9L's Iac code through ANY1 (aligned 0x9DA1); OCC 553 only when [0xD839] = 1 (0 in BABY)", note = "AM2 or the high fan by calibration" }
+sto_port = { pin = "port_out:0x092F.5", label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 4) at BABY's addresses: (R47 & 0xEB) >> 2 to 0x092F at 0x4C2D-0x4C36; R47.7 is the STO/MIL bit" }
+octane   = { pin = "port_in:0x0930.1", label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 4) at BABY's addresses: ANY1's octane-adjust input, the same code aligned" }
+trans_sw = { pin = "port_in:0x0930.3", label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 6) at BABY's addresses: debounced into Rc7.5 and copied to Re5.2 when [0xD5B6] is non-zero; Re5.2 overrides the converter clutch (0x99F0, 0x9A31) and the 3-4 shift (0x9C89, below RPM x 4 [0xD844]); KOEO step 0x3BE1 posts 577 when it is closed at the step's start (run baby/koeo_bench_sw_closed) and, after a one-pulse prompt on STO, 576 when it is not closed within the step's wait (run baby/koeo_bench); worked at the prompt, KOEO passes (run baby/koeo_bench_kd)", note = "A driver's gearbox switch, kickdown or the like: INFERENCE from what it overrides (the 3-4 shift and the converter clutch) and the self-test's prompt; which switch it is is UNKNOWN. ANY1's pump-monitor role of this bit (KOEO 542/543) is calibrated off in BABY ([0xD87F] = 0, 0x27C7 and 0x3A48)" }
+boo      = { pin = "port_in:0x0930.4", label = "INFERENCE", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 6) at BABY's addresses: Rea.1 = Rc7.6 when [0xCC87] = 1, A9L's Biflg code" }
+# Not used by 1GAA (FACT, as ANY1): ad0, ad5, ad13-15 (not converted); LSO 1, 3, 5 (never written); HSO 0, 3.
+
+# ------------------------------------------------------------------------------------ dashboard
+
+# No fuel_in_sync: nothing sets R2E.7 (as ANY1, ANY1.md section 9.2). closed_loop is the inverse
+# of the open-loop flag R98.2 (the "!" form).
+[readings]
+idle_rpm     = "ram.desired_idle"
+rpm          = "ram.rpmx4"
+cranking     = "ram.cranking"
+underspeed   = "ram.underspeed"
+synced       = "ram.sigsync"
+ect_f        = "ram.ect"
+act_f        = "ram.act"
+vbat         = "ram.vbat"
+bp_inhg      = "ram.bp"
+maf          = "ram.maf"
+spark_adv    = "ram.saftot"
+pw_ms        = "ram.pw_total"
+lambse1      = "ram.lambse1"
+closed_loop  = "!ram.olflg"
+load         = "ram.load"
+lugtmr       = "ram.lugtmr"
+
+# ------------------------------------------------------------------------------------ self-test
+
+# No mil: R47.7 reaches both HSO 9 and port 0x092F bit 5, and which of them drives the lamp is
+# harness (INFERENCE, as ANY1).
+[self_test]
+sto              = "signal.sto"
+sti              = "signal.sti"
+code_table       = "scalar.code_table"
+stored_codes     = "ram.stored_codes"
+code_format         = { v = "bcd", label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 8) at BABY's addresses: BCD words (274 = 0x0112 = code 112)" }
+vip              = "ram.vip"
+fast_digit_order = { v = [2, 3, 1], label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 8) at BABY's addresses: the digit sender 0x258A moves the hundreds digit to the end in fast mode at 0x258D-0x2598; run baby/koeo_sti_only: the fast block read in this order gives the slow block's codes (159, 121, 335)" }
+
+# ---------------------------------------------------------------------------------------- bench
+# The KOEO bench (run koeo_bench): STI grounded by the routine, A/C (HSI 4) held low, MAF 16, TP
+# 176, NDS 256 and PFE 655 counts, OCC following the outputs, the EDIS key-on IDM pulse on HSI 7.
+# KOEO then sends 576 alone: the step at 0x3B0B asks for the driver switch on port 0x0930 bit 3
+# after a prompt (GTAS4.md section 6), and with it worked KOEO passes (run koeo_bench_kd). BP is
+# inferred on 1GAA, so its wave is not needed and stays because the format requires it. No pump
+# monitor: 1GAA's is calibrated off ([0xD757] = 0).
+
+[bench]
+bp                    = "signal.bp"
+bp_half_period_states = { v = 15700, label = "INFERENCE", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 8) at BABY's addresses: not needed (BP is inferred, [0xC30A] = 0); kept because the format requires it" }
+koeo_ad_counts        = { v = [["maf", 16], ["tp", 176], ["nds", 256], ["pfe", 655]], label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 8) at BABY's addresses: KOEO MAF below [0xD980] = 2560 (40 counts) at 0x390D, else 158/159; TP 121 at 512 counts, none at 176; NDS 522 at 512, none at 256; PFE window [0xD99E] = 590 to [0xD9A0] = 720 counts (0x406B from 0x3982), 335 at 512, none at 655, the middle (runs baby/koeo_sti_only, baby/koeo_bench); every other channel passes at the 512 default" }
+koeo_hsi_low          = { v = ["acc"], label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 8) at BABY's addresses: 539 with HSI 4 high (run baby/koeo_sti_only), none with it low (run baby/koeo_bench)" }
+koeo_idm_half_period_states = { v = 1310400, label = "INFERENCE", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 8) at BABY's addresses: the EDIS module's key-on IDM, a 64 us pulse every 262.144 ms (as T4J1's and ANTI's benches, emulator/src/ignition.rs EdisParams), as the line's high time between pulses; run baby/koeo_bench passes 226, run baby/koeo_sti_only (no heartbeat) posts it" }
+koeo_idm_low_states   = { v = 320, label = "INFERENCE", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 8) at BABY's addresses: the 64 us key-on pulse, 26.7 ticks, inside 27 +/- 25 ticks of [0xD8D6] and [0xD8DC], timed low by the handler 0x4538: run baby/koeo_bench passes; the same pulse high and the line resting low posts 226 (run baby/koeo_idm_pulse_high)" }
+occ                   = "signal.occ"
+occ_outputs           = { v = ["fp", "canp", "evr", "tcc", "ss34"], label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 8) at BABY's addresses: the output-circuit script from 0x3A89 tests fp (556), canp (565), evr (558), and with [0xD828] = 2 tcc (629) and ss34 (566); run baby/koeo_sti_only posts all five without the OCC model, run baby/koeo_bench none" }
+occ_base_counts       = { v = 256, label = "INFERENCE", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 8) at BABY's addresses: bench model, as ANY1's; run baby/koeo_bench" }
+occ_step_counts       = { v = 48, label = "INFERENCE", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 8) at BABY's addresses: above the change limits [0xD9EA] = [0xD9EE] = 2304 (36 counts); run baby/koeo_bench" }
+
+# ---------------------------------------------------------------------------------------- plant
+# The engine plant. The signals it drives are named in [signals]: the SAW on hso:5, the injector
+# banks inj1 and inj2 on hso:6 and hso:7, ISC on hso:8 (a duty), AM1 on lso:0 and AM2 on
+# port_out:0x092F.4. The engine constants come from the engine that [application.all] engine
+# names, ford-cosworth-boa-2.9-24v; the cylinders the module reads come from PIPsC.
+
+[plant]
+injector_banks     = { v = [0, 1], label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 5) at BABY's addresses: run baby/ego_pairing: EGO1 (ad11) moves 0x0360 and 0x035C (HSO 6), EGO2 (ad4) moves 0x0362 and 0x035E (HSO 7)" }
+isc_flow           = { v = [[0.0, 0.0], [0.2000, 0.0], [0.3150, 0.0210], [0.3550, 0.0463], [0.4500, 0.1471], [0.5500, 0.2941], [0.6450, 0.3781], [0.7950, 0.4832], [1.0, 0.5673]], label = "INFERENCE", src = "ROM bytes (FACT): function 0xCDAC ([function.isc_flow]) gives the duty for a bypass air: 20 % at 0, 31.5 % at 205, 35.5 % at 451, 45 % at 1434, 55 % at 2867, 64.5 % at 3686, 79.5 % at 4710, 100 % at 5530 (unit 1/4096 lb/min INFERENCE, A9L's). INFERENCE: the valve passes what the module takes it to pass; the share is that air / 9748, the full-open flow of the engine file's valve (induction.idle_valve_area, 2.38 lb/min, a PLACEHOLDER), so 100 % duty passes this module's own 1.35 lb/min (GTAS4.md section 13)" }
+injector_cylinders = { v = [3, 3], label = "INFERENCE", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 5) at BABY's addresses: two channels, one per bank of the V6, once per revolution (run baby/pw_1500)" }
+driven_hsi         = { v = ["pip", "vss", "idm"], label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 4) at BABY's addresses: BP inferred, KI and CID calibrated off" }
+driven_ad          = { v = ["vcal", "vpwr", "occ", "ego2", "maf", "tp", "ect", "act", "nds", "ego1", "pfe"], label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 4) at BABY's addresses: the scan table 0x479B and channel 6; pfe is driven by [plant.inputs] follows" }
+pips_per_rev       = { v = 3, label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 3) at BABY's addresses: PIPsC 6" }
+
+[plant.inputs]
+vcal_counts          = { v = 512, label = "INFERENCE", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 4) at BABY's addresses: A9L's value, as ANY1's" }
+vpwr_volts_per_count = { v = 0.02722, unit = "V", label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 4) at BABY's addresses: ANY1's (Vbat x 16 = 0xDF at 512 counts with VCAL 512), the same code at 0x6861-0x689E; run baby/eng_hot_start: Vbat 14.25 V with the plant's 14.2 V" }
+nds_neutral_counts   = { v = 256, label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 8) at BABY's addresses: run baby/koeo_bench (no 522)" }
+nds_in_gear_counts   = { v = 512, label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 8) at BABY's addresses: run baby/koeo_sti_only (522)" }
+maf_vcal_ratio       = { v = 10240, label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 4) at BABY's addresses: Vmaf = MAF x 0x2800 / VCAL at 0x5D6F" }
+maf_zero_flow_counts = { v = 16, label = "INFERENCE", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 8) at BABY's addresses: no source gives the BOA meter's resting output (UNKNOWN); the bench's KOEO value, below BABY's limit of 40 counts ([0xD980] at 0x390D)" }
+ego_inverted         = { v = true, label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 5) at BABY's addresses: run baby/ego_pairing: a high count on EGO1 makes the strategy enrich bank 1 (it reads lean above 855 counts, 0x679B), ANY1's and A9L's direction" }
+follows              = { v = [["pfe", "evr", 655, 400]], label = "INFERENCE", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 7) at BABY's addresses: FACT that the module wants the PFE input at 590-720 counts at KOEO ([0xD99E], [0xD9A0]) and its filtered PFE word 0x01E6 at 605-900 counts running ([0xD9A6], [0xD9A8]), else it stores 326/336, and that KOER's EGR test passes only when that word falls more than [0xD9AA] = 100 counts below its value at the test's start (0x4039-0x4046): the pressure falls as the valve opens. PLACEHOLDER for the rest level 655 (the middle of the KOEO window, inside both: no BOA PFE sensor figure was found) and for the fall, linear to 400 counts at full regulator duty (the plant has no EGR flow), the form of RUTH's DPFE row (ATAFF ledger)" }
+switches             = { v = [["boo", "brake"]], label = "INFERENCE", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 6) at BABY's addresses: port 0x0930 bit 4 sets Rea.1 when [0xCC87] = 1 (FACT); the brake pedal works it, high while pressed (INFERENCE, as VET1's)" }
+
+[plant.ignition]
+output         = { v = "saw", label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 3) at BABY's addresses: type byte 4 drives the SAW on hso:5" }
+selector       = "scalar.ign_type"
+edis_from      = { v = 4, label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 3) at BABY's addresses: the decode 0x2661-0x2691 is ANY1's" }
+pips_per_cycle = "scalar.pipsc"
+idm_inverted   = { v = true, label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 8) at BABY's addresses: the handler 0x4538 times the low part of each pulse (it stores the time since the falling edge at the rising edge, 0x4562-0x4567, and tests it at the next falling edge); run baby/koeo_bench (the key-on pulse low) passes 226, run baby/koeo_idm_pulse_high (the same pulse high) posts it. The EDIS line rests high and pulses low, as T4J1's ROM shows" }
+
+# ---------------------------------------------------------------------------------------- phase
+# The start phase. Every role is ANY1's at its aligned address (ANY1.md section 9.5 and 11.12),
+# which are A9L's by alignment or code shape. 1GAA has no closed-loop flag and no EGO switch
+# count either, so clflg, egosss and egocl1 are left out (GTAS4.md section 11).
+
+[phase]
+cranking      = "ram.cranking"
+underspeed    = "ram.underspeed"
+rpmx4         = "ram.rpmx4"
+putmr         = "ram.putmr"
+tkyon2        = "scalar.tkyon2"
+tslpip        = "ram.tslpip"
+pump_timeout  = "scalar.pump_timeout"
+pump          = "ram.pump"
+vpiptm        = "scalar.vpiptm"
+apt           = "ram.apt"
+wot           = "ram.wot"
+atmr1         = "ram.atmr1"
+atmr2         = "ram.atmr2"
+tcstrt        = "ram.tcstrt"
+olflg         = "ram.olflg"
+wrmego        = "ram.wrmego"
+chkair        = "ram.chkair"
+cthigh        = "scalar.cthigh"
+ctlow         = "scalar.ctlow"
+cl_timers     = "scalar.cl_timers"
+fn018         = "function.atmr1_norm"
+startup_table = "table.startup_enrichment"
+iscflg        = "ram.iscflg"
+fmem          = "ram.fmem"
+warm_up       = "ram.warm_up"
+kam_error     = "ram.kam_error"
+ectcnt        = "ram.ectcnt"
+predicates = [
+  { test = "koeo",            need = "ram.vip_no_start" },
+  { test = "koer",            need = "ram.vip_self_test" },
+  { test = "no_pip",          a = "ram.rpmx4", cmp = "eq", b = 0 },
+  { test = "no_pip",          a = "ram.tslpip", cmp = "gt", b = "scalar.vpiptm" },
+  { test = "stalling",        a = "ram.tslpip", cmp = "gt", b = "scalar.vpiptm" },
+  { test = "closed_throttle", a = "ram.apt", cmp = "lt", b = 0 },
+  { test = "wide_open",       a = "ram.apt", cmp = "gt", b = 0 },
+]
+# The closed-loop tests at 0x7289-0x72EC, in the ROM's order (ANY1's 0x7323-0x7386, aligned
+# instruction by instruction, GTAS4.md section 11): R98.2 is cleared at 0x7289 and set at 0x72EC
+# by the first test that fails. The test at 0x72D7-0x72E0 opens the loop while 0x0275 is non-zero
+# and a lookup of table 0xCA48 made at 0x727E-0x7286 into R40 is non-zero. ANY1 leaves it out (its
+# table is all zero); 1GAA's 0xCA48 is 127 in every cell, so its lookup is never zero and the test
+# is 0x0275 = 0 alone: a chain item on stored values.
+chain = [
+  { reason = "throttle",        clear = "ram.wot" },                                                           # 728c
+  { reason = "warm_up",         need = "ram.wrmego" },                                                         # 728f
+  { reason = "air",             need = "ram.chkair" },                                                         # 7292
+  { reason = "limiter",         clear = "ram.hspflg" },                                                        # 7295
+  { reason = "limiter",         clear = "ram.fofflg" },                                                        # 7298
+  { reason = "lugging",         clear = "ram.ldflg" },                                                         # 729b
+  { reason = "other",           clear = "ram.count_over" },                                                    # 729e
+  { reason = "other",           clear = "ram.high_vss" },                                                      # 72a1
+  { reason = "high_load",       when = "ram.hl_ect", a = "ram.hltmr", cmp = "lt", b = "scalar.hl_time_ect" },  # 72a4-72af (jc)
+  { reason = "high_load",       when = "ram.hl_rpm", a = "ram.hltmr", cmp = "lt", b = "scalar.hl_time_rpm" },  # 72b1-72b8 (jc)
+  { reason = "low_load",        when = "ram.ll_window", a = "ram.hltmr", cmp = "lt", b = "scalar.ll_time" },   # 72ba-72c1 (jc)
+  { reason = "pips",            a = "ram.ppctr", cmp = "ge", b = "scalar.pipnum" },                            # 72c3-72c8 (jnc)
+  { reason = "closed_throttle", when = "ram.ctntmr_on", a = "ram.ctntmr", cmp = "le", b = "scalar.ctntmr_max" }, # 72ca-72d5 (jgtu)
+  { reason = "other",           a = "ram.mfamul", cmp = "eq", b = 0 },                                         # 72d7-72e0 (0xCA48 never 0)
+  { reason = "other",           a = "ram.ct_count", cmp = "le", b = "scalar.ct_count_max" },                   # 72e2-72ea (jleu)
+]
+
+# -------------------------------------------------------------------------------------- profile
+
+[profile]
+capabilities = ["definition", "cal", "labels", "key_cycle", "self_test", "dashboard", "bench", "engine", "phase"]
+kam          = { v = ["0x0700..0x07FF"], label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 9) at BABY's addresses: the reset clears 0x0024-0x06FF; runs baby/koeo_bench (with a key cycle that keeps 0x0700-0x07FF: no 512) against baby/koeo_sti_only (512)" }
+
+[codes]
+families = { v = ["ford-eec-iv-3digit"], label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 8) at BABY's addresses: three-digit BCD codes sent as flash codes, ANY1's family (research/06-diagnostics/code-descriptions.md sections 3 and 4); 576 and 577 have no description there (section 9's gaps)" }
+

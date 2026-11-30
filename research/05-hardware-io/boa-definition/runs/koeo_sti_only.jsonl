@@ -1,0 +1,4 @@
+# KOEO with STI (HSI 3) grounded and nothing else driven (A/D 0x200 on every channel, no PIP, no bench): the codes as the module sends them
+{"cmd":"set_hsi","pins":247}
+{"cmd":"run","seconds":60}
+{"cmd":"codes"}

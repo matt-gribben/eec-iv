@@ -1,0 +1,20 @@
+# BABY (ported from 1GAA's run by xlate.py): EXPERIMENT: KOEO on the bench as koeo_bench_1, and port 0x0930 bit 3 (Re5.2's input) closed for 1 s once the 576/577 step has sent its prompt (0x3BF9 reached), as an operator working the switch would
+{"cmd": "plant", "plant": "bench"}
+{"cmd": "run", "seconds": 5}
+{"cmd": "key_cycle"}
+{"cmd": "set_hsi", "pins": 247}
+{"cmd": "break", "addr": "0x3BF9"}
+{"cmd": "run", "seconds": 30}
+{"cmd": "unbreak", "addr": "0x3BF9"}
+{"cmd": "read", "addr": "0x0930", "len": 1}
+{"cmd": "run", "seconds": 1}
+{"cmd": "write_ram", "addr": "0x0930", "bytes": [8]}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0930", "len": 1}
+{"cmd": "read", "addr": "0x00C7", "len": 1}
+{"cmd": "read", "addr": "0x00E5", "len": 1}
+{"cmd": "run", "seconds": 1}
+{"cmd": "read", "addr": "0x00D9", "len": 1}
+{"cmd": "write_ram", "addr": "0x0930", "bytes": [0]}
+{"cmd": "run", "seconds": 30}
+{"cmd": "codes"}

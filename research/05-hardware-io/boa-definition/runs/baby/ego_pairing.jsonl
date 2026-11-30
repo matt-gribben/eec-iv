@@ -1,0 +1,21 @@
+# BABY (ported from 1GAA's run by xlate.py): Raw bench (no plant): STI open, A/C low, ECT and ACT 140 counts (hot), MAF 256, TP 176, 1500 rpm at 3 PIPs per revolution, 60 s to close the loop; then EGO1 (ad11) held at 896 counts and EGO2 (ad4) at 64 for 4 s: Lambse1, Lambse2, 0x035C, 0x035E and the open-loop flag before and after
+{"cmd": "set_hsi", "pins": 239}
+{"cmd": "set_ad", "channel": 8, "counts": 140}
+{"cmd": "set_ad", "channel": 9, "counts": 140}
+{"cmd": "set_ad", "channel": 6, "counts": 256}
+{"cmd": "set_ad", "channel": 7, "counts": 176}
+{"cmd": "set_pip_rpm", "rpm": 1500, "pips_per_rev": 3}
+{"cmd": "run", "seconds": 60}
+{"cmd": "read_word", "addr": "0x0360"}
+{"cmd": "read_word", "addr": "0x0362"}
+{"cmd": "read_word", "addr": "0x035C"}
+{"cmd": "read_word", "addr": "0x035E"}
+{"cmd": "read", "addr": "0x0098", "len": 1}
+{"cmd": "set_ad", "channel": 11, "counts": 896}
+{"cmd": "set_ad", "channel": 4, "counts": 64}
+{"cmd": "run", "seconds": 4}
+{"cmd": "read_word", "addr": "0x0360"}
+{"cmd": "read_word", "addr": "0x0362"}
+{"cmd": "read_word", "addr": "0x035C"}
+{"cmd": "read_word", "addr": "0x035E"}
+{"cmd": "read", "addr": "0x0098", "len": 1}
