@@ -2142,7 +2142,7 @@ impl PlantDef {
                         Some(c) if c.x_unit.as_deref() == Some("degC") && c.y_unit.as_deref() == Some("1") => {
                             let pts: Vec<(f64, f64)> = c.x.iter().copied().zip(c.y.iter().copied()).collect();
                             let ascending = pts.windows(2).all(|w| w[1].0 > w[0].0);
-                            if pts.len() < 2 || pts.len() != c.y.len() || c.x.len() != c.y.len() || !ascending || pts.iter().any(|p| !(p.1 >= 1.0)) {
+                            if pts.len() < 2 || pts.len() != c.y.len() || c.x.len() != c.y.len() || !ascending || pts.iter().any(|p| p.1.partial_cmp(&1.0).is_none_or(|o| o.is_lt())) {
                                 n.pr.add(START_RATIO, "needs 2 or more points, degC ascending, each ratio at least 1");
                             }
                             pts
@@ -2161,7 +2161,7 @@ impl PlantDef {
                     None
                 };
                 let oil = OilFriction { walther, exponent, reference_c, start };
-                if walther.0.is_finite() && walther.1.is_finite() && reference_c.is_finite() && !(oil.viscosity_cst(reference_c) > 0.0) {
+                if walther.0.is_finite() && walther.1.is_finite() && reference_c.is_finite() && oil.viscosity_cst(reference_c).partial_cmp(&0.0).is_none_or(|o| o.is_le()) {
                     n.pr.add(keys[0], "the Walther constants give no positive viscosity at oil.reference_temp");
                 }
                 Some(oil)

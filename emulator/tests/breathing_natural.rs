@@ -264,7 +264,7 @@ fn the_duratec_makes_its_published_torque_on_ruth() {
         let t = s.engine().unwrap().state.torque_nm;
         match want {
             Some(w) => assert!((t / w - 1.0).abs() < 0.02, "{rpm} rpm: {t:.1} N m against {w}"),
-            None => assert!(t >= 0.95 * 220.0 && t <= 220.0 * 1.02, "{rpm} rpm: {t:.1} N m, outside 5 % of 220"),
+            None => assert!((0.95 * 220.0..=220.0 * 1.02).contains(&t), "{rpm} rpm: {t:.1} N m, outside 5 % of 220"),
         }
     }
 }

@@ -712,7 +712,7 @@ mod tests {
     #[test]
     fn the_starter_whines_while_cranking() {
         let mut v = Voice::new(SR, &[0, 0, 0, 0], Voicing::default());
-        v.set_ambient(Ambient { rpm: 200.0, throttle: 0.0, starter: true, starter_load: 0.6, ..Ambient::default() });
+        v.set_ambient(Ambient { rpm: 200.0, throttle: 0.0, starter: true, starter_load: 0.6 });
         let mut out = vec![[0.0f32; 2]; 9600];
         v.render(&mut out, 1.0 / SR);
         // 200 RPM × 11 = 36.7 Hz at the pinion.
@@ -742,7 +742,7 @@ mod tests {
     #[test]
     fn cranking_beats_with_each_compression() {
         let mut v = Voice::new(SR, &[0, 0, 0, 1, 1, 1], Voicing::default());
-        v.set_ambient(Ambient { rpm: 200.0, throttle: 0.0, starter: true, starter_load: 0.6, ..Ambient::default() });
+        v.set_ambient(Ambient { rpm: 200.0, throttle: 0.0, starter: true, starter_load: 0.6 });
         let mut out = vec![[0.0f32; 2]; (2.0 * SR) as usize];
         v.render(&mut out, 1.0 / SR);
         let (on, off) = beat(&out[(0.5 * SR) as usize..], 10.0);
@@ -754,7 +754,7 @@ mod tests {
     #[test]
     fn the_starter_engages_and_coasts_down() {
         let mut v = Voice::new(SR, &[0, 0, 0, 0], Voicing::default());
-        v.set_ambient(Ambient { rpm: 0.0, throttle: 0.0, starter: true, starter_load: 1.0, ..Ambient::default() });
+        v.set_ambient(Ambient { rpm: 0.0, throttle: 0.0, starter: true, starter_load: 1.0 });
         let mut clunk = vec![[0.0f32; 2]; (0.05 * SR) as usize];
         v.render(&mut clunk, 1.0 / SR);
         assert!(rms(&clunk) > 0.005, "the clunk at rest: {}", rms(&clunk));
@@ -782,7 +782,7 @@ mod tests {
     #[test]
     fn cranking_sits_low() {
         let mut v = Voice::new(SR, &[0, 0, 0, 1, 1, 1], Voicing::default());
-        v.set_ambient(Ambient { rpm: 200.0, throttle: 0.0, starter: true, starter_load: 0.6, ..Ambient::default() });
+        v.set_ambient(Ambient { rpm: 200.0, throttle: 0.0, starter: true, starter_load: 0.6 });
         let mut out = vec![[0.0f32; 2]; (1.5 * SR) as usize];
         v.render(&mut out, 1.0 / SR);
         let x: Vec<f64> = out[(0.5 * SR) as usize..].iter().map(|s| s[0] as f64).collect();
