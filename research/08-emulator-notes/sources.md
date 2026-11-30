@@ -55,8 +55,8 @@ Reliability scale: **A** primary/official · **B** community reverse-engineering
 | `../10-sources/ford_eectec10.pdf` | Full eectec10 (S2) |
 | `../10-sources/pdfs/ford_eectch98_cloud_1998.pdf` | Dated Cloud 1998 copy |
 | `../10-sources/8061_opcodes.txt` / `.doc` | Opcode map adapted for 8065 |
-| `../10-sources/EEC-IV_Custom_IC_Architecture.pdf` | Full Architecture Manual; gitignored, kept locally ([`../10-sources/LARGE-FILES.md`](../10-sources/LARGE-FILES.md)) |
-| `../10-sources/EEC-IV_Software_Manual.pdf` | Full Software Manual; gitignored, kept locally (`LARGE-FILES.md`) |
+| `../10-sources/EEC-IV_Custom_IC_Architecture.pdf` | Full Architecture Manual; in Git LFS ([`../10-sources/LARGE-FILES.md`](../10-sources/LARGE-FILES.md)) |
+| `../10-sources/EEC-IV_Software_Manual.pdf` | Full Software Manual; in Git LFS (`LARGE-FILES.md`) |
 | `../10-sources/MCS96.pdf`, `8096_user_manual.pdf` | Full files (2026-11-21): 20 pp. scan; the 8XC196Kx/Jx family user's manual, 651 pp. |
 
 ---

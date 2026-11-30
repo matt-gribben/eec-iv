@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Routines · eec-iv</title>
+<meta name="description" content="Scripted drives and tests that run on emulated time: the routine language, its steps, signals and checks, and the built-in routines.">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://api.fontshare.com">
+<link rel="preconnect" href="https://cdn.fontshare.com" crossorigin>
+<link href="https://api.fontshare.com/v2/css?f[]=switzer@400,500,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+<script src="../assets/site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="bar">
+  <a class="wordmark" href="../" aria-label="eec-iv home">
+    <svg viewBox="0 0 26 26" aria-hidden="true"><rect x="1" y="5" width="24" height="16" rx="2" fill="#232323"/><g fill="#a1ffcb"><rect x="4" y="2" width="2" height="3"/><rect x="4" y="21" width="2" height="3"/><rect x="8" y="2" width="2" height="3"/><rect x="8" y="21" width="2" height="3"/><rect x="12" y="2" width="2" height="3"/><rect x="12" y="21" width="2" height="3"/><rect x="16" y="2" width="2" height="3"/><rect x="16" y="21" width="2" height="3"/><rect x="20" y="2" width="2" height="3"/><rect x="20" y="21" width="2" height="3"/></g></svg>
+    eec-iv
+  </a>
+  <button class="btn ghost menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav">Menu</button>
+  <nav id="site-nav" aria-label="Site">
+    <a href="getting-started.html">Install</a>
+    <a href="desktop-app.html">Desktop app</a>
+    <a href="bench.html">eec-bench</a>
+    <a href="debugging.html">Debugging</a>
+    <a href="ai-ledger.html">AI ledgers</a>
+  </nav>
+  <a class="btn action" href="https://github.com/matt-gribben/eec-iv">GitHub</a>
+</header>
+
+<div class="docs">
+  <nav class="side-nav" aria-label="Guides">
+    <p>Start</p><ul><li><a href="getting-started.html">Install and run</a></li><li><a href="desktop-app.html">The desktop app</a></li></ul><p>Use</p><ul><li><a href="bench.html">eec-bench</a></li><li><a href="routines.html" aria-current="page">Routines</a></li><li><a href="debugging.html">Debugging</a></li></ul><p>Ledgers</p><ul><li><a href="ledgers.html">Ledgers</a></li><li><a href="ai-ledger.html">Have an AI agent write one</a></li></ul>
+  </nav>
+  <main id="main" class="doc">
+<div class="doc-head">
+      <h1>Routines</h1>
+      <p class="lead">A routine is a drive written down: start the engine, pull away in first, wait until 25 mph, check the idle. It runs on emulated time, with pass or fail checks along the way, the same in the app, in eec-bench and in the tests.</p>
+    </div>
+
+    <div class="code"><pre><code>name City drive
+about Three stop-start cycles through first, second and third; starts warm
+ambient 20
+warmup 1
+engine-temp 88
+start
+wait 5
+repeat 3
+  gear 1
+  throttle 25 over 1
+  wait until mph &gt;= 12 timeout 15
+  gear 2
+  throttle 30
+  wait until mph &gt;= 25 timeout 15
+  gear 3
+  throttle 15
+  wait 8
+  expect not stalled
+  throttle 0
+  gear N
+  brake 50
+  wait until mph &lt; 1 timeout 30
+  brake 0
+  wait 8
+  expect not stalled
+  expect idle-error -150..200
+end</code></pre></div>
+
+    <h2 id="run">Running one</h2>
+    <ul>
+      <li><strong>In the app:</strong> the Routines tab (<kbd>⌘5</kbd>) lists the built-ins and your own. Edit, run and stop them; the log shows each step and a pass or fail for each check. Yours are saved as <code>.routine</code> files.</li>
+      <li><strong>In eec-bench:</strong> <code>{"cmd":"routine","builtin":"city-drive"}</code>, or your own text with <code>"text"</code>. The response has the status, the pass and fail counts, the emulated time taken and the log.</li>
+    </ul>
+    <div class="code"><pre><code>{"cmd":"plant","plant":"engine"}
+{"cmd":"routine","text":"start\nwait 5\nthrottle 20 over 1\nwait 2\nexpect rpm 1400..1600\n","max_seconds":30}</code></pre></div>
+    <p>Driving steps need the engine plant. Steps that only use the module (the key, STI, waits, code and phase checks) also run on the bench.</p>
+    <figure class="shot">
+      <img src="../assets/img/app/koeo-codes.png" width="1280" height="820" alt="The KOEO self-test routine finished: its log shows the key cycle, STI grounded, the codes sent and the pass check, beside the Codes pane" loading="lazy">
+      <figcaption>The built-in KOEO routine: key cycle, STI grounded, wait for the codes, expect a pass.</figcaption>
+    </figure>
+
+    <h2 id="steps">Steps</h2>
+    <table>
+      <thead><tr><th>Step</th><th>Does</th></tr></thead>
+      <tbody>
+        <tr><td><code>start</code>, <code>stop</code></td><td>Crank until the engine runs; switch it off.</td></tr>
+        <tr><td><code>throttle P [over S]</code>, <code>brake P [over S]</code></td><td>Percent, ramped over S seconds.</td></tr>
+        <tr><td><code>gear N|0|n|top</code></td><td>Select a gear; the driver works the clutch.</td></tr>
+        <tr><td><code>hold RPM|idle|rated</code>, <code>hold off</code></td><td>The dyno holds the engine speed.</td></tr>
+        <tr><td><code>rpm R [over S]</code>, <code>rollers MPH</code></td><td>Dyno speed and roller speed.</td></tr>
+        <tr><td><code>lever NAME</code>, <code>hold-speed MPH</code></td><td>An automatic's lever position; hold road speed on rollers.</td></tr>
+        <tr><td><code>ambient C</code>, <code>engine-temp C</code>, <code>warmup RATE</code></td><td>Conditions: a cold-soaked car, a hot restart, warm-up sped up.</td></tr>
+        <tr><td><code>key off|acc|on</code>, <code>key start [for S]</code>, <code>key cycle</code></td><td>The ignition key.</td></tr>
+        <tr><td><code>sti ground|open</code></td><td>The self-test input.</td></tr>
+        <tr><td><code>ignition auto|tfi|edis-4|edis-6|edis-8</code></td><td>The ignition module.</td></tr>
+        <tr><td><code>spark-out open|connected</code>, <code>coil A-D open|ok</code></td><td>Ignition faults.</td></tr>
+        <tr><td><code>fault TARGET KIND [at S] [for S] [keep]</code>, <code>clear faults</code></td><td>A wire fault, for example <code>fault ect open</code>; cleared at the end unless kept.</td></tr>
+        <tr><td><code>ac on|off</code>, <code>steer on|off</code>, <code>launch RPM|N%|off</code></td><td>The driver's air-conditioning request, steering load, a clutch launch.</td></tr>
+        <tr><td><code>scan connect</code>, <code>scan read codes|pending|freeze</code>, <code>scan clear</code>, <code>scan live</code>, <code>scan self-test koeo|koer</code></td><td>The scan tool on the module's diagnostic link.</td></tr>
+        <tr><td><code>timer start [until SIGNAL OP VALUE]</code></td><td>A stopwatch, such as 0 to 60.</td></tr>
+        <tr><td><code>wait S</code>, <code>wait until SIGNAL OP VALUE [timeout S]</code></td><td>Wait for time, or for a condition.</td></tr>
+        <tr><td><code>repeat N</code> … <code>end</code>, <code>log TEXT</code>, <code>name</code>, <code>about</code></td><td>Structure and notes. <code>#</code> starts a comment.</td></tr>
+      </tbody>
+    </table>
+
+    <h2 id="checks">Checks</h2>
+    <dl class="pairs">
+      <dt><code>expect SIGNAL OP VALUE</code></dt><dd>A comparison, or a range: <code>expect rpm 650..900</code>.</dd>
+      <dt><code>expect SIGNAL</code>, <code>expect not SIGNAL</code></dt><dd>A flag: <code>expect closed-loop</code>, <code>expect not stalled</code>.</dd>
+      <dt><code>expect codes C C …</code>, <code>expect codes pass</code></dt><dd>The latest self-test block; <code>pass</code> means only the pass code, 11 or 111.</dd>
+      <dt><code>expect phase NAME</code>, <code>expect phases A B C</code></dt><dd>The start phase now, or the phases seen so far in order.</dd>
+      <dt><code>expect scan codes …</code>, <code>expect scan has|lacks …</code>, <code>expect scan value PID LO..HI</code></dt><dd>What the last scan tool job returned.</dd>
+      <dt><code>expect fault-codes</code></dt><dd>Every active wire fault's code, as the ledger gives it, was set.</dd>
+    </dl>
+
+    <h2 id="signals">Signals</h2>
+    <p><strong>Engine:</strong> <code>rpm</code>, <code>mph</code>, <code>ect</code>, <code>act</code>, <code>throttle</code>, <code>airflow</code>, <code>ve</code>, <code>lambda</code>, <code>spark</code> (measured on the crank), <code>spark-fired</code>, <code>torque</code>, <code>vbat</code>, <code>rated-pct</code>.</p>
+    <p><strong>The module's view:</strong> <code>ecu-rpm</code>, <code>ecu-ect-f</code>, <code>lambse</code>, <code>spark-cmd</code>, <code>isc</code>, <code>idle-target</code>, <code>idle-error</code>, <code>ecu-rpm-error</code>, <code>atmr1</code>, <code>saw</code>, <code>phase</code>.</p>
+    <p><strong>Flags:</strong> <code>running</code>, <code>stalled</code>, <code>cranking</code>, <code>synced</code>, <code>closed-loop</code>, <code>codes-sent</code>, <code>ign-los</code>, <code>msd</code>, <code>edis-synced</code>, <code>powered</code>, <code>fuel-pump</code>, <code>starter</code>. And <code>timer</code>, the routine's stopwatch.</p>
+
+    <h2 id="builtin">The built-in routines</h2>
+    <table>
+      <thead><tr><th>Name</th><th>What it drives</th></tr></thead>
+      <tbody>
+        <tr><td><code>cold-start</code></td><td>Start at −7 °C and idle, with warm-up at 10x, until closed loop.</td></tr>
+        <tr><td><code>cold-start-key</code></td><td>The same start by the key.</td></tr>
+        <tr><td><code>key-start</code></td><td>Key from off to on, let the fuel pump prime, then crank until it runs.</td></tr>
+        <tr><td><code>hot-restart</code></td><td>Stop a hot engine, heat-soak for a minute, restart.</td></tr>
+        <tr><td><code>flood-clear</code></td><td>Crank with the throttle wide open: the strategy cuts the fuel, so the engine does not start.</td></tr>
+        <tr><td><code>city-drive</code></td><td>Three stop-start cycles through first, second and third.</td></tr>
+        <tr><td><code>highway</code></td><td>Through the gears to a cruise in fifth.</td></tr>
+        <tr><td><code>zero-to-sixty</code></td><td>A launch at 65 % of rated speed to 60 mph at full throttle, timed.</td></tr>
+        <tr><td><code>wot-pull</code></td><td>Full throttle in second from 20 mph to the rated power speed.</td></tr>
+        <tr><td><code>dyno-sweep</code></td><td>On the dyno from idle to the rated power speed and back at quarter throttle.</td></tr>
+        <tr><td><code>stall</code></td><td>Pull away in first, drop into top gear at walking pace to stall, then restart.</td></tr>
+        <tr><td><code>koeo</code>, <code>koer</code></td><td>Key on engine off; key on engine running, at a warm idle in neutral. STI grounded, codes read.</td></tr>
+        <tr><td><code>edis-los</code></td><td>The spark output wire pulled at idle and reconnected.</td></tr>
+        <tr><td><code>scan-codes</code></td><td>A scan tool on the strategy's link: stored codes read, each with its description.</td></tr>
+        <tr><td><code>wire-fault-koeo</code>, <code>wire-fault-scan</code></td><td>The coolant sensor's connector pulled: its code in the engine-off self-test, and as pending on the scan tool.</td></tr>
+      </tbody>
+    </table>
+    <p>Each routine runs to its end within one request, and is checked as it is read: values against the same ranges as the <code>engine</code> command, no negative times, at most 100,000 steps once repeats are expanded.</p>
+    <div class="next"><a href="bench.html"><span>Previous</span><b>eec-bench</b></a><a href="debugging.html"><span>Next</span><b>Debugging</b></a></div>
+  </main>
+</div>
+
+<footer class="tiles doc-foot">
+  <div class="tile statement">
+    <p>An emulator, debugger and decompiler for Ford EEC-IV and EEC-V engine computers.</p>
+    <p class="muted">ROM images are Ford copyright and are not published on this site. Ford, EEC-IV, EEC-V and the vehicle names belong to their owners; this project is not affiliated with Ford.</p>
+  </div>
+  <nav class="tile nav" aria-label="Guides">
+    <ul>
+      <li><a href="getting-started.html">Install and run</a></li>
+      <li><a href="desktop-app.html">The desktop app</a></li>
+      <li><a href="bench.html">eec-bench</a></li>
+      <li><a href="routines.html">Routines</a></li>
+      <li><a href="debugging.html">Debugging</a></li>
+    </ul>
+  </nav>
+  <nav class="tile docs" aria-label="Ledgers">
+    <ul>
+      <li><a href="ledgers.html">Ledgers</a></li>
+      <li><a href="ai-ledger.html">AI ledgers</a></li>
+    </ul>
+  </nav>
+  <div class="tile repo">
+    <span class="muted">Source</span>
+    <a href="https://github.com/matt-gribben/eec-iv">github.com/<wbr>matt-gribben/<wbr>eec-iv</a>
+  </div>
+</footer>
+</body>
+</html>

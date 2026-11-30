@@ -18,6 +18,26 @@ use crate::periph::Periph;
 /// when a CART is attached ([`Bus::attach_cart`]); the rest is RAM.
 pub const EXT_IO: std::ops::RangeInclusive<u16> = 0x0900..=0x09FF;
 
+/// Why [`Bus::write_rom_at`] refused a write.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RomWriteError {
+    /// The bytes would run past 0xFFFF (banks do not continue into the next).
+    PastEnd { at: crate::addr::Addr, len: usize },
+    /// The loaded image holds no such bank.
+    NoBank { at: crate::addr::Addr },
+}
+
+impl std::fmt::Display for RomWriteError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            RomWriteError::PastEnd { at, len } => write!(f, "{len} bytes at {at} run past 0xFFFF"),
+            RomWriteError::NoBank { at } => write!(f, "the image holds no bank for {at}"),
+        }
+    }
+}
+
+impl std::error::Error for RomWriteError {}
+
 #[derive(Clone)]
 pub struct Bus {
     pub mem: Box<[u8; 0x10000]>,
@@ -144,16 +164,23 @@ impl Bus {
 
     /// Writes image bytes from `at` (a tool's edit; the strategy's own ROM writes are ignored):
     /// the plain space and an 8065's boot bank in `mem`, another 8065 bank in its store.
-    pub fn write_rom_at(&mut self, at: crate::addr::Addr, bytes: &[u8]) {
+    /// Nothing is written when the bytes would run past 0xFFFF or the bank is not in the image.
+    pub fn write_rom_at(&mut self, at: crate::addr::Addr, bytes: &[u8]) -> Result<(), RomWriteError> {
         let range = at.addr as usize..at.addr as usize + bytes.len();
+        if range.end > 0x10000 {
+            return Err(RomWriteError::PastEnd { at, len: bytes.len() });
+        }
+        if at.bank.is_some_and(|b| !self.has_image_bank(b)) {
+            return Err(RomWriteError::NoBank { at });
+        }
         match (at.bank, self.x65.as_deref_mut()) {
             (Some(b), Some(x)) if b != crate::image::BOOT_BANK || !x.boot_in_mem => {
-                if let Some(m) = x.banks[b as usize & 0xF].as_mut() {
-                    std::sync::Arc::make_mut(m)[range].copy_from_slice(bytes);
-                }
+                let m = x.banks[b as usize & 0xF].as_mut().ok_or(RomWriteError::NoBank { at })?;
+                std::sync::Arc::make_mut(m)[range].copy_from_slice(bytes);
             }
             _ => self.mem[range].copy_from_slice(bytes),
         }
+        Ok(())
     }
 
     fn load_8065(&mut self, info: ImageInfo, banks: crate::image::Banks) {
@@ -186,6 +213,9 @@ impl Bus {
             return Ok(());
         }
         self.x65 = None;
+        // A bus that held an 8065 image routes its HSI edges back to the 8061's FIFO.
+        self.periph.capture_8065 = false;
+        self.periph.hsi_capture_queue.clear();
         self.image = Some(info);
         let (base, data): (usize, &[u8]) = match image.len() {
             0x10000 => (0x2000, &image[0x2000..]),

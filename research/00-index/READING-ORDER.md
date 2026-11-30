@@ -124,7 +124,7 @@ Master overview: [`../README.md`](../README.md).
 | 4 | Prefer full manuals: `10-sources/8065/EEC-IV-Custom-IC-Architecture-Hardware-Reference.pdf`, `…/EEC-IV-Software-Manual.pdf` |
 | 5 | Pocket guide: `10-sources/EEC-IV_hbook/*.jpg` (or `EEC_handbook.zip`) |
 | 6 | Cloud: `10-sources/ford_eectch98.pdf` |
-| 7 | The two Ford manuals (every copy, root and `8065/`) are gitignored and kept locally; restore them with [`10-sources/LARGE-FILES.md`](../10-sources/LARGE-FILES.md). `MCS96.pdf` and `8096_user_manual.pdf` (in fact the 8XC196Kx family manual) are full files |
+| 7 | The two Ford manuals (every copy, root and `8065/`) are in Git LFS; fetch them with [`10-sources/LARGE-FILES.md`](../10-sources/LARGE-FILES.md). `MCS96.pdf` and `8096_user_manual.pdf` (in fact the 8XC196Kx family manual) are full files |
 
 ---
 

@@ -89,7 +89,18 @@ fn natural_breathing_is_pinned() {
         // air and fuel as before (A9L 19.3 kg/h, ANY1 18.8, VET1 18.9, lambda 1.00); the coolant
         // settles 3 to 4 degC higher. Were A9L 0x84cfcbdc72b07eb4, ANY1 0xc078fac657e1fd89, VET1
         // 0x0b0e101fde87f3f1.
-        ("GUFB/roms/A9L.bin", 0x8ba0bc79b33a0d64, None),
+        // macOS pins recorded 2026-11-30 (on `cam-reservation`, after the deep-dive audit's
+        // batch A), natively on an Apple-silicon Mac. A9L and VET1 hash the same as at 04d771f1,
+        // before batch A. ANY1 moved with batch A's HSI edge order (audit 1.8: generator and
+        // scheduled edges in one instruction now reach the FIFO in time order; was
+        // 0xe99221468353147c at 04d771f1, and reverting only `periph.rs` gives it back).
+        // The Linux pins are stale and are not re-recorded here. They come from b8b73e50 and
+        // predate the plant commits since then (5c9a4f05 closed-cycle torque and cold-oil
+        // friction, 4d12320b the sourced starter and cold burn, a0e1efae the afterfire model)
+        // and batch A. Docker `rust:1.91` today gives other values even at b8b73e50 (its base
+        // image's libm has moved), so it cannot re-pin them. Re-record them in the Linux
+        // environment the pins came from (the cloud sessions).
+        ("GUFB/roms/A9L.bin", 0x8ba0bc79b33a0d64, Some(0x405d_44de_3c53_ff88)),
         // Named (boost B3 follow-up, injector openings): ANY1's bank fire reads its pulses from
         // the pin's own edges since key-on, so the first slow crank cycle counts the key-on prime
         // pulse; 0.03-0.8 % more fuel in the first second, and the closed loop then follows its
@@ -98,8 +109,8 @@ fn natural_breathing_is_pinned() {
         // Named (EEC-V V4c): the EDIS recovery count is 3 (its source the fordscorpio page), so
         // each EDIS start leaves LOS two cylinder events later; ANY1 (was 0x9379b65f936ce4ad) and
         // VET1 (was 0x1dc6f97b5e7bdc10) are EDIS-6. A9L (TFI) keeps its bits.
-        ("58665f2f/roms/ANY1.bin", 0xbc95e7d75a07909e, None),
-        ("50a1cbf8/roms/VET1.BIN", 0xa8954ac0439f79d7, None),
+        ("58665f2f/roms/ANY1.bin", 0xbc95e7d75a07909e, Some(0x676b_ff35_692b_eb2b)),
+        ("50a1cbf8/roms/VET1.BIN", 0xa8954ac0439f79d7, Some(0x9d9b_c185_977d_2559)),
     ];
     let mut got = Vec::new();
     for (rel, linux, macos) in runs {

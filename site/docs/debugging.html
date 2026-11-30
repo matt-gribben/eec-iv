@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Debugging · eec-iv</title>
+<meta name="description" content="Trace a behaviour to the code that causes it: breakpoints, watchpoints, stepping, the call stack, expressions, the last writer of a byte, the program database and the hex workspace with read heat.">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://api.fontshare.com">
+<link rel="preconnect" href="https://cdn.fontshare.com" crossorigin>
+<link href="https://api.fontshare.com/v2/css?f[]=switzer@400,500,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+<script src="../assets/site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="bar">
+  <a class="wordmark" href="../" aria-label="eec-iv home">
+    <svg viewBox="0 0 26 26" aria-hidden="true"><rect x="1" y="5" width="24" height="16" rx="2" fill="#232323"/><g fill="#a1ffcb"><rect x="4" y="2" width="2" height="3"/><rect x="4" y="21" width="2" height="3"/><rect x="8" y="2" width="2" height="3"/><rect x="8" y="21" width="2" height="3"/><rect x="12" y="2" width="2" height="3"/><rect x="12" y="21" width="2" height="3"/><rect x="16" y="2" width="2" height="3"/><rect x="16" y="21" width="2" height="3"/><rect x="20" y="2" width="2" height="3"/><rect x="20" y="21" width="2" height="3"/></g></svg>
+    eec-iv
+  </a>
+  <button class="btn ghost menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav">Menu</button>
+  <nav id="site-nav" aria-label="Site">
+    <a href="getting-started.html">Install</a>
+    <a href="desktop-app.html">Desktop app</a>
+    <a href="bench.html">eec-bench</a>
+    <a href="debugging.html" aria-current="page">Debugging</a>
+    <a href="ai-ledger.html">AI ledgers</a>
+  </nav>
+  <a class="btn action" href="https://github.com/matt-gribben/eec-iv">GitHub</a>
+</header>
+
+<div class="docs">
+  <nav class="side-nav" aria-label="Guides">
+    <p>Start</p><ul><li><a href="getting-started.html">Install and run</a></li><li><a href="desktop-app.html">The desktop app</a></li></ul><p>Use</p><ul><li><a href="bench.html">eec-bench</a></li><li><a href="routines.html">Routines</a></li><li><a href="debugging.html" aria-current="page">Debugging</a></li></ul><p>Ledgers</p><ul><li><a href="ledgers.html">Ledgers</a></li><li><a href="ai-ledger.html">Have an AI agent write one</a></li></ul>
+  </nav>
+  <main id="main" class="doc">
+<div class="doc-head">
+      <h1>Debugging</h1>
+      <p class="lead">Find the instruction behind a behaviour, on a running engine. The debugger, the program database and the hex workspace answer the same in the desktop app and in eec-bench, on any 8061 or 8065 image, with or without a ledger.</p>
+    </div>
+
+    <h2 id="order">The order of work</h2>
+    <ol>
+      <li><strong>Get the overview.</strong> <code>program</code> lists the functions, lookup routines and base registers, found from the code with no run and no definition.</li>
+      <li><strong>Find what is involved.</strong> <code>ram_vars</code> and <code>cal_reads</code> list the RAM and calibration the code touches; <code>xrefs</code> on an address you know lists its readers and writers.</li>
+      <li><strong>Read the code.</strong> <code>function</code> gives a function's blocks, calls, callers and what it reads and writes; <code>disassemble</code> or <code>eec-dis</code> shows the instructions.</li>
+      <li><strong>Confirm it at run time, under a real condition.</strong> Put the engine where the behaviour happens, then <code>watch</code> the RAM or <code>break</code> in the routine.</li>
+      <li><strong>Write down the evidence:</strong> the <code>bank:addr</code>, the run, and whether it is a FACT, an INFERENCE or still UNKNOWN.</li>
+    </ol>
+
+    <h2 id="example">Who writes spark advance?</h2>
+    <p>On A9L, with the engine cranked warm, a write watchpoint on the commanded advance stops the run on the instruction that wrote it:</p>
+    <div class="code"><pre><code>{"cmd":"plant","plant":"engine"}
+{"cmd":"engine","mode":"crank","temperature":85}
+{"cmd":"run","seconds":3}
+{"cmd":"watch","addr":"0x029A","len":2,"on":"write"}
+{"cmd":"run","seconds":1}
+<span class="r">{"ok":true,"cmd":"run",…,"pc":"0x2ACC","stop":{"kind":"watchpoint","text":"Write of 029A at 2AC8","old":87,"new":88,"by":"0x2AC8"}}</span>
+{"cmd":"last_writer","addr":"0x029A"}
+<span class="r">{…,"writes":[{"addr":"0x029A","pc":"0x2AC8","time_s":3.0046388,"instruction":"stw   R54,[R74+1c]","functions":["0x2A4C"]}]}</span>
+{"cmd":"stack"}
+<span class="r">{…,"frames":[{"slot":"0x0068","ret":"0x29C8","call":"0x29C6","target":"0x2A4C","caller":["0x27CA"]},…]}</span>
+{"cmd":"step_out"}
+<span class="r">{…,"pc":"0x29C8","stop":{"kind":"returned","text":"Returned"}}</span></code></pre></div>
+    <p>Then a log point on the writer prints the value each time without stopping:</p>
+    <div class="code"><pre><code>{"cmd":"unwatch"}
+{"cmd":"break","addr":"0x2AC8","log":"saftot {ram.saftot} deg, R54={R54}"}
+{"cmd":"run","seconds":0.2}
+{"cmd":"debug_log","last":1}
+<span class="r">{…,"lines":[{"addr":"0x2AC8","time_s":3.1959978,"text":"saftot 23 deg, R54=92"}]}</span></code></pre></div>
+
+    <figure class="shot">
+      <img src="../assets/img/app/breakpoint-stop.png" width="1280" height="820" alt="The main window stopped at a breakpoint: the disassembly line highlighted, the run chip naming the stop" loading="lazy">
+      <figcaption>In the app: a breakpoint stop, with the run chip naming what stopped it.</figcaption>
+    </figure>
+
+    <h2 id="breakpoints">Breakpoints and watchpoints</h2>
+    <table>
+      <thead><tr><th>Command</th><th>Fields</th></tr></thead>
+      <tbody>
+        <tr><td><code>break</code></td><td><code>addr</code>; <code>condition</code>; <code>log</code> (a log point: text with <code>{expression}</code> parts, written without stopping); <code>temporary</code>; <code>ignore</code> (passes to let by)</td></tr>
+        <tr><td><code>watch</code></td><td><code>addr</code>, <code>len</code>, <code>on</code>: <code>write</code>, <code>change</code>, <code>read</code> or <code>access</code>; <code>condition</code></td></tr>
+        <tr><td><code>break_on</code></td><td><code>illegal</code>, <code>watchdog</code> (both on by default), <code>interrupts</code>: the interrupt entries to stop on</td></tr>
+        <tr><td><code>unbreak</code>, <code>unwatch</code>, <code>breakpoints</code></td><td>Remove one or all; list them</td></tr>
+      </tbody>
+    </table>
+    <p>A breakpoint stops before its instruction; a watchpoint stops after the instruction that made the access. Breakpoints belong to the tool. A snapshot does not carry them; the command log does, so a replay sets them again.</p>
+
+    <h2 id="stepping">Stepping</h2>
+    <dl class="pairs">
+      <dt><code>step</code></dt><dd>One instruction, or <code>count</code> of them.</dd>
+      <dt><code>step_over</code></dt><dd>Over a <code>call</code> or <code>scall</code>: stops after the first return that leaves the stack pointer at or above where it was, so calls with inline arguments, <code>rombank n; call</code> into another bank and routines that drop their own return address are all handled.</dd>
+      <dt><code>step_out</code></dt><dd>Until the current routine returns.</dd>
+      <dt><code>run_to</code></dt><dd>Until an address.</dd>
+    </dl>
+    <p>In the app: <kbd>F10</kbd>, <kbd>⇧F10</kbd>, <kbd>⇧F11</kbd>, and <kbd>F9</kbd> to toggle a breakpoint.</p>
+
+    <h2 id="expressions">Expressions</h2>
+    <p>Conditions, log points and <code>eval</code> share one small language:</p>
+    <ul>
+      <li>Numbers: <code>1500</code>, <code>0x29A</code>, <code>12.5</code>.</li>
+      <li>Registers: <code>R30</code> (word), <code>R30.b</code> (byte), <code>pc</code>, <code>bank</code>, <code>sp</code>, <code>psw</code> and its flags <code>psw.z</code>, <code>psw.c</code> and the rest.</li>
+      <li>Memory: <code>byte[a]</code>, <code>sbyte[a]</code>, <code>word[a]</code>, <code>sword[a]</code>.</li>
+      <li>The ledger's names: <code>ram.saftot</code> in its units, <code>ram.saftot.raw</code>, <code>scalar.&lt;id&gt;</code>.</li>
+      <li>Time: <code>t</code> (emulated seconds), <code>states</code>.</li>
+      <li>Operators: <code>|| &amp;&amp; == != &lt; &lt;= &gt; &gt;= | ^ &amp; &lt;&lt; &gt;&gt; + - * / %</code>, unary <code>- ! ~</code>, parentheses.</li>
+    </ul>
+    <div class="code"><pre><code>{"cmd":"break","addr":"0x2AC8","condition":"ram.saftot &gt; 20 &amp;&amp; t &gt; 5"}
+{"cmd":"eval","expr":"ram.saftot.raw"}</code></pre></div>
+
+    <h2 id="stack">The stack and the last writer</h2>
+    <p><code>stack</code> reads the words on the stack that are return addresses of known calls or addresses the code pushes, innermost first, with the call site and the caller from the program database. <code>last_writer</code> gives, for each byte below 0x2000, the instruction that last wrote it and when; it is recorded while a watchpoint is set or after <code>{"cmd":"track_writes","on":true}</code>.</p>
+
+    <h2 id="eecv">On an 8065</h2>
+    <p>Code addresses carry their bank, and a breakpoint matches the fetch bank as well as the address. Data at 0x2000 and above names the bank the access goes to; below 0x2000 nothing is banked.</p>
+    <div class="code"><pre><code>{"cmd":"break","addr":"8:0xE98F"}
+{"cmd":"run","seconds":1}
+<span class="r">{…,"pc":"8:0xE98F","stop":{"kind":"breakpoint","text":"Breakpoint at 8:E98F"}}</span>
+{"cmd":"watch","addr":"0x15C0","on":"write"}
+{"cmd":"run","seconds":1}
+<span class="r">{…,"pc":"8:0xECE3","stop":{"kind":"watchpoint","text":"Write of 15C0 at 8:ECDF"}}</span></code></pre></div>
+
+    <h2 id="program">The program database</h2>
+    <p>Built from the code alone: every function (from the reset address, the interrupt vectors, call targets, pushed return addresses and jump tables), its blocks and control flow, the call graph, the calls that are table lookups, inline arguments, base registers, cross-references, the RAM inventory and the calibration scalars and flags.</p>
+    <table>
+      <thead><tr><th>Command</th><th>Answers</th></tr></thead>
+      <tbody>
+        <tr><td><code>program</code></td><td>The overview: functions, lookup routines, base registers, the data bank on an 8065.</td></tr>
+        <tr><td><code>functions</code>, <code>function</code></td><td>The list; one function's blocks, calls, callers, reads and writes.</td></tr>
+        <tr><td><code>xrefs</code></td><td>Who reads and writes an address, including base-plus-offset table addresses.</td></tr>
+        <tr><td><code>ram_vars</code>, <code>cal_reads</code></td><td>The RAM the code uses; the calibration it reads.</td></tr>
+        <tr><td><code>coverage</code></td><td>Executions per location since the load: what a run reached, and what it did not.</td></tr>
+      </tbody>
+    </table>
+
+    <h2 id="hex">The hex workspace and read heat</h2>
+    <p>The region map says what every byte of the image is: a ledger entry with its layout, a lookup a run recorded, code, inline arguments, jump cells, vectors, header, fill or data. Read heat counts the data reads of every location while it is on, so a drive shows you which bytes the strategy really uses.</p>
+    <div class="code"><pre><code>{"cmd":"inspect","addr":"0x9580"}
+<span class="r">{…,"region":{"kind":"table","entry":"table.spark_base","name":"Base part-throttle spark",…},"at":"table.spark_base row 1 col 2","value":28.0}</span>
+{"cmd":"track_reads","on":true}
+{"cmd":"plant","plant":"engine"}
+{"cmd":"routine","builtin":"city-drive"}
+{"cmd":"read_heat","lo":"0x2000","hi":"0xFFFF","undefined":true}
+{"cmd":"find","code":"ad3w *,Rf6,4e"}
+{"cmd":"find","value":650,"scale":0.25,"width":2,"lo":"0x8000","hi":"0x9FFF"}
+{"cmd":"checksum"}</code></pre></div>
+    <ul>
+      <li><code>read_heat</code> with <code>undefined</code> lists the read runs no ledger entry covers: the next things to define.</li>
+      <li><code>find</code> searches bytes with wildcards, a number by width, sign and scale, text, or instructions.</li>
+      <li><code>checksum</code> sums the image by its own rule, edits included, and gives the fix word.</li>
+      <li><code>bookmark</code> keeps your notes on the strategy in <code>notes.toml</code> beside its ledger.</li>
+    </ul>
+    <p>In the app, the Hex window (<kbd>⌘⇧H</kbd>) draws the same map: bytes coloured by region, rows fitted to a table's columns, the heat on the overview strip, and the Inspector, Definition, Bookmarks, Data and Find tabs.</p>
+
+    <h2 id="costs">What it costs</h2>
+    <p>Nothing armed costs nothing. A watchpoint costs about 10 to 15 % of run speed and read heat about 5 to 8 %. Coverage, read heat and last writers count from the load, and a <code>restore</code> does not take them back: reload for a clean count.</p>
+    <div class="next"><a href="routines.html"><span>Previous</span><b>Routines</b></a><a href="ledgers.html"><span>Next</span><b>Ledgers</b></a></div>
+  </main>
+</div>
+
+<footer class="tiles doc-foot">
+  <div class="tile statement">
+    <p>An emulator, debugger and decompiler for Ford EEC-IV and EEC-V engine computers.</p>
+    <p class="muted">ROM images are Ford copyright and are not published on this site. Ford, EEC-IV, EEC-V and the vehicle names belong to their owners; this project is not affiliated with Ford.</p>
+  </div>
+  <nav class="tile nav" aria-label="Guides">
+    <ul>
+      <li><a href="getting-started.html">Install and run</a></li>
+      <li><a href="desktop-app.html">The desktop app</a></li>
+      <li><a href="bench.html">eec-bench</a></li>
+      <li><a href="routines.html">Routines</a></li>
+      <li><a href="debugging.html">Debugging</a></li>
+    </ul>
+  </nav>
+  <nav class="tile docs" aria-label="Ledgers">
+    <ul>
+      <li><a href="ledgers.html">Ledgers</a></li>
+      <li><a href="ai-ledger.html">AI ledgers</a></li>
+    </ul>
+  </nav>
+  <div class="tile repo">
+    <span class="muted">Source</span>
+    <a href="https://github.com/matt-gribben/eec-iv">github.com/<wbr>matt-gribben/<wbr>eec-iv</a>
+  </div>
+</footer>
+</body>
+</html>

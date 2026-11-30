@@ -424,8 +424,9 @@ impl ModulePower {
         self.off_at = Some(cpu.bus.periph.states);
         crate::harness::lose_ram(cpu, self.kam.as_ref());
         cpu.bus.periph.reset();
-        cpu.bus.periph.int_mask = 0;
-        cpu.bus.periph.int_pending = 0;
+        clear_interrupts(cpu);
+        // Edges the 8065 had queued but not yet taken die with the chip.
+        cpu.bus.periph.hsi_capture_queue.clear();
         self.on = false;
         self.push(PowerEvent::Off { state: cpu.states, cause });
         self.edge = Some(PowerEdge::Off(cause));
@@ -445,8 +446,7 @@ impl ModulePower {
             x.expander.off_seconds = Some(now.saturating_sub(off) as f64 / sps);
         }
         cpu.reset();
-        cpu.bus.periph.int_mask = 0;
-        cpu.bus.periph.int_pending = 0;
+        clear_interrupts(cpu);
         self.on = true;
         self.power_cycles += 1;
         self.push(PowerEvent::On { state: cpu.states });
@@ -458,6 +458,24 @@ impl ModulePower {
             self.events.pop_front();
         }
         self.events.push_back(e);
+    }
+}
+
+/// Interrupt mask and pending bits after a real power loss, on either chip: all clear.
+///
+/// 8065: INFERENCE. HWREF says the pending and mask registers are "not cleared and are in an
+/// indeterminate state" at reset (6-5.15.1, p.6-78, PDF 210; Table 6-23, PDF 220: "Not Cleared
+/// ... Must be software cleared"), and it draws no line between a power-on and a warm reset for
+/// them (audit-2026-11-30-traces.md §4). A warm reset (watchdog, `Cpu::reset`) keeps them
+/// (`periph65.rs`); across a power loss the emulator gives them a fixed value, 0, as it does the
+/// 8061's: every image initialises them, and a bit carried through key-off would raise an
+/// interrupt no real module could have pending. Would be confirmed by a module's interrupt
+/// registers read first thing after power-on.
+fn clear_interrupts(cpu: &mut Cpu) {
+    cpu.bus.periph.int_mask = 0;
+    cpu.bus.periph.int_pending = 0;
+    if let Some(x) = cpu.bus.x65.as_deref_mut() {
+        x.irq = Default::default();
     }
 }
 

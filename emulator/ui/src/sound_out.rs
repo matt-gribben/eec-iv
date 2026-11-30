@@ -173,7 +173,7 @@ mod tests {
         let (_, v) = f.voice.as_mut().unwrap();
         let mut k = 0;
         while k as f64 * 0.025 < t {
-            v.fire(k as f64 * 0.025, &Firing { state: k, cylinder: (k % 4) as u8 + 1, bank: 0, advance_deg: 15.0, fill: 0.4, burn: 1.0, afterfire: 0.0 });
+            v.fire(k as f64 * 0.025, &Firing { state: k, cylinder: (k % 4) as u8 + 1, bank: 0, advance_deg: 15.0, rpm: 1200.0, fill: 0.4, burn: 1.0, afterfire: 0.0 });
             k += 1;
         }
     }

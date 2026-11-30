@@ -156,9 +156,14 @@ Everything below is on `main`, except where marked.
    - the virtual dyno: power runs, torque and power graphs, A/B compare (`dyno.md`, re-baselined
      2026-11-28; D1 with D3, then D4; owner decisions 5 and 11-15 in its §10 before D1);
    - the ghost-cam patch lab (`ghost-cam-patch-lab.md`);
+   - **N9XL1's HSO0 pile-up** (`n9xl1-hso-pileup.md`, written 2026-11-30): since the CAM write
+     reservation, N9XL1's bare boot fills its 15 free slots with "injector 1 off" commands and
+     resets on the watchdog. Trace why, against the passing N9XJ6D7.
    - per-OS hashes for `tests/engine_natural.rs` (owner, 2026-11-27): **built 2026-11-27** (a
-     Linux and a macOS pin per run, picked by `target_os`). Open: record the three macOS values on
-     a Mac (the test prints them on its first run there).
+     Linux and a macOS pin per run, picked by `target_os`). The macOS values were recorded
+     2026-11-30. Open: the Linux pins are stale (they predate 5c9a4f05, 4d12320b, a0e1efae and
+     audit batch A) and must be re-recorded in the cloud sessions' Linux. Docker `rust:1.91` no
+     longer reproduces them.
 
 **The AGENTS.md decoupling is interleaved** (owner decision): each build fixes the violations in
 the areas it touches, as step 1 assigns them. There is no separate refactor pass.

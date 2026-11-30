@@ -376,3 +376,61 @@ fn clrb_of_hsi_data_register_pops_the_fifo() {
     c.step();
     assert_eq!(c.bus.periph.hsi_queued(), 0);
 }
+
+/// Deep-dive audit 2026-11-30 §1.5: a watchdog that runs out during interrupt entry resets the
+/// CPU before the ISR's first instruction (the entry's 21 states count), as on the 8065.
+#[test]
+fn watchdog_expiry_during_interrupt_entry_resets_before_the_isr() {
+    use eec_emu::periph::WATCHDOG_STATES;
+    use eec_emu::Event;
+    // ei; then nops. Vectors read FF FF: the handler is at 0xFFFF.
+    let build = |watchdog: bool| {
+        let mut image = vec![0xFFu8; 0x8000];
+        image[0] = 0xFB;
+        let mut cpu = machine_with_rom(&image).unwrap();
+        cpu.bus.periph.watchdog_enabled = watchdog;
+        cpu.step();
+        cpu.bus.periph.int_mask = 0x01;
+        cpu.bus.periph.int_pending = 0x01;
+        cpu
+    };
+    // Where the entry falls, from a twin without the watchdog.
+    let mut twin = build(false);
+    let entry_end = (0..4)
+        .find_map(|_| matches!(twin.step(), Event::Interrupt { .. }).then_some(twin.states))
+        .expect("the interrupt is taken");
+    // The watchdog has counted every state since load (nothing references 0x05). Pad so the
+    // instruction ends 10 states short of expiry and the entry's 21 run past it.
+    let mut cpu = build(true);
+    let pad = WATCHDOG_STATES - (entry_end - 21) - 10;
+    cpu.tick_halted(pad as u32);
+    let ev = (0..4).map(|_| cpu.step()).find(|e| !matches!(e, Event::None));
+    assert_eq!(ev, Some(Event::WatchdogReset));
+    assert_eq!(cpu.stats.watchdog_resets, 1);
+}
+
+/// Deep-dive audit 2026-11-30 §1.9(b): SKIP behind a sign prefix (`FE 00 xx`) still skips the
+/// byte after the 00, because the prefix "performs no operation" on any instruction but MUL/DIV
+/// (HWREF 5-5.3, p.5-56). Without a prefix SKIP resumes two bytes on, as before.
+#[test]
+fn skip_behind_a_sign_prefix_skips_the_next_byte() {
+    let cpu = run(&[0xFE, 0x00, 0xAA, 0xFF], 1);
+    assert_eq!(cpu.pc, 0x2003);
+    let cpu = run(&[0x00, 0xAA, 0xFF], 1);
+    assert_eq!(cpu.pc, 0x2002);
+}
+
+/// Deep-dive audit 2026-11-30 §1.9(a): a DIVUB whose destination is the last register (0xFF, a
+/// misaligned form SWMAN 4-4 forbids) puts its remainder in register 0x00, inside the register
+/// address as on the 8065, not in external RAM at 0x0100.
+#[test]
+fn divub_remainder_wraps_inside_the_register_file() {
+    // divub RFF,R30 with R30 = 2 and the dividend word at 0xFF = 7.
+    let mut cpu = machine(&[0x9C, 0x30, 0xFF]);
+    cpu.bus.mem[0x30] = 2;
+    cpu.bus.mem[0xFF] = 7;
+    cpu.bus.mem[0x100] = 0;
+    cpu.step();
+    assert_eq!(cpu.bus.mem[0xFF], 3, "quotient");
+    assert_eq!(cpu.bus.mem[0x100], 0, "nothing written outside the register file");
+}

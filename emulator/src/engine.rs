@@ -1619,6 +1619,8 @@ pub struct Firing {
     pub bank: u8,
     /// The spark's advance, degrees BTDC.
     pub advance_deg: f64,
+    /// The crank's speed at the spark, rpm: the voice times the exhaust valve's opening from it.
+    pub rpm: f64,
     /// The charge's air over the air the cylinder's swept volume holds at the barometric
     /// pressure and the intake air's temperature (about 1 at wide-open throttle unboosted).
     pub fill: f64,
@@ -2053,6 +2055,11 @@ impl EngineSim {
             Some(st) if starter_engaged(self.state.mode, &self.ctl) && st.stall_torque_nm > 0.0 => st.torque(self.state.rpm) / st.stall_torque_nm,
             _ => 0.0,
         }
+    }
+
+    /// The plant's clock: the machine state of its last step, in seconds.
+    pub fn clock_s(&self) -> f64 {
+        self.step_state as f64 / self.sps
     }
 
     /// The starter turns with the crank (cranking, or the key held in Start).
@@ -2579,7 +2586,7 @@ impl EngineSim {
             if self.firings.len() == FIRING_LOG {
                 self.firings.pop_front();
             }
-            self.firings.push_back(Firing { state: s.state, cylinder: s.cyl, bank, advance_deg: s.adv_deg, fill, burn, afterfire });
+            self.firings.push_back(Firing { state: s.state, cylinder: s.cyl, bank, advance_deg: s.adv_deg, rpm: self.state.rpm, fill, burn, afterfire });
             self.out.sparks += 1;
             self.out.spark_adv = Some(s.adv_deg);
             self.out.spark_landed = landed_advance(&self.crank, &self.cfg.geometry, s.state, s.cyl);

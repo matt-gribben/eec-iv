@@ -8,7 +8,9 @@
 //! a weaker one, the firing order and the banks set the rhythm.
 //!
 //! Model (sound design, INFERENCE throughout; nothing here is measured or vehicle data):
-//! - Each firing opens its exhaust valve [`Voicing::evo_atdc`] after top dead centre and blows
+//! - Each firing opens its exhaust valve [`Voicing::evo_atdc`] after top dead centre, timed at
+//!   the crank speed of its spark ([`Firing::rpm`]); a crank that comes to rest first never
+//!   opens it ([`Voice::set_ambient`] drops the pulse). The valve blows
 //!   the gas down into its bank's pipe: a pressure pulse that rises and falls over
 //!   [`Voicing::blowdown_deg`] of crank (a gamma shape, `x·e^(1−x)`), with a short click as the
 //!   valve cracks open and a burst of turbulent noise. Its size is the charge's fill times
@@ -143,6 +145,8 @@ pub struct Ambient {
     pub starter: bool,
     /// The starter's torque as a share of its stall torque: how hard it is working, 0-1.
     pub starter_load: f64,
+    /// The plant's clock at this reading, engine seconds (the voice clock's units).
+    pub at_s: f64,
 }
 
 impl Ambient {
@@ -153,6 +157,7 @@ impl Ambient {
             throttle: e.ctl.throttle.clamp(0.0, 1.0),
             starter: e.starter_engaged(),
             starter_load: e.starter_load().clamp(0.0, 1.0),
+            at_s: e.clock_s(),
         }
     }
 }
@@ -430,7 +435,12 @@ impl Voice {
         self.last_fire = f64::NEG_INFINITY;
     }
 
+    /// With the crank at rest, the exhaust strokes still waiting past this reading's time are
+    /// dropped: the crank never reached their valves' opening.
     pub fn set_ambient(&mut self, a: Ambient) {
+        if a.rpm <= 0.0 {
+            self.pending.retain(|p| p.at <= a.at_s);
+        }
         self.ambient = a;
     }
 
@@ -440,24 +450,26 @@ impl Voice {
         let (fill, burn) = (f.fill.clamp(0.0, 3.0), f.burn.clamp(0.0, 1.0));
         let suction = self.v.suction * (1.0 - fill).max(0.0) * (1.0 - burn);
         let amp = fill * (self.v.unburned + (1.0 - self.v.unburned) * burn);
-        self.pulse(t, f.cylinder, f.advance_deg, amp, false);
+        let at = (f.cylinder, f.advance_deg, f.rpm);
+        self.pulse(t, at, amp, false);
         if suction > 0.0 {
-            self.queue(t, f.cylinder, f.advance_deg, -suction, false, true);
+            self.queue(t, at, -suction, false, true);
         }
         if f.afterfire > 0.0 {
-            self.pulse(t, f.cylinder, f.advance_deg, self.v.afterfire_level * f.afterfire.min(4.0).sqrt(), true);
+            self.pulse(t, at, self.v.afterfire_level * f.afterfire.min(4.0).sqrt(), true);
         }
     }
 
-    /// Queues cylinder `cylinder`'s blowdown pulse (or, `crack`, the afterfire it lights) for a
-    /// top dead centre `advance_deg` after `t`.
-    fn pulse(&mut self, t: f64, cylinder: u8, advance_deg: f64, amp: f64, crack: bool) {
-        self.queue(t, cylinder, advance_deg, amp, crack, false);
+    /// Queues a cylinder's blowdown pulse (or, `crack`, the afterfire it lights): `at` is the
+    /// cylinder, the degrees from `t` to its top dead centre, and the crank speed (rpm) the angle
+    /// to its exhaust valve is turned at.
+    fn pulse(&mut self, t: f64, at: (u8, f64, f64), amp: f64, crack: bool) {
+        self.queue(t, at, amp, crack, false);
     }
 
     /// As [`Self::pulse`], `smooth` for a suction's body alone.
-    fn queue(&mut self, t: f64, cylinder: u8, advance_deg: f64, amp: f64, crack: bool, smooth: bool) {
-        let rpm = self.ambient.rpm.max(50.0);
+    fn queue(&mut self, t: f64, (cylinder, advance_deg, rpm): (u8, f64, f64), amp: f64, crack: bool, smooth: bool) {
+        let rpm = rpm.max(50.0);
         let deg_s = 1.0 / (6.0 * rpm);
         let ix = cylinder.saturating_sub(1) as usize;
         let runner = self.runner_s.get(ix).copied().unwrap_or(0.0);
@@ -573,7 +585,7 @@ impl Voice {
             let event_s = 120.0 / (a.rpm * n_cyl);
             if self.clock - self.last_fire > MOTORING_GAP * event_s {
                 let cyl = (self.crank.events.floor() as usize % self.bank_of.len().max(1)) as u8 + 1;
-                self.pulse(self.clock, cyl, 0.0, MOTORING_FILL * v.unburned, false);
+                self.pulse(self.clock, (cyl, 0.0, a.rpm), MOTORING_FILL * v.unburned, false);
             }
         }
         // Engagement and release.
@@ -624,7 +636,7 @@ mod tests {
     const SR: f64 = 48_000.0;
 
     fn firing(state: u64, cylinder: u8, bank: u8, burn: f64) -> Firing {
-        Firing { state, cylinder, bank, advance_deg: 15.0, fill: 0.3, burn, afterfire: 0.0 }
+        Firing { state, cylinder, bank, advance_deg: 15.0, rpm: 1200.0, fill: 0.3, burn, afterfire: 0.0 }
     }
 
     /// `seconds` of a 6-cylinder engine (banks 1-3, 4-6) at `rpm`, every cylinder firing with
@@ -641,7 +653,8 @@ mod tests {
             while (k as f64) * event < end {
                 let cyl = order[k % 6];
                 if skip != Some(cyl) {
-                    v.fire(k as f64 * event, &firing(k as u64, cyl, if cyl <= 3 { 0 } else { 1 }, burn));
+                    let f = Firing { rpm, ..firing(k as u64, cyl, if cyl <= 3 { 0 } else { 1 }, burn) };
+                    v.fire(k as f64 * event, &f);
                 }
                 k += 1;
             }
@@ -811,6 +824,7 @@ mod tests {
             let mut f = firing(k, [1u8, 4, 2, 5, 3, 6][k as usize % 6], 0, burn);
             f.bank = if f.cylinder > 3 { 1 } else { 0 };
             f.fill = fill;
+            f.rpm = rpm;
             voice.fire(k as f64 * period, &f);
         }
         let mut out = vec![[0.0f32; 2]; (SR * 0.6) as usize];
@@ -831,6 +845,27 @@ mod tests {
         assert!(now > 0.35 * at_idle && now < at_idle && now > 2.0 * before, "overrun {now} against idle {at_idle}, the old voicing {before}");
     }
 
+    /// A coasting spark at 100 rpm opens its exhaust valve about 0.24 s later (the 145 degrees to
+    /// EVO at that speed). The pulse is heard if the crank turns on, and dropped if the crank comes
+    /// to rest first: a stopped crank never opens the valve.
+    #[test]
+    fn a_crank_that_stops_first_never_opens_the_valve() {
+        let run = |stops: bool| {
+            let mut v = Voice::new(SR, &[0, 0, 0, 1, 1, 1], Voicing::default());
+            v.set_ambient(Ambient { rpm: 100.0, ..Ambient::default() });
+            v.fire(0.0, &Firing { rpm: 100.0, fill: 0.5, burn: 1.0, ..firing(1, 1, 0, 1.0) });
+            if stops {
+                v.set_ambient(Ambient { rpm: 0.0, at_s: 0.05, ..Ambient::default() });
+            }
+            let mut out = vec![[0.0f32; 2]; (SR * 0.6) as usize];
+            v.render(&mut out, 1.0 / SR);
+            rms(&out[(SR * 0.2) as usize..])
+        };
+        let (turning, stopped) = (run(false), run(true));
+        assert!(turning > 1e-3, "heard while the crank turns: {turning}");
+        assert!(stopped < turning / 100.0, "dropped when it stops first: {stopped} against {turning}");
+    }
+
     #[test]
     fn an_afterfire_cracks() {
         // Two 6-cylinder runs at 3000 rpm, the second with one afterfire lit at 0.2 s: the crack
@@ -844,6 +879,7 @@ mod tests {
                 let t = k as f64 * 0.02 / 3.0;
                 let mut f = firing(k, [1u8, 4, 2, 5, 3, 6][k as usize % 6], 0, 1.0);
                 f.bank = if f.cylinder > 3 { 1 } else { 0 };
+                f.rpm = 3000.0;
                 if pop && k == 30 {
                     f.afterfire = 1.0;
                 }

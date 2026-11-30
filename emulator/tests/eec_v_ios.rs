@@ -256,6 +256,21 @@ fn handler(bank: u8, p: u8) -> u16 {
 /// A synthetic [1, 8] image: the bank-8 stub runs nop; di; ljmp 2100, where `code` is (in both
 /// banks); every vector points at its handler, and each handler is `handler_code`.
 fn irq_machine(code: &[u8], handler_code: &[u8]) -> Cpu {
+    let img = irq_image(code, handler_code);
+    // The bank-1 header stays valid: its vectors at 1:2010 overwrite nothing at 1:2000-2003.
+    let mut cpu = machine_with_rom(&img).unwrap();
+    assert_eq!(cpu.kind(), CpuKind::I8065);
+    for _ in 0..3 {
+        cpu.step();
+    }
+    assert_eq!(cpu.pc, CODE);
+    cpu.bus.mem[0x20] = 0x00; // SP = 0x0200, on chip
+    cpu.bus.mem[0x21] = 0x02;
+    cpu
+}
+
+/// The image [`irq_machine`] runs.
+fn irq_image(code: &[u8], handler_code: &[u8]) -> Vec<u8> {
     let mut img = vec![0xFFu8; 0x1C000];
     let (b1, b8) = img.split_at_mut(0xE000);
     b1[..4].copy_from_slice(&[0x27, 0xFE, 0x0C, 0x20]);
@@ -269,16 +284,7 @@ fn irq_machine(code: &[u8], handler_code: &[u8]) -> Cpu {
             mem[at(h)..at(h) + handler_code.len()].copy_from_slice(handler_code);
         }
     }
-    // The bank-1 header stays valid: its vectors at 1:2010 overwrite nothing at 1:2000-2003.
-    let mut cpu = machine_with_rom(&img).unwrap();
-    assert_eq!(cpu.kind(), CpuKind::I8065);
-    for _ in 0..3 {
-        cpu.step();
-    }
-    assert_eq!(cpu.pc, CODE);
-    cpu.bus.mem[0x20] = 0x00; // SP = 0x0200, on chip
-    cpu.bus.mem[0x21] = 0x02;
-    cpu
+    img
 }
 
 fn raise(cpu: &mut Cpu, ps: &[u8]) {
@@ -1336,4 +1342,214 @@ fn an_odd_select_code_takes_its_channel_from_the_odd_byte() {
     for bad in ["0x0C82 select 0x0C8B codes 0xFE odd", "0x0C82 select 0x0C8B codes 0xFE odd 0xFE", "0x0C82 select 0x0C8B codes 0xFE odd 0xDF odd 0xDE"] {
         assert!(DeviceSelect::parse(bad).is_err(), "{bad}");
     }
+}
+
+// ------------------------------------------------- deep-dive audit 2026-11-30, batch A (8065)
+
+/// Audit §1.2: an unpowered 8065 captures nothing. A wave on HSI0 through a key-off soak leaves
+/// the capture queue empty (it grew by one entry per edge before), and power-up starts with no
+/// interrupt pending or masked, so no stale HSI0 edge raises priority 18 on the first
+/// instruction.
+#[test]
+fn an_unpowered_8065_queues_no_hsi_edges_and_powers_up_clear() {
+    use eec_emu::power::{apply_key, KeyCommand, KeyPosition, ModulePower, Release};
+    let mut cpu = irq_machine(&[NOP], &[NOP]);
+    let mut power = ModulePower::new(Some((0x0800..=0x0BFF).into()));
+    let key = |power: &mut ModulePower, cpu: &mut Cpu, position| {
+        apply_key(power, None, cpu, &KeyCommand { position, release: Release::None }).unwrap();
+    };
+    raise(&mut cpu, &[18, 30]);
+    key(&mut power, &mut cpu, KeyPosition::Off);
+    cpu.bus.periph.set_hsi_square_wave(0, 1000);
+    for _ in 0..10_000 {
+        cpu.idle(120);
+    }
+    assert_eq!(cpu.bus.periph.hsi_capture_queue.len(), 0, "1,200 edges while off, none queued");
+    cpu.bus.periph.set_hsi_square_wave(0, 0);
+    key(&mut power, &mut cpu, KeyPosition::On);
+    assert_eq!(cpu.bus.x65.as_deref().unwrap().irq, Default::default(), "power-up clears mask and pending");
+    cpu.step();
+    let x = cpu.bus.x65.as_deref().unwrap();
+    assert_eq!((x.irq.pending, x.hsi.fifo.len()), (0, 0), "no edge from the off time reaches the chip");
+}
+
+/// Audit §1.3: two HSO commands matching consecutive timer counts inside one clock span are
+/// dated 32 states apart, each at its own count, not both at the span's start.
+#[test]
+fn hso_matches_in_one_span_are_dated_at_their_own_counts() {
+    let mut cpu = irq_machine(&[NOP], &[NOP]);
+    let t = cpu.bus.x65.as_deref().unwrap().master_timer() as u16;
+    hso(&mut cpu, t.wrapping_add(5), 0x21);
+    cpu.tick_halted(32);
+    hso(&mut cpu, t.wrapping_add(6), 0x01);
+    cpu.tick_halted(32);
+    let start = cpu.bus.periph.states;
+    cpu.tick_halted(32 * 8);
+    let end = cpu.bus.periph.states;
+    let log = &cpu.bus.periph.hso_log;
+    let [.., a, b] = &log[..] else { panic!("both commands logged: {log:?}") };
+    assert_eq!(b.state - a.state, 32, "one count apart");
+    assert!(start < a.state && b.state <= end, "inside the span: {start} < {} <= {} <= {end}", a.state, b.state);
+}
+
+/// Audit §1.4: interrupt entry costs its own push (21 or 23 states); the ISR's first
+/// instruction is not charged again for an external stack. A PUSHP on chip costs the same after
+/// an entry whose push went external (SP 0x0402) as after one on chip (SP 0x0202).
+#[test]
+fn interrupt_entry_does_not_charge_the_isrs_first_instruction() {
+    const PUSHP: u8 = 0xF2;
+    let cost = |sp: u16| {
+        let mut cpu = irq_machine(&[EI, NOP, NOP, NOP], &[PUSHP, NOP]);
+        cpu.bus.mem[0x20..0x22].copy_from_slice(&sp.to_le_bytes());
+        raise(&mut cpu, &[30]);
+        assert!((0..4).any(|_| taken(cpu.step()).is_some()), "the interrupt is taken");
+        let s = cpu.states;
+        cpu.step();
+        cpu.states - s
+    };
+    assert_eq!(cost(0x0402), cost(0x0202));
+}
+
+/// Audit §1.6: a bus that held an 8065 image routes HSI edges back to the 8061 FIFO when an
+/// 8061 image is loaded on it.
+#[test]
+fn an_8061_image_on_a_reused_bus_captures_hsi_on_the_8061() {
+    let mut bus = eec_emu::bus::Bus::new();
+    bus.load_rom(&irq_image(&[NOP], &[NOP])).unwrap();
+    assert!(bus.x65.is_some());
+    bus.load_rom(&vec![0xFFu8; 0x8000]).unwrap();
+    assert!(bus.x65.is_none());
+    bus.periph.hsi_mask = 0x01;
+    bus.periph.set_hsi_pins(bus.periph.hsi_pins() ^ 0x01);
+    assert_eq!((bus.periph.hsi_capture_queue.len(), bus.periph.hsi_queued()), (0, 1));
+}
+
+/// Audit §1.7: a tool's ROM write that runs past 0xFFFF, or names a bank the image does not
+/// hold, is refused and writes nothing.
+#[test]
+fn rom_writes_past_the_end_or_outside_the_image_are_refused() {
+    use eec_emu::addr::Addr;
+    use eec_emu::bus::RomWriteError;
+    let mut cpu = irq_machine(&[NOP], &[NOP]);
+    let end = Addr::banked(1, 0xFFFF);
+    let before = cpu.bus.rom_at(end);
+    assert_eq!(cpu.bus.write_rom_at(end, &[0, 0]), Err(RomWriteError::PastEnd { at: end, len: 2 }));
+    assert_eq!(cpu.bus.rom_at(end), before);
+    let nine = Addr::banked(9, 0x4000);
+    assert_eq!(cpu.bus.write_rom_at(nine, &[0]), Err(RomWriteError::NoBank { at: nine }));
+    assert_eq!(cpu.bus.write_rom_at(Addr::banked(1, 0xFFFF), &[0x5A]), Ok(()));
+    assert_eq!(cpu.bus.rom_at(end), 0x5A);
+}
+
+/// Audit §1.9(d): words 0x18 and 0x1C are read-only (HWREF Table 6-5). A word read of 0x18 is
+/// the HSO output state of pins 0-15 (its high byte HSO8-15, not the LSI byte at 0x19), and
+/// writes to 0x18 or 0x1C store nothing: 0x1C reads 0 until a manual-load read loads it.
+#[test]
+fn words_0x18_and_0x1c_are_read_only() {
+    let mut cpu = irq_machine(&[NOP], &[NOP]);
+    cpu.bus.periph.hso_pins = 0x0301;
+    assert_eq!(cpu.bus.read65w(0x18, Space::Data), 0x0301);
+    cpu.bus.write65w(0x1C, 0x1234, Space::Data);
+    cpu.bus.write65(0x1C, 0x56, Space::Data);
+    cpu.bus.write65w(0x18, 0xFFFF, Space::Data);
+    assert_eq!(cpu.bus.read65w(0x1C, Space::Data), 0);
+    assert_eq!(cpu.bus.read65(0x1C, Space::Data), 0);
+    assert_eq!(cpu.bus.read65w(0x18, Space::Data), 0x0301);
+}
+
+// --------------------------------------------- CAM write reservation and manual load (0x1B)
+
+/// Reserves slots `n` down to 0 as P3M's boot loop does (8:20d2-20f1): R set, then per slot
+/// manual-load select, time and command into the buffer, the select's write bit; R cleared.
+fn reserve_slots(cpu: &mut Cpu, n: u8, time: u16) {
+    cpu.bus.write65(0x1B, 0x80, Space::Data);
+    for slot in (0..=n).rev() {
+        cpu.bus.write65(0x1F, 0x40 | slot, Space::Data);
+        hso(cpu, time, slot);
+        cpu.bus.write65(0x1F, 0xC0 | slot, Space::Data);
+    }
+    cpu.bus.write65(0x1B, 0x00, Space::Data);
+    cpu.bus.write65(0x1F, 0x00, Space::Data);
+}
+
+/// 0x1B after reset: 30 slots free, R clear (0x1E; FACT: HWREF Table 6-14, C2). Writing it
+/// sets only R (b7); the read reports it.
+#[test]
+fn used_slot_count_reads_0x1e_and_only_b7_is_writable() {
+    let mut cpu = irq_machine(&[NOP], &[NOP]);
+    assert_eq!(cpu.bus.read65(0x1B, Space::Data), 0x1E);
+    cpu.bus.write65(0x1B, 0xFF, Space::Data);
+    assert_eq!(cpu.bus.read65(0x1B, Space::Data), 0x9E);
+    cpu.bus.write65(0x1B, 0x7F, Space::Data);
+    assert_eq!(cpu.bus.read65(0x1B, Space::Data), 0x1E);
+}
+
+/// Sixteen slots reserved through manual load leave 14 for auto-load: b4-b0 read 14 with the
+/// reserved slots holding their commands, the 15th auto-load command waits in the buffer and
+/// IOS b0 reports the CAM full (FACT: HWREF Table 6-14, 6-5.9.2.3-4; P3M's boot loop).
+#[test]
+fn reserved_slots_are_closed_to_auto_load() {
+    let mut cpu = irq_machine(&[NOP], &[NOP]);
+    reserve_slots(&mut cpu, 15, 0x8000);
+    let cam = &cpu.bus.x65.as_deref().unwrap().cam;
+    assert_eq!((cam.reserved(), cam.used()), (0xFFFF, 16));
+    assert_eq!(cpu.bus.peek65(8, 0x1B) & 0x1F, 14);
+    for i in 0..15u16 {
+        hso(&mut cpu, 0x9000 + i, 0x16);
+        cpu.tick_halted(32);
+    }
+    let x = cpu.bus.x65.as_deref().unwrap();
+    assert_eq!((x.cam.used(), x.cam.hold.is_some()), (30, true), "14 auto-loads landed, the 15th waits");
+    assert_eq!(cpu.bus.peek65(8, 0x1B) & 0x1F, 0);
+    assert_eq!(cpu.bus.peek65(8, 0x0A) & 0x81, 0x81, "IOS: CAM full, buffer full");
+    hso(&mut cpu, 0x9100, 0x16);
+    assert_eq!(cpu.bus.x65.as_deref().unwrap().cam.overwritten, 1, "a command written over the waiting one is counted");
+}
+
+/// A reserved slot's command still executes on its match and empties the slot, which stays
+/// reserved: the count of free slots does not rise (FACT: HWREF 6-42, "incremented when an
+/// unreserved time-slot is ... emptied"). A reset clears every reservation.
+#[test]
+fn a_reserved_slot_fires_and_stays_reserved_until_reset() {
+    let mut cpu = irq_machine(&[NOP], &[NOP]);
+    let t = cpu.bus.x65.as_deref().unwrap().master_timer() as u16;
+    reserve_slots(&mut cpu, 0, t.wrapping_add(4));
+    assert_eq!(cpu.bus.peek65(8, 0x1B) & 0x1F, 29);
+    clock_to(&mut cpu, t.wrapping_add(4));
+    let cam = &cpu.bus.x65.as_deref().unwrap().cam;
+    assert_eq!((cam.used(), cam.reserved()), (0, 1), "fired, slot 0 still reserved");
+    assert_eq!(cpu.bus.periph.hso_fired, 1);
+    assert_eq!(cpu.bus.peek65(8, 0x1B) & 0x1F, 29);
+    cpu.reset();
+    assert_eq!(cpu.bus.peek65(8, 0x1B), 0x1E);
+}
+
+/// Manual-load mode: the buffer waits rather than auto-loading; the select's write bit puts it
+/// in the chosen slot (b5 then reads that slot full), and the clear bit (b5 of 0x1F) empties it.
+/// With R clear nothing is reserved.
+#[test]
+fn manual_load_writes_and_clears_the_selected_slot() {
+    let mut cpu = irq_machine(&[NOP], &[NOP]);
+    cpu.bus.write65(0x1F, 0x40 | 7, Space::Data);
+    hso(&mut cpu, 0x9000, 0x16);
+    cpu.tick_halted(64);
+    assert!(cpu.bus.x65.as_deref().unwrap().cam.hold.is_some(), "the buffer waits in manual mode");
+    assert_eq!(cpu.bus.peek65(8, 0x1B) & 0x20, 0, "slot 7 empty");
+    cpu.bus.write65(0x1F, 0xC0 | 7, Space::Data);
+    let cam = &cpu.bus.x65.as_deref().unwrap().cam;
+    assert_eq!((cam.slots[7].map(|c| c.time), cam.hold, cam.reserved()), (Some(0x9000), None, 0));
+    assert_eq!(cpu.bus.peek65(8, 0x1B), 0x20 | 29, "slot 7 full, 29 free");
+    cpu.bus.write65(0x1F, 0x60 | 7, Space::Data);
+    assert_eq!(cpu.bus.x65.as_deref().unwrap().cam.slots[7], None);
+    assert_eq!(cpu.bus.peek65(8, 0x1B), 30);
+}
+
+/// P3M's boot loop (8:20d2-20f1) reserves slots 15 down to 0 (research/08-emulator-notes/
+/// audit-2026-11-30-traces.md §1.3), which leaves 14 slots for its auto-load commands.
+#[test]
+fn p3m_boot_reserves_slots_15_to_0() {
+    let Some(mut cpu) = machine("P3MA/roms/P3M.bin") else { return };
+    run_to(&mut cpu, 8, 0x20F4, None, 200_000, "P3M");
+    let cam = &cpu.bus.x65.as_deref().unwrap().cam;
+    assert_eq!((cam.reserved(), cam.reserve), (0xFFFF, false));
 }

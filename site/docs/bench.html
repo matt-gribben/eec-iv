@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>eec-bench · eec-iv</title>
+<meta name="description" content="Drive the emulator with JSON lines: the protocol, the commands by job, snapshots and probes, the command log and replay, and the limits.">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://api.fontshare.com">
+<link rel="preconnect" href="https://cdn.fontshare.com" crossorigin>
+<link href="https://api.fontshare.com/v2/css?f[]=switzer@400,500,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+<script src="../assets/site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="bar">
+  <a class="wordmark" href="../" aria-label="eec-iv home">
+    <svg viewBox="0 0 26 26" aria-hidden="true"><rect x="1" y="5" width="24" height="16" rx="2" fill="#232323"/><g fill="#a1ffcb"><rect x="4" y="2" width="2" height="3"/><rect x="4" y="21" width="2" height="3"/><rect x="8" y="2" width="2" height="3"/><rect x="8" y="21" width="2" height="3"/><rect x="12" y="2" width="2" height="3"/><rect x="12" y="21" width="2" height="3"/><rect x="16" y="2" width="2" height="3"/><rect x="16" y="21" width="2" height="3"/><rect x="20" y="2" width="2" height="3"/><rect x="20" y="21" width="2" height="3"/></g></svg>
+    eec-iv
+  </a>
+  <button class="btn ghost menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav">Menu</button>
+  <nav id="site-nav" aria-label="Site">
+    <a href="getting-started.html">Install</a>
+    <a href="desktop-app.html">Desktop app</a>
+    <a href="bench.html" aria-current="page">eec-bench</a>
+    <a href="debugging.html">Debugging</a>
+    <a href="ai-ledger.html">AI ledgers</a>
+  </nav>
+  <a class="btn action" href="https://github.com/matt-gribben/eec-iv">GitHub</a>
+</header>
+
+<div class="docs">
+  <nav class="side-nav" aria-label="Guides">
+    <p>Start</p><ul><li><a href="getting-started.html">Install and run</a></li><li><a href="desktop-app.html">The desktop app</a></li></ul><p>Use</p><ul><li><a href="bench.html" aria-current="page">eec-bench</a></li><li><a href="routines.html">Routines</a></li><li><a href="debugging.html">Debugging</a></li></ul><p>Ledgers</p><ul><li><a href="ledgers.html">Ledgers</a></li><li><a href="ai-ledger.html">Have an AI agent write one</a></li></ul>
+  </nav>
+  <main id="main" class="doc">
+<div class="doc-head">
+      <h1>eec-bench</h1>
+      <p class="lead">One JSON request per line in, one JSON response per line out. It is the interface for scripts and AI agents, and it runs the same command layer as the desktop app.</p>
+    </div>
+
+    <h2 id="run">Run it</h2>
+    <div class="code"><pre><code>cd eec-iv/emulator
+cargo build --release -p eec-bench
+ROM=path/to/A9L.bin
+
+./target/release/eec-bench $ROM                              # interactive: stdin to stdout
+./target/release/eec-bench $ROM --script experiment.jsonl    # every line of a file, then exit
+echo '{"cmd":"run","seconds":2}' | ./target/release/eec-bench $ROM
+./target/release/eec-bench --replay experiment.log.jsonl     # replay a saved command log</code></pre></div>
+    <p>With a ROM argument the image is loaded first and the load response is the first line out; without one, send <code>load</code> first. Exit status 0 means every request succeeded, 3 that at least one answered <code>"ok":false</code>, 1 that the ROM or script could not be read, 2 bad arguments.</p>
+
+    <h2 id="protocol">The protocol</h2>
+    <ul>
+      <li><strong>Requests:</strong> <code>"cmd"</code> names the command, the other fields are its arguments, and an optional <code>"id"</code> is echoed back. Blank lines and lines starting with <code>#</code> or <code>//</code> are skipped, so a script can carry comments.</li>
+      <li><strong>Success:</strong> <code>{"ok":true,"cmd":"…", …}</code>. <strong>Failure:</strong> <code>{"ok":false,"cmd":"…","error":"…"}</code>, and the session carries on.</li>
+      <li><strong>Unknown fields are errors.</strong> A misspelt argument is never ignored: the error lists what the command takes and suggests the nearest name.</li>
+      <li><strong>Values:</strong> addresses as numbers or hex strings (<code>"0x9574"</code>; banked on an 8065, <code>"1:0x2132"</code>), bytes as arrays or hex strings. Responses always give addresses as hex strings.</li>
+      <li><strong>Deterministic:</strong> the same requests on the same image give the same responses, byte for byte. Responses carry emulated time (<code>time_s</code>), never the wall clock.</li>
+      <li><strong>Help is built in:</strong> <code>{"cmd":"help"}</code> lists every command and its fields; <code>{"cmd":"help","command":"run"}</code> describes one.</li>
+    </ul>
+    <div class="code"><pre><code>{"cmd":"read","adr":"0x029A"}
+{"ok":false,"cmd":"read","error":"read: unknown field(s) adr ('adr': did you mean 'addr'?); missing 'addr'; read takes: addr (required), len (optional)"}</code></pre></div>
+
+    <h2 id="commands">Commands grouped by job</h2>
+    <table>
+      <thead><tr><th>Job</th><th>Commands</th></tr></thead>
+      <tbody>
+        <tr><td>Load and identify</td><td><code>load</code>, <code>info</code>, <code>reset</code>, <code>strategies</code>, <code>strategy</code>, <code>ledger</code>, <code>ledgers</code>, <code>ledger_write</code></td></tr>
+        <tr><td>Run and power</td><td><code>run</code>, <code>key</code>, <code>key_cycle</code>, <code>phase</code></td></tr>
+        <tr><td>Inputs and outputs</td><td><code>set_ad</code>, <code>set_hsi</code>, <code>set_pip_rpm</code>, <code>set_hsi_wave</code>, <code>inputs</code>, <code>outputs</code></td></tr>
+        <tr><td>The plant</td><td><code>plant</code> (none, bench, engine), <code>engine</code>, <code>readings</code>, <code>codes</code>, <code>routine</code></td></tr>
+        <tr><td>Memory and calibration</td><td><code>read</code>, <code>read_word</code>, <code>write_ram</code>, <code>poke_cal</code>, <code>edits</code>, <code>undo_edits</code>, <code>fix_checksum</code></td></tr>
+        <tr><td>Snapshots</td><td><code>snapshot</code>, <code>restore</code>, <code>drop_snapshot</code>, <code>snapshots</code>, <code>diff</code></td></tr>
+        <tr><td>Tables</td><td><code>lookups</code>, <code>lookup_details</code>, <code>undefined</code>, <code>definition</code>, <code>table_cells</code>, <code>function_points</code></td></tr>
+        <tr><td>Program database</td><td><code>program</code>, <code>functions</code>, <code>function</code>, <code>xrefs</code>, <code>ram_vars</code>, <code>cal_reads</code>, <code>coverage</code>, <code>disassemble</code></td></tr>
+        <tr><td>Debugger</td><td><code>break</code>, <code>watch</code>, <code>step</code>, <code>step_over</code>, <code>step_out</code>, <code>run_to</code>, <code>stack</code>, <code>eval</code>, <code>last_writer</code> and more: <a href="debugging.html">Debugging</a></td></tr>
+        <tr><td>Hex workspace</td><td><code>regions</code>, <code>inspect</code>, <code>bookmark</code>, <code>track_reads</code>, <code>read_heat</code>, <code>data_info</code>, <code>find</code>, <code>checksum</code></td></tr>
+        <tr><td>Defining a strategy</td><td><code>census</code>, <code>axis</code>, <code>probe</code>, <code>sweep</code></td></tr>
+        <tr><td>Writing the ledger</td><td><code>draft_open</code>, <code>define_lookup</code>, <code>define</code>, <code>set_label</code>, <code>attach_evidence</code>, <code>draft_diff</code>, <code>draft_write</code>, <code>reverify</code>: <a href="ai-ledger.html">AI ledgers</a></td></tr>
+        <tr><td>Diagnostic links</td><td><code>scan_*</code> (OBD-II on the SCP bus, DCL, the self-test connector), <code>dcl_*</code></td></tr>
+        <tr><td>The record</td><td><code>log</code></td></tr>
+      </tbody>
+    </table>
+    <p>Every field of every command is in <a href="https://github.com/matt-gribben/eec-iv/blob/main/emulator/bench/README.md">bench/README.md</a>.</p>
+
+    <h2 id="koeo">A self-test on the bench</h2>
+    <p>The bench plant holds the sensors in range and models the outputs the self-test checks, as a technician's bench would:</p>
+    <div class="code"><pre><code>{"cmd":"plant","plant":"bench"}
+{"cmd":"run","seconds":3}
+{"cmd":"routine","builtin":"koeo"}
+{"cmd":"codes"}</code></pre></div>
+    <p>The routine cycles the key, grounds STI, waits for the codes and checks for the pass code. <code>codes</code> returns the decoded blocks: <code>hyper</code> (the ROM-OK burst after reset), <code>fast</code> (for a STAR-type tester), <code>slow</code> (readable on a lamp). A healthy A9L gives a fast block of <code>[11,10,11]</code>: pass, separator, pass.</p>
+
+    <h2 id="engine">Start the engine</h2>
+    <div class="code"><pre><code>{"cmd":"plant","plant":"engine"}
+{"cmd":"engine","mode":"crank","temperature":85}
+{"cmd":"run","seconds":10}
+{"cmd":"engine"}
+{"cmd":"readings"}
+{"cmd":"engine","hold":true,"rpm":2500,"throttle":20}
+{"cmd":"run","seconds":5}</code></pre></div>
+    <p><code>engine</code> with no fields reports the plant: RPM, speed, temperatures, airflow, λ per bank, the advance measured on the crank. <code>readings</code> is the strategy's own view of the same engine, read from its RAM through the ledger. <code>hold</code> puts it on the dyno.</p>
+
+    <h2 id="probe">Does a cell move an output? A probe</h2>
+    <p>Snapshots make experiments clean: two branches from one state, the same run time, one difference.</p>
+    <div class="code"><pre><code>{"cmd":"snapshot","name":"base"}
+{"cmd":"run","seconds":0.5}
+{"cmd":"readings","id":"stock"}
+{"cmd":"snapshot","name":"stock"}
+{"cmd":"restore","name":"base"}
+{"cmd":"poke_cal","addr":"0x95F2","bytes":[136]}
+{"cmd":"poke_cal","addr":"0x95FC","bytes":[108]}
+{"cmd":"run","seconds":0.5}
+{"cmd":"readings","id":"edited"}
+{"cmd":"diff","a":"stock"}</code></pre></div>
+    <p>On A9L held at 2000 RPM and 15 % throttle, adding 4 to the two load-management spark cells in use moves the commanded advance from 31° to 32°: the table's scale is a quarter of a degree per count. <code>diff</code> lists every RAM byte that moved. The <code>probe</code> command does the same A/B in one request.</p>
+    <div class="callout">
+      <p>A calibration edit is fine when the edit is what you are studying, as a tuner's change the module is then seen to follow. It is never a way to quieten a behaviour you do not understand.</p>
+    </div>
+
+    <h2 id="unknown">A strategy with no ledger</h2>
+    <p>Give it a crank signal and run it; it shows you what it reads and what it drives:</p>
+    <div class="code"><pre><code>{"cmd":"set_pip_rpm","rpm":1500,"pips_per_rev":4}
+{"cmd":"run","seconds":5}
+{"cmd":"lookups"}
+{"cmd":"undefined","details":true}
+{"cmd":"outputs","last":200}</code></pre></div>
+    <p><code>undefined</code> lists each table or curve the run read that no ledger names, with its call sites, where each argument came from and a ledger entry template. <code>ledger_write</code> writes a base ledger beside the image to start from.</p>
+
+    <h2 id="log">The command log and replay</h2>
+    <p><code>{"cmd":"log"}</code> returns every command that changed the session since the load, written as requests; queries and failed requests are left out. Save it, and <code>--replay</code> rebuilds the same machine. A replayable log is the evidence a ledger entry can carry.</p>
+
+    <h2 id="limits">Limits</h2>
+    <table>
+      <thead><tr><th>What</th><th>Limit</th></tr></thead>
+      <tbody>
+        <tr><td>One <code>run</code></td><td>3600 emulated seconds, or 2,000,000,000 instructions</td></tr>
+        <tr><td><code>read</code>, <code>write_ram</code>, <code>poke_cal</code></td><td>4096 bytes</td></tr>
+        <tr><td><code>disassemble</code></td><td>1000 instructions</td></tr>
+        <tr><td><code>table_cells</code></td><td>64 × 64</td></tr>
+        <tr><td>Snapshots</td><td>64</td></tr>
+        <tr><td>A routine</td><td>3600 emulated seconds (default 1200); 100,000 steps once repeats are expanded</td></tr>
+        <tr><td>Output history</td><td>The last 16,384 LSO changes and 16,384 HSO commands</td></tr>
+        <tr><td>Command log</td><td>100,000 commands</td></tr>
+      </tbody>
+    </table>
+    <div class="next"><a href="desktop-app.html"><span>Previous</span><b>The desktop app</b></a><a href="routines.html"><span>Next</span><b>Routines</b></a></div>
+  </main>
+</div>
+
+<footer class="tiles doc-foot">
+  <div class="tile statement">
+    <p>An emulator, debugger and decompiler for Ford EEC-IV and EEC-V engine computers.</p>
+    <p class="muted">ROM images are Ford copyright and are not published on this site. Ford, EEC-IV, EEC-V and the vehicle names belong to their owners; this project is not affiliated with Ford.</p>
+  </div>
+  <nav class="tile nav" aria-label="Guides">
+    <ul>
+      <li><a href="getting-started.html">Install and run</a></li>
+      <li><a href="desktop-app.html">The desktop app</a></li>
+      <li><a href="bench.html">eec-bench</a></li>
+      <li><a href="routines.html">Routines</a></li>
+      <li><a href="debugging.html">Debugging</a></li>
+    </ul>
+  </nav>
+  <nav class="tile docs" aria-label="Ledgers">
+    <ul>
+      <li><a href="ledgers.html">Ledgers</a></li>
+      <li><a href="ai-ledger.html">AI ledgers</a></li>
+    </ul>
+  </nav>
+  <div class="tile repo">
+    <span class="muted">Source</span>
+    <a href="https://github.com/matt-gribben/eec-iv">github.com/<wbr>matt-gribben/<wbr>eec-iv</a>
+  </div>
+</footer>
+</body>
+</html>

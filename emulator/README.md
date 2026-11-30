@@ -83,7 +83,7 @@ same).
 
 `eec-run` ends with `verdict: OK` or `verdict: FAIL <reasons>`. It exits with status 3 on FAIL and status 1 if the image cannot be loaded. 56 KB images with a short trailer (eecanalyzer's `X2P.bin` has +16 bytes) are mapped using the first 0xE000 bytes.
 
-ROM images are Ford copyright and are **not** copied into this crate. Tests read them beside their ledgers, `../research/09-calibrations/<strategy folder>/roms/` (`tests/common/mod.rs`; the public images are in the repository); most skip an absent image, the strategy-identity tests fail instead. **Exception:** `testdata/A9L_lst.txt` is the OpenEEC SAD disassembly listing, and it contains the A9L code bytes. Keep this repository private like the rest of the corpus.
+ROM images are Ford copyright and are **not** copied into this crate. Tests read them beside their ledgers, `../research/09-calibrations/<strategy folder>/roms/` (`tests/common/mod.rs`; the public images are in the repository); most skip an absent image, the strategy-identity tests fail instead. **Exception:** `testdata/A9L_lst.txt` is the OpenEEC SAD disassembly listing, and it contains the A9L code bytes.
 
 ## Scan tool
 

@@ -5,7 +5,7 @@ Reference and test inputs for the 8061/8065 emulator. **These are not BOA Coswor
 **Copyright / use:**
 - ROM contents are Ford Motor Company copyright.
 - The source repos/sites publish them freely, but none carries a licence file or explicit terms.
-- Keep this corpus private, for research and emulator testing. Do not re-host.
+- Kept here for research and emulator testing.
 - Stock vs tuned is **not stated** by any source except kvitek's A9L. Treat every image as "as published".
 
 ## Layout

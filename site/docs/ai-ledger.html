@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Have an AI agent write a ledger · eec-iv</title>
+<meta name="description" content="Point a coding agent at a ROM image and have it census the tables, measure their axes and scales, and write a ledger with evidence, under the project&#x27;s research rules.">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://api.fontshare.com">
+<link rel="preconnect" href="https://cdn.fontshare.com" crossorigin>
+<link href="https://api.fontshare.com/v2/css?f[]=switzer@400,500,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+<script src="../assets/site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="bar">
+  <a class="wordmark" href="../" aria-label="eec-iv home">
+    <svg viewBox="0 0 26 26" aria-hidden="true"><rect x="1" y="5" width="24" height="16" rx="2" fill="#232323"/><g fill="#a1ffcb"><rect x="4" y="2" width="2" height="3"/><rect x="4" y="21" width="2" height="3"/><rect x="8" y="2" width="2" height="3"/><rect x="8" y="21" width="2" height="3"/><rect x="12" y="2" width="2" height="3"/><rect x="12" y="21" width="2" height="3"/><rect x="16" y="2" width="2" height="3"/><rect x="16" y="21" width="2" height="3"/><rect x="20" y="2" width="2" height="3"/><rect x="20" y="21" width="2" height="3"/></g></svg>
+    eec-iv
+  </a>
+  <button class="btn ghost menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav">Menu</button>
+  <nav id="site-nav" aria-label="Site">
+    <a href="getting-started.html">Install</a>
+    <a href="desktop-app.html">Desktop app</a>
+    <a href="bench.html">eec-bench</a>
+    <a href="debugging.html">Debugging</a>
+    <a href="ai-ledger.html" aria-current="page">AI ledgers</a>
+  </nav>
+  <a class="btn action" href="https://github.com/matt-gribben/eec-iv">GitHub</a>
+</header>
+
+<div class="docs">
+  <nav class="side-nav" aria-label="Guides">
+    <p>Start</p><ul><li><a href="getting-started.html">Install and run</a></li><li><a href="desktop-app.html">The desktop app</a></li></ul><p>Use</p><ul><li><a href="bench.html">eec-bench</a></li><li><a href="routines.html">Routines</a></li><li><a href="debugging.html">Debugging</a></li></ul><p>Ledgers</p><ul><li><a href="ledgers.html">Ledgers</a></li><li><a href="ai-ledger.html" aria-current="page">Have an AI agent write one</a></li></ul>
+  </nav>
+  <main id="main" class="doc">
+<div class="doc-head">
+      <h1>Have an AI agent write a ledger</h1>
+      <p class="lead">Mapping a strategy is long, careful work: hundreds of lookups, each with its axes, scale and meaning. An AI coding agent can do most of it with eec-bench, as long as it works the way the project does: trace first, measure, label what it knows and what it does not.</p>
+    </div>
+
+    <h2 id="why">Why this works</h2>
+    <ul>
+      <li><strong>Every answer is a command.</strong> The census, the probes, the debugger and the ledger draft are JSON requests with JSON answers. An agent needs a shell and nothing else.</li>
+      <li><strong>Every run is reproducible.</strong> A session is deterministic and its command log replays byte for byte, so each claim the agent makes can carry the run that shows it.</li>
+      <li><strong>The draft polices the labels.</strong> It refuses FACT without FACT-kind evidence, refuses broken references, and writes only the ledger it was opened on. <code>reverify</code> replays every evidence log against the image.</li>
+      <li><strong>The rules are written down.</strong> <code>AGENTS.md</code> at the repository root and <code>emulator/docs/agent-tools.md</code> say which tool answers which question and what an agent may and may not do.</li>
+    </ul>
+
+    <h2 id="setup">Set up</h2>
+    <div class="code"><pre><code>git clone https://github.com/matt-gribben/eec-iv.git
+cd eec-iv/emulator
+cargo build --release -p eec-bench eec-dis
+mkdir -p ~/roms/mystrategy &amp;&amp; cp /path/to/image.bin ~/roms/mystrategy/</code></pre></div>
+    <ul>
+      <li>Keep the image in a folder of its own, outside the repository, so the base ledger is written beside it and nothing in the repository changes.</li>
+      <li>Run the agent from the repository root, so it can read <code>AGENTS.md</code> and the docs.</li>
+      <li>Agents that read <code>AGENTS.md</code> on their own (Codex, Cursor and others) pick the rules up as they start. <strong>Claude Code</strong> reads <code>CLAUDE.md</code>: add one at the root holding the line <code>@AGENTS.md</code>, or begin your prompt by asking it to read <code>AGENTS.md</code>.</li>
+    </ul>
+
+    <h2 id="prompt">The prompt</h2>
+    <p>Adjust the paths and the scope, and give it to the agent as it is:</p>
+    <div class="code wrap"><pre><code>Read AGENTS.md and emulator/docs/agent-tools.md before anything else, and
+follow them. Field reference: emulator/bench/README.md.
+
+Goal: a strategy ledger for the image ~/roms/mystrategy/image.bin, defining
+every table and curve the strategy reads at idle, part load and on a city
+drive, each with its axes, units and scale, and the evidence for each.
+
+Work only through eec-bench (emulator/target/release/eec-bench) and eec-dis.
+Write every experiment as a --script file under ~/roms/mystrategy/runs/ and
+keep it.
+
+1. Load the image. Report info: processor, identity verdict, which ledger
+   matched, its capabilities. If none matched, ledger_write a base ledger
+   beside the image.
+2. Run the census: plant "engine" if the ledger has an engine profile
+   (always on an 8065), else the bench conditions, giving "wiring" if the
+   ledger has no [signals]. Save its tsv.
+3. For each lookup the census read, in order of how many conditions read it:
+   lookup_details, then axis for tables. Where axis says ambiguous, settle it
+   with a probe. Measure scales with probe (one cell changed, the output it
+   should move watched) or sweep (an A/D channel stepped), from a stated,
+   real condition: warm idle, the dyno held at a named speed, a cold soak.
+4. Open a draft on the ledger. define_lookup each table and curve, define its
+   name, units, axes and scale, and attach_evidence measured:true straight
+   after the probe or sweep that measured it. Label FACT only what the run or
+   the bytes show on this image; INFERENCE with its reasons otherwise;
+   UNKNOWN for anything not traced. Never guess a name to fill a gap.
+5. draft_diff, draft_write, then reverify. All checks must pass.
+6. Write a research note beside the ledger: each entry with its bank:addr
+   evidence and run files, the FACT / INFERENCE / UNKNOWN labels, the gated
+   lookups no condition reached, and what is still open.
+
+Rules: never poke calibration or RAM, or hold an input where a real engine
+could not be, to make a check pass. Pokes and holds are experiments, labelled
+as such in the note. On an 8065 every address is banked (1:0x2132). Do not
+edit any file in the repository.</code></pre></div>
+
+    <h2 id="loop">What the agent does</h2>
+    <h3>1. Identify</h3>
+    <div class="code"><pre><code>{"cmd":"load","path":"/Users/me/roms/mystrategy/image.bin"}
+{"cmd":"ledger_write"}
+{"cmd":"program"}</code></pre></div>
+    <p>The load response gives the identity, the matched ledger and its capabilities. <code>program</code> gives the functions, lookup routines and base registers, and on an 8065 the data bank where the calibration lives.</p>
+
+    <h3>2. Census</h3>
+    <div class="code"><pre><code>{"cmd":"census","plant":"engine","heat":true}
+{"cmd":"census","wiring":{"vpwr":2,"maf":6,"tp":7,"ect":8,"act":9,"ego":11,"pips_per_rev":3,"bp":2,"vss":5}}</code></pre></div>
+    <p>The census runs a set of conditions, each in a session of its own: on the bench, key-on, crank, idle, part load, wide-open throttle, decel and cold; on the engine plant, eleven, from a cold start to a city drive and both self-tests. It lists every lookup each condition read, with its call sites, and the <em>gated</em> lookups no condition reached, with their addresses where a rule verified on the read ones decodes them. Its <code>tsv</code> is the census table.</p>
+
+    <h3>3. Axes, scales and meaning</h3>
+    <div class="code"><pre><code>{"cmd":"lookup_details","addr":"0x9574"}
+{"cmd":"axis","addr":"0x9574"}
+{"cmd":"probe","change":[{"cmd":"poke_cal","addr":"0x95F2","bytes":[136]}],"watch":["ram.saftot"],"seconds":1}
+{"cmd":"sweep","channel":8,"from":200,"to":900,"steps":8,"watch":["ram.ect"]}</code></pre></div>
+    <ul>
+      <li><code>axis</code> finds the curves that feed a table's rows and columns and inverts them into breakpoints, in units when the curve is defined.</li>
+      <li><code>probe</code> runs the same time twice from one state, once with the change, and gives each watched value's base, changed value and difference: a cell's scale.</li>
+      <li><code>sweep</code> steps an A/D channel and fits each watched value to a line: a sensor's transfer.</li>
+    </ul>
+    <figure class="shot">
+      <img src="../assets/img/app/tables-copy-details.png" width="1240" height="760" alt="The Tables view with a table's details copied: layout, raw cells, call sites and a ledger entry template" loading="lazy">
+      <figcaption>The same details in the app: the Copy button on any table puts them on the clipboard as Markdown.</figcaption>
+    </figure>
+
+    <h3>4. Draft</h3>
+    <div class="code"><pre><code>{"cmd":"draft_open"}
+{"cmd":"define_lookup","addr":"0x9574","kind":"table","id":"spark_base"}
+{"cmd":"define","entry":"table.spark_base","fields":{"name":"Base part-throttle spark","scale":0.25,"unit":"° BTDC","rows":"load","cols":"rpm"}}
+{"cmd":"probe","change":[{"cmd":"poke_cal","addr":"0x95F2","bytes":[136]}],"watch":["ram.saftot"],"seconds":1}
+{"cmd":"attach_evidence","entry":"table.spark_base","kind":"probe","field":"scale","measured":true}
+{"cmd":"set_label","entry":"table.spark_base","label":"FACT"}</code></pre></div>
+    <p><code>attach_evidence</code> with <code>measured: true</code> takes the last probe, sweep or axis and writes its command log beside the ledger, under <code>evidence/</code>, with the result it expects. That log is what <code>reverify</code> replays.</p>
+
+    <h3>5. Check and write</h3>
+    <div class="code"><pre><code>{"cmd":"draft_diff"}
+{"cmd":"draft_write"}
+{"cmd":"reverify"}</code></pre></div>
+    <p><code>reverify</code> checks the image's size and hash, every curve's and scalar's reference values as the strategy reads them, that every table lies inside the image, and replays every evidence log in a fresh session. It passes on the project's GUFB ledger with 247 checks and its 28 probe logs.</p>
+
+    <h2 id="review">Reviewing what it wrote</h2>
+    <ul>
+      <li><strong>Read the diff.</strong> <code>draft_diff</code> gives unified hunks against the file.</li>
+      <li><strong>Count the labels.</strong> Many FACTs with little evidence is a warning; honest UNKNOWNs are not.</li>
+      <li><strong>Run <code>reverify</code> yourself.</strong> It replays the agent's own evidence.</li>
+      <li><strong>Check the experiments.</strong> Every probe should start from a condition a real car, bench or dyno could be in, and the note should say which.</li>
+      <li><strong>Open it in the app.</strong> Load the image: the Instruments window shows the new names, units and axes on the live tables.</li>
+    </ul>
+
+    <h2 id="pitfalls">Pitfalls to tell it about</h2>
+    <ul>
+      <li><strong>Not run is not absent.</strong> A routine the run never reached shows no lookups and no coverage. The census's gated rows and <code>coverage</code> list what was not reached.</li>
+      <li><strong>Counts are since the load.</strong> Coverage, read heat and last writers are not undone by <code>restore</code>. Reload for a clean count.</li>
+      <li><strong>8065 images:</strong> always banked addresses; the census needs <code>plant: "engine"</code>.</li>
+      <li><strong>Speed:</strong> use release builds; a watchpoint costs 10 to 15 % of run speed, so remove what is no longer needed.</li>
+    </ul>
+
+    <div class="callout mint">
+      <p>An agent that cannot trace something should say so. An honest UNKNOWN shows the next person where to start.</p>
+    </div>
+    <div class="next"><a href="ledgers.html"><span>Previous</span><b>Ledgers</b></a></div>
+  </main>
+</div>
+
+<footer class="tiles doc-foot">
+  <div class="tile statement">
+    <p>An emulator, debugger and decompiler for Ford EEC-IV and EEC-V engine computers.</p>
+    <p class="muted">ROM images are Ford copyright and are not published on this site. Ford, EEC-IV, EEC-V and the vehicle names belong to their owners; this project is not affiliated with Ford.</p>
+  </div>
+  <nav class="tile nav" aria-label="Guides">
+    <ul>
+      <li><a href="getting-started.html">Install and run</a></li>
+      <li><a href="desktop-app.html">The desktop app</a></li>
+      <li><a href="bench.html">eec-bench</a></li>
+      <li><a href="routines.html">Routines</a></li>
+      <li><a href="debugging.html">Debugging</a></li>
+    </ul>
+  </nav>
+  <nav class="tile docs" aria-label="Ledgers">
+    <ul>
+      <li><a href="ledgers.html">Ledgers</a></li>
+      <li><a href="ai-ledger.html">AI ledgers</a></li>
+    </ul>
+  </nav>
+  <div class="tile repo">
+    <span class="muted">Source</span>
+    <a href="https://github.com/matt-gribben/eec-iv">github.com/<wbr>matt-gribben/<wbr>eec-iv</a>
+  </div>
+</footer>
+</body>
+</html>
