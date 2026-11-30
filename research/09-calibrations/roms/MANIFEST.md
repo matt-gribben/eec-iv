@@ -42,6 +42,22 @@ Table of dumps stored under this directory. Compute `sha256` when adding a file 
 | TunerPro definitions | No Ford truck or 4.0 SOHC definition. |
 | Moates EEC Editor installer (https://www.moates.net/zips/setup_eec_editor.zip) | Free download (HTTP 200); unpacked with 7z, not run: an InstallShield setup whose Data1.cab holds 31 files, among them eec_editorv2.exe and tuner.dll. Whether it bundles the .def files listed above was not confirmed; Moates sells strategy use, so their licence is an open question. Nothing from it was imported. |
 
+**2026-12-01 update — two owner-supplied NG-family EEC-V images:**
+- 2 images given by the owner, each named by its catch code. No download URL. Neither was in the corpus by sha256.
+  - `../NGVB5/roms/22CA.bin`: 262,144 B, sha256 `868b57eebe46ea5c24c1e51ba28fcf375a2efe956d9f7540c4e6ff1b90486837`, stored as supplied. Banks [0, 1, 8, 9]. The VID at 9:FF06 reads `NGVB5EZ.HEX`, part field `2R23CA`, copyright 2000. Key v4-a9d971a2b28750c9. Ledger `../NGVB5/ledger.toml`.
+  - `../NGVC0/roms/22NA.256k.bin`: the owner's "stock read", 221,184 B (sha256 `daf45273d65b60ad02a7bae100e0812be4612ff0d285b159a8dc2a1db5b574dc`), banks 0, 1, 9, 8 in 56, 48, 56 and 56 KB slots. The VID (third slot, 9:FF06) reads `NGVC037.HEX`, part field `2R23NA`, copyright 2001. Padded as RYAF0's were: each bank at 0x2000 of a 64 KB block in order 0, 1, 8, 9, FF elsewhere. Repo copy 262,144 B, sha256 `b844d707687eb4a605df4476b57ec7437c5b5538be6544c277b6f5858c8bf36a`. Key v4-a732032110830e46. Ledger `../NGVC0/ledger.toml`.
+- **Neither VID block holds a VIN** (9:FF80-FF90 is FF), so nothing is redacted.
+- **Both fail their own ROM checksum as supplied** (FACT):
+  - The routine is in bank 0 (0:434A-0:43A4 in 22NA). It sums 8:2000-FFFF, the data bank's 2000-9FFF, 0:2000-FFFF and 9:2000-FEFF, compares with zero, and calls 0:5051 when the sum is not zero.
+  - 22CA sums to F41C and 22NA to 2000 under the detected order, and no other bank order gives zero.
+  - Whether the images were changed after programming, or the reads differ from the chips, is UNKNOWN.
+- **Source thread** ([eectuning t=23142](https://eectuning.org/forums/viewtopic.php?t=23142), read 2026-12-01):
+  - 22CA (NGVB5) is the manual 2001-02 AU2 XR8 5.0 and 22NA (NGVC0) the automatic (crakrz; FACT that he says so).
+  - The checksum routine at 0x0434A sums bank 1 as 32 KB (sailorbob), as found here.
+  - 22CA's bank 1 above 0x1DFFF holds repeating 0xE0, 0xE1 ... values (tvrfan), outside the summed range.
+  - INFERENCE: this 22NA may be crakrz's 216 KB file, which he runs on a 5.6 engine "with changes copied from 22KB". That would explain its failed checksum; the thread does not say which file was posted.
+- **Nearest strategies:** the NG prefix is shared with NGIC9 and NGICA (AU Falcon). The two images are different strategies (different keys).
+
 **2026-11-30 update — owner-supplied Scorpio/Granada Cosworth 2.9 24V images (BOA and BOB):**
 - 3 images given by the owner, each file named by its catch code. No download URL. Stored as supplied, byte for byte.
   - `../GTAS4/roms/1GAA.bin`: 57,344 B, sha256 `0d8e941a9eda54717b6ae7dfb910efe07548090cfcf64a6d7b887e8bf06fbc3d`. BOA, EEC-IV 8061. The checksum table at 0x37E0 sums 2000-DFFE to zero. Key v3-dc30578a665ed111. Ledger `../GTAS4/ledger.toml`; the strategy name GTAS4 is sailorbob's (CALR, 1GAA notes).

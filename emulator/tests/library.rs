@@ -206,7 +206,7 @@ fn repo_images_find_their_ledger_beside() {
         let dir = Path::new(&g.source).parent().unwrap();
         jobs.extend(g.members.iter().map(|m| (dir.join(&m.image), g.group.clone())));
     }
-    assert_eq!(jobs.len(), 194, "117 EEC-IV and 77 EEC-V member images");
+    assert_eq!(jobs.len(), 196, "117 EEC-IV and 79 EEC-V member images");
     let empty = RegistryLibrary((Registry::empty()).clone());
     let empty = &empty;
     let failures: Vec<String> = std::thread::scope(|s| {
@@ -363,7 +363,7 @@ fn eecv_images_find_their_own_ledger_by_key() {
             n += 1;
         }
     }
-    assert_eq!(n, 77);
+    assert_eq!(n, 79);
     let n6 = common::corpus().join("roms/public/unknown-layout/pcmhacking/12ND = 9-2001 LPG Dedicated AU2 1Tonner Auto updated to 12ZE (NGIC9N6).bin");
     let bytes = std::fs::read(n6).unwrap();
     assert!(locate(None, &bytes, &lib).strategy().is_none());

@@ -168,7 +168,7 @@ fn every_eec_v_image_has_a_whole_and_consistent_program_database() {
     let results = par_map(&images, |rel| check(rel));
     let unloaded: Vec<&String> = images.iter().zip(&results).filter(|(_, r)| r.is_none()).map(|(i, _)| i).collect();
     eprintln!("{} EEC-V images, {} checked; not loaded: {unloaded:?}", images.len(), images.len() - unloaded.len());
-    assert_eq!((images.len(), unloaded.len()), (77, 0), "every EEC-V image loads (77 since EXIT, the BOB image, was filed): {unloaded:?}");
+    assert_eq!((images.len(), unloaded.len()), (79, 0), "every EEC-V image loads (79 since EXIT, 22CA and 22NA were filed): {unloaded:?}");
     let bad: Vec<String> = results.into_iter().flatten().flatten().collect();
     assert!(bad.is_empty(), "{} problems:\n{}", bad.len(), bad.join("\n"));
 }

@@ -19,16 +19,16 @@ This page gives one entry per strategy in the public ROM set: what car it is for
 
 ## Summary counts
 
-- **Rows:** 81. 57 EEC-IV strategies (scheme-3 keys, scheme 4 for P3M, covering 117 images) and 24 EEC-V groups (covering 77 images, with 33 keys).
+- **Rows:** 83. 57 EEC-IV strategies (scheme-3 keys, scheme 4 for P3M, covering 117 images) and 26 EEC-V groups (covering 79 images, with 35 keys).
 - **Vehicle known, by the label of the vehicle column:**
 
   | Label | EEC-IV | EEC-V | All |
   |---|---|---|---|
-  | FACT | 37 | 14 | 51 |
+  | FACT | 37 | 16 | 53 |
   | INFERENCE | 9 | 3 | 12 |
   | CONFLICT | 1 | 1 | 2 |
   | UNKNOWN | 8 | 8 | 16 |
-  | Total | 57 | 24 | 81 |
+  | Total | 57 | 26 | 83 |
 
 - FACT means at least one source names the vehicle for this strategy. INFERENCE means the vehicle is reasoned (a patched copy or a file name) or rests on one forum list (0DBF). CONFLICT means sources disagree about the vehicle. UNKNOWN means no source names one.
 
@@ -53,7 +53,7 @@ This page gives one entry per strategy in the public ROM set: what car it is for
   - `catch_codes`: FACT when a list names the codes under this strategy; INFERENCE when the code is only a file stem. BERTHA, A9L2_220405, LA3_MAF, LA3_SD, 'PE MAF', PE_MAF, KID2 and MPON_200601b3b2 are file names, not catch codes. CBR2.bin's VID matches catch code MRA0, MPON's matches JHM1, and the DDX3 file's VID is DDX4's calibration; these readings are INFERENCE or CONFLICT as the cells say.
 - **Sources.** Each cell's sources are in the TSV `sources` column as `field=ID,ID`. Inline tags such as [MC] point to the same ids, which are defined in [Sources](#sources).
 - **Where the rows live.** Each strategy's row is its strategy ledger, `<NAME>/ledger.toml` beside this page (the EEC-V groups too, since EEC-V V3c), in the format of [ledger-format.md](../../emulator/docs/plans/ledger-format.md) §14: the vehicle columns in `[application.all]`, the ECU columns in `[features]`, and the name, catch codes, emulator support, notes and section in `[catalogue]`. The ledgers are the source. They were imported once from the survey rows (`tools/strategy-catalog/data.py`) by `import.py`, on 2026-11-21.
-- **Regenerating.** Both files are written by [tools/strategy-catalog/gen.py](./tools/strategy-catalog/gen.py) from the ledgers, the source table in `sources.py` and the closing sections in `tail.md` beside it. Run `python3 research/09-calibrations/tools/strategy-catalog/gen.py .` from the repo root. It checks that the ledgers hold the 57 keys and 117 EEC-IV images of identity-golden.tsv, that the EEC-V ledgers cover the 76 EEC-V catalog rows (it lists none as ungrouped), that every image path exists, that every cell has a label and at least one defined source, that every ledger cites each source as the source table does, that every member's catch code is one its `catch_codes` cell lists, and that every relative link resolves. With `--check` it writes nothing and fails, naming the file, when the committed TSV or page differs from what the ledgers give; `tests/ledger_catalogue.rs` runs it so. Then `python3 research/09-calibrations/tools/strategy-catalog/check_tsv.py` reads the written TSV back, splitting on tabs only, and checks that every row has the header's 46 columns, that there are 81 unique keys (57 EEC-IV, 24 EEC-V; scheme 3, and scheme 4 for 8065 code), that every label cell is one of the four labels, and that the image lists total 117 and 77.
+- **Regenerating.** Both files are written by [tools/strategy-catalog/gen.py](./tools/strategy-catalog/gen.py) from the ledgers, the source table in `sources.py` and the closing sections in `tail.md` beside it. Run `python3 research/09-calibrations/tools/strategy-catalog/gen.py .` from the repo root. It checks that the ledgers hold the 57 keys and 117 EEC-IV images of identity-golden.tsv, that the EEC-V ledgers cover the 79 EEC-V catalog rows (it lists none as ungrouped), that every image path exists, that every cell has a label and at least one defined source, that every ledger cites each source as the source table does, that every member's catch code is one its `catch_codes` cell lists, and that every relative link resolves. With `--check` it writes nothing and fails, naming the file, when the committed TSV or page differs from what the ledgers give; `tests/ledger_catalogue.rs` runs it so. Then `python3 research/09-calibrations/tools/strategy-catalog/check_tsv.py` reads the written TSV back, splitting on tabs only, and checks that every row has the header's 46 columns, that there are 83 unique keys (57 EEC-IV, 26 EEC-V; scheme 3, and scheme 4 for 8065 code), that every label cell is one of the four labels, and that the image lists total 117 and 79.
 - **Privacy.** Six EEC-V images carry a VIN or part of one in their VID block (RZASA's MPON, RZAU1's CBR2, MPAL6, JCOL, ATAFF's RUTH and PYAF2's 2L2AAC_PYAF246, whose repo copy has VIN positions 12-17 overwritten with '*'), and two carry a tuner's contact string (MPON and JCOL). Their serial numbers and the contact strings were decoded offline and are not reproduced here; a vehicle cell may quote the first eight VIN characters (the make, model and engine code), which identify no vehicle.
 
 ### Columns that are the same for every EEC-IV row
@@ -153,6 +153,8 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 | 79 | [`v4-f335e626f6a3634d`](#v4-f335e626f6a3634d) | RYAK1 | 1 | not researched (imported 2026-11-25) | UNKNOWN | UNKNOWN: not researched (U) | UNKNOWN | UNKNOWN | load and run |
 | 80 | [`v4-d56c58788cae9aa9`](#v4-d56c58788cae9aa9) | RYAL0 | 1 | not researched (imported 2026-11-25) | UNKNOWN | UNKNOWN: not researched (U) | UNKNOWN | UNKNOWN | load and run |
 | 81 | [`v4-7e0aa9cc7544d2ae`](#v4-7e0aa9cc7544d2ae) | ABAR0 | 1 | 1995 Scorpio Cosworth 2.9 24V (BOB), automatic, EXIT | FACT | 6 (F) | EDIS-6 | UNKNOWN | load and run |
+| 82 | [`v4-a9d971a2b28750c9`](#v4-a9d971a2b28750c9) | NGVB5 | 1 | 2001-02 AU2 Falcon XR8 5.0 V8, manual, 22CA | FACT | 8 (I) | UNKNOWN | UNKNOWN | load and run |
+| 83 | [`v4-a732032110830e46`](#v4-a732032110830e46) | NGVC0 | 1 | 2001-02 AU2 Falcon XR8 5.0 V8, automatic, 22NA | FACT | 8 (I) | UNKNOWN | UNKNOWN | load and run |
 
 ## Strategies
 
@@ -2720,6 +2722,69 @@ Census grouping (FACT, [EVC][ROM]): 6676 instructions: bank 0 43, bank 1 41, ban
 
 - Added 2026-11-30 from an owner-supplied image [OWN30]; the first public-corpus BOB image.
 
+#### v4-a9d971a2b28750c9
+
+**NGVB5**, EEC-V, 1 image: `NGVB5/roms/22CA.bin`.
+
+| Field | Value | Label | Sources |
+|---|---|---|---|
+| Strategy name | NGVB5 (VID 'NGVB5EZ.HEX') | FACT | ROM |
+| Catch codes | 22CA | FACT | OWN01, ROM |
+| Vehicle | Ford Falcon XR8 (AU2) | FACT | ET23142 |
+| Years | 2001-2002 [ET23142]; the VID copyright reads 2000 [ROM] | FACT | ET23142, ROM |
+| Market | Australia | FACT | ET23142 |
+| Engine code | UNKNOWN | UNKNOWN | ET23142 |
+| Displacement (L) | 5.0 | FACT | ET23142 |
+| Cylinders | 8 (a 5.0 V8) | INFERENCE | ET23142, GK |
+| Valves | UNKNOWN | UNKNOWN | ET23142 |
+| Aspiration | naturally aspirated | INFERENCE | GK |
+| Fuel metering | UNKNOWN | UNKNOWN | ROM |
+| Transmission | manual | FACT | ET23142 |
+| Part no. / module | VID part field '2R23CA' | FACT | ROM |
+| Processor | 8065 | FACT | EV, CAT |
+| Banks | 4 (256 KB, banks [0, 1, 8, 9]; the VID in bank 9) | FACT | ROM |
+| Checksum | fails as supplied: the module's own loop (bank 0, 0:434A-0:43A4 in 22NA: 8:2000-FFFF, the data bank 2000-9FFF, 0:2000-FFFF, 9:2000-FEFF, compared with zero, 0:5051 called when not) sums to 0xF41C under the detected order, and to no zero under any other bank order. Modified after programming, or a read that differs from the chip: UNKNOWN which | FACT | ROM |
+| Ignition | UNKNOWN: not traced yet (added 2026-12-01) | UNKNOWN | ROM |
+| DCL / CART | UNKNOWN: not traced yet (added 2026-12-01) | UNKNOWN | EV |
+| DUCE | UNKNOWN: not traced yet (added 2026-12-01) | UNKNOWN | EV |
+| PATS | UNKNOWN: not traced yet (added 2026-12-01) | UNKNOWN | ROM |
+| Emulator support | load and run: the walk by banks reaches the code (verdict ok); the image fails its own code checksum as supplied | FACT | ROM |
+
+- Added 2026-12-01 from an owner-supplied image [OWN01].
+- Bank 1 above 0xDFFF holds repeating 0xE0, 0xE1 ... values, not ROM (as a forum member found [ET23142]): a read of something other than the ROM there; outside the code checksum (bank 1 is summed to 0x9FFF only, as sailorbob notes).
+
+#### v4-a732032110830e46
+
+**NGVC0**, EEC-V, 1 image: `NGVC0/roms/22NA.256k.bin`.
+
+| Field | Value | Label | Sources |
+|---|---|---|---|
+| Strategy name | NGVC0 (VID 'NGVC037.HEX') | FACT | ROM |
+| Catch codes | 22NA | FACT | OWN01, ROM |
+| Vehicle | Ford Falcon XR8 (AU2) | FACT | ET23142 |
+| Years | 2001-2002 [ET23142]; the VID copyright reads 2001 [ROM] | FACT | ET23142, ROM |
+| Market | Australia | FACT | ET23142 |
+| Engine code | UNKNOWN | UNKNOWN | ET23142 |
+| Displacement (L) | 5.0 | FACT | ET23142 |
+| Cylinders | 8 (a 5.0 V8) | INFERENCE | ET23142, GK |
+| Valves | UNKNOWN | UNKNOWN | ET23142 |
+| Aspiration | naturally aspirated | INFERENCE | GK |
+| Fuel metering | UNKNOWN | UNKNOWN | ROM |
+| Transmission | automatic | FACT | ET23142 |
+| Part no. / module | VID part field '2R23NA' | FACT | ROM |
+| Processor | 8065 | FACT | EV, CAT |
+| Banks | 4 (256 KB, banks [0, 1, 8, 9]; the VID in bank 9) | FACT | ROM |
+| Checksum | fails as supplied: the module's own loop (bank 0, 0:434A-0:43A4 in 22NA: 8:2000-FFFF, the data bank 2000-9FFF, 0:2000-FFFF, 9:2000-FEFF, compared with zero, 0:5051 called when not) sums to 0x2000 under the detected order, and to no zero under any other bank order. Modified after programming, or a read that differs from the chip: UNKNOWN which | FACT | ROM |
+| Ignition | UNKNOWN: not traced yet (added 2026-12-01) | UNKNOWN | ROM |
+| DCL / CART | UNKNOWN: not traced yet (added 2026-12-01) | UNKNOWN | EV |
+| DUCE | UNKNOWN: not traced yet (added 2026-12-01) | UNKNOWN | EV |
+| PATS | UNKNOWN: not traced yet (added 2026-12-01) | UNKNOWN | ROM |
+| Emulator support | load and run: the walk by banks reaches the code (verdict ok); the image fails its own code checksum as supplied | FACT | ROM |
+
+- Added 2026-12-01 from an owner-supplied image [OWN01].
+- The owner named the file a stock read; the read holds bank 1 only to 0xDFFF (its checksum range ends at 0x9FFF).
+- INFERENCE: this may be the 216K file of one forum member who runs 22NA on a 5.6 engine with changes copied from 22KB [ET23142], which would explain the failed checksum; the thread does not say which file was posted.
+
 ## Targets with no public image
 
 These are the user's targets. None has a public image, so none has a key or a row in the TSV. They are listed here so that a pick list can show them as entries with no ROM.
@@ -2894,6 +2959,7 @@ Ids used in the TSV `sources` column and in the inline tags. Repo paths are rela
 | EAI | eecanalyzer EEC-V import | [research/09-calibrations/roms/public/README.md](roms/public/README.md) | How the 24 eecanalyzer EEC-V images of 2026-11-25 were mapped (bank markers and the code checksum), padded to 256 KB in bank order 0, 1, 8, 9 (no other byte changed) and checked (each loads by detection with a zero code checksum and an ok identity verdict). |
 | REG | EEC-IV regression baseline | [emulator/testdata/eec-iv-regression.tsv](../../emulator/testdata/eec-iv-regression.tsv) | Health-check verdict over 2M instructions and trace hashes of every EEC-IV image; used for the emulator column of the two images added on 2026-11-25. |
 | OWN30 | Owner-supplied Scorpio 24V images (2026-11-30) | [research/09-calibrations/roms/MANIFEST.md](roms/MANIFEST.md) | BABY and 1GAA (BOA, EEC-IV) and EXIT (BOB, EEC-V) images given by the owner on 2026-11-30, each file named by its catch code; no download URL. |
+| OWN01 | Owner-supplied AU Falcon-family images (2026-12-01) | [research/09-calibrations/roms/MANIFEST.md](roms/MANIFEST.md) | 22CA (VID NGVB5EZ) and 22NA (VID NGVC037, a 216 KB read the repo pads to 256 KB) given by the owner on 2026-12-01, each file named by its catch code; no download URL. |
 | HUNT | Scorpio 24v hunt report | [research/09-calibrations/roms/wanted-scorpio-24v.md](roms/wanted-scorpio-24v.md) | Where the two Sierra/Scorpio 2.0 DOHC images (8BAB, 8BAC) were found on 2026-11-25, and what was not found. |
 | CAT | ROM catalogue | [research/09-calibrations/roms/public/catalog.tsv](roms/public/catalog.tsv) | File paths, sizes, the A9L-style zero-sum checksum search and flags. Every EEC-V row says '8065 multi-bank (not validated)'. |
 | RD | Public ROM README | [research/09-calibrations/roms/public/README.md](roms/public/README.md) | Sources and Validation sections: the OpenEEC and kvitek descriptions (e.g. '1988 Thunderbird 2.3 turbo', '1985 Granada 2.8 V6, 8 KB', kvitek 'Mustang 89-93, E9ZF-12A650-AA'), the kvitek checksum failure, dantob = Australian Falcons. |
@@ -2978,6 +3044,7 @@ Ids used in the TSV `sources` column and in the inline tags. Repo paths are rela
 | FSOBD | fordscorpio forum: 'Clicking noise behind dash on 1995 Cosworth' (2015) | <https://www.fordscorpio.co.uk/cgi-bin/yabb/YaBB.pl?board=Problems;action=display;num=1428749017> | Raw page (2026-11-25), reply #6, an ELM327 module read of a 'Ford Granada/Scorpio 2.9 V6 24V 2.9L 1995.25 MY': 'PCM - Powertrain Control Module … Part number: 95GBHC / Strategy : ABAR0G6 / Copyright Ford Motor Co. 1994'. No catch code is given. |
 | FSCO-24V | fordscorpio.co.uk: 24V looms (A40 transmission unit, B120 range sensor, PCM pins 1, 53, 54 or 72, 80 with PATS; TOT 37, TSS 84, TR 64, VSS 58; fetched 2026-11-30) | <https://fordscorpio.co.uk/24vlooms.htm> | The 24V Scorpio loom pages: the automatic transmission unit and its range sensor, the shift solenoids 1-4, a modulated lock-up and EPC solenoid, and the PCM pins of the oil temperature (37), turbine speed (84), range (64) and road speed (58) sensors; used for ABAR0 (EXIT) by research/05-hardware-io/abar0-definition/r-transmission.md. |
 | FSCC | fordscorpio forum: PATS module and catch codes (2013) | <https://www.fordscorpio.co.uk/cgi-bin/yabb/YaBB.pl?board=Advice;action=display;num=1359587243> | Raw page (2026-11-25), reply #13 by the forum administrator, answering a member who asks for the catch codes "EXIT" "EXAM" "FILM": 'Looking here: http://www.atpelectronics.co.uk/c/ford-scorpio-petrol-ecu … So possibly checking against that web page you'll be able to tell from the last 2 letters of the part no. HC = EXIT, HD = EXAM etc'. The linked page is ATP (read through Wayback), so HC/HD has one source, ATP, not two. |
+| ET23142 | eectuning t=23142: '22CA bin - anyone analyzing this one ??' (2021-2025) | <https://eectuning.org/forums/viewtopic.php?t=23142> | Read 2026-12-01 (16 posts, one page). crakrz: 22CA (NGVB5) 'common in Australia for 2001-2002 XR8 5.0 Falcons', '22CA was the manual XR8 bin and 22NA the auto'; he runs 22NA (NGVC0) on his 5.6 TE50 'with changes copied from 22KB'. sailorbob: the ROM checksum routine at 0x0434A treats bank 1 as 32k (CRAJ0 the same). tvrfan: 22CA's strategy text NGVB5EZ.HEX at 9:FF06; bank 1 past 0x1DFFF holds repeating 0xE0, 0xE1 ... values. OzFalcon: crakrz's 22NA file is 216K, banks 0-1-9-8. jsa: SAD DIR/CMT files for 22CA attached. |
 | ATP | ATP Electronics: Ford Scorpio petrol ECU list (Wayback) | <https://web.archive.org/web/20210417060306/https://www.atpelectronics.co.uk/c/ford-scorpio-petrol-ecu> | Raw capture read 2026-11-25 (HTML sha256 d84afebe27d7922a993f3060a7e60f61be2568012df8de89c9c7d82902c73513; earlier captures 20160930081429 and 20161101030908 not read). A remanufacturer's parts list; columns Vehicle / Year / System / OE Ref No. / VM Ref No. (part and catch code) / ATP part. BOB rows: 'Scorpio Cosworth Automatic V6 24v 2.9 litre / 94-95 / Ford EEC V MLE-221 / 95GB-12A650-HC EXIT'; 'Scorpio Cosworth Automatic V6 24v / 95-95 / Ford EEC V MLE-221 / 95GB-12A650-HD EXAM'; 'Scorpio Cosworth Automatic V6 24v / 95-95 / Ford EEC V MLE 221/221A' for '95GB-12A650-HE EACH', '95GB-12A650-HF EVER' and '95GB-12A650-HG FILM'; 'Scorpio Cosworth Automatic V6 24v 2.9 litre / 98-99 / Ford EEC V MLE-221/221A / 98GB-12A650-EA TACK'. BOA rows (EEC IV EMA-100, 91-93): 91GB-12A650-AA 1GAA; 91GB-12A650-AC BABY; and one row whose OE Ref reads '91GB-12A650-AA 1GAB' while its VM Ref reads '91GB-12A650-AB 1GAB' (the list has errors). Same URL path and XEF part numbers as the ATC Drivetrain list in 1GAA/1GAB sources S1 (INFERENCE: the same list). |
 | FOC-M | obdtester FoCOM: Mondeo control units | <http://www.obdtester.com/focom-eculist/ford/mondeo> | Raw rows '2.5 Duratec-VE (EEC-V) 1996-1997', '2.5 Duratec-VE EEC-V MLF-427 1997', '… MLF-4G7 1998', '1.6 Zetec-E EFI … EEC-V … 1995-1998', '2.0 Zetec EEC-V 1995-1997'. |
 | FOC-S | obdtester FoCOM: Scorpio control units | <http://www.obdtester.com/focom-eculist/ford/scorpio> | Raw rows '2.9 V6 24V (EEC-V,MLE-221A) 1995-1996' and '2.9 V6 24V (EEC-V) 1998'. |

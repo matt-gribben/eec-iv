@@ -1,9 +1,10 @@
 //! EEC-V (8065) phase V1 proofs on the public images (`docs/plans/eec-v.md` §5, V1 row):
-//! - proof 2: the loader maps all 77 public EEC-V images and P3M; the code-derived checksum sums
-//!   to 0 for 77 of 77 (39 at the proof, 2026-11-20; 11 pcmhacking images and RUTH, padded to 256 KB, added 2026-11-23;
+//! - proof 2: the loader maps all 79 public EEC-V images and P3M; the code-derived checksum sums
+//!   to 0 for 77 of 79 (39 at the proof, 2026-11-20; 11 pcmhacking images and RUTH, padded to 256 KB, added 2026-11-23;
 //!   PYAF2's 2L2AAC_PYAF246, a [1, 8, 0, 9] 4 x 56 KB dump padded to 256 KB as [0, 1, 8, 9], added 2026-11-25;
 //!   24 eecanalyzer images, 216 and 224 KB [0, 1, 9, 8] dumps padded to 256 KB as [0, 1, 8, 9], added 2026-11-25
-//!   in EEC-V V3e; EXIT (ABAR0), a 112 KB [1, 8] image as supplied, added 2026-11-30);
+//!   in EEC-V V3e; EXIT (ABAR0), a 112 KB [1, 8] image as supplied, added 2026-11-30; 22CA (NGVB5) and 22NA
+//!   (NGVC0), owner-supplied 2026-12-01, fail theirs as supplied: `CHECKSUM_FAILS`);
 //!   XDT2 (file order [8, 1]) and A4X2 (sjmp reset stub) are detected;
 //! - proof 3: BBS4, XDT2, NGIC9A5 and CBR2 run from reset through banking to the I/O-expander
 //!   poll, with no illegal opcode and no fetch outside code;
@@ -62,20 +63,26 @@ fn run_to(cpu: &mut Cpu, bank: u8, pc: u16, limit: u64) -> u64 {
 
 // ------------------------------------------------------------------------------------ proof 2
 
+/// Owner-supplied images that fail their own code checksum as supplied (roms/MANIFEST.md,
+/// 2026-12-01): no bank order gives zero, and the module's own loop compares with zero. The sum is
+/// pinned, so a change to either image or to the loop search shows.
+const CHECKSUM_FAILS: &[(&str, u16)] = &[("NGVB5/roms/22CA.bin", 0xF41C), ("NGVC0/roms/22NA.256k.bin", 0x2000)];
+
 #[test]
-fn all_77_eec_v_images_map_and_their_code_checksum_sums_to_zero() {
+fn all_79_eec_v_images_map_and_their_code_checksum_sums_to_zero() {
     let paths = eec_v_catalog();
     if paths.is_empty() {
         eprintln!("corpus catalog missing; skipped");
         return;
     }
-    assert_eq!(paths.len(), 77, "the catalog lists 77 EEC-V images");
+    assert_eq!(paths.len(), 79, "the catalog lists 79 EEC-V images");
     let mut summary = Vec::new();
     for p in &paths {
         let rom = common::rom(p).unwrap_or_else(|| panic!("{p} missing"));
         let (info, banks) = classify(&rom).unwrap_or_else(|e| panic!("{p}: {e}"));
         assert_eq!(info.kind, CpuKind::I8065, "{p}");
-        assert_eq!(info.checksum, Some(0), "{p}: {}", info.summary());
+        let want = CHECKSUM_FAILS.iter().find(|(f, _)| f == p).map_or(0, |&(_, s)| s);
+        assert_eq!(info.checksum, Some(want), "{p}: {}", info.summary());
         let mut sorted = info.bank_map.clone();
         sorted.sort();
         match rom.len() {

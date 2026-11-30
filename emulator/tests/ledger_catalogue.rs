@@ -105,7 +105,7 @@ fn catalogue_ledgers_load() {
     let is_eecv = |l: &StrategyLedger| !keys.contains(&l.key.to_string());
     assert_eq!(reg.ledgers.iter().filter(|l| !is_eecv(l)).map(|l| l.key.to_string()).collect::<BTreeSet<_>>(), keys);
     // 24 EEC-V ledgers from V3c, and 8 from the eecanalyzer import (EEC-V V3e).
-    assert_eq!(reg.ledgers.len(), 57 + 33, "one ledger per key");
+    assert_eq!(reg.ledgers.len(), 57 + 35, "one ledger per key");
     assert!(reg.groups.is_empty(), "every group file became a ledger (EEC-V V3c)");
     let all_eecv: Vec<&StrategyLedger> = reg.ledgers.iter().filter(|l| is_eecv(l)).map(|l| &**l).collect();
     for l in &all_eecv {
@@ -128,10 +128,11 @@ fn catalogue_ledgers_load() {
         };
         assert_eq!(caps, want, "{}", l.source);
     }
-    // The 8 ledgers of the eecanalyzer import (EEC-V V3e) and ABAR0 (EXIT, owner-supplied
-    // 2026-11-30) were never groups: no alias, and a catalogue row each.
+    // The 8 ledgers of the eecanalyzer import (EEC-V V3e), ABAR0 (EXIT, owner-supplied
+    // 2026-11-30), NGVB5 and NGVC0 (22CA and 22NA, owner-supplied 2026-12-01) were never groups:
+    // no alias, and a catalogue row each.
     let (imported, eecv): (Vec<&StrategyLedger>, Vec<&StrategyLedger>) = all_eecv.into_iter().partition(|l| l.aliases.is_empty());
-    assert_eq!(imported.len(), 9);
+    assert_eq!(imported.len(), 11);
     assert!(imported.iter().all(|l| l.description.catalogue.is_some()));
     for l in &eecv {
         assert!(l.aliases.len() == 1 && l.aliases[0].starts_with("eecv-"), "{}: {:?}", l.source, l.aliases);
@@ -409,7 +410,7 @@ fn exists_exactly(rel: &str) -> bool {
 /// Each member image sits beside the ledger or group file that lists it, as
 /// `<folder>/roms/<file>`, spelled as the member names it, with the member's size and sha256;
 /// every `roms/MOVED.tsv` row's new path holds that sha256; and no image is left under the old
-/// `roms/public/eec-iv` or `roms/public/eec-v` folders (194 members: 117 EEC-IV, 77 EEC-V; the
+/// `roms/public/eec-iv` or `roms/public/eec-v` folders (196 members: 117 EEC-IV, 79 EEC-V; the
 /// EEC-V ledgers are the ones whose key is not in the golden file).
 #[test]
 fn images_live_beside_their_ledgers() {
@@ -427,7 +428,7 @@ fn images_live_beside_their_ledgers() {
         }
     }
     let eec_iv = ledgers.iter().filter(|l| golden_keys.contains(&l.key.to_string())).map(|l| l.members.len()).sum::<usize>();
-    assert_eq!((eec_iv, members.len() - eec_iv), (117, 77));
+    assert_eq!((eec_iv, members.len() - eec_iv), (117, 79));
     for (rel, size, sha) in &members {
         assert!(rel.split('/').nth(1) == Some("roms") && rel.split('/').count() == 3, "{rel} is not <folder>/roms/<file>");
         assert!(exists_exactly(rel), "{rel} is missing (or spelled otherwise on disk)");
@@ -448,7 +449,7 @@ fn images_live_beside_their_ledgers() {
         rows += 1;
     }
     // Images added to the library after the move have no MOVED.tsv row; every other member has one.
-    const ADDED: &[&str] = &["PYAF2/roms/2L2AAC_PYAF246.256k.bin", "da984b60/roms/8BAB.bin", "fa2e505b/roms/8BAC.bin", "GTAS4/roms/1GAA.bin", "7af4e252/roms/BABY.bin", "ABAR0/roms/EXIT.bin"];
+    const ADDED: &[&str] = &["PYAF2/roms/2L2AAC_PYAF246.256k.bin", "da984b60/roms/8BAB.bin", "fa2e505b/roms/8BAC.bin", "GTAS4/roms/1GAA.bin", "7af4e252/roms/BABY.bin", "ABAR0/roms/EXIT.bin", "NGVB5/roms/22CA.bin", "NGVC0/roms/22NA.256k.bin"];
     let added_after_move: Vec<&str> = ADDED.iter().chain(EECANALYZER_2026_11_25).copied().collect();
     for added in &added_after_move {
         assert!(members.iter().any(|m| m.0 == **added), "{added} is no member");

@@ -1,0 +1,73 @@
+schema = "ledger/1"
+
+# Strategy ledger for NGVB5 (8065 code): an EEC-V image, 22CA, VID 'NGVB5EZ'.
+# Added 2026-12-01 from an owner-supplied image (roms/MANIFEST.md). Written first by eec-emu's
+# base-ledger writer (ledger-format.md section 14.12), then given the sourced facts. A stub: no
+# definitions and no capability. Edit this file, then regenerate the catalogue with
+# tools/strategy-catalog/gen.py.
+
+[identity]
+key        = "v4-a9d971a2b28750c9"
+strategy   = "NGVB5"
+short_name = "22CA"
+signature  = "code.sig"
+reference  = "owner-22ca"
+label      = "FACT"
+src        = "the image's key: the 8065 walk by banks (computed by eec-emu); the name from the VID text 'NGVB5EZ.HEX' at 9:FF06 (S-ROM)"
+
+[members.owner-22ca]
+catch              = "22CA"
+image              = "roms/22CA.bin"
+size               = 262144
+sha256             = "868b57eebe46ea5c24c1e51ba28fcf375a2efe956d9f7540c4e6ff1b90486837"
+calibration        = "51a9275795cdb7d4"
+fingerprint        = "ck@none-resete06acd4e8b2df9ab"
+definition_checked = false
+label              = "FACT"
+src                = "computed from the image file by eec-emu; roms/public/catalog.tsv (size, sha256); catch code as the owner named the file (S-OWN01), and the VID part field '2R23CA' at 9:FF14"
+
+[sources]
+S-ET23142 = "eectuning t=23142: '22CA bin - anyone analyzing this one ??' (2021-2025): https://eectuning.org/forums/viewtopic.php?t=23142"
+S-CAT = "ROM catalogue: research/09-calibrations/roms/public/catalog.tsv"
+S-EV = "EEC-V plan: emulator/docs/plans/eec-v.md"
+S-ROM = "Image bytes read directly: research/09-calibrations/<strategy folder>/roms/"
+S-OWN01 = "Owner-supplied AU Falcon-family images (2026-12-01): research/09-calibrations/roms/MANIFEST.md"
+S-GK = "General knowledge: no fetched source"
+
+[application.all]
+summary = "2001-02 AU2 Falcon XR8 5.0 V8, manual, 22CA"
+vehicle = { v = "Ford Falcon XR8 (AU2)", label = "FACT", src = "S-ET23142", note = "one forum member's statement (crakrz): '22CA was the manual XR8 bin and 22NA the auto'" }
+years = { v = "2001-2002 [ET23142]; the VID copyright reads 2000 [ROM]", label = "FACT", src = "S-ET23142, S-ROM" }
+market = { v = "Australia", label = "FACT", src = "S-ET23142" }
+engine_code = { label = "UNKNOWN", src = "S-ET23142" }
+displacement = { v = "5.0", label = "FACT", src = "S-ET23142" }
+valves = { label = "UNKNOWN", src = "S-ET23142" }
+aspiration = { v = "naturally aspirated", label = "INFERENCE", src = "S-GK" }
+transmission = { v = "manual", label = "FACT", src = "S-ET23142" }
+
+[features]
+processor = { v = "8065", label = "FACT", src = "S-EV, S-CAT" }
+banks = { v = "4 (256 KB, banks [0, 1, 8, 9]; the VID in bank 9)", label = "FACT", src = "S-ROM" }
+checksum = { v = "fails as supplied: the module's own loop (bank 0, 0:434A-0:43A4 in 22NA: 8:2000-FFFF, the data bank 2000-9FFF, 0:2000-FFFF, 9:2000-FEFF, compared with zero, 0:5051 called when not) sums to 0xF41C under the detected order, and to no zero under any other bank order. Modified after programming, or a read that differs from the chip: UNKNOWN which", label = "FACT", src = "S-ROM" }
+box_code = { v = "VID part field '2R23CA'", label = "FACT", src = "S-ROM" }
+cylinders = { v = "8 (a 5.0 V8)", label = "INFERENCE", src = "S-ET23142, S-GK" }
+ignition = { label = "UNKNOWN", src = "S-ROM", note = "UNKNOWN: not traced yet (added 2026-12-01)" }
+fuel_metering = { label = "UNKNOWN", src = "S-ROM" }
+dcl = { label = "UNKNOWN", src = "S-EV", note = "UNKNOWN: not traced yet (added 2026-12-01)" }
+duce = { label = "UNKNOWN", src = "S-EV", note = "UNKNOWN: not traced yet (added 2026-12-01)" }
+pats = { label = "UNKNOWN", src = "S-ROM", note = "UNKNOWN: not traced yet (added 2026-12-01)" }
+
+[catalogue]
+family = "EEC-V"
+row = 82
+section = "eecv"
+strategy_name = { v = "NGVB5 (VID 'NGVB5EZ.HEX')", label = "FACT", src = "S-ROM" }
+catch_codes = { v = "22CA", label = "FACT", src = "S-OWN01, S-ROM" }
+emulator_support = { v = "load and run: the walk by banks reaches the code (verdict ok); the image fails its own code checksum as supplied", label = "FACT", src = "S-ROM" }
+notes = [
+  "Added 2026-12-01 from an owner-supplied image [OWN01].",
+  "Bank 1 above 0xDFFF holds repeating 0xE0, 0xE1 ... values, not ROM (as a forum member found [ET23142]): a read of something other than the ROM there; outside the code checksum (bank 1 is summed to 0x9FFF only, as sailorbob notes).",
+]
+
+[profile]
+capabilities = []

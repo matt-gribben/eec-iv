@@ -27,10 +27,10 @@ assert len(set(header)) == ncol, "duplicate column names"
 assert header[:2] == ["key", "family"] and header[-1] == "sources", header
 
 keys = [r[0] for r in rows]
-assert len(keys) == 81, len(keys)
+assert len(keys) == 83, len(keys)
 assert len(set(keys)) == len(keys), "duplicate keys"
 fam = [r[1] for r in rows]
-assert fam.count("EEC-IV") == 57 and fam.count("EEC-V") == 24, (fam.count("EEC-IV"), fam.count("EEC-V"))
+assert fam.count("EEC-IV") == 57 and fam.count("EEC-V") == 26, (fam.count("EEC-IV"), fam.count("EEC-V"))
 for r in rows:
     k, f = r[0], r[1]
     assert re.fullmatch(r"v[34]-[0-9a-f]{16}", k), k
@@ -46,6 +46,6 @@ for r in rows:
 img = header.index("images")
 n4 = sum(len(r[img].split("; ")) for r in rows if r[1] == "EEC-IV")
 n5 = sum(len(r[img].split("; ")) for r in rows if r[1] == "EEC-V")
-assert (n4, n5) == (117, 77), (n4, n5)
+assert (n4, n5) == (117, 79), (n4, n5)
 
 print(f"ok: {len(rows)} rows x {ncol} columns, {len(label_cols)} label columns, images {n4} EEC-IV + {n5} EEC-V")
