@@ -1,0 +1,9 @@
+{"cmd":"load","path":"../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd":"find","code":"*[R9c+e7]*"}
+{"cmd":"find","code":"*[R96+81]*"}
+{"cmd":"find","code":"*[R94+1a]*"}
+{"cmd":"find","code":"*[R94+e9]*"}
+{"cmd":"find","code":"*[R94+8a]*"}
+{"cmd":"find","code":"*[R94+87]*"}
+{"cmd":"find","code":"*[R96+86]*"}
+{"cmd":"find","code":"*[R96+84]*"}

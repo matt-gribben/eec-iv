@@ -1,0 +1,5 @@
+{"cmd":"load","path":"../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd":"find","code":"cmpb  *,13"}
+{"cmd":"find","code":"cmpb  *,3"}
+{"cmd":"find","code":"cmpb  *,7"}
+{"cmd":"find","code":"*f02]*"}

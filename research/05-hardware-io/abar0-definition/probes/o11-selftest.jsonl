@@ -1,0 +1,207 @@
+{"cmd": "load", "path": "../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 20\nengine-temp 88\nwait 6\n", "max_seconds": 10}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [49, 129], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 129], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 129], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 129], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 129], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 129], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 129], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 129], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 129], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 129], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 129], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 129], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 129], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 129], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 129], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 129], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 129], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 129], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 129], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 129], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 129], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 129], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 129], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 129], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 129], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 129], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 129], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 129], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 129], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 129], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 129], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 129], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 129], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 129], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 129], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 129], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 129], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 129], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 129], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 129], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 129], "wait_s": 0.2}
+{"cmd": "routine", "text": "start\nwait 30\n", "max_seconds": 40}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [49, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "run", "seconds": 2}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51, 130], "wait_s": 0.2}
+{"cmd": "engine"}

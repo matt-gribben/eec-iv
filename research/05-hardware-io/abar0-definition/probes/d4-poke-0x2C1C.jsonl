@@ -1,0 +1,7 @@
+{"cmd": "load", "path": "../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 8\n", "max_seconds": 30}
+{"cmd": "poke_cal", "addr": "1:0x2C1C", "bytes": [16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 45, 44, 42, 40, 38, 38, 24, 24, 21, 21, 73, 73, 67, 63, 61, 48, 32, 32, 26, 26, 102, 101, 93, 86, 83, 64, 40, 40, 30, 31, 130, 129, 118, 110, 105, 80, 48, 48, 35, 36, 143, 141, 128, 135, 128, 96, 56, 56, 40, 41, 171, 170, 154, 143, 134, 112, 64, 64, 45, 46, 228, 226, 205, 188, 179, 128, 80, 80, 55, 56]}
+{"cmd": "engine", "hold": true, "rpm": 2000, "throttle": 20}
+{"cmd": "run", "seconds": 8}
+{"cmd": "engine"}

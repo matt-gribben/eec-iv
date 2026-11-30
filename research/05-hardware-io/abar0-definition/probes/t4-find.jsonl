@@ -1,0 +1,4 @@
+{"cmd":"load","path":"../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd":"find","code":"*R5a,*"}
+{"cmd":"find","code":"*,R5a"}
+{"cmd":"xrefs","addr":"0x005A","len":1}

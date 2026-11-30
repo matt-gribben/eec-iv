@@ -42,7 +42,7 @@ so `Rd` as a word is 0x010C, `R9b` 0x019A, `Rb7` 0x01B6 and so on.
 - FACT: HSI mask 0xFD (8:22E6-8:22E9; only HSI1 off), edge mode 0x20 (8:22E9: HSI5 rising only).
 - FACT: the HSI handler 1:6116 dispatches on the changed pins (R7d = (old ^ new) & mask): HSI6 -> 1:656A,
   HSI0 -> 1:67E9, HSI7 -> 1:662B, HSI2 -> 1:6B1C or 1:6B28 (by 1:30CD and 1:22B8), HSI5 rising -> time stamps
-  0x1406/0x1404, HSI3 -> 1:65B3.
+  0x1306/0x1304, HSI3 -> 1:65B3.
 - FACT: HSI0 (1:67E9): on the rising edge it starts A/D 6 (`ldb R4,6`), keeps the edge time, counts the PIP index
   Ra7 by 0x20 against [Rfa+4], and runs the MAF sample (1:6F59), fuel and spark (1:6969-1:6976); on the falling
   edge it measures the PIP duty ((high time << 6) / period - 0x80, 1:69AD-1:69C2) for the signature-PIP route.
@@ -74,7 +74,7 @@ so `Rd` as a word is 0x010C, `R9b` 0x019A, `Rb7` 0x01B6 and so on.
   The curve's Y / 8 runs -40 to 302 (°F, INFERENCE).
 - FACT: A/D 11, 14, 4 and 15 (0x0390, 0x0394, 0x0398, 0x039C) are taken over VCAL by the loop 8:5158 (count
   2 x 1:30F0 = 4) into 0x0392, 0x0396, 0x039A, 0x039E (8:5219: x 0x0A00 / VCAL, clamp 0x1400). §7.
-- FACT: A/D 7 (0x01B8) feeds the DUCE channel 7 directly: 0x146C = 0x8000 - (0.4 x word + 0x0CCC) (8:2D93-8:2DB2);
+- FACT: A/D 7 (0x01B8) feeds the DUCE channel 7 directly: 0x136C = 0x8000 - (0.4 x word + 0x0CCC) (8:2D93-8:2DB2);
   its role is UNKNOWN. A/D 10 (0x01C0, read at 8:3595, 8:36DA) and A/D 12 (0x01BE, 8:60C5): roles UNKNOWN.
 
 ## 5. MAF
@@ -91,7 +91,7 @@ so `Rd` as a word is 0x010C, `R9b` 0x019A, `Rb7` 0x01B6 and so on.
   and closed (0x00+n) once a cycle at idle (about 2.95 ms). INFERENCE: channel = cylinder - 1 (FTE1's layout).
 - FACT: DUCE: periods from the bank-8 table 8:E83A + 2n (rombank prefix, 1:64D3), widths from RAM 0x119C + 2n
   (1:64E3), written by 8:E8BF (duty word x period x 2 >> 16). Callers: DCO0 from the word 0x0104 (8:A254),
-  DCO1 0x0164 (8:6CC5), DCO2 0x144A (8:AB07), DCO3 0x1264 (8:E556), DCO7 0x146C (8:2DAB).
+  DCO1 0x0164 (8:6CC5), DCO2 0x134A (8:AB07), DCO3 0x1264 (8:E556), DCO7 0x136C (8:2DAB).
 - FACT: the idle air duty: 0x0104 = table 1:3550 byte x 256 x 1:263A (0x8000) >> 16 + 1:263C (0) (8:A092-8:A0C8):
   1:3550 is 10 columns by 6 rows; columns from the word curve 1:341E on the desired valve air 0x114C (0, 123, 573,
   1516, 3031, 4055, 4628, 4874, 5489, then 65535), rows from 1:33FE on 0x1190. INFERENCE: DCO0 is the idle air
@@ -120,7 +120,7 @@ so `Rd` as a word is 0x010C, `R9b` 0x019A, `Rb7` 0x01B6 and so on.
   3 s (run e3-scp before the change). `src/scp.rs` now reads register 0x53 as 0x70 (INFERENCE: the two strategies'
   probes; what each bit means is UNKNOWN). After it the probe passes once (resets 1).
 - FACT: PATS enable 1:2080 = 01 (8:700D; 00 sets the state to 1 and skips the machine, 8:2278 at boot).
-  State 0x095A (0-4), answer 0x095C, timer 0x1710. The query is message 0x24 (8:70E8 -> 1:8A9D), sent as
+  State 0x085A (0-4), answer 0x085C, timer 0x1610 (short-indexed offsets 0x80-0xFF are negative: [R8a+da] = 0x0880 - 0x26). The query is message 0x24 (8:70E8 -> 1:8A9D), sent as
   43 97 10 (run e3-scp: `wire` [67, 151, 16, 84]); 7F authorises (8:7068-8:7085, R68 bit 1 cleared); 00 in state 0
   or 3 immobilises (R68 bit 1 set, 8:70CF) with record 0x0A48 (P1260); 01 or 80 keeps the query going and, once the
   timer reaches 0x400, records 0x0A46 (U1451). RUTH's and CDAN4's design.
@@ -132,9 +132,69 @@ so `Rd` as a word is 0x010C, `R9b` 0x019A, `Rb7` 0x01B6 and so on.
 - FACT: the code table 1:5878, 166 OBD-II words from P0106 to P1121 (U1451 at 1:59BE, P1260 at 1:59C0); a record
   0x0900 + 2n holds entry n (8:76A2-8:76AB and 8:8142-8:814B: word at [record - 0x900 + 0x5878]). The reporter is
   called with the record address as two inline bytes (`call 8:768F` then `06 09` = 0x0906, 8:31DE).
+- The records, the scan link, the bus self-test and the KAM: `r-obd.md`. The definition: `r-definition.md`.
+  The gearbox: `r-transmission.md`.
 
-## 10. Open (in progress)
+## 10. Idle air and desired idle
 
-- Idle: EXIT runs on the BOB engine file and holds about 1400 rpm warm against its own desired idle byte 0x0280 =
-  0x2E (736 rpm at 16 rpm a count, 8:9A9A-8:9AA4), spark 26-28 degrees, desired valve air 0x07E2. Not yet traced.
-- Closed loop does not close at warm idle in 120 s (run e8-ego: HEGO 0.05 V lean, lambda 1.07); not yet traced.
+- FACT: the idle error is [0x0280] x 64 less the rpm word (8:9A9A-8:9AA4), so 0x0280 is the desired idle at
+  16 rpm a count: 0x2E (736 rpm) warm with the range unread (D), 0x2D (720) in Park (runs e7-des, i22-read); the
+  BOB's 730 rpm in neutral (S-WSM-BOB in the engine file).
+- FACT: the desired valve air 0x114C goes through table 1:3550 (§6) into the duty 0x0104; warm it sits about
+  0x07E2 (0.49 lb/min at 1/4096 lb/min, INFERENCE).
+- Experiment (e6-idlexp, x1-x3, i9, i15: a copy of the engine file with the idle valve at EXIT's own 1.34 lb/min
+  full flow, not kept): the plant's valve then passes what EXIT commands; the idle still sat near 1400 rpm, the
+  road-speed fault of §12 being present then.
+
+## 11. Dashboard roles
+
+- FACT (code): crank flag Rdd bit 7 (set 8:2A03 below 1:3B58, cleared 8:29EF), underspeed Rdd bit 2 (8:2A3F,
+  8:2A3B), the injector scheduler's crank pulse 0x029C while cranking (1:74A8): GUFB's layout of the same flags.
+- INFERENCE: cylinder sync R68 bit 4 (set with bit 6 on a CID match 1:65A9-1:65AF, cleared 1:65A2 / 1:6923,
+  tested by the sequential branch 1:73BD).
+- FACT (run i2-spark): the spark word 0x0110 (R11), 0.25 degree, against the plant's fired advance at three holds.
+- FACT (run i4-pw): the pulse is 2 x [0x110E] + [0x0298] ticks (2 x 617 + 146 = 1380 measured on HSO3); 0x110E and
+  0x1110 are the two banks' words, taken by the bank byte (1:749E-1:74A3).
+- INFERENCE: the lambda command per bank 0x1112 / 0x1114 (written 8:49EB, divides the fuel at 8:5445-8:5483),
+  0x8000 = 1.0: 0.79 after a 20 C start rising to 0.95 (run i7-lam), about 0.97 and trimming per bank warm.
+- INFERENCE (strong): Rcd bits 0-4 are J1979's fuel system status (8:92C4 copies them into the PID 03 byte,
+  8:770D into the freeze frame); bit 1 (status 2) is closed loop: 0x01 after a cold start, 0x02 warm (runs i16-rcd,
+  i21-vss).
+- INFERENCE: barometric pressure 0x0257, the working copy of the kept 0x0837 (default 1:31F0), 239 = 29.875 inHg
+  at 8 a count (run i10-bp; A9L's and FTE1's reference). No pressure sensor.
+- INFERENCE: load 0x01A4 = air per intake << 15 / 1:24BC (8:43CC-8:43DA): 0.16 at the plant's warm idle.
+- The readings match the plant within the test's limits (`emulator/tests/exit.rs`,
+  `exit_idles_warm_in_closed_loop_and_its_readings_follow_the_plant`; run i22-read).
+
+## 12. Road speed and the range sensor (with r-transmission.md)
+
+- FACT: the HSI handler counts a road-speed pulse for every capture taken while HSI5 reads high (1:616E-1:61A2),
+  whichever pin moved. The emulator's HSI pins rest high, so with nothing on HSI5 every PIP capture counted as road
+  speed: the speed byte 0x1313 rose with engine speed and above 1:3B3C = 150 (hysteresis 145) EXIT set R55 bit 6,
+  Re1 bit 6 (8:450F-8:456B) and the fuel-cut bit Rec bit 2 (1:6891-1:68A0): the surging idle with lambda 4 cuts of
+  the first runs and the cut in every hold above about 1500 rpm (runs i18-cut, i19-cut). INFERENCE: the conditioned
+  speed signal rests low and pulses high; the ledger holds it low (`bench.koeo_hsi_low`), a car standing still.
+- FACT: A/D 10 is the range sensor (six windows 1:3F76, code 0x1269: 0E P, 0C R, 0A N, 08 D, 04 2, 02 1; run
+  t5-range); unread it sits at 512 counts, D. The ledger holds it in Park (`plant.inputs.held`, 902 counts) until
+  the plant has a gearbox for EXIT. A/D 0 is the oil temperature (0x1434), HSI3 the transmission speed sensor.
+- With both: idle 1136 rpm warm in Park, closed loop on both banks, lambda 0.98-1.01 (run i21-vss).
+
+## 13. Open items for the owner
+
+- **The BOB engine file's idle and fuel placeholders against EXIT's own figures** (a shared file, not changed
+  here: the write scope is new definition files):
+  - idle valve full flow: the file's 2.38 lb/min is a PLACEHOLDER (the mean of four other engines); EXIT's table
+    1:3550 with its column curve 1:341E gives 1.34 lb/min at 91 % duty (§6, INFERENCE on the 1/4096 lb/min unit);
+  - injector flow: the file's 2.393 g/s is a PLACEHOLDER within 2.29-2.62 g/s; EXIT's run-time high slope R73
+    (0x0172) = 48627 x 2^-23 lb/s = 2.63 g/s at warm idle (8:5520-8:554C, from 1:2514 = 17390 and a manifold
+    term), and run i15-ratio found the plant 9 % leaner than EXIT's command with the file's figure (open loop).
+    EXIT's slope moves with manifold pressure (a regulator not referenced to the manifold, INFERENCE), which the
+    plant's injector model does not have;
+  - with the closed loop working (§12) the mixture is corrected, but the idle stays near 1140 rpm against the
+    module's 720-736: the file's closed-plate leak and friction placeholders are the remaining candidates.
+- **Generic mechanisms missing** (r-transmission.md §6, r-obd.md §3): a pin kind for the expander's output bits
+  (shift solenoids A-C, the warning lamp on R61 bit 1) and its input bits (the pump monitor on LSI A bit 6, the
+  solenoid monitors), expander inputs that follow an output driver inverted, and a gearbox-driven speed on an HSI
+  pin. Until then the gearbox's on-board tests (P0750, P0755, P0760, P0743, P1747) fail on the plant.
+- Phase profile: not traced (the GUFB-shaped flags of §11 are a start).
+

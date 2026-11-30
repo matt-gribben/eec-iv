@@ -1,0 +1,2 @@
+{"cmd":"load","path":"../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd":"census","plant":"engine","conditions":["engine-crank","engine-idle","engine-part","engine-purge","engine-wot","engine-decel","engine-cold"]}

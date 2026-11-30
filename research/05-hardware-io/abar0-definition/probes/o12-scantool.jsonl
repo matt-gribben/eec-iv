@@ -1,0 +1,10 @@
+{"cmd":"load","path":"../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd":"plant","plant":"engine"}
+{"cmd":"routine","text":"ambient 20\nengine-temp 88\nstart\nwait 15\n","max_seconds":30}
+{"cmd":"scan_links"}
+{"cmd":"scan_connect","link":"scp"}
+{"cmd":"scan_live","pids":[5,12,13,16,17,4]}
+{"cmd":"scan_codes"}
+{"cmd":"scan_codes","class":"pending"}
+{"cmd":"scan_freeze"}
+{"cmd":"engine"}

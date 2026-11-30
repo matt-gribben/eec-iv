@@ -1,0 +1,7 @@
+{"cmd":"load","path":"../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd":"plant","plant":"engine"}
+{"cmd":"routine","text":"ambient 20\nengine-temp 88\nwait 6\n","max_seconds":10}
+{"cmd":"scan_connect","link":"scp"}
+{"cmd":"scan_self_test","test":"koeo"}
+{"cmd":"scan_clear"}
+{"cmd":"stored_codes"}

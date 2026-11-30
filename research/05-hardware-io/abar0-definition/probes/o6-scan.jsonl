@@ -1,0 +1,31 @@
+{"cmd": "load", "path": "../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 20\nengine-temp 88\nstart\nwait 15\n", "max_seconds": 30}
+{"cmd": "scp_request", "functional": 106, "listen": [107], "data": [1, 0], "wait_s": 1.0}
+{"cmd": "scp_request", "functional": 106, "listen": [107], "data": [1, 32], "wait_s": 1.0}
+{"cmd": "scp_request", "functional": 106, "listen": [107], "data": [1, 64], "wait_s": 1.0}
+{"cmd": "scp_request", "functional": 106, "listen": [107], "data": [1, 1], "wait_s": 1.0}
+{"cmd": "scp_request", "functional": 106, "listen": [107], "data": [1, 4], "wait_s": 1.0}
+{"cmd": "scp_request", "functional": 106, "listen": [107], "data": [1, 5], "wait_s": 1.0}
+{"cmd": "scp_request", "functional": 106, "listen": [107], "data": [1, 12], "wait_s": 1.0}
+{"cmd": "scp_request", "functional": 106, "listen": [107], "data": [1, 13], "wait_s": 1.0}
+{"cmd": "scp_request", "functional": 106, "listen": [107], "data": [1, 16], "wait_s": 1.0}
+{"cmd": "scp_request", "functional": 106, "listen": [107], "data": [1, 17], "wait_s": 1.0}
+{"cmd": "scp_request", "functional": 106, "listen": [107], "data": [1, 11], "wait_s": 1.0}
+{"cmd": "scp_request", "functional": 106, "listen": [107], "data": [2, 0, 0], "wait_s": 1.0}
+{"cmd": "scp_request", "functional": 106, "listen": [107], "data": [2, 2, 0], "wait_s": 1.0}
+{"cmd": "scp_request", "functional": 106, "listen": [107], "data": [3], "wait_s": 1.0}
+{"cmd": "scp_request", "functional": 106, "listen": [107], "data": [7], "wait_s": 1.0}
+{"cmd": "scp_request", "functional": 106, "listen": [107], "data": [9, 0], "wait_s": 1.0}
+{"cmd": "scp_request", "functional": 106, "listen": [107], "data": [6, 0], "wait_s": 1.0}
+{"cmd": "scp_request", "functional": 106, "listen": [107], "data": [5, 0, 0], "wait_s": 1.0}
+{"cmd": "scp_request", "functional": 106, "listen": [107], "data": [8, 0], "wait_s": 1.0}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [19], "wait_s": 1.0}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [49, 129], "wait_s": 1.0}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [51], "wait_s": 1.0}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [34, 17, 0], "wait_s": 1.0}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [63], "wait_s": 1.0}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [16], "wait_s": 1.0}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [20], "wait_s": 1.0}
+{"cmd": "scp_request", "physical": 16, "source": 245, "data": [33, 0], "wait_s": 1.0}
+{"cmd": "scp_frames", "last": 6}

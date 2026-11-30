@@ -1,0 +1,27 @@
+{"cmd":"load","path":"../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd":"plant","plant":"engine"}
+{"cmd":"engine","cam_open":true}
+{"cmd":"routine","text":"ambient 20\nengine-temp 88\nstart\nwait 40\n","max_seconds":60}
+{"cmd":"read","addr":"0x0938","len":2}
+{"cmd":"read","addr":"0x0829","len":1}
+{"cmd":"read","addr":"0x0866","len":1}
+{"cmd":"read","addr":"0x0A4C","len":1}
+{"cmd":"read","addr":"0x0818","len":10}
+{"cmd":"read","addr":"0x0061","len":1}
+{"cmd":"stored_codes"}
+{"cmd":"scp_request","functional":106,"listen":[107],"data":[3],"wait_s":1.0}
+{"cmd":"routine","text":"stop\nwait 3\nkey off\nwait 3\nkey on\nwait 3\n","max_seconds":30}
+{"cmd":"read","addr":"0x0938","len":2}
+{"cmd":"read","addr":"0x0058","len":1}
+{"cmd":"read","addr":"0x0829","len":1}
+{"cmd":"routine","text":"start\nwait 60\n","max_seconds":90}
+{"cmd":"read","addr":"0x0938","len":2}
+{"cmd":"read","addr":"0x0818","len":10}
+{"cmd":"read","addr":"0x0061","len":1}
+{"cmd":"stored_codes"}
+{"cmd":"scp_request","functional":106,"listen":[107],"data":[3],"wait_s":1.0}
+{"cmd":"scp_request","functional":106,"listen":[107],"data":[1,1],"wait_s":1.0}
+{"cmd":"scp_request","physical":16,"source":245,"data":[19],"wait_s":1.0}
+{"cmd":"routine","text":"stop\nwait 3\nkey off\nwait 3\nkey on\nwait 3\n","max_seconds":30}
+{"cmd":"read","addr":"0x0938","len":2}
+{"cmd":"stored_codes"}
