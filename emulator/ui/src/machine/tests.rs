@@ -3062,3 +3062,46 @@ fn ruth_authoring_runs_a_census_copy_and_opens_its_draft() {
     assert_eq!(m.session().draft().map(|d| d.source.clone()), m.ledger.as_ref().map(|l| l.source.clone()));
     m.authoring_command(SessionCommand::DraftDiscard).unwrap();
 }
+
+/// HX3 proof: on T4J1, a table the run read, removed from the draft's text and typed back in with
+/// the Authoring window's preview on, leaves and rejoins the Hex window's tree, the region map
+/// that colours the hex view, and the definition Instruments shows, with no reload. The draft is
+/// only changed in memory; nothing is written.
+#[test]
+fn typing_an_entry_shows_a_t4j1_table_in_tree_colours_and_instruments() {
+    use eec_emu::session::Value;
+    let path = corpus().join("CZAW0-e708e5b1/roms/T4J1.BIN");
+    if !path.is_file() {
+        return;
+    }
+    let mut m = crate::test_library::machine();
+    m.load(Rom::from_path(path).unwrap()).unwrap();
+    m.run(3 * m.states_per_second(), u64::MAX, || false);
+    let ledger = m.ledger.clone().expect("T4J1's ledger");
+    let t = ledger.tables.iter().find(|t| m.cursor().get(t.def.addr).is_some()).expect("a defined table the run read");
+    let (addr, entry) = (t.def.addr, format!("table.{}", t.id));
+    m.authoring_command(SessionCommand::DraftOpen { path: None }).unwrap();
+    let full = m.session().draft().unwrap().text();
+    let at = full.find(&format!("[{entry}]")).unwrap();
+    let end = at + full[at..].find("\n\n").unwrap() + 2;
+    let without = format!("{}{}", &full[..at], &full[end..]);
+    let shown = |m: &Machine| {
+        let map = m.session().region_map().unwrap();
+        let tree = m.naming_ledger().map(|l| crate::hexmodel::ledger_rows(l, &map, m.cpu().unwrap())).unwrap_or_default();
+        let colour = map.at(addr as eec_emu::program::Loc).and_then(|r| r.entry.clone()).as_deref() == Some(entry.as_str());
+        (tree.iter().any(|r| r.entry == entry), colour, m.definition.as_ref().is_some_and(|d| d.table_at(addr).is_some()))
+    };
+    assert_eq!(shown(&m), (true, true, true), "as loaded");
+    let v = m.authoring_command(SessionCommand::DraftPreview { on: true }).unwrap();
+    assert_eq!(v.get("applies"), Some(&Value::Bool(true)), "{v:?}");
+    m.authoring_command(SessionCommand::DraftText { text: without.clone() }).unwrap();
+    assert_eq!(shown(&m), (false, false, false), "the text without the entry");
+    m.authoring_command(SessionCommand::DraftText { text: full }).unwrap();
+    assert_eq!(shown(&m), (true, true, true), "typed back: tree, colours and Instruments");
+    assert!(m.session().draft().unwrap().changes().is_empty());
+    // The preview off with the entry still gone from the draft: the verified ledger names it.
+    m.authoring_command(SessionCommand::DraftText { text: without }).unwrap();
+    m.authoring_command(SessionCommand::DraftPreview { on: false }).unwrap();
+    assert_eq!(shown(&m), (true, true, true), "the preview off");
+    m.authoring_command(SessionCommand::DraftDiscard).unwrap();
+}

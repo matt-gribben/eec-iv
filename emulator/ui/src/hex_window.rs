@@ -5,7 +5,11 @@
 //! Inspector (the byte read every way, and the debugger's watchpoints, one on the selection),
 //! Definition (the ledger tree with live values), Bookmarks (the strategy's notes), Data (the
 //! image's checksum, read heat and the bytes read that nothing defines, entropy, classes and heat
-//! over the segment, the histogram) and Find (bytes, numbers, text and instructions).
+//! over the segment, the histogram), Find (bytes, numbers, text and instructions) and View (the
+//! selection as a table, a curve or words, with a table's column count guessed, HX3).
+//!
+//! The tree and the colours follow the ledger that names the image: the verified one, or the
+//! Authoring window's draft while its preview is on (`Session::naming_ledger`).
 //!
 //! Everything it shows comes from the session (`Session::region_map`, `image_checksum`,
 //! `find_matches`, `read_heat`, the notes and the debugger) and `hexmodel.rs`; every change goes
@@ -41,7 +45,13 @@ const MAP_EVERY: Duration = Duration::from_secs(1);
 /// The overview strip's width, px.
 pub const STRIP_W: f32 = 14.0;
 /// The side tabs, in order.
-pub const TABS: [&str; 5] = ["Inspector", "Definition", "Bookmarks", "Data", "Find"];
+pub const TABS: [&str; 6] = ["Inspector", "Definition", "Bookmarks", "Data", "Find", "View"];
+/// The View tab's kinds, in order.
+pub const VIEW_KINDS: [&str; 3] = ["Table", "Curve", "Words"];
+/// The most bytes the View tab shows.
+const VIEW_MAX: u32 = 1024;
+/// The View tab's widest table.
+const VIEW_MAX_COLS: i32 = 64;
 
 /// What a frame needs, copied out of the machine so drawing does not hold the app.
 struct Frame {
@@ -56,6 +66,17 @@ struct Frame {
     watches: Vec<(String, Option<u8>, u16)>,
     /// The Data tab's view, worked out only while it shows.
     data: Option<DataView>,
+    /// The View tab's bytes and column guess, worked out only while it shows.
+    view: Option<ViewData>,
+}
+
+/// What the View tab shows of the selection.
+struct ViewData {
+    /// The selection's first location, and its bytes (at most [`VIEW_MAX`]).
+    lo: Loc,
+    bytes: Vec<u8>,
+    /// The column count for a table, and where it came from.
+    guess: Option<(Option<u16>, eec_emu::visual::From)>,
 }
 
 /// What the Data tab shows.
@@ -91,8 +112,9 @@ pub struct HexWindow {
     decode: Decode,
     tab: usize,
     watch_on: WatchOn,
-    /// The region map, rebuilt every [`MAP_EVERY`] and at a new image.
-    map: Option<(RegionMap, Instant, String)>,
+    /// The region map, rebuilt every [`MAP_EVERY`], at a new image and when what names the
+    /// image changes (the session's naming generation).
+    map: Option<(RegionMap, Instant, String, u64)>,
     notes_path: Option<PathBuf>,
     /// The strategy the notes were loaded for.
     notes_key: Option<String>,
@@ -110,6 +132,12 @@ pub struct HexWindow {
     found_more: bool,
     /// A message under the find fields, and whether it is an error.
     find_note: Option<(String, bool)>,
+    /// View tab: the kind (an index into [`VIEW_KINDS`]), signed cells (X for a curve), word
+    /// pairs, and the column count chosen (`None`: the guess).
+    view_kind: usize,
+    view_signed: bool,
+    view_word: bool,
+    view_cols: Option<u16>,
     _refresh: Task<()>,
 }
 
@@ -172,6 +200,10 @@ impl HexWindow {
             found: Vec::new(),
             found_more: false,
             find_note: None,
+            view_kind: 0,
+            view_signed: false,
+            view_word: false,
+            view_cols: None,
             _refresh: refresh,
         }
     }
@@ -255,17 +287,17 @@ impl HexWindow {
     /// Reads what this frame shows from the app.
     fn read(&mut self, cx: &mut Context<Self>) -> Option<()> {
         let app = self.app.upgrade()?;
-        let key = {
+        let (key, naming) = {
             let s = app.read(cx).machine.session();
             s.cpu()?;
-            s.strategy_key_text()
+            (s.strategy_key_text(), s.naming_generation())
         };
-        let stale = self.map.as_ref().is_none_or(|(_, at, k)| *k != key || at.elapsed() >= MAP_EVERY);
+        let stale = self.map.as_ref().is_none_or(|(_, at, k, g)| *k != key || *g != naming || at.elapsed() >= MAP_EVERY);
         if stale {
-            let fresh = self.map.as_ref().is_none_or(|(_, _, k)| *k != key);
+            let fresh = self.map.as_ref().is_none_or(|(_, _, k, _)| *k != key);
             let map = app.read(cx).machine.session().region_map().ok()?;
             let start = fresh.then(|| hexmodel::start_loc(&map));
-            self.map = Some((map, Instant::now(), key.clone()));
+            self.map = Some((map, Instant::now(), key.clone(), naming));
             if let Some(at) = start {
                 self.reveal(at, at);
             }
@@ -285,7 +317,7 @@ impl HexWindow {
         let bytes = datainfo::bytes(&cpu.bus, banked, lo, hi);
         let (w, align) = if self.follow { hexmodel::follow(map, self.sel.cursor) } else { (hexmodel::DEFAULT_WIDTH, lo) };
         let rows = HexRows::new(lo, hi, w, align);
-        let tree = m.ledger.as_deref().map(|l| hexmodel::ledger_rows(l, map, cpu)).unwrap_or_default();
+        let tree = m.naming_ledger().map(|l| hexmodel::ledger_rows(l, map, cpu)).unwrap_or_default();
         let a = self.sel.cursor;
         let (b, b1) = (regions::byte(&cpu.bus, banked, a), regions::byte(&cpu.bus, banked, a + 1));
         let word = u16::from_le_bytes([b, b1]);
@@ -338,7 +370,14 @@ impl HexWindow {
                 undefined: ranges.into_iter().filter(|r| r.entry.is_none() && (r.kind.is_calibration() || matches!(r.kind, RegionKind::Data | RegionKind::Fill))).take(400).collect(),
             }
         });
-        self.frame = Some(Frame { bytes, rows, tree, inspector, heat: strip_heat, watches, data });
+        let view = (self.tab == 5).then(|| {
+            let (sl, sh) = (self.sel.lo(), self.sel.hi());
+            let sh = sh.min(sl + VIEW_MAX - 1);
+            let bytes = datainfo::bytes(&cpu.bus, banked, sl, sh);
+            let guess = (self.view_kind == 0).then(|| s.column_guess(map.addr(sl), &bytes, self.view_signed).map_or((None, eec_emu::visual::From::Flat), |g| (g.cols, g.from)));
+            ViewData { lo: sl, bytes, guess }
+        });
+        self.frame = Some(Frame { bytes, rows, tree, inspector, heat: strip_heat, watches, data, view });
         Some(())
     }
 
@@ -784,6 +823,133 @@ impl HexWindow {
         body
     }
 
+    /// The View tab: the selection as a table (cells coloured low to high, the column count
+    /// guessed or chosen), a curve of byte or word pairs, or words.
+    fn render_view(&self, mut body: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
+        let t = theme::tok();
+        let (muted, c) = (t.c.muted, t.c);
+        let (Some(v), Some(map)) = (self.frame.as_ref().and_then(|f| f.view.as_ref()), self.region_map()) else { return body };
+        body = body.child(
+            h_flex()
+                .gap_2()
+                .child(theme::segmented(
+                    "hexv-kind",
+                    VIEW_KINDS.iter().map(|k| theme::Segment::new(*k).about(glossary::text(&format!("hexv.{k}")))).collect(),
+                    Some(self.view_kind),
+                    true,
+                    52.0,
+                    cx.listener(|this, ix: &usize, _, cx| {
+                        this.view_kind = *ix;
+                        cx.notify();
+                    }),
+                ))
+                .child(theme::tipped(
+                    "hexv-signed-tip",
+                    Checkbox::new("hexv-signed").xsmall().tab_stop(false).label("Signed").checked(self.view_signed).on_click(cx.listener(|this, b: &bool, _, cx| {
+                        this.view_signed = *b;
+                        cx.notify();
+                    })),
+                    theme::gloss("hexv.Signed"),
+                )),
+        );
+        if v.bytes.len() < 2 {
+            return body.child(div().text_color(muted).child("Select two or more bytes"));
+        }
+        let signed = self.view_signed;
+        match self.view_kind {
+            0 => {
+                let guessed = v.guess.and_then(|g| g.0);
+                let cols = self.view_cols.or(guessed).unwrap_or(hexmodel::DEFAULT_WIDTH).max(1);
+                let said = match v.guess {
+                    Some((Some(g), from)) => format!("{g} from the {}", from.name()),
+                    _ => "Every width fits".to_string(),
+                };
+                fn step(d: i32) -> impl Fn(&mut HexWindow, &ClickEvent, &mut Window, &mut Context<HexWindow>) {
+                    move |this, _, _, cx| {
+                        let guessed = this.frame.as_ref().and_then(|f| f.view.as_ref()).and_then(|v| v.guess).and_then(|g| g.0);
+                        let now = this.view_cols.or(guessed).unwrap_or(hexmodel::DEFAULT_WIDTH) as i32;
+                        this.view_cols = Some((now + d).clamp(1, VIEW_MAX_COLS) as u16);
+                        cx.notify();
+                    }
+                }
+                body = body.child(
+                    h_flex()
+                        .gap_2()
+                        .child(div().text_color(muted).child("Columns"))
+                        .child(Button::new("hexv-less").xsmall().label("-").tab_stop(false).on_click(cx.listener(step(-1))))
+                        .child(div().font_family(theme::mono()).child(cols.to_string()))
+                        .child(Button::new("hexv-more").xsmall().label("+").tab_stop(false).on_click(cx.listener(step(1))))
+                        .child(theme::tipped(
+                            "hexv-guess-tip",
+                            Button::new("hexv-guess").xsmall().label("Guess").tab_stop(false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.view_cols = None;
+                                cx.notify();
+                            })),
+                            theme::gloss("hexv.Guess"),
+                        ))
+                        .child(div().text_color(muted).whitespace_nowrap().child(said)),
+                );
+                let rows = eec_emu::visual::as_table(&v.bytes, cols, signed);
+                let (lo_v, hi_v) = rows.iter().flatten().fold((i64::MAX, i64::MIN), |(a, b), &x| (a.min(x), b.max(x)));
+                let span = (hi_v - lo_v).max(1) as f64;
+                let mut grid = v_flex().gap(px(1.)).font_family(theme::mono()).text_size(px(t.t_note));
+                for (r, row) in rows.iter().enumerate() {
+                    let mut line = h_flex().gap(px(1.));
+                    for (k, x) in row.iter().enumerate() {
+                        let at = v.lo + (r * cols as usize + k) as Loc;
+                        let tip = format!("{}  row {r}, column {k}", hexmodel::short(map, at));
+                        line = line.child(div().id(("hexv-cell", at as usize)).w(px(28.)).flex_none().text_right().px(px(2.)).bg(t.heat((*x - lo_v) as f64 / span)).text_color(c.text).child(x.to_string()).tooltip(theme::tip(tip)));
+                    }
+                    grid = grid.child(line);
+                }
+                body = body.child(div().id("hexv-grid").overflow_x_scroll().child(grid));
+            }
+            1 => {
+                let pairs = eec_emu::visual::as_pairs(&v.bytes, self.view_word, signed, false);
+                body = body.child(theme::tipped(
+                    "hexv-word-tip",
+                    Checkbox::new("hexv-word").xsmall().tab_stop(false).label("Word pairs").checked(self.view_word).on_click(cx.listener(|this, b: &bool, _, cx| {
+                        this.view_word = *b;
+                        cx.notify();
+                    })),
+                    theme::gloss("hexv.Word pairs"),
+                ));
+                if pairs.is_empty() {
+                    return body.child(div().text_color(muted).child("Select a whole pair"));
+                }
+                let range = |v: &mut dyn Iterator<Item = f64>| v.fold((f64::MAX, f64::MIN), |(a, b), x| (a.min(x), b.max(x)));
+                let (x0, x1) = range(&mut pairs.iter().map(|p| p.0 as f64));
+                let (y0, y1) = range(&mut pairs.iter().map(|p| p.1 as f64));
+                let mark: Hsla = c.accent.into();
+                let pts: Vec<(f32, f32)> = pairs.iter().map(|&(x, y)| (((x as f64 - x0) / (x1 - x0).max(1.0)) as f32, ((y as f64 - y0) / (y1 - y0).max(1.0)) as f32)).collect();
+                let plot = canvas(
+                    |_, _, _| {},
+                    move |b, _, window, _| {
+                        for (x, y) in &pts {
+                            let px_ = b.origin.x + b.size.width * *x;
+                            let py_ = b.origin.y + b.size.height * (1.0 - *y);
+                            window.paint_quad(fill(Bounds { origin: point(px_ - px(2.), py_ - px(2.)), size: size(px(4.), px(4.)) }, mark));
+                        }
+                    },
+                )
+                .size_full();
+                body = body.child(theme::sunken(div().h(px(120.)).w_full().p_1().child(plot)));
+                let w = if self.view_word { 4 } else { 2 };
+                for (i, (x, y)) in pairs.iter().enumerate().take(64) {
+                    let at = v.lo + (i * w) as Loc;
+                    body = body.child(h_flex().gap_3().font_family(theme::mono()).child(div().w(px(56.)).text_color(muted).child(hexmodel::short(map, at))).child(div().w(px(70.)).child(format!("X {x}"))).child(div().child(format!("Y {y}"))));
+                }
+            }
+            _ => {
+                for (i, w) in eec_emu::visual::as_words(&v.bytes, signed).iter().enumerate().take(256) {
+                    let at = v.lo + (2 * i) as Loc;
+                    body = body.child(h_flex().gap_3().font_family(theme::mono()).child(div().w(px(56.)).text_color(muted).child(hexmodel::short(map, at))).child(div().child(w.to_string())));
+                }
+            }
+        }
+        body
+    }
+
     fn render_side(&mut self, cx: &mut Context<Self>) -> Div {
         let t = theme::tok();
         let muted = t.c.muted;
@@ -874,7 +1040,8 @@ impl HexWindow {
                 }
             }
             3 => body = self.render_data(body, cx),
-            _ => body = self.render_find(body, cx),
+            4 => body = self.render_find(body, cx),
+            _ => body = self.render_view(body, cx),
         }
         v_flex().w(px(340.)).flex_none().h_full().border_l_1().border_color(theme::border()).child(h_flex().px_2().bg(t.c.surface).child(tabs)).child(body)
     }

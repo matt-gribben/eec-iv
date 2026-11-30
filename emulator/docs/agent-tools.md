@@ -47,8 +47,10 @@ ROM=../research/09-calibrations/GUFB/roms/A9L.bin
 | Which tables and curves does the strategy read, under which conditions? Which are gated? | `census` | [defining a strategy](../bench/README.md#defining-a-strategy-census-probe-sweep-axis) |
 | What are a table's row and column axes, in units? | `axis` (on a table the run has read) | same section |
 | Does this cell or input move that output, and by how much? What is its scale? | `probe` (A/B from one state), `sweep` (an A/D channel stepped, fitted to a line) | same section; [recipe](../bench/README.md#does-a-table-cell-move-an-output-a-probe) |
+| What do these bytes look like as a table, a curve or words? How many columns has this table? | `view_as` (the column count from the run, the code or the bytes, with where it came from) | [live definitions and view as](../bench/README.md#live-definitions-and-view-as-draft_text-draft_preview-view_as) |
 | Write what I found into the ledger, with its evidence | `draft_open`, `define_lookup`, `define`, `set_label`, `attach_evidence` (`measured: true`), `draft_diff`, `draft_write` | [writing the ledger](../bench/README.md#writing-the-ledger-draft-define-evidence-reverify) |
 | Is the ledger still true of its image? | `reverify` | same section |
+| Edit the whole ledger as text and see the image named by it at once | `draft_text` (the draft becomes the text; problems with their lines), `draft_preview` (the draft names the image's regions, lookups and definition) | [live definitions and view as](../bench/README.md#live-definitions-and-view-as-draft_text-draft_preview-view_as) |
 | How does the strategy behave on an engine and car? | `plant`, `engine`, `plant_files`, `routine`, `readings`, `codes`, `stored_codes`, `phase` | [plant](../bench/README.md#plant), [engine](../bench/README.md#engine), [routine](../bench/README.md#routine) |
 | Its self-test and codes the way a technician reads them | `scan_*` (OBD/SCP strategies), `dcl_*` (DCL strategies), routines `koeo`/`koer` (STO strategies) | [scan](../bench/README.md#scan_links-scan_state-scan_connect-scan_disconnect-scan_live-scan_codes-scan_clear-scan_freeze-scan_self_test-scan_stop), [DCL](../bench/README.md#dcl_attach-dcl_detach-dcl_handshake-dcl_send-dcl_command-dcl_baud-dcl_pids-dcl_faults-dcl_koeo-dcl_frames) |
 | A strategy nobody has defined yet | `ledger_write` (a base ledger from the image), then the census loop below | [recipe](../bench/README.md#a-base-ledger-for-an-unknown-strategy) |
@@ -96,6 +98,25 @@ ROM=../research/09-calibrations/GUFB/roms/A9L.bin
 5. **Check and write.** `draft_diff`, then `draft_write`, then `reverify` (it replays every
    evidence log against the reference image).
 
+Before step 4, `view_as` on an undefined range shows it as a table (`as: "table"`), a curve
+(`as: "curve"`, byte or word pairs) or words, and guesses a table's column count. Read `guess.from`:
+`run` (the count the strategy passed when it read the table) and `code` (a lookup call's constant
+count with this table's address, or the row stride of code that indexes the table directly) are
+evidence to cite in the entry's `src`; `bytes` (the width whose rows line up best) is only a
+hint (from the bytes alone it is wrong on 4 of GUFB's 24 tables, and on 6 of the 23 RUTH
+tables neither the run nor the code decides), and `flat` means every width fits (all
+cells equal). Never define a table from a `bytes` guess alone; confirm it with `census` or `axis`.
+
+To edit many entries at once, or an entry the define commands do not cover, `draft_text` takes the
+whole ledger text: the draft becomes it (sections that did not change keep their bytes), and the
+response lists every problem with its line. With `draft_preview` on, the draft (as it last
+loaded) names the image in place of the verified ledger: `regions`, `inspect`, `lookups`,
+`undefined`, `definition` and `lookup_details` answer from it at once, with no reload, so you can
+check that a new entry covers the bytes and lookups you meant before writing. Gating (the
+capabilities, the profile, the calibration editor's fields) stays with the verified ledger, and a
+draft of another strategy previews nothing (`applies: false`). The Authoring window's Text mode
+and Preview checkbox are the same commands.
+
 ### 3.3 Find what nobody has defined yet
 
 `track_reads` on, run a `routine` (or `census` with `heat: true`), then `read_heat`: the read
@@ -118,6 +139,8 @@ already is.
   it. The draft enforces this for FACT labels.
 - **Write only what you mean to.** The draft writes only the ledger file it was opened on and
   its `evidence/` logs. In tests, work on a temporary copy, never the repository's ledgers.
+  `draft_text` and `draft_preview` change only the draft in memory; nothing reaches the file
+  before `draft_write`.
 - **General-purpose.** Nothing in production code may name a ROM or strategy; findings go into
   ledgers, engine and vehicle files, and research notes.
 
@@ -135,6 +158,8 @@ already is.
   strategy to follow it (filters lag); a ratio test wants an input the value is proportional to.
 - **Not run is not absent.** A routine the run never executed shows no lookups and no coverage.
   The census's gated rows and `coverage` with `details` list what a run did not reach.
+- **A preview is not a verification.** What `draft_preview` names comes from a draft nobody
+  has checked against the image; it never gates a feature, and `reverify` is still the check.
 - **Coverage, read heat and last writers are counted since the load** (a `restore` does not
   take them back). Reload for a clean count.
 - **Debugger cost:** a watchpoint costs about 10-15 % of run speed, read heat about 5-8 %, and

@@ -104,6 +104,11 @@ pub struct Machine {
     /// Named tables for the loaded image: the verified ledger's definition, unless the ledger
     /// withholds it from this image.
     pub definition: Option<Definition>,
+    /// The verified definition (as `definition` is at load), kept while the Authoring window's
+    /// preview names the image from its draft (HX3).
+    verified_definition: Option<Definition>,
+    /// The session's naming generation `definition` follows ([`Machine::sync_naming`]).
+    naming_seen: Option<u64>,
     /// The verified ledger withholds its definition from the loaded image (F14,
     /// `StrategyLedger::withholds_definition`): the tables read raw and the identity card's
     /// Definition row is off.
@@ -157,6 +162,8 @@ impl Default for Machine {
             loads: 0,
             plant_offer: None,
             definition: None,
+            verified_definition: None,
+            naming_seen: None,
             definition_withheld: false,
             baseline: [0; 256],
             registry: Registry::empty(),
@@ -314,22 +321,13 @@ impl Machine {
         // ledger withholds its definition from (F14), as the session decides it.
         self.definition_withheld = self.ledger.as_ref().is_some_and(|l| l.withholds_definition(&rom.image, &id.calibration.to_string()));
         self.definition = match &self.ledger {
-            Some(l) if l.definition.is_some() && !self.definition_withheld => DefinitionMatch::from_ledger_match(&LedgerMatch::Verified(l.clone())).verified(),
+            Some(l) if l.definition.is_some() && !self.definition_withheld => DefinitionMatch::from_ledger_match(&LedgerMatch::Verified(l.clone())).verified().map(display_units),
             _ => None,
         };
-        // Units as the UI writes them ("°BTDC").
-        if let Some(d) = self.definition.as_mut() {
-            use crate::instruments::display_unit;
-            for t in &mut d.tables {
-                t.unit = display_unit(&t.unit);
-                t.rows.unit = display_unit(&t.rows.unit);
-                t.cols.unit = display_unit(&t.cols.unit);
-            }
-            for f in &mut d.functions {
-                f.x_unit = display_unit(&f.x_unit);
-                f.y_unit = display_unit(&f.y_unit);
-            }
-        }
+        self.verified_definition = self.definition.clone();
+        // A draft kept across the load still previews an image of its strategy.
+        self.naming_seen = None;
+        self.sync_naming();
         self.loaded = Some(Loaded { rom });
         self.loads += 1;
         self.plant_offer = self.session.plant_file_offer();
@@ -606,12 +604,13 @@ impl Machine {
     }
 
     /// Everything known about the `kind` lookup at `addr`, as Markdown to define it from: the
-    /// session's `lookup_details` bundle ([`eec_emu::details`]), built from the verified ledger
-    /// (not the display units of [`Machine::definition`]), without its table and curve entries
-    /// when it withholds its definition from this ROM.
+    /// session's `lookup_details` bundle ([`eec_emu::details`]), built from the ledger that names
+    /// the image (the verified one, or the draft while its preview applies; not the display
+    /// units of [`Machine::definition`]), without its table and curve entries when the verified
+    /// ledger withholds its definition from this ROM and no preview names it.
     pub fn lookup_details(&self, kind: LookupKind, addr: u16) -> Result<String, String> {
         let (Some(Loaded { rom }), Some(rt), Some(code), Some(identity)) = (self.loaded.as_ref(), self.session.runtime(), self.session.code_map(), self.session.identity()) else { return Err("No ROM".into()) };
-        let scope = details::Scope { cpu: &rt.cpu, cursor: &rt.cursor, code, identity, ledger: self.ledger.as_deref(), definition_withheld: self.definition_withheld, image: &rom.name, prog: None, bank: None };
+        let scope = details::Scope { cpu: &rt.cpu, cursor: &rt.cursor, code, identity, ledger: self.session.naming_ledger(), definition_withheld: self.session.naming_withheld(), image: &rom.name, prog: None, bank: None };
         details::details(&scope, addr, Some(kind)).map(|d| d.text())
     }
 
@@ -1289,11 +1288,46 @@ impl Machine {
         use SessionCommand as C;
         if !matches!(
             cmd,
-            C::DraftOpen { .. } | C::Draft { .. } | C::Define { .. } | C::DefineLookup { .. } | C::SetLabel { .. } | C::AttachEvidence { .. } | C::DropEntry { .. } | C::DraftDiff | C::DraftWrite { .. } | C::DraftDiscard
+            C::DraftOpen { .. }
+                | C::Draft { .. }
+                | C::Define { .. }
+                | C::DefineLookup { .. }
+                | C::SetLabel { .. }
+                | C::AttachEvidence { .. }
+                | C::DropEntry { .. }
+                | C::DraftDiff
+                | C::DraftWrite { .. }
+                | C::DraftDiscard
+                | C::DraftText { .. }
+                | C::DraftPreview { .. }
         ) {
             return Err("not a draft command".into());
         }
-        self.session.execute(cmd)
+        let r = self.session.execute(cmd);
+        self.sync_naming();
+        r
+    }
+
+    /// The ledger that names the image's tables, curves and regions (the Hex window's tree and
+    /// colours): the Authoring window's draft while its preview applies, else the verified one
+    /// ([`Session::naming_ledger`]).
+    pub fn naming_ledger(&self) -> Option<&eec_emu::ledger::StrategyLedger> {
+        self.session.naming_ledger()
+    }
+
+    /// Makes [`Machine::definition`] (Instruments' tables and curves) follow the session's
+    /// naming: the draft's preview definition while it applies, else the verified one. Gating
+    /// (the profile, the capabilities) stays with the verified ledger.
+    pub fn sync_naming(&mut self) {
+        let g = self.session.naming_generation();
+        if self.naming_seen == Some(g) {
+            return;
+        }
+        self.naming_seen = Some(g);
+        self.definition = match self.session.preview() {
+            Some(p) => Some(display_units(p.definition.clone())),
+            None => self.verified_definition.clone(),
+        };
     }
 
     /// Runs a program-analysis command through the session (the Program window): a backward
@@ -1490,3 +1524,18 @@ fn key_log_command(k: &KeyCommand) -> SessionCommand {
 
 #[cfg(test)]
 pub(crate) mod tests;
+
+/// A definition with its units as the UI writes them ("°BTDC").
+fn display_units(mut d: Definition) -> Definition {
+    use crate::instruments::display_unit;
+    for t in &mut d.tables {
+        t.unit = display_unit(&t.unit);
+        t.rows.unit = display_unit(&t.rows.unit);
+        t.cols.unit = display_unit(&t.cols.unit);
+    }
+    for f in &mut d.functions {
+        f.x_unit = display_unit(&f.x_unit);
+        f.y_unit = display_unit(&f.y_unit);
+    }
+    d
+}

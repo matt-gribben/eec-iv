@@ -59,6 +59,8 @@ pub(super) struct PreviewState {
     pub preview: Option<Arc<Preview>>,
     /// The draft (file, generation) last looked at: a later edit is loaded again.
     pub seen: Option<(String, u64)>,
+    /// Counts the preview's changes (a front end rebuilds what the naming feeds when it moves).
+    pub generation: u64,
 }
 
 /// A table's column count and where it came from.
@@ -81,7 +83,9 @@ impl Session {
     /// the last preview that did); drops the preview when it is off or the draft is closed.
     pub(super) fn sync_preview(&mut self) {
         let Some(d) = self.draft.as_deref().filter(|_| self.preview.on) else {
-            self.preview.preview = None;
+            if self.preview.preview.take().is_some() {
+                self.preview.generation += 1;
+            }
             self.preview.seen = None;
             return;
         };
@@ -92,6 +96,7 @@ impl Session {
         if let Ok(l) = d.ledger() {
             let definition = l.preview_definition();
             self.preview.preview = Some(Arc::new(Preview { ledger: l, definition }));
+            self.preview.generation += 1;
         }
         self.preview.seen = Some(now);
     }
@@ -106,6 +111,13 @@ impl Session {
     /// Whether the preview is on (whether or not it names the loaded image).
     pub fn preview_on(&self) -> bool {
         self.preview.on
+    }
+
+    /// Moves whenever the preview changes: what [`Session::naming_ledger`] and
+    /// [`Session::naming_definition`] give may have changed (for the loaded image, which a
+    /// front end tracks itself).
+    pub fn naming_generation(&self) -> u64 {
+        self.preview.generation
     }
 
     /// The ledger that names the image's tables, curves and regions: the draft's while its
@@ -128,7 +140,7 @@ impl Session {
 
     /// Whether table and curve entries are left out of lookup details: the verified ledger
     /// withholds its definition from the image and no preview names it.
-    pub(super) fn naming_withheld(&self) -> bool {
+    pub fn naming_withheld(&self) -> bool {
         self.preview().is_none() && self.loaded.as_ref().is_some_and(|l| l.image.definition_withheld)
     }
 

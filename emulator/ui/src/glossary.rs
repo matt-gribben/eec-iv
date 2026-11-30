@@ -194,6 +194,9 @@ pub const TERMS: &[(&str, &str)] = &[
     ("auth.Evidence", "Evidence\nWhat shows the entry: its kind and where to find it."),
     ("auth.Attach", "Attach\nAdds evidence of the chosen kind with this source to the entry."),
     ("auth.Drop entry", "Drop entry\nRemoves the entry from the draft; refused while something else needs it."),
+    ("auth.Panel", "Panel\nDefines the selected lookup with buttons and fields."),
+    ("auth.Text", "Text\nThe whole definition file as text; read again when typing pauses, problems below."),
+    ("auth.Preview", "Preview\nThe draft names this image's tables and regions in Hex and Instruments."),
     // ------------------------------------------------------------------------------ Program window
     // emulator/ui/src/program_window.rs, panels/disasm.rs; emulator/src/program.rs, slice.rs
     ("menu.Program", "Program\nThe code's functions, who calls whom, references, slices and a RAM value search."),
@@ -224,6 +227,13 @@ pub const TERMS: &[(&str, &str)] = &[
     ("hex.Bookmarks", "Bookmarks\nNamed ranges kept in the strategy's notes. Click one to go there."),
     ("hex.Data", "Data\nThe image's checksum, the bytes the code reads, entropy and classes."),
     ("hex.Find", "Find\nBytes, a number in units, text or instructions."),
+    ("hex.View", "View\nThe selection as a table, a curve or words, defined or not."),
+    ("hexv.Table", "Table\nRows of cells coloured low to high; the column count is guessed or chosen."),
+    ("hexv.Curve", "Curve\nPairs of X and Y as stored, plotted."),
+    ("hexv.Words", "Words\nTwo bytes at a time, low byte first."),
+    ("hexv.Signed", "Signed\nCells, X or words read as signed numbers."),
+    ("hexv.Word pairs", "Word pairs\nA curve's X and Y are words, not bytes."),
+    ("hexv.Guess", "Guess\nThe column count the run passed, else the code's, else what lines the rows up."),
     ("hex.Add bookmark", "Add bookmark\nKeeps the selection as a named range in the strategy's notes."),
     ("hex.Remove bookmark", "Remove bookmark"),
     ("hex.Fit rows to entry", "Fit rows to entry\nRows as wide as the table at the cursor, so each of its rows is one row."),
