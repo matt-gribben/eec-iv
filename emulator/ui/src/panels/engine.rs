@@ -458,10 +458,11 @@ impl EecApp {
                 _ => cell.child(theme::driven_lamp(SharedString::from(id), label, on, Driver::Routine, about)).into_any_element(),
             }
         };
-        // Dyno and Signature PIP sit with the controls; the fault switches have a column.
+        // Dyno, Rollers hold, Gearbox unplugged and Signature PIP sit with the controls; the
+        // fault switches have a column.
         let (mut main_switches, mut faults) = (Vec::new(), Vec::new());
         for (id, label, on) in controls::engine_switches(e) {
-            if id == "hold-rpm" || id == "hold-speed" || id == "sig-pip" {
+            if id == "hold-rpm" || id == "hold-speed" || id == "gearbox-unplugged" || id == "sig-pip" {
                 main_switches.push(switch(id, label, on, SWITCH_CELL_W));
             } else {
                 faults.push(switch(id, label, on, FAULTS_W));
@@ -534,7 +535,7 @@ impl EecApp {
                 None => div().id("clutch").font_family(t.mono).text_color(muted).whitespace_nowrap().child(format!("Clutch {:.0} %", e.state.clutch * 100.0)).tooltip(theme::gloss("veh.Clutch")),
             }))
             .child(row(EngineSlider::Brake, "Brake", &|v| format!("{v:.0} %")))
-            .child(h_flex().w_full().children(main_switches))
+            .children(switch_rows(main_switches))
             .child(theme::probe(row(EngineSlider::Rpm, "RPM", &|v| format!("{v:.0}")), "rpm-row"))
             .child(row(EngineSlider::Rollers, "Rollers", &|v| shown(units::speed_mph(), v, 0)))
             .child(row(EngineSlider::Ambient, "Ambient", &|v| shown(units::temp_c(), v, 0)))
@@ -585,6 +586,16 @@ pub const ECU_LAMPS: [EcuLamp; 5] = [
 /// The id of the "HLOS writes stopped" switch (the module's fault, beside the engine's).
 pub const HLOS_SWITCH: &str = "hlos-writes";
 
+/// The switches beside the controls, two to a row (each is half the column wide).
+fn switch_rows(switches: Vec<AnyElement>) -> Vec<gpui::Div> {
+    let mut rows = Vec::new();
+    let mut it = switches.into_iter().peekable();
+    while it.peek().is_some() {
+        rows.push(h_flex().w_full().children(it.by_ref().take(2)));
+    }
+    rows
+}
+
 /// The glossary key of the engine switch labelled `label` (one entry for every coil).
 pub fn switch_key(label: &str) -> String {
     if label.starts_with("Coil ") && label.ends_with(" open") { "switch.Coil open".into() } else { format!("switch.{label}") }
@@ -603,6 +614,7 @@ fn switch_settings(e: &EngineSim, cpu: &Cpu, id: &str, on: bool) -> EngineSettin
         "spark-out-open" => s.spark_out_open = Some(on),
         "wastegate-shut" => s.wastegate_shut = Some(on),
         "map-open" => s.map_open = Some(on),
+        "gearbox-unplugged" => s.gearbox_unplugged = Some(on),
         "cam-open" => s.cam_open = Some(on),
         "ac" => s.ac = Some(on),
         "steer" => s.steer = Some(on),

@@ -383,6 +383,11 @@ pub fn engine_switches(e: &EngineSim) -> Vec<(String, String, bool)> {
     if e.gearbox.is_some() {
         v.push(("hold-speed".into(), "Rollers hold".into(), e.ctl.hold_speed));
     }
+    // The gearbox's connector unplugged, on any car whose strategy names gearbox signals (an
+    // automatic's, or the strategy's solenoids in a car with a manual box).
+    if !e.gearbox_connector().is_empty() {
+        v.push(("gearbox-unplugged".into(), "Gearbox unplugged".into(), e.ctl.faults.gearbox_unplugged));
+    }
     if tfi {
         v.push(("sig-pip".into(), "Signature PIP".into(), e.ctl.signature_pip));
     }
