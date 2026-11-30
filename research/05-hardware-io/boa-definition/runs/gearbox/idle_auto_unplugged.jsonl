@@ -1,0 +1,13 @@
+# Hot start and 70 s idle in P on the 1991 Scorpio automatic with the gearbox connector unplugged: engine, readings, phase, then the stored codes
+{"cmd":"plant_files","engine":"ford-cosworth-boa-2.9-24v","vehicle":"ford-scorpio-24v-auto-1991"}
+{"cmd":"plant","plant":"engine"}
+{"cmd":"engine","gearbox_unplugged":true}
+{"cmd":"routine","text":"ambient 20\nwarmup 1\nengine-temp 88\nlever P\nstart\nwait 10\n","max_seconds":60}
+{"cmd":"engine"}
+{"cmd":"readings"}
+{"cmd":"run","seconds":60}
+{"cmd":"engine"}
+{"cmd":"readings"}
+{"cmd":"phase"}
+{"cmd":"stored_codes"}
+{"cmd":"read","addr":"0x0724","len":10}

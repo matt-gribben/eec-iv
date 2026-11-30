@@ -92,13 +92,34 @@ pub struct BenchPlant {
     occ_ports: Vec<(u16, u8)>,
     /// The profile's `koeo_hsi_low` lines as a mask (bit n = HSIn).
     rest_low: u8,
+    /// Outputs whose load is not there (a gearbox's connector unplugged): left out of OCC.
+    disconnected: Vec<Pin>,
 }
 
 impl BenchPlant {
     /// Both models on, as `p` describes them.
     pub fn from_profile(p: &BenchProfile) -> BenchPlant {
+        let rest_low = p.koeo_hsi_low.iter().fold(0u8, |m, &pin| m | 1 << pin);
+        let mut b = BenchPlant { occ: true, fpm: true, idm: true, profile: std::sync::Arc::new(p.clone()), occ_lso: 0, occ_bidi: 0, occ_dco: 0, occ_hso: 0, occ_ports: Vec::new(), rest_low, disconnected: Vec::new() };
+        b.occ_masks();
+        b
+    }
+
+    /// The OCC outputs whose loads are not there (`pins`, a gearbox's solenoids while its
+    /// connector is unplugged): OCC no longer moves with them. An empty list puts them back.
+    pub fn disconnect(&mut self, pins: impl Iterator<Item = Pin> + Clone) {
+        // Called every update: compared before anything is collected.
+        if !pins.clone().eq(self.disconnected.iter().copied()) {
+            self.disconnected = pins.collect();
+            self.occ_masks();
+        }
+    }
+
+    /// The profile's OCC outputs, less the disconnected ones, as masks.
+    fn occ_masks(&mut self) {
+        let p = self.profile.clone();
         let (mut occ_lso, mut occ_bidi, mut occ_dco, mut occ_hso, mut occ_ports) = (0u8, 0u8, 0u8, 0u16, Vec::<(u16, u8)>::new());
-        for pin in p.occ.iter().flat_map(|o| &o.outputs) {
+        for pin in p.occ.iter().flat_map(|o| &o.outputs).filter(|pin| !self.disconnected.contains(pin)) {
             match *pin {
                 Pin::Lso(b) => occ_lso |= 1 << b,
                 Pin::Bidi(b) => occ_bidi |= 1 << b,
@@ -111,8 +132,7 @@ impl BenchPlant {
                 _ => {}
             }
         }
-        let rest_low = p.koeo_hsi_low.iter().fold(0u8, |m, &pin| m | 1 << pin);
-        BenchPlant { occ: true, fpm: true, idm: true, profile: std::sync::Arc::new(p.clone()), occ_lso, occ_bidi, occ_dco, occ_hso, occ_ports, rest_low }
+        (self.occ_lso, self.occ_bidi, self.occ_dco, self.occ_hso, self.occ_ports) = (occ_lso, occ_bidi, occ_dco, occ_hso, occ_ports);
     }
 
     pub fn profile(&self) -> &BenchProfile {

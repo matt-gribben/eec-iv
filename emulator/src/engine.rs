@@ -1811,6 +1811,8 @@ pub struct EngineSim {
     trans_pins: TransPins,
     solenoid_override: Option<(Vec<bool>, f64)>,
     purge: Purge,
+    /// The signals that run through the gearbox's connector, opened by `ctl.faults.gearbox_unplugged`.
+    connector: crate::trans_connector::GearboxConnector,
 }
 
 /// The strategy's signals for an automatic's roles (automatics plan §3): each solenoid's pin, by
@@ -1980,6 +1982,7 @@ impl EngineSim {
             gearbox: cfg.transmission.clone().map(|d| crate::gearbox::Gearbox::new(d, ambient)),
             trans_pins: cfg.transmission.as_deref().map(|d| TransPins::resolve(cfg.ledger.ledger(), d)).unwrap_or_default(),
             solenoid_override: None,
+            connector: crate::trans_connector::GearboxConnector::of(cfg.ledger.ledger(), cfg.transmission.as_deref()),
             purge: Purge {
                 valve: cfg.vehicle.as_ref().and(cfg.ledger.ledger().signal("purge").map(|s| s.pin)),
                 sensor: cfg.vehicle.as_ref().and(cfg.ledger.ledger().signal("purge_flow").and_then(|s| AnalogIn::of(s.pin))),
@@ -2167,6 +2170,18 @@ impl EngineSim {
     /// output test, and for tests of the gearbox alone. Nothing without an automatic.
     pub fn override_solenoids(&mut self, states: Option<(Vec<bool>, f64)>) {
         self.solenoid_override = states;
+    }
+
+    /// The signals that run through the gearbox's connector (none: the condition does nothing).
+    pub fn gearbox_connector(&self) -> &crate::trans_connector::GearboxConnector {
+        &self.connector
+    }
+
+    /// Whether output `pin` has its load: false for a gearbox solenoid while the gearbox's
+    /// connector is unplugged. The one place an output monitor asks (the OCC bench model here; an
+    /// 8065 expander's solenoid monitor).
+    pub fn load_present(&self, pin: Pin) -> bool {
+        self.connector.load_present(self.ctl.faults.gearbox_unplugged, pin)
     }
 
     /// The breathing parts, if the engine file gives any (`Pass`: no compressor).
@@ -3362,11 +3377,13 @@ impl EngineSim {
         }
         let powered = self.ctl.supply.module_on && self.ctl.supply.key.ignition();
         let pins = &self.trans_pins;
+        // A solenoid with no load (its connector unplugged) carries no current.
+        let load = |p: Pin| self.connector.load_present(self.ctl.faults.gearbox_unplugged, p);
         for (on, pin) in gb.solenoids.iter_mut().zip(&pins.solenoids) {
-            *on = powered && pin.is_some_and(|p| pin_duty(p, &cpu.bus) >= 0.5);
+            *on = powered && pin.is_some_and(|p| load(p) && pin_duty(p, &cpu.bus) >= 0.5);
         }
         gb.lockup_duty = match pins.lockup {
-            Some(p) if powered => pin_duty(p, &cpu.bus),
+            Some(p) if powered && load(p) => pin_duty(p, &cpu.bus),
             _ => 0.0,
         };
     }
@@ -3537,6 +3554,10 @@ impl EngineSim {
                 input.put(cpu, counts as u16);
             }
         }
+        // The gearbox's connector unplugged: its analogue inputs at their open-wire levels.
+        for (input, counts) in self.connector.open_inputs(self.ctl.faults.gearbox_unplugged) {
+            input.put(cpu, counts);
+        }
         // Two-level inputs by a state of the car (`[plant.inputs] states`).
         for &(pin, state, off, on) in &inp.states {
             let is = match state {
@@ -3592,6 +3613,7 @@ impl EngineSim {
         if let Some(gb) = &self.gearbox {
             for (base, rpm, ppr) in [(self.trans_pins.oss, gb.output_rpm, gb.def.oss_pulses_per_rev), (self.trans_pins.tss, gb.turbine_rpm, gb.def.tss_pulses_per_rev)] {
                 if let (Some(base), Some(ppr)) = (base, ppr) {
+                    let rpm = if self.connector.stops_pulses(self.ctl.faults.gearbox_unplugged, Pin::Cap { addr: base }) { 0.0 } else { rpm };
                     cpu.bus.set_capture_freq(base, rpm.max(0.0) * f64::from(ppr) / 60.0);
                 }
             }
@@ -3602,6 +3624,7 @@ impl EngineSim {
         // Road speed, on its HSI pin where the profile has one and the vehicle gives the sensor's
         // pulses per mile (none driven otherwise).
         let hz = c.vehicle.as_ref().and_then(|v| v.vss_mph_per_hz()).map_or(0.0, |k| s.mph.max(0.0) / k);
+        let hz = if vss.is_some_and(|p| self.connector.stops_pulses(self.ctl.faults.gearbox_unplugged, Pin::Hsi(p))) { 0.0 } else { hz };
         let half = if hz > 0.5 { (sps / (2.0 * hz)).round() as u64 } else { 0 };
         if let Some(pin) = vss {
             if half != self.vss_half {
@@ -3631,6 +3654,9 @@ impl InputModel for EngineSim {
             self.enter(EngineMode::Off, Cause::Key);
         }
         self.last_state = now;
+        // The output monitor sees no load on the gearbox's solenoids while it is unplugged.
+        let unplugged = self.ctl.faults.gearbox_unplugged;
+        self.bench.disconnect(self.connector.outputs().filter(|_| unplugged));
         self.bench.update(cpu);
         let lso = cpu.bus.periph.lso;
         if lso != self.lso_last {

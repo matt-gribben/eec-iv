@@ -1,0 +1,13 @@
+# The 1991 Scorpio automatic, gearbox connected: warm idle in P, 20 s in OD on the brake (the in-gear idle, Dsdrpm 0x0172), away at 15 % for 30 s, coast 20 s, brake to a stand and idle 10 s in OD; the stored codes
+{"cmd":"plant_files","engine":"ford-cosworth-boa-2.9-24v","vehicle":"ford-scorpio-24v-auto-1991"}
+{"cmd":"plant","plant":"engine"}
+{"cmd":"routine","text":"ambient 20\nwarmup 1\nengine-temp 88\nlever P\nstart\nwait 20\nbrake 100\nlever OD\nwait 20\n","max_seconds":80}
+{"cmd":"engine"}
+{"cmd":"readings"}
+{"cmd":"read","addr":"0x0176","len":1}
+{"cmd":"routine","text":"brake 0\nthrottle 15\nwait 30\nthrottle 0\nwait 20\nbrake 60\nwait until mph <= 1 timeout 30\nwait 10\n","max_seconds":120}
+{"cmd":"engine"}
+{"cmd":"readings"}
+{"cmd":"read","addr":"0x0176","len":1}
+{"cmd":"stored_codes"}
+{"cmd":"read","addr":"0x0724","len":10}

@@ -139,6 +139,9 @@ pub struct Faults {
     pub map_open: bool,
     /// The cam (CID) sensor open (EEC-V V4c): its signal stops, the pin resting low.
     pub cam_open: bool,
+    /// The gearbox's connector unplugged (automatics plan §6): every signal it carries is open
+    /// ([`crate::trans_connector`]).
+    pub gearbox_unplugged: bool,
 }
 
 // ------------------------------------------------------------------------------ crank

@@ -60,7 +60,7 @@ valves = { v = "24", label = "FACT", src = "S-XA, S-CALR" }
 aspiration = { v = "naturally aspirated", label = "INFERENCE", src = "S-GK" }
 transmission = { v = "four-speed automatic (A4LD class): the image drives a converter clutch (HSO 1) and a 3-4 shift solenoid (LSO 4)", label = "INFERENCE", src = "S-BABYT, S-BOA", note = "BABY.md section 2: the gearbox switch [0xD828] = 2, as 1GAA's (FACT, bytes and KOEO 629/566); that the box is an A4LD is INFERENCE" }
 engine = { v = "ford-cosworth-boa-2.9-24v", label = "FACT", src = "S-G1, S-BABYT" }
-vehicle_def = { v = "ford-scorpio-24v-mt75-1995", label = "INFERENCE", src = "a stand-in, as GTAS4's: emulator/definitions/vehicles/ford-scorpio-24v-mt75-1995.toml is the 1995-98 Scorpio 24V body converted to an MT-75 manual; BABY drives an automatic, and no 1991-93 Scorpio automatic vehicle file exists (GTAS4.md section 13)" }
+vehicle_def = { v = "ford-scorpio-24v-auto-1991", label = "INFERENCE", src = "emulator/definitions/vehicles/ford-scorpio-24v-auto-1991.toml: the 1991-94 Scorpio / Granada 24V with the A4LD automatic BABY drives (research/05-hardware-io/boa-definition/GEARBOX.md); its axle and speed-sensor count are the file's labelled assumptions. The MT-75 file (ford-scorpio-24v-mt75-1995) is the manual sibling, for the module in a manual car" }
 
 [features]
 processor = { v = "8061", label = "FACT", src = "S-GOLD, S-REG" }
@@ -1748,6 +1748,13 @@ maf_zero_flow_counts = { v = 16, label = "INFERENCE", src = "BABY.md section 2: 
 ego_inverted         = { v = true, label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 5) at BABY's addresses: run baby/ego_pairing: a high count on EGO1 makes the strategy enrich bank 1 (it reads lean above 855 counts, 0x679B), ANY1's and A9L's direction" }
 follows              = { v = [["pfe", "evr", 655, 400]], label = "INFERENCE", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 7) at BABY's addresses: FACT that the module wants the PFE input at 590-720 counts at KOEO ([0xD99E], [0xD9A0]) and its filtered PFE word 0x01E6 at 605-900 counts running ([0xD9A6], [0xD9A8]), else it stores 326/336, and that KOER's EGR test passes only when that word falls more than [0xD9AA] = 100 counts below its value at the test's start (0x4039-0x4046): the pressure falls as the valve opens. PLACEHOLDER for the rest level 655 (the middle of the KOEO window, inside both: no BOA PFE sensor figure was found) and for the fall, linear to 400 counts at full regulator duty (the plant has no EGR flow), the form of RUTH's DPFE row (ATAFF ledger)" }
 switches             = { v = [["boo", "brake"]], label = "INFERENCE", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 6) at BABY's addresses: port 0x0930 bit 4 sets Rea.1 when [0xCC87] = 1 (FACT); the brake pedal works it, high while pressed (INFERENCE, as VET1's)" }
+
+# The automatic (the vehicle's driveline.transmission, a4ld): the module drives its two solenoids,
+# tcc and ss34, signals named after the transmission file's roles (boa-definition/GEARBOX.md). The
+# A4LD has no range sensor, fluid temperature or speed sensor of its own that the module reads:
+# NDS is the plant's neutral/drive levels above, the road speed is vss.
+[plant.transmission]
+connector = { v = ["tcc", "ss34"], label = "INFERENCE", src = "boa-definition/GEARBOX.md section 6 (BABY): the module's only gearbox signals are the two solenoid drives (FACT: no other HSO, LSO or BIDI write site drives the box, ANY1.md section 8.5, and no range, fluid-temperature or turbine input is read); that both run through the box's one solenoid connector is INFERENCE from the A4LD's 3-pin case connector for its two solenoids (emulator/definitions/transmissions/a4ld.toml, the ss34 solenoid's source). NDS (the starter inhibitor switch) and VSS are left out: the car's, wired in a manual car as well" }
 
 [plant.ignition]
 output         = { v = "saw", label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 3) at BABY's addresses: type byte 4 drives the SAW on hso:5" }

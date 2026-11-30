@@ -37,6 +37,7 @@ pub mod draft;
 pub mod engine;
 pub mod faults;
 pub mod gearbox;
+pub mod trans_connector;
 pub mod health;
 pub mod harness;
 pub mod identity;

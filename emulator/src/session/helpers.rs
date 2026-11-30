@@ -241,6 +241,9 @@ pub fn apply_engine_settings(e: &mut EngineSim, cpu: &Cpu, s: &EngineSettings) -
     if s.map_open == Some(true) {
         check(e.reads_map(), || "map_open: this strategy has no MAP sensor input".to_string())?;
     }
+    if s.gearbox_unplugged == Some(true) {
+        check(!e.gearbox_connector().is_empty(), || "gearbox_unplugged: this strategy's ledger names no gearbox signals".to_string())?;
+    }
     if let Some(m) = s.mode {
         e.set_mode(m);
     }
@@ -310,6 +313,9 @@ pub fn apply_engine_settings(e: &mut EngineSim, cpu: &Cpu, s: &EngineSettings) -
     if let Some(m) = s.map_open {
         e.ctl.faults.map_open = m;
     }
+    if let Some(u) = s.gearbox_unplugged {
+        e.ctl.faults.gearbox_unplugged = u;
+    }
     if let Some(p) = s.signature_pip {
         e.ctl.signature_pip = p;
     }
@@ -341,6 +347,18 @@ fn gearbox_status(e: &EngineSim) -> Value {
         ("solenoids", Value::Map(solenoids)),
         ("backward", gb.backward.into()),
     ])
+}
+
+/// The signals the gearbox's connector carries, each with its pin, its kind and what it does
+/// unplugged.
+fn gearbox_connector_status(e: &EngineSim) -> Value {
+    let c = e.gearbox_connector();
+    Value::List(
+        c.signals
+            .iter()
+            .map(|s| map([("signal", s.name.as_str().into()), ("pin", s.line.pin().to_string().into()), ("kind", s.line.kind().into()), ("unplugged", s.line.open_text().into())]))
+            .collect(),
+    )
 }
 
 pub(super) fn engine_status(e: &EngineSim, commanded: Option<f64>) -> Value {
@@ -394,5 +412,7 @@ pub(super) fn engine_status(e: &EngineSim, commanded: Option<f64>) -> Value {
         ("ignition", ignition_status(e, commanded)),
         ("hold_speed", e.ctl.hold_speed.into()),
         ("gearbox", gearbox_status(e)),
+        ("gearbox_unplugged", e.ctl.faults.gearbox_unplugged.into()),
+        ("gearbox_connector", gearbox_connector_status(e)),
     ])
 }

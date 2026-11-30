@@ -30,8 +30,9 @@
 //! `i`, `ii`), `key start for S` (START, springing back after S seconds), `key start` (START
 //! until the engine runs, as `start` waits),
 //! `ignition auto|tfi|edis-4|edis-6|edis-8`, `spark-out open|connected` (the module's SPOUT or
-//! SAW wire), `coil A-D open|ok`, `fault wastegate-shut on|off`, `fault map-open on|off`, `fault cam-open on|off`, `fault hlos-writes on|off` (all
-//! seven put back when the routine ends), `fault TARGET KIND [at S] [for S] [as LABEL] [keep]` (a
+//! SAW wire), `coil A-D open|ok`, `fault wastegate-shut on|off`, `fault map-open on|off`, `fault cam-open on|off`, `fault hlos-writes on|off`,
+//! `fault gearbox-unplugged on|off` (the gearbox's connector; all eight put back when the
+//! routine ends), `fault TARGET KIND [at S] [for S] [as LABEL] [keep]` (a
 //! wire fault, as the session's `fault_add` takes it: `fault ect open`, `fault ext:1 counts 0`;
 //! cleared when the routine ends unless `keep`), `clear fault NAME` (its label, else its target)
 //! and `clear faults`, `ac on|off` (the driver's air-conditioning request) and
@@ -396,6 +397,9 @@ pub enum Action {
     MapOpen(bool),
     /// `fault cam-open on|off`: the cam (CID) sensor open, its signal stopped (EEC-V V4c).
     CamOpen(bool),
+    /// `fault gearbox-unplugged on|off`: the gearbox's connector unplugged, every signal it
+    /// carries open (automatics plan §6).
+    GearboxUnplugged(bool),
     /// `ac on|off`, `steer on|off`: the driver's A/C request and steering.
     Ac(bool),
     Steer(bool),
@@ -719,9 +723,11 @@ pub fn parse(text: &str) -> Result<Routine, ParseError> {
                 (Some("map-open"), Some("off")) => Action::MapOpen(false),
                 (Some("cam-open"), Some("on")) => Action::CamOpen(true),
                 (Some("cam-open"), Some("off")) => Action::CamOpen(false),
+                (Some("gearbox-unplugged"), Some("on")) => Action::GearboxUnplugged(true),
+                (Some("gearbox-unplugged"), Some("off")) => Action::GearboxUnplugged(false),
                 (Some("hlos-writes"), Some("on")) => Action::HlosWrites(true),
                 (Some("hlos-writes"), Some("off")) => Action::HlosWrites(false),
-                (Some("wastegate-shut" | "map-open" | "cam-open" | "hlos-writes"), _) => return Err(err(format!("fault {0}: use 'fault {0} on|off'", words[1]))),
+                (Some("wastegate-shut" | "map-open" | "cam-open" | "hlos-writes" | "gearbox-unplugged"), _) => return Err(err(format!("fault {0}: use 'fault {0} on|off'", words[1]))),
                 _ => {
                     let keep = words.last() == Some(&"keep");
                     let spec_words = &words[1..words.len() - keep as usize];
@@ -1583,6 +1589,18 @@ impl RoutineRun {
                     e.ctl.faults.cam_open = open;
                 }
                 note(self, if open { "cam sensor open".into() } else { "cam sensor connected".into() });
+            }
+            &Action::GearboxUnplugged(unplugged) => {
+                if let Some(e) = host.engine() {
+                    // A strategy that names no gearbox signals: the switch would do nothing.
+                    if e.gearbox_connector().is_empty() {
+                        self.push(t, line, LogKind::Fail, "fault gearbox-unplugged: this strategy's ledger names no gearbox signals".into());
+                        return false;
+                    }
+                    self.faults_was.get_or_insert(e.ctl.faults);
+                    e.ctl.faults.gearbox_unplugged = unplugged;
+                }
+                note(self, if unplugged { "gearbox connector unplugged".into() } else { "gearbox connector plugged in".into() });
             }
             Action::Fault { spec, keep } => match host.add_fault(spec) {
                 Ok((id, what)) => {
