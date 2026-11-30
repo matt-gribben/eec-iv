@@ -34,6 +34,23 @@ The system simulates and emulates how these ECUs are really used. Every fix, tes
 4. **Plant changes are physical modelling:** A change to the plant models the physics, with its source or its PLACEHOLDER / INFERENCE label under the research rule. It is never a constant tuned until a test passes.
 5. **Experiments are not fixes:** Pokes, input holds and plant toggles are legitimate diagnostic experiments in research, to isolate a cause, when the note labels them as experiments. They never become the fix or a test's method.
 
+## Non-Negotiable Completeness Rule: A Ledger Is Complete or It Is Not Done
+
+A strategy ledger described as full or complete defines everything its code reads and wires every
+pin it uses. The definition of done, and how to drive the tools to reach it, is
+[`emulator/docs/agent-tools.md`](emulator/docs/agent-tools.md) §6:
+1. **Nothing undefined:** no lookup left after the census and every applicable routine, and no
+   calibration byte left in read heat. Every table, curve, scalar and flag has a traced name, axes
+   traced to named RAM variables, and units.
+2. **No placeholder names:** never "Unidentified", an address or "Input at 0x..." as a name. A
+   role the trace cannot settle is a blocker, reported as such, not a finished entry.
+3. **Every input wired for faults:** class, open, short-to-ground and short-to-reference levels,
+   and the code its range test sets, each proved by a wire-fault test.
+4. **Every profile the code supports declared and proved by a test.**
+
+Report anything not closed as a blocker, with what was tried. Never report a partial ledger as
+complete.
+
 ## Engineering Standards
 
 * **No `Box::leak` for runtime-loaded data:** Use `Arc<T>` for shared immutable state (registries, ledgers, profiles, labels) so reloads and long-lived sessions never leak memory.
