@@ -1,0 +1,124 @@
+# Transmission definition (schema transmission/1): an automatic from the converter to the output
+# shaft. Format: docs/plans/automatics.md §1. Research: research/05-hardware-io/ford-automatics.md
+# §2.3 and research/05-hardware-io/abar0-definition/r-transmission.md (the 1995-98 Scorpio 24V's
+# box as its module EXIT drives it). Nothing here is a strategy's: which pins and registers drive
+# the solenoids and read the sensors is each strategy's ledger. The box's own solenoid chart was not
+# found; the shift table is the one the only module traced on it commands (INFERENCE, with that
+# reason on each row).
+
+schema = "transmission/1"
+id     = "a4lde"
+name   = "Ford A4LDE four-speed automatic (electronic, EEC-V Scorpio 24V)"
+note   = "The A4LD family's gearset with every shift electronic: four on/off shift solenoids A-D (D the coast clutch), a modulated converter clutch, an EPC solenoid, a turbine speed sensor and an oil temperature sensor in one transmission unit (A40), the 4R44E/4R55E layout. The EEC-IV Granada/Scorpio A4LDE (3-4 and lock-up solenoids only, hydraulic 1-2 and 2-3) is another box; see a4ld.toml."
+
+[gears]
+forward    = { v = [2.474, 1.474, 1.000, 0.750], label = "INFERENCE", src = "S-TRS-A4LD gives the A4LD's 2.474, 1.474, 1.000, 0.750 (FACT for the A4LD); ford-automatics.md section 2.3 gives the same for the 4R44E/4R55E; that the Scorpio's A4LDE keeps them is INFERENCE (r-transmission.md section 1)" }
+reverse    = { v = 2.111, label = "INFERENCE", src = "S-TRS-A4LD: reverse 2.111 (FACT for the A4LD); kept for the A4LDE as the forward ratios are" }
+shift_time = { v = 0.5, unit = "s", label = "INFERENCE", src = "a clutch-and-band shift as the A4LD's; not measured" }
+
+[lever]
+positions = { v = ["P", "R", "N", "D", "2", "1"], label = "INFERENCE", src = "the six windows of the range sensor EXIT decodes (1:3F76, r-transmission.md section 2: codes 0E, 0C, 0A, 08, 04, 02 from the top of the ladder down), named as Ford's ladder names them (P, R, N, overdrive D, 2, 1; ford-automatics.md section 2.1); the Scorpio's selector markings were not read" }
+default   = { v = "P", label = "INFERENCE", src = "a parked car; S-FSCO-24V: the range sensor 'will not allow the engine to start unless the transmission is in park'" }
+
+[lever.P]
+drive = { v = "none", label = "FACT", src = "research/05-hardware-io/ford-automatics.md section 1: the manual valve" }
+park  = { v = true, label = "FACT", src = "the parking pawl" }
+
+[lever.R]
+drive = { v = "reverse", label = "FACT", src = "research/05-hardware-io/ford-automatics.md section 1: the manual valve" }
+
+[lever.N]
+drive = { v = "none", label = "FACT", src = "research/05-hardware-io/ford-automatics.md section 1: the manual valve" }
+
+[lever.D]
+drive = { v = "forward", label = "INFERENCE", src = "all four gears by the shift solenoids: EXIT's table 1:213C commands 1st to 4th in its D row (r-transmission.md section 5)" }
+
+[lever.2]
+drive = { v = "forward", label = "INFERENCE", src = "the manual valve; which gears the hydraulics allow in 2 is UNKNOWN (no limit set: the solenoids pick the gear)" }
+
+[lever.1]
+drive = { v = "forward", label = "INFERENCE", src = "the manual valve; which gears the hydraulics allow in 1 is UNKNOWN (no limit set: the solenoids pick the gear)" }
+
+[solenoids.ss1]
+kind = { v = "on_off", label = "INFERENCE", src = "shift solenoid A: S-FSCO-24V names shift solenoids 1 to 4; EXIT switches it as a level (LSO A bit 5, r-transmission.md section 5)" }
+
+[solenoids.ss2]
+kind = { v = "on_off", label = "INFERENCE", src = "shift solenoid B: as ss1 (LSO A bit 6)" }
+
+[solenoids.ss3]
+kind = { v = "on_off", label = "INFERENCE", src = "shift solenoid C: as ss1 (LSO A bit 7)" }
+
+[solenoids.ss4]
+kind = { v = "on_off", label = "INFERENCE", src = "shift solenoid D, the coast clutch (on in EXIT's manual rows only, r-transmission.md section 5; SSD also called CCS on the 4R44E/4R55E, ford-automatics.md row 41): a level on HSO6" }
+
+[solenoids.tcc]
+kind         = { v = "pwm", label = "INFERENCE", src = "S-FSCO-24V names a modulated lock-up solenoid; EXIT drives it from a DUCE duty (DCO3, r-transmission.md section 5)" }
+apply_duty   = { v = 90, unit = "%", label = "INFERENCE", src = "PLACEHOLDER: the duty that holds the clutch fully is not known for this box; the 4R70W file's figure" }
+release_duty = { v = 20, unit = "%", label = "INFERENCE", src = "PLACEHOLDER: as apply_duty" }
+
+[solenoids.epc]
+kind       = { v = "vfs", label = "INFERENCE", src = "S-FSCO-24V names an electric pressure control solenoid; the 4R44E/4R55E's EPC is a variable force solenoid (ford-automatics.md section 2.3); EXIT writes its command as a byte (0x0F63, r-transmission.md section 5)" }
+resistance = { v = 4.1, unit = "ohm", label = "INFERENCE", src = "PLACEHOLDER: no A4LDE figure found; the middle of the 4R70W's 2.48-5.66 ohm (its file), a variable force solenoid of the same family" }
+
+# One row per pattern: the gear, then A, B, C and D (1 on, 0 off). Every row is a pattern EXIT
+# commands for that gear (its table 1:213C, read by range and gear: r-transmission.md section 5).
+# The all-off row is the failsafe: 3rd.
+[shift]
+solenoids       = { v = ["ss1", "ss2", "ss3", "ss4"], label = "INFERENCE", src = "EXIT's pattern byte: bit 0 A (LSO A bit 5), 1 B (bit 6), 2 C (bit 7), 3 D (HSO6), r-transmission.md section 5" }
+table           = { v = [[1, 1, 0, 0, 0], [2, 1, 1, 0, 0], [3, 0, 0, 0, 0], [4, 0, 0, 1, 0], [1, 1, 0, 0, 1], [2, 0, 1, 0, 1], [2, 1, 1, 0, 1], [3, 0, 0, 0, 1], [4, 0, 0, 1, 1]], label = "INFERENCE", src = "EXIT's table 1:213C (FACT bytes, r-transmission.md section 5): in D, 1st A, 2nd A+B, 3rd none, 4th C; in 2 and 1, 1st A+D, 2nd B+D, 3rd D, 4th C; in its sixth row (code 06) 1st A+D, 2nd A+B+D, 3rd D, 4th C+D. That the box gives these gears for them is INFERENCE: the module commands them by gear; no A4LDE or 4R44E chart was found (2026-11-30 search). All off is 3rd, the failsafe of the 4R44E family (INFERENCE)" }
+unknown_pattern = { v = "hold", label = "INFERENCE", src = "EXIT's other patterns (1:4094-1:4098, 1:2082, 1:40A2: 6, 7, 3, 0, 2, 15) are used outside its gear table (r-transmission.md section 5); what the box does with them is UNKNOWN, so it holds its gear" }
+
+[converter]
+overrun_k = { v = 260, unit = "rpm/sqrt(lbf*ft)", label = "INFERENCE", src = "as the a4ld file: a weak reverse capacity; no data found" }
+
+[converter.k_factor]
+origin = "model"
+label  = "INFERENCE"
+src    = "no published curve found. At stall: S-SRCH-A4LD-STALL (search extracts of Ford service-manual figures quoted on owners' forums, pages not read) gives 2550-2950 rpm for the A4LD's 10 1/4 in converter behind the 4.0 V6 (2720-3165 behind the 3.0); with the 4.0's about 215 lbf*ft there (its 220 lbf*ft peak at 2400 rpm), K = 2750 / sqrt(215) = about 185 (calc). The shape towards coupling is the 4R70W file's, scaled by 185/140. That the Scorpio's A4LDE has the 4.0's converter is INFERENCE (the same gearset family; its own stall figure was not found)"
+x_unit = "1"
+y_unit = "rpm/sqrt(lbf*ft)"
+x      = [0.0, 0.4, 0.7, 0.85, 0.9, 0.95, 0.98]
+y      = [185, 188, 198, 231, 278, 423, 925]
+
+[converter.torque_ratio]
+origin = "model"
+label  = "INFERENCE"
+src    = "no published curve found; as the a4ld file: about 2 at stall, coupling near 0.85"
+x_unit = "1"
+y_unit = "1"
+x      = [0.0, 0.85, 1.0]
+y      = [2.0, 1.0, 1.0]
+
+[converter.lockup]
+solenoid   = { v = "tcc", label = "INFERENCE", src = "S-FSCO-24V: the modulated lock-up solenoid" }
+gears      = { v = [2, 3, 4], label = "INFERENCE", src = "PLACEHOLDER: which gears the valve body lets the clutch apply in is not known for this box; 2nd to 4th as the 4R70W's (its file)" }
+capacity   = { v = 500, unit = "N*m", label = "INFERENCE", src = "above the BOB's about 275 N*m; not measured" }
+apply_time = { v = 0.5, unit = "s", label = "INFERENCE", src = "as the a4ld file" }
+
+[sensors.range]
+kind       = { v = "analog", label = "INFERENCE", src = "S-FSCO-24V: a range sensor (B120) on one PCM pin (64); EXIT reads it on one A/D channel against six windows (r-transmission.md section 2)" }
+# Per lever position, in [lever] positions order.
+resistance = { v = [4188, 1448, 734, 402, 211, 87], unit = "ohm", label = "INFERENCE", src = "Ford's MLPS ladder (the 4R70W file's band middles, S-FSC-MLPS): through a 560 ohm pull-up it reads 902, 737, 580, 427, 280 and 138 counts, one in each of EXIT's windows (r-transmission.md section 2); the A4LDE's own ladder was not found" }
+
+[sensors.tft]
+rise_over_coolant = { v = 0, unit = "K", label = "INFERENCE", src = "as the 4R70W file: the fluid cooler in the radiator tank; not measured" }
+time_constant     = { v = 600, unit = "s", label = "INFERENCE", src = "a gearbox's fluid warms over minutes; not measured" }
+
+[sensors.tft.curve]
+origin = "part"
+label  = "INFERENCE"
+src    = "Ford's thermistor table as the 4R70W file gives it (S-WM-TB97, FACT there); EXIT reads its oil temperature through its own ECT/ACT curve 1:2110, and that curve fits this table through about 19-20 k to the reference and 220 k to return within a few degrees from -40 to 150 C (calc, r-transmission.md section 3), so the sensor is INFERENCE the same part family"
+x_unit = "degC"
+y_unit = "kohm"
+x      = [-40, -20, 0, 20, 40, 70, 90, 110, 130, 150]
+y      = [967, 284, 100, 37, 16, 5, 2.7, 1.5, 0.8, 0.54]
+
+[sensors.tss]
+pulses_per_rev = { v = 8, label = "INFERENCE", src = "EXIT divides its turbine speed by 1:3FCA = 8 pulses a revolution (1:6B59-1:6B72, r-transmission.md section 4); the sensor's tooth count was not read from a box" }
+
+[sources]
+S-TRS-A4LD = "https://therangerstation.com/tech_library/a4ld.shtml"
+S-FSCO-24V = "fordscorpio.co.uk: 24V looms (A40 transmission unit, B120 range sensor; fetched 2026-11-30): https://fordscorpio.co.uk/24vlooms.htm"
+S-FSC-MLPS = "1994 Mustang Workshop Manual, section 07-14A Manual Lever Position Sensor: https://www.fordservicecontent.dealerconnection.com/pubs/content/~WSRB/~MUS~LEN/21/SRB7EA07.HTM"
+S-SRCH-A4LD-STALL = "web search 2026-12-01, 'A4LD torque converter stall speed': explorerforum.com threads 'A4LD Stock Stall Speed?' (threads/a4ld-stock-stall-speed.124641) and 'A4LD stall speed' (threads/a4ld-stall-speed.199792), quoting the Ford shop manual; the pages refused a fetch (HTTP 403), so only the search extracts were read"
+S-WM-TB97  = "1997 Ford Thunderbird V8-4.6L workshop manual copy: https://workshop-manuals.com/ford/thunderbird/v8-4.6l_vin_w/fullindex/"
