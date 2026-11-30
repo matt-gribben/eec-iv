@@ -3620,6 +3620,7 @@ impl EngineSim {
             }
         }
         if let (Some(base), Some(ppm)) = (prof.vss_cap, c.vehicle.as_ref().and_then(|v| v.vss_pulses_per_mile)) {
+            let ppm = if self.connector.stops_pulses(self.ctl.faults.gearbox_unplugged, Pin::Cap { addr: base }) { 0.0 } else { ppm };
             cpu.bus.set_capture_freq(base, s.mph.max(0.0) * ppm / 3600.0);
         }
         // Road speed, on its HSI pin where the profile has one and the vehicle gives the sensor's

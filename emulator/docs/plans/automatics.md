@@ -142,7 +142,9 @@ automatic is not connected, as in a swap into a manual car.
 - **Analogue inputs** (`Line::Analog`, range and fluid temperature): the open-wire level the faults
   framework gives (`faults::wire_level` on the signal's `class` and `open`); where the ledger has
   none, or has it UNKNOWN, the input is left as it is and the status says `not modelled`.
-- **Speed sensors** (`Line::Pulses`, `cap:` or `hsi:`): no pulses.
+- **Speed sensors** (`Line::Pulses`, `cap:` or `hsi:`): no pulses. The plant asks
+  `GearboxConnector::stops_pulses` for the output and turbine shaft captures and the road speed
+  (its `hsi:` pin or capture); a speed sensor driven elsewhere asks the same.
 - **Other pins** (a switch on the connector): listed, not modelled.
 - **Selected** by the session and eec-bench engine field `gearbox_unplugged`, the routine step
   `fault gearbox-unplugged on|off` (put back when the routine ends), and the Vehicle tab's
