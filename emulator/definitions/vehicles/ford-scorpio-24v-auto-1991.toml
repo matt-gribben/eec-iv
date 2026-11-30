@@ -1,0 +1,36 @@
+# Vehicle definition (schema vehicle/1): the driveline onwards. Format: docs/plans/engine-physics.md
+# §3, §6; an automatic names its transmission file (docs/plans/automatics.md §1).
+# The car of the BOA modules 1GAA (GTAS4) and BABY (7af4e252): the 1991-94 Ford Scorpio / Granada
+# 2.9 24V Cosworth with its four-speed automatic. The ROMs decide that the gearbox is an automatic
+# with a 3-4 shift solenoid and a converter clutch (research/05-hardware-io/boa-definition/GTAS4.md
+# section 6); the rest is the car's, from the sources below. The 1995-98 car's manual conversion is
+# ford-scorpio-24v-mt75-1995.toml, this file's manual sibling.
+
+schema = "vehicle/1"
+id     = "ford-scorpio-24v-auto-1991"
+name   = "1991-94 Ford Scorpio / Granada 2.9 24V Cosworth, A4LD automatic"
+note   = "The Mk I Scorpio offered the MT-75 five-speed manual and the A4LD four-speed automatic (S-WIKI-SCO); 1GAA and BABY are calibrated for the automatic. The axle and the speed sensor's count are taken from the later car and the sibling file, each labelled."
+
+[driveline]
+transmission = { v = "a4ld", label = "INFERENCE", src = "S-WIKI-SCO: the Mk I Scorpio's automatic is the A4LD (FACT for the range); 1GAA and BABY drive a converter clutch on HSO 1 and a 3-4 shift solenoid on LSO 4 and nothing else in the gearbox (GTAS4.md section 6 and boa-definition/GEARBOX.md: FACT for the ROMs), the A4LD's electronic layout; that the 24V car's box is the A4LD and not a variant is INFERENCE" }
+final_drive  = { v = 3.64, label = "INFERENCE", src = "S-WSM95-AXLE '2,9 V6 Cosworth Automatic transmission 3,64 7 1/2''' (FACT for the 1995-98 car); S-FSF-DIFF lists '2.9 24v 3.64' with no year. INFERENCE that the 1991-94 automatic has the same axle: no source for the Mk I car was read" }
+efficiency   = { v = 0.90, label = "INFERENCE", src = "a torque-converter automatic, as the Thunderbird and Explorer files; not measured" }
+
+[wheels]
+tyre                = { v = "205/60R15", label = "INFERENCE", src = "S-ENC-91 (search extract, page not read) '205/60R15 V' for the 1991 Cosworth hatchback; CONFLICT: S-US-SCO1 gives 205/50 R16 for the 1992-94 automatic saloon" }
+radius              = { v = 0.304, unit = "m", label = "INFERENCE", src = "calc: 205/60R15 unloaded (15 x 25.4 + 2 x 205 x 0.60) / 2 = 313.5 mm, less about 3 % for load (as the MT-75 sibling) = 304 mm; 205/50R16 would give 296 mm" }
+slide_friction      = { v = 0.7, label = "INFERENCE", src = "a locked tyre on dry asphalt, as the Thunderbird file (BASt survey, 0.4-0.76 g); not measured for this car" }
+vss_pulses_per_mile = { v = 8000, label = "INFERENCE", src = "PLACEHOLDER: the A4LD speed sensor's count on this car is not known; the MT-75 sibling's figure. With it 1GAA's speed byte Ra9 (0.9 per Hz, GTAS4.md section 11) reads 0.9 x 8000 / 3600 = 2.0 per mph; boa-definition/GEARBOX.md section 3 compares the module's shift and lock-up speeds against it" }
+
+[body]
+mass              = { v = 1425, unit = "kg", label = "INFERENCE", src = "S-US-SCO1 'Curb weight 1425 kg' for the 1992-94 Scorpio I 2.9i 24v four-speed automatic saloon; S-WIKI-SCO gives 1380 kg for an unnamed Mk I. No driver or load" }
+cda               = { v = 0.66, unit = "m2", label = "INFERENCE", src = "PLACEHOLDER: no Scorpio Mk I drag coefficient or frontal area was found; about the MT-75 sibling's 0.657 (itself a stand-in)" }
+crr               = { v = 0.012, label = "INFERENCE", src = "generic rolling resistance, as the other vehicle files; not measured" }
+driven_axle_share = { v = 0.47, label = "INFERENCE", src = "a front-engined rear-drive saloon carries a little under half its weight on the rear axle; no published front/rear split found for the Scorpio" }
+
+[sources]
+S-WIKI-SCO   = "https://en.wikipedia.org/wiki/Ford_Scorpio (read 2026-12-01: the Mk I's gearboxes, a 5-speed MT-75 manual and the 4-speed A4LD automatic; Mk I curb weight 1,380 kg; the Cosworth from December 1990)"
+S-WSM95-AXLE = "http://www.fordscorpio.co.uk/manual/rearaxle/RAxleSpecs.pdf (Ford, Scorpio '95 manual page 00-01-1 (09/97), Rear Axle Usage; read 2026-12-01)"
+S-FSF-DIFF   = "fordscorpio.co.uk forum diff ratio table, as a search extract (2026-12-01): 'ENGINE RATIO 2.0 8v 4.09 2.0 16v 4.27 2.3 16v 3.91 2.9 12v 3.64 2.9 24v 3.64 2.5 TD 3.36' (page not read)"
+S-US-SCO1    = "https://www.ultimatespecs.com/car-specs/Ford/7286/Ford-Scorpio-I-29i-24v.html (read 2026-12-01: 1992-94, sedan, 4 speed automatic, 205/50 R16, curb weight 1425 kg)"
+S-ENC-91     = "https://www.encycarpedia.com/us/ford/91-scorpio-cosworth-24v-fastback (search extract only, 2026-12-01: '205/60R15 V'; the page answered 403)"

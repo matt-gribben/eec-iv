@@ -1,5 +1,6 @@
 # Transmission definition (schema transmission/1). Format: docs/plans/automatics.md §1.
-# Research: research/05-hardware-io/ford-automatics.md §2.3.
+# Research: research/05-hardware-io/ford-automatics.md §2.3; the BOA modules 1GAA and BABY drive it
+# (research/05-hardware-io/boa-definition/GEARBOX.md).
 
 schema = "transmission/1"
 id     = "a4ld"
@@ -37,10 +38,10 @@ drive = { v = "forward", label = "FACT", src = "research/05-hardware-io/ford-aut
 hold_gear = { v = 1, label = "INFERENCE", src = "manual 1 holds 1st; not read" }
 
 [solenoids.ss34]
-kind       = { v = "on_off", label = "FACT", src = "S-TRS-A4LD: the 3-4 shift solenoid (3-pin connector, mid-1988 on)" }
+kind       = { v = "on_off", label = "FACT", src = "S-TRS-A4LD: the 3-4 shift solenoid (3-pin connector, mid-1988 on); 1GAA and BABY switch it on LSO 4, a level output (boa-definition/GEARBOX.md section 2)" }
 
 [solenoids.tcc]
-kind       = { v = "on_off", label = "FACT", src = "S-TRS-A4LD: the converter clutch solenoid" }
+kind       = { v = "on_off", label = "FACT", src = "S-TRS-A4LD: the converter clutch solenoid; 1GAA and BABY switch it with HSO 1 set and clear commands only (0x11 or 0x01 at 0x4AFC-0x4B07 in 1GAA), no duty (boa-definition/GEARBOX.md section 2)" }
 
 [hydraulic.s12]
 from = { v = 1, label = "FACT", src = "a hydraulic shift (research note section 1)" }
@@ -89,8 +90,8 @@ y      = [500, 1000, 1700]
 [hydraulic.s34]
 from = { v = 3, label = "FACT", src = "a hydraulic shift (research note section 1)" }
 to   = { v = 4, label = "FACT", src = "a hydraulic shift (research note section 1)" }
-gate    = { v = "ss34", label = "INFERENCE", src = "research note section 2.3: 4th only with the 3-4 solenoid on and the hydraulics in 3rd (INFERENCE)" }
-gate_on = { v = true, label = "INFERENCE", src = "research note section 2.3: 4th only with the 3-4 solenoid on and the hydraulics in 3rd (INFERENCE)" }
+gate    = { v = "ss34", label = "INFERENCE", src = "research note section 2.3: 4th only with the 3-4 solenoid on and the hydraulics in 3rd (INFERENCE); boa-definition/GEARBOX.md section 3: 1GAA and BABY energise it at cruise from about 42 mph and drop it for the kickdown switch below 4200 rpm (FACT, code and runs)" }
+gate_on = { v = true, label = "INFERENCE", src = "boa-definition/GEARBOX.md section 3: 1GAA and BABY drop the 3-4 solenoid to kick down from 4th, and with it on they take the engine-to-road-speed ratio of 3rd as a failed shift (Rcb.2), so energised is 4th: INFERENCE from the modules' own expectation; no A4LD source read says which way" }
 
 [hydraulic.s34.up]
 origin = "model"
@@ -138,4 +139,4 @@ capacity   = { v = 500, unit = "N*m", label = "INFERENCE", src = "above a 4.0 V6
 apply_time = { v = 0.5, unit = "s", label = "INFERENCE", src = "as the 4r70w file" }
 
 [sources]
-S-TRS-A4LD = "https://therangerstation.com/tech_library/a4ld.shtml"
+S-TRS-A4LD = "https://therangerstation.com/tech_library/a4ld.shtml (now https://www.therangerstation.com/tech/ford-ranger-a4ld-automatic-transmission/, read 2026-12-01: the five ratios, the 3-pin dual solenoid connector)"

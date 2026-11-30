@@ -1,0 +1,6 @@
+# KOEO on the engine plant, the 1991 Scorpio automatic in P, the gearbox connected (the baseline): key cycle, STI grounded 45 s, nobody works the kickdown switch
+{"cmd":"plant_files","engine":"ford-cosworth-boa-2.9-24v","vehicle":"ford-scorpio-24v-auto-1991"}
+{"cmd":"plant","plant":"engine"}
+{"cmd":"run","seconds":3}
+{"cmd":"routine","text":"stop\nwait 2\nkey cycle\nsti ground\nwait 45\nsti open\n","max_seconds":80}
+{"cmd":"codes"}

@@ -247,3 +247,29 @@ vehicle files and the ledger's gearbox follow (sections 8-10).
 - Search 2026-11-30 for a 4R44E solenoid apply chart: no chart naming the box (TransGo SK4455E
   <https://res.cloudinary.com/transgo/wbiss/sk/SK4455E.pdf> gives a three-solenoid sequence for an unnamed box;
   not used).
+
+## 11. The gearbox connector unplugged (the owner's experiment, 2026-12-01)
+
+The plant condition of `emulator/docs/plans/automatics.md` §6 (`fault gearbox-unplugged on`), on
+the 1995 automatic vehicle file. Under it the solenoid drives (A-C on `lso_x:A.5`-`A.7`, D on
+HSO6, the clutch on DCO3, the EPC) carry no load, so their monitor lines read open; the turbine
+speed sensor (HSI3) gives no pulses. The range (A/D 10) and oil temperature (A/D 0) inputs stay as
+the plant drives them: the ledger gives no open-wire level for either (UNKNOWN: the module's input
+pull is not traced). Runs on the bench, recorded by `tests/exit_trans.rs`
+`exit_with_its_gearbox_unplugged_stores_the_solenoids_and_holds_3rd`; the codes are the KAM
+records with a pending or confirmed bit (0x2F of byte 0) against the code table 1:5878.
+
+- FACT (run, Park, 60 s warm idle): EXIT starts, idles at about 836 rpm in closed loop, exactly
+  as plugged in; it stores P0743 (clutch), P0755, P0760 (solenoids B, C) and P1754 (D). Plugged
+  in, none of these is set (both runs also hold P0135, P0141, P0155, P0161, P1000, P0231 and
+  P1479, which are not the gearbox's).
+- FACT (run, D at 30 % for 40 s): with every solenoid off the box sits in its all-off failsafe,
+  3rd (a4lde.toml, EXIT's table 1:213C), to 98 mph at 5069 rpm (plugged in: 4th, 92 mph at 3428
+  rpm). EXIT adds P0715 (no turbine speed) and P0750 (solenoid A, which it commands on in D and
+  so finds open there). No engine-side change is seen: no limp mode, spark or fuel cut.
+- Experiment (range input held at a rail with the bench's `fault_add` on `ad:10`, the open level
+  being UNKNOWN): at 0 counts EXIT reads range code 00 and stores P0707; at 1023 counts code 00
+  and P0708. It starts and idles in both. INFERENCE: the BOB's "will not start unless in park"
+  ([FSCO-24V], §1) is the range switch's starter interlock in the car's wiring, not the module:
+  EXIT itself does not refuse to run on an invalid range. With the connector unplugged on a real
+  car the starter would then not crank, unless the swap bridges the interlock (UNKNOWN which).

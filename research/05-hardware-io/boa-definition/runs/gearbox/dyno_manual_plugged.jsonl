@@ -1,0 +1,27 @@
+# The module in the MT-75 manual Scorpio on the dyno, gearbox connector as built (the solenoid pins loaded as on the automatic): 2550 rpm held, rollers 50 mph, 4th, 25 % throttle, 40 s; spark word 0x0258, the bank-1 pulse 0x035C, Lambse1 0x0360, ISC Rb2, R46, Rcb, Ra9, the PFE and OCC inputs (0x0114, 0x010E), twice 1 s apart; the stored codes
+{"cmd":"plant_files","engine":"ford-cosworth-boa-2.9-24v","vehicle":"ford-scorpio-24v-mt75-1995"}
+{"cmd":"plant","plant":"engine"}
+{"cmd":"routine","text":"ambient 20\nwarmup 1\nengine-temp 88\ngear 0\nhold 700\nstart\nwait 5\nrollers 50\ngear 4\nhold 2550\nthrottle 25\nwait 40\n","max_seconds":120}
+{"cmd":"engine"}
+{"cmd":"readings"}
+{"cmd":"read","addr":"0x0258","len":1}
+{"cmd":"read","addr":"0x035C","len":2}
+{"cmd":"read","addr":"0x0360","len":2}
+{"cmd":"read","addr":"0x00B2","len":1}
+{"cmd":"read","addr":"0x0046","len":1}
+{"cmd":"read","addr":"0x00CB","len":1}
+{"cmd":"read","addr":"0x00A9","len":1}
+{"cmd":"read","addr":"0x0114","len":2}
+{"cmd":"read","addr":"0x010E","len":2}
+{"cmd":"run","seconds":1}
+{"cmd":"engine"}
+{"cmd":"read","addr":"0x0258","len":1}
+{"cmd":"read","addr":"0x035C","len":2}
+{"cmd":"read","addr":"0x0360","len":2}
+{"cmd":"read","addr":"0x00B2","len":1}
+{"cmd":"read","addr":"0x0046","len":1}
+{"cmd":"read","addr":"0x00CB","len":1}
+{"cmd":"read","addr":"0x00A9","len":1}
+{"cmd":"read","addr":"0x0114","len":2}
+{"cmd":"read","addr":"0x010E","len":2}
+{"cmd":"read","addr":"0x0724","len":10}

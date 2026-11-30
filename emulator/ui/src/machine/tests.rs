@@ -1472,7 +1472,8 @@ fn an_edis6_profile_loads_in_the_ui() {
     m.run(DEFAULT_STATES_PER_SECOND / 5, u64::MAX, || false);
     let e = m.engine().expect("the engine");
     let got: Vec<String> = crate::controls::engine_switches(e).into_iter().map(|(_, label, _)| label).collect();
-    assert_eq!(got, ["Dyno", "SAW disconnected", "Coil A open", "Coil B open", "Coil C open"]);
+    // ANY1 names the converter clutch (tcc, its automatic members'), so the gearbox switch is there.
+    assert_eq!(got, ["Dyno", "Gearbox unplugged", "SAW disconnected", "Coil A open", "Coil B open", "Coil C open"]);
     let (_, own) = crate::panels::engine::readouts(Some(e), None);
     assert_eq!(own.iter().find(|r| r.label == "Ignition").map(|r| r.engine.as_str()), Some("EDIS-6"));
 }
@@ -1538,7 +1539,7 @@ fn any1_runs_on_its_engine_in_the_ui() {
     assert_eq!(e.ignition.kind(), IgnitionKind::Edis(EdisVariant::Edis6));
     assert_eq!(m.pips_per_rev(), 3.0);
     let got: Vec<String> = crate::controls::engine_switches(e).into_iter().map(|(_, label, _)| label).collect();
-    assert_eq!(&got[1..], ["SAW disconnected", "Coil A open", "Coil B open", "Coil C open"]);
+    assert_eq!(&got[1..], ["Gearbox unplugged", "SAW disconnected", "Coil A open", "Coil B open", "Coil C open"]);
     let r = m.readings().expect("the dashboard");
     assert!((r.rpm - e.state.rpm).abs() <= e.state.rpm * 0.02, "module {} rpm, engine {:.0}", r.rpm, e.state.rpm);
     let saw = crate::controls::hso_channel(&m, 5).expect("a ROM");
@@ -2988,6 +2989,24 @@ fn an_automatic_gear_choice_is_its_lever() {
         assert_eq!(second.iter().find(|r| r.label == l).unwrap().off, None, "{l}");
     }
     assert_eq!(m.engine_command(EngineSettings { lever: Some("D".into()), ..EngineSettings::default() }, Origin::Ui).unwrap_err(), "lever \"D\": the 4r70w has P R N OD 2 1");
+}
+
+/// Automatics §6: 1GAA's car is the Scorpio automatic: the Gearbox unplugged switch stands with
+/// Dyno and Rollers hold, and turning it on unplugs the gearbox's connector (the converter
+/// clutch and 3-4 solenoid lose their load) through the session's engine command.
+#[test]
+fn the_gearbox_unplugged_switch_sits_with_the_lever() {
+    use eec_emu::session::EngineSettings;
+    let Some(rom) = member_rom("GTAS4", "1GAA") else { return };
+    let mut m = crate::test_library::machine();
+    m.set_inputs(|i| i.plant = Plant::Engine);
+    m.load(rom).unwrap();
+    let got: Vec<(String, bool)> = crate::controls::engine_switches(m.engine().unwrap()).into_iter().map(|(id, _, on)| (id, on)).take(3).collect();
+    assert_eq!(got, [("hold-rpm".into(), false), ("hold-speed".into(), false), ("gearbox-unplugged".into(), false)]);
+    m.engine_command(EngineSettings { gearbox_unplugged: Some(true), ..EngineSettings::default() }, Origin::Ui).unwrap();
+    let e = m.engine().unwrap();
+    assert!(e.ctl.faults.gearbox_unplugged && !e.load_present(eec_emu::ledger::Pin::Hso(1)) && !e.load_present(eec_emu::ledger::Pin::Lso(4)));
+    assert!(crate::controls::engine_switches(e).iter().any(|(id, label, on)| id == "gearbox-unplugged" && label == "Gearbox unplugged" && *on));
 }
 
 /// Scan-tool SC5: a connect and one live read through `Machine` give what the session gives, on

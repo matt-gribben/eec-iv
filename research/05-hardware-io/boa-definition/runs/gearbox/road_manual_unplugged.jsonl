@@ -1,0 +1,31 @@
+# The module in the MT-75 manual Scorpio, the gearbox connector unplugged: hot start in neutral, 25 % throttle up through the five gears, then 10 s more at a time: the engine, R46, Rcb, Ra9; the readings and the stored codes
+{"cmd":"plant_files","engine":"ford-cosworth-boa-2.9-24v","vehicle":"ford-scorpio-24v-mt75-1995"}
+{"cmd":"plant","plant":"engine"}
+{"cmd":"engine","gearbox_unplugged":true}
+{"cmd":"routine","text":"ambient 20\nwarmup 1\nengine-temp 88\ngear 0\nstart\nwait 8\nthrottle 25\ngear 1\nwait 5\ngear 2\nwait 6\ngear 3\nwait 8\ngear 4\nwait 10\ngear 5\nwait 10\n","max_seconds":120}
+{"cmd":"engine"}
+{"cmd":"read","addr":"0x0046","len":1}
+{"cmd":"read","addr":"0x00cb","len":1}
+{"cmd":"read","addr":"0x00a9","len":1}
+{"cmd":"run","seconds":5}
+{"cmd":"engine"}
+{"cmd":"read","addr":"0x0046","len":1}
+{"cmd":"read","addr":"0x00cb","len":1}
+{"cmd":"read","addr":"0x00a9","len":1}
+{"cmd":"run","seconds":5}
+{"cmd":"engine"}
+{"cmd":"read","addr":"0x0046","len":1}
+{"cmd":"read","addr":"0x00cb","len":1}
+{"cmd":"read","addr":"0x00a9","len":1}
+{"cmd":"run","seconds":5}
+{"cmd":"engine"}
+{"cmd":"read","addr":"0x0046","len":1}
+{"cmd":"read","addr":"0x00cb","len":1}
+{"cmd":"read","addr":"0x00a9","len":1}
+{"cmd":"run","seconds":5}
+{"cmd":"engine"}
+{"cmd":"read","addr":"0x0046","len":1}
+{"cmd":"read","addr":"0x00cb","len":1}
+{"cmd":"read","addr":"0x00a9","len":1}
+{"cmd":"readings"}
+{"cmd":"read","addr":"0x0724","len":10}

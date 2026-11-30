@@ -565,6 +565,7 @@ field is optional, and `{"cmd":"engine"}` on its own just reports the state.
 | `wastegate_shut` | `true`: the turbo's wastegate held shut, so the engine boosts on its turbine alone (a user fault, boost plan D10); refused on an engine without a turbo |
 | `map_open` | `true`: the MAP sensor unplugged, its frequency wave stopped (a user fault, boost plan D10); refused for a strategy with no MAP sensor input (`[plant] map_input`) |
 | `cam_open` | `true`: the cam (CID) sensor open, its signal stopped and the pin low (EEC-V V4c); refused for a strategy whose plant drives no cam (`[plant] driven_hsi` without `cid`) |
+| `gearbox_unplugged` | `true`: the gearbox's connector unplugged (automatics plan §6), on any car, on the dyno too: every signal the ledger lists for it (`[plant.transmission] connector`, else its gearbox-role signals) is open: a solenoid carries no load (the valve body sees it off, the output monitors see no load), an analogue input reads its open-wire level (the signal's `open`; left as it is where the ledger gives none), a speed sensor gives no pulses. Refused for a strategy whose ledger names no gearbox signal |
 | `coil_open` | open coils as a bit mask (bit 0 = coil A); an open coil neither sparks nor pulses IDM. Only coils the ignition has (after this command's `ignition`) are accepted: bit 0 on a TFI, bits 0-1 on an EDIS-4, 0-2 on an EDIS-6, 0-3 on an EDIS-8. Bits set before a change to fewer coils stay set and do nothing until a module with that coil is fitted |
 | `signature_pip` | `true` (the default): cylinder 1's PIP is narrow (35 %), once per engine cycle; without it the module never synchronises fuel |
 
@@ -572,9 +573,11 @@ Routine steps (`hold`, `rpm`, `throttle`, `brake`, `rollers`, `ambient`, `engine
 `warmup`) are checked against the same ranges, and no field or step takes NaN or an infinity.
 Routines set the ignition with `ignition auto|tfi|edis-4|edis-6|edis-8`, `spark-out open|connected`
 and `coil A-D open|ok`, the boost faults with `fault wastegate-shut on|off` and `fault map-open
-on|off`, and the cam fault with `fault cam-open on|off`; all six are put back when the routine ends. A `coil` step for a coil the ignition does not
-have, a `fault wastegate-shut` step on an engine with no turbo, or a `fault map-open` step for a
-strategy with no MAP sensor input (`[plant] map_input`), fails and changes nothing. The boost signals for
+on|off`, the cam fault with `fault cam-open on|off` and the gearbox's connector with `fault
+gearbox-unplugged on|off`; all seven are put back when the routine ends. A `coil` step for a coil the ignition does not
+have, a `fault wastegate-shut` step on an engine with no turbo, a `fault map-open` step for a
+strategy with no MAP sensor input (`[plant] map_input`), or a `fault gearbox-unplugged` step for a
+strategy that names no gearbox signal, fails and changes nothing. The boost signals for
 `expect` and `wait until` are `map` (kPa absolute), `boost` (kPa above ambient; not a ledger signal of
 the same name, such as ANTI's solenoid pin), `boost-duty` (%, the pin's measured duty),
 `bypass` (a Roots blower's, %), `turbo-rpm` and `wastegate` (a turbo's, %).
@@ -596,6 +599,7 @@ the same name, such as ANTI's solenoid pin), `boost-duty` (%, the pin's measured
 | `turbo_rpm`, `wastegate` | a turbo's shaft speed and its wastegate opening (percent); `null` on an engine without one |
 | `charge_c` | the charge-air temperature after the intercooler, °C; `null` on an engine with no charger |
 | `wastegate_shut`, `map_open`, `cam_open` | the wastegate, MAP-sensor and cam-sensor fault switches |
+| `gearbox_unplugged`, `gearbox_connector` | the gearbox's connector switch, and the signals it carries: each `{signal, pin, kind, unplugged}`, the kind `output`, `analog`, `pulses` or `other` and what it does unplugged (`no load`, `1023 counts (INFERENCE)`, `not modelled: ...`, `no pulses`); empty for a strategy that names none |
 | `ignition` | the ignition: see below |
 
 The `ignition` object:

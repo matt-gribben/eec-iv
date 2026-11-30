@@ -81,6 +81,9 @@ pub struct EngineSettings {
     pub map_open: Option<bool>,
     /// The cam (CID) sensor open (EEC-V V4c; refused for a strategy whose plant drives no cam).
     pub cam_open: Option<bool>,
+    /// The gearbox's connector unplugged: every signal it carries open (automatics plan §6;
+    /// refused for a strategy whose ledger names no gearbox signals). Any car, on the dyno too.
+    pub gearbox_unplugged: Option<bool>,
     /// The signature PIP: cylinder 1's PIP narrow (35 %), once per engine cycle. Without it
     /// the module never synchronises fuel.
     pub signature_pip: Option<bool>,
@@ -761,6 +764,9 @@ impl Command {
                 }
                 if let Some(m) = s.cam_open {
                     put("cam_open", m.into());
+                }
+                if let Some(u) = s.gearbox_unplugged {
+                    put("gearbox_unplugged", u.into());
                 }
                 if let Some(p) = s.signature_pip {
                     put("signature_pip", p.into());

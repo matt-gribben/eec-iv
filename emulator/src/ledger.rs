@@ -1413,15 +1413,19 @@ pub enum DriverControl {
     Brake,
     /// The air-conditioning request.
     Ac,
+    /// A kickdown switch at the accelerator's end of travel: on with the pedal on the floor
+    /// (the throttle wide open).
+    Kickdown,
 }
 
 impl DriverControl {
-    pub const NAMES: [&'static str; 2] = ["brake", "ac"];
+    pub const NAMES: [&'static str; 3] = ["brake", "ac", "kickdown"];
 
     pub fn parse(s: &str) -> Option<DriverControl> {
         match s {
             "brake" => Some(DriverControl::Brake),
             "ac" => Some(DriverControl::Ac),
+            "kickdown" => Some(DriverControl::Kickdown),
             _ => None,
         }
     }
@@ -1620,7 +1624,7 @@ pub struct EngineProfile {
 /// `[plant.transmission]` (automatics T4): the module's input networks an automatic's sensors
 /// sit on. The pins are the signals named after the transmission file's roles (`range`, `tft`,
 /// `oss`, `tss`, and each solenoid's role); these are the numbers between.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct TransmissionInputs {
     /// The pull-up (ohm) above the range sensor's resistor ladder, to `reference_volts`.
     pub range_pull_up_ohm: Option<f64>,
@@ -1637,6 +1641,10 @@ pub struct TransmissionInputs {
     /// at gain x (battery - command x amps x the solenoid's resistance).
     pub pressure_sense_gain: Option<f64>,
     pub pressure_amps_per_count: Option<f64>,
+    /// The signals that run through the gearbox's own connector (`connector`), by name: what the
+    /// plant opens while that connector is unplugged ([`crate::trans_connector`]). Without the
+    /// key, the signals named by the gearbox roles.
+    pub connector: Option<Vec<String>>,
 }
 
 impl TransmissionInputs {
@@ -6444,7 +6452,7 @@ impl<'t> Walker<'t> {
             Some(Value::Table(t)) if !t.is_inline() => (t, line_of(plt, "transmission").unwrap_or(plline)),
             _ => (&EMPTY_TABLE, plline),
         };
-        self.keys("plant.transmission", ptt, &["range_pull_up", "tft_pull_up", "tft_pull_down", "reference_volts", "pressure_sense_gain", "pressure_amps_per_count"], false);
+        self.keys("plant.transmission", ptt, &["range_pull_up", "tft_pull_up", "tft_pull_down", "reference_volts", "pressure_sense_gain", "pressure_amps_per_count", "connector"], false);
         let number = |w: &mut Walker, key: &str, lo: f64, hi: f64| -> Option<f64> {
             ptt.get(key)?;
             let f = w.field("plant.transmission", ptt, ptline, key, true)?;
@@ -6463,6 +6471,20 @@ impl<'t> Walker<'t> {
             reference_volts: number(self, "reference_volts", 1.0, 15.0),
             pressure_sense_gain: number(self, "pressure_sense_gain", 0.001, 1.0),
             pressure_amps_per_count: number(self, "pressure_amps_per_count", 1e-6, 1.0),
+            connector: match ptt.get("connector") {
+                None => None,
+                Some(_) => {
+                    let f = self.field("plant.transmission", ptt, ptline, "connector", true);
+                    let names: Option<Vec<String>> = match f.and_then(|f| f.v) {
+                        Some(Value::Array(a)) if a.len() <= 32 => a.iter().map(|v| v.as_str().map(str::to_string)).collect(),
+                        _ => None,
+                    };
+                    if names.is_none() {
+                        self.add("plant.transmission.connector", line_of(ptt, "connector").unwrap_or(ptline), "v is an array of at most 32 signal names");
+                    }
+                    names
+                }
+            },
         };
         let (pgt, pgline) = match plt.get("ignition") {
             Some(Value::Table(t)) if !t.is_inline() => (t, line_of(plt, "ignition").unwrap_or(plline)),
@@ -6610,6 +6632,12 @@ impl<'t> Walker<'t> {
             }
         };
         let sig = |n: &str| signals.iter().find(|s| s.name == n);
+        // The gearbox connector's signals must be the ledger's.
+        for n in transmission.connector.iter().flatten() {
+            if sig(n).is_none() {
+                self.add("plant.transmission.connector", line_of(ptt, "connector").unwrap_or(ptline), format!("{n}: no signal of that name"));
+            }
+        }
         let sig_pin = |n: &str, space: &str| sig(n).filter(|s| s.pin.space() == space).map(|s| s.pin.number());
 
         // The KOEO IDM heartbeat is driven on the idm signal's HSI pin (§4.15).

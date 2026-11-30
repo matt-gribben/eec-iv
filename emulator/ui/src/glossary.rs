@@ -671,6 +671,8 @@ pub const TERMS: &[(&str, &str)] = &[
     ("switch.Dyno", "Dyno\nHolds the engine at the RPM and the rollers at the speed set below."),
     // emulator/ui/src/panels/engine.rs; docs/plans/automatics.md §2
     ("switch.Rollers hold", "Rollers hold\nAn automatic on the rollers: the road speed held at the speed set below, the engine free."),
+    // emulator/src/trans_connector.rs; docs/plans/automatics.md §6
+    ("switch.Gearbox unplugged", "Gearbox unplugged\nThe plug at the gearbox is off: no current in its solenoids, no signal from its sensors."),
     // 05-hardware-io/engine-sim-a9l.md §2 (narrow signature PIP marks cylinder 1)
     ("switch.Signature PIP", "Signature PIP\nOne narrow PIP pulse per engine cycle marks cylinder 1."),
     // emulator/ui/src/panels/engine.rs

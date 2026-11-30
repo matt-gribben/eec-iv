@@ -246,3 +246,32 @@ fn exit_in_a_manual_car_finds_no_solenoids() {
         assert!(set.iter().any(|c| c == code), "{code} in {set:?}");
     }
 }
+
+/// The owner's experiment: EXIT with its gearbox connector unplugged, on its own automatic
+/// (research/05-hardware-io/abar0-definition/r-transmission.md section 11). A record of what the
+/// module does, not a target: it starts and idles as plugged in, and no fuel, spark or idle
+/// change is made, but it finds every solenoid's driver line open and the turbine speed gone and
+/// stores those codes; with every solenoid off the box sits in its all-off failsafe, 3rd, so in D
+/// it never leaves 3rd. The range and oil temperature inputs stay as the plant drives them: their
+/// open-wire levels are not traced (with the range held at either rail EXIT still starts and
+/// stores P0707 or P0708, run in the same note).
+#[test]
+fn exit_with_its_gearbox_unplugged_stores_the_solenoids_and_holds_3rd() {
+    let Some(mut s) = exit() else { return };
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    routine(&mut s, "fault gearbox-unplugged on\nambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 60\n");
+    let st = s.engine().unwrap();
+    assert!((600.0..1100.0).contains(&st.state.rpm), "it idles: {} rpm", st.state.rpm);
+    let set = codes_set(&s);
+    for code in ["P0743", "P0755", "P0760", "P1754"] {
+        assert!(set.iter().any(|c| c == code), "{code} in {set:?}");
+    }
+    routine(&mut s, "fault gearbox-unplugged on\nlever D\nwait 2\nthrottle 30 over 1\nwait 40\n");
+    let gb = s.engine().unwrap().gearbox.as_ref().unwrap();
+    assert_eq!(gb.ratio, 1.0, "3rd, the all-off failsafe, at {} mph", s.engine().unwrap().state.mph);
+    assert!(s.engine().unwrap().state.mph > 60.0);
+    let set = codes_set(&s);
+    for code in ["P0715", "P0743", "P0750", "P0755", "P0760", "P1754"] {
+        assert!(set.iter().any(|c| c == code), "{code} in {set:?}");
+    }
+}

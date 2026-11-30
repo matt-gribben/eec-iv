@@ -1,0 +1,12 @@
+# Hot start and 70 s idle in neutral on the MT-75 manual Scorpio with the gearbox connector unplugged (the module in a manual car): engine, readings, phase, then the stored codes
+{"cmd":"plant_files","engine":"ford-cosworth-boa-2.9-24v","vehicle":"ford-scorpio-24v-mt75-1995"}
+{"cmd":"plant","plant":"engine"}
+{"cmd":"engine","gearbox_unplugged":true}
+{"cmd":"routine","text":"ambient 20\nwarmup 1\nengine-temp 88\ngear 0\nstart\nwait 10\n","max_seconds":60}
+{"cmd":"engine"}
+{"cmd":"readings"}
+{"cmd":"run","seconds":60}
+{"cmd":"engine"}
+{"cmd":"readings"}
+{"cmd":"phase"}
+{"cmd":"read","addr":"0x0724","len":10}

@@ -134,3 +134,47 @@ from the latched channel only.
   road speed follow the plant within 3 %, and no gearbox code is set (tests/exit_trans.rs).
   Open: the A4LDE's own truth table, converter and clutch duty figures; the switch on LSI B bit
   7; the purge valve's monitor (P0443 on a drive, LSI D bit 6 or LSI C bit 1, not mapped).
+- A4LD (2026-12-01): `ford-scorpio-24v-auto-1991.toml` links `a4ld` for GTAS4 (1GAA) and
+  7af4e252 (BABY), whose ledgers map `tcc` (HSO 1, on/off) and `ss34` (LSO 4). On a road run at
+  25 % the box takes 1-2-3 on the file's hydraulics, the module energises the 3-4 solenoid near
+  42 mph and the clutch near 43 mph, and no code is set; the kickdown switch (a new driver
+  control, `kickdown`: on with the throttle wide open) drops it to 3rd and unlocks. The modules'
+  own speed-over-rpm check (3rd 94-127, 4th 64-93 on their scale) agrees with the vehicle file.
+  Research: `research/05-hardware-io/boa-definition/GEARBOX.md`; tests `tests/boa_trans.rs`.
+
+## 6. The gearbox connector unplugged (a plant condition)
+
+Built 2026-12-01 for the BOA modules (GTAS4, BABY; research
+`research/05-hardware-io/boa-definition/GEARBOX.md` section 7): how a module behaves when its
+automatic is not connected, as in a swap into a manual car.
+
+- **One place.** `ignition::Faults::gearbox_unplugged` (the session's engine controls; snapshots
+  carry it) says the connector is off; `src/trans_connector.rs` says which signals it carries
+  (`GearboxConnector::of`: the ledger's `[plant.transmission] connector`, else the gearbox roles
+  of §3 and the car's transmission file's solenoid roles) and what each does unplugged.
+  `GearboxConnector::load_present(unplugged, pin)`, through `EngineSim::load_present(pin)`, is the
+  one rule every consumer asks.
+- **Solenoids** (`Line::Output`): no load. The valve body reads them off (`read_gearbox`), and the
+  output monitors see no load: the 8061's OCC bench model drops them (`BenchPlant::disconnect`).
+  An 8065 expander's solenoid monitor input that takes a "load present" flag sets it from
+  `EngineSim::load_present` for its solenoid's pin (the hook for EXIT's gearbox).
+- **Analogue inputs** (`Line::Analog`, range and fluid temperature): the open-wire level the faults
+  framework gives (`faults::wire_level` on the signal's `class` and `open`); where the ledger has
+  none, or has it UNKNOWN, the input is left as it is and the status says `not modelled`.
+- **Speed sensors** (`Line::Pulses`, `cap:` or `hsi:`): no pulses. The plant asks
+  `GearboxConnector::stops_pulses` for the output and turbine shaft captures and the road speed
+  (its `hsi:` pin or capture); a speed sensor driven elsewhere asks the same.
+- **Other pins** (a switch on the connector): listed, not modelled. Any output pin kind counts as a
+  solenoid drive (`Pin::is_output`), the expander's `lso_x` bits included, so EXIT's shift
+  solenoids A-C lose their load too.
+- **EXIT** (2026-12-01, r-transmission.md §11): with the connector unplugged on its automatic it
+  starts and idles as plugged in, stores P0743, P0755, P0760 and P1754 in Park (P0715 and P0750
+  as well on a drive), and holds 3rd, the all-off failsafe, in D. Its range and oil temperature
+  open levels are not traced, so those inputs are left as the plant drives them.
+- **Selected** by the session and eec-bench engine field `gearbox_unplugged`, the routine step
+  `fault gearbox-unplugged on|off` (put back when the routine ends), and the Vehicle tab's
+  Gearbox unplugged switch beside Dyno and Rollers hold. Any car whose ledger names gearbox
+  signals, automatic or manual, on the road or the dyno; refused where the ledger names none.
+- **Status:** the engine status's `gearbox_unplugged` and `gearbox_connector` (each signal, its
+  pin, kind and what it does unplugged).
+- Tests: `trans_connector` unit test; `tests/boa_trans.rs` (the BOA's connector, its findings).
