@@ -107,6 +107,8 @@ pub fn unit_si(unit: &str) -> Option<(&'static str, f64, f64)> {
         "ms" => ("s", 1e-3, 0.0),
         "us" => ("s", 1e-6, 0.0),
         "K" => ("K", 1.0, 0.0),
+        "1/K" => ("1/K", 1.0, 0.0),
+        "g/mol" => ("kg/mol", 1e-3, 0.0),
         "degC" => ("K", 1.0, 273.15),
         "V" => ("V", 1.0, 0.0),
         "ohm" => ("ohm", 1.0, 0.0),
@@ -1062,7 +1064,8 @@ pub struct EngineDef {
     pub evo_bbdc_deg: f64,
     pub manifold_m3: f64,
     pub friction: ChenFlynn,
-    pub inertia_kgm2: f64,
+    /// `friction.inertia`, kg·m², where the file gives it.
+    pub inertia_kgm2: Option<f64>,
     pub burn_ref_deg: f64,
     pub wiebe_a: f64,
     pub wiebe_m: f64,
@@ -1074,7 +1077,7 @@ pub struct EngineDef {
 
 impl EngineDef {
     /// The fields an engine plant needs, as dotted paths.
-    pub const REQUIRED: [&'static str; 19] = [
+    pub const REQUIRED: [&'static str; 18] = [
         "geometry.cylinders",
         "geometry.bore",
         "geometry.stroke",
@@ -1088,7 +1091,6 @@ impl EngineDef {
         "friction.b",
         "friction.c",
         "friction.d",
-        "friction.inertia",
         "model.burn_ref",
         "model.wiebe_a",
         "model.wiebe_m",
@@ -1096,8 +1098,10 @@ impl EngineDef {
         "model.knock_tau_mult",
     ];
 
-    /// Fields read when present.
-    pub const OPTIONAL: [&'static str; 1] = ["geometry.bank_of_cylinder"];
+    /// Fields read when present. `friction.inertia` is the plant's (it runs an engine whose file
+    /// leaves it UNKNOWN on [`crate::engine::INERTIA_STAND_IN_KGM2`]); the closed cycle does not
+    /// use it, so a file without it still gets its torque map.
+    pub const OPTIONAL: [&'static str; 2] = ["geometry.bank_of_cylinder", "friction.inertia"];
 
     pub fn from_doc(doc: &Doc) -> Result<EngineDef, Refusal> {
         if doc.schema != Schema::Engine {
@@ -1134,7 +1138,7 @@ impl EngineDef {
         }
         let manifold_m3 = n.positive("induction.manifold_volume", "m3");
         let friction = ChenFlynn { a: n.num("friction.a", "Pa"), b: n.num("friction.b", "1"), c: n.num("friction.c", "Pa*s/m"), d: n.num("friction.d", "Pa*s2/m2") };
-        let inertia_kgm2 = n.positive("friction.inertia", "kg*m2");
+        let inertia_kgm2 = n.opt_positive("friction.inertia", "kg*m2");
         let burn_ref_deg = n.positive("model.burn_ref", "deg");
         let wiebe_a = n.positive("model.wiebe_a", "1");
         let wiebe_m = n.num("model.wiebe_m", "1");
@@ -1302,6 +1306,16 @@ pub struct PlantDef {
     /// UNKNOWN or absent: the plant then runs on its stand-in friction line, a PLACEHOLDER
     /// ([`crate::engine::EngineConfig::fmep_bar`]).
     pub friction: Option<PlantFriction>,
+    /// `[oil]`: how the rubbing friction rises with a cold engine ([`OilFriction`]). `None`
+    /// where the file gives no `[oil]` key: the friction then has no temperature term.
+    pub oil: Option<OilFriction>,
+    /// `model.cold_burn_*` and `model.charge_burn_*`: how the burn slows in a cold engine and
+    /// with cold air ([`ColdBurn`]). `None` where the file gives none: the torque map is the warm
+    /// engine's at every temperature.
+    pub cold_burn: Option<ColdBurn>,
+    /// `[exhaust]`: when unburned charge left in the exhaust ignites there ([`ExhaustDef`]).
+    /// `None` where the file gives none: no afterfire.
+    pub exhaust: Option<ExhaustDef>,
     /// `[thermal]`: what the engine's coolant sensor has to warm ([`ThermalDef`]). `None` where
     /// the file gives no `[thermal]` key: the plant then warms its stand-in heat capacity
     /// ([`crate::engine::HEAT_CAPACITY_STAND_IN_J_PER_K`]), a PLACEHOLDER.
@@ -1309,6 +1323,12 @@ pub struct PlantDef {
     /// `induction.runner_*`: the intake's switched runners ([`RunnerDef`]); `None` where the
     /// file names no runner kind (an engine with fixed runners).
     pub runner: Option<RunnerDef>,
+    /// The torque the engine makes per gram of air against speed, load and spark, from the
+    /// closed-cycle model on the file's geometry, cam and burn ([`crate::cycle::TorqueMap`]), or
+    /// why there is none: the file lacks a field that model needs ([`EngineDef::REQUIRED`]), and
+    /// the plant then takes its stand-ins (a fixed MBT line, one figure per gram:
+    /// [`crate::engine::TORQUE_PER_GRAM_STAND_IN`]), PLACEHOLDERS.
+    pub torque_model: Result<std::sync::Arc<crate::cycle::TorqueMap>, String>,
     /// `ratings.peak_power`'s rpm: the speed the engine makes its rated power at. `None` where
     /// the file gives no rating speed.
     pub rated_rpm: Option<f64>,
@@ -1348,6 +1368,154 @@ impl PlantFriction {
         let cf = &self.chen_flynn;
         let sf = w * self.stroke_m / 2.0;
         cf.a + cf.b * p_max_pa + cf.c * sf + cf.d * sf * sf
+    }
+}
+
+/// How an engine's rubbing friction rises as its oil thickens (the engine file's `[oil]`;
+/// emulator/docs/plans/evidence/cold-start/friction-sources.md): the warm friction times
+/// `(nu(T) / nu(T_ref))^n` (Darnton 1997 Eq. 6.9, Morgan 2003 Eq. 3.20), with the oil's kinematic
+/// viscosity from its two Walther constants, and, where the file gives it, a start factor that
+/// fades as the oil films at the rubbing surfaces warm after the engine begins to turn
+/// ([`StartFriction`]). The
+/// pumping loss is not scaled. The plant has one thermal lump, so `T` is the lump's temperature:
+/// right just after a soak, and 13-16 % low on the friction in the middle of a warm-up, when the
+/// oil runs 15-20 K behind the coolant (the note's section 4, INFERENCE).
+#[derive(Clone, Debug, PartialEq)]
+pub struct OilFriction {
+    /// `oil.walther_w1`, `oil.walther_w2`: nu = exp(exp(w1 + w2 ln T)) - 0.6, T in K, nu in
+    /// mm2/s.
+    pub walther: (f64, f64),
+    /// `oil.viscosity_exponent`: n.
+    pub exponent: f64,
+    /// `oil.reference_temp`: the temperature the file's friction coefficients hold at, degC.
+    pub reference_c: f64,
+    /// `[oil.start_ratio]`, `oil.start_decay` and `oil.start_soak`, where the file gives them.
+    pub start: Option<StartFriction>,
+}
+
+/// The extra friction of a start (Burrows 1998 ch. 8; emulator/docs/plans/evidence/cold-start/
+/// starter-sources.md section 3): the oil films at the bearings are as cold as the soak when the
+/// engine begins to turn, so friction starts at `ratio(T)` times the steady figure and falls to it
+/// as the films warm, over `decay`; standing, the films cool back toward the block and the excess
+/// returns toward `ratio(T) - 1` over `soak`. The plant carries the excess as state.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StartFriction {
+    /// `[oil.start_ratio]`: the initial friction over the steady figure against the soak
+    /// temperature, (degC, ratio), ascending; linear between points and held past the ends.
+    pub ratio: Vec<(f64, f64)>,
+    pub decay_s: f64,
+    pub soak_s: f64,
+}
+
+/// How the burn slows in a cold engine (emulator/docs/plans/evidence/cold-start/
+/// cold-combustion-sources.md, Recommended 1-3): the torque map's burn multiplier
+/// `k = exp(b (T_ref - T_coolant)) x (T_charge / T_charge_ref)^-e`, temperatures in K for the
+/// charge, the coolant term 1 at and above its reference. The coolant term holds the charge's
+/// heating by the walls; the charge term is the intake air's own temperature.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ColdBurn {
+    /// `model.cold_burn_coefficient`, b, per K.
+    pub coolant_per_k: f64,
+    /// `model.cold_burn_ref_temp`, degC.
+    pub coolant_ref_c: f64,
+    /// `model.charge_burn_exponent`, e.
+    pub charge_exponent: f64,
+    /// `model.charge_burn_ref_temp`, degC.
+    pub charge_ref_c: f64,
+}
+
+/// Afterfire in the exhaust (research/05-hardware-io/ataff-definition/r16-overrun-burble.md
+/// section 7): a cylinder's charge that leaves unburned (a misfire, a cut cylinder the port film
+/// still feeds, no spark) goes down its bank's pipe as a slug of fuel vapour and air; when that
+/// slug is within the fuel's flammability limits and the bank's next blowdown is at least the
+/// ignition temperature, it burns there: a pop.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ExhaustDef {
+    /// `exhaust.afterfire_ignition_temp`: the blowdown temperature that lights a slug, K.
+    pub ignition_k: f64,
+    /// `exhaust.fuel_lean_limit`, `exhaust.fuel_rich_limit`: the fuel vapour's flammability
+    /// limits in air, mole (volume) fractions.
+    pub lean: f64,
+    pub rich: f64,
+    /// `exhaust.fuel_vapour_molar_mass`, kg/mol.
+    pub fuel_molar_kg: f64,
+    /// `exhaust.limiting_oxygen`: the oxygen mole fraction below which no fuel share burns (the
+    /// burned gas in a slug is the inert diluent).
+    pub limiting_o2: f64,
+}
+
+impl ExhaustDef {
+    pub const KEYS: [&'static str; 5] = ["exhaust.afterfire_ignition_temp", "exhaust.fuel_lean_limit", "exhaust.fuel_rich_limit", "exhaust.fuel_vapour_molar_mass", "exhaust.limiting_oxygen"];
+    /// Air's molar mass, kg/mol, and its oxygen mole fraction (FACT, dry air).
+    pub const AIR_MOLAR_KG: f64 = 0.028_96;
+    pub const AIR_O2: f64 = 0.2095;
+
+    /// Whether `fuel_g` of vapour with `air_g` of air in `gas_mol` moles of slug (the vapour,
+    /// its air and any burned gas) can burn: the vapour's mole fraction within the limits and
+    /// the oxygen's at or above the limiting concentration.
+    pub fn flammable(&self, fuel_g: f64, air_g: f64, gas_mol: f64) -> bool {
+        if fuel_g <= 0.0 || air_g <= 0.0 || gas_mol <= 0.0 {
+            return false;
+        }
+        let x = fuel_g * 1e-3 / self.fuel_molar_kg / gas_mol;
+        let o2 = Self::AIR_O2 * air_g * 1e-3 / Self::AIR_MOLAR_KG / gas_mol;
+        (self.lean..=self.rich).contains(&x) && o2 >= self.limiting_o2
+    }
+}
+
+impl ColdBurn {
+    pub const KEYS: [&'static str; 4] = ["model.cold_burn_coefficient", "model.cold_burn_ref_temp", "model.charge_burn_exponent", "model.charge_burn_ref_temp"];
+
+    /// The burn multiplier at coolant `coolant_c` and intake air `charge_c`, degC.
+    pub fn k(&self, coolant_c: f64, charge_c: f64) -> f64 {
+        let cool = (self.coolant_per_k * (self.coolant_ref_c - coolant_c).max(0.0)).exp();
+        let charge = ((charge_c + 273.15).max(1.0) / (self.charge_ref_c + 273.15)).powf(-self.charge_exponent);
+        cool * charge
+    }
+}
+
+impl OilFriction {
+    /// The temperatures the viscosity is evaluated within, degC: the published Walther fits
+    /// are tabulated from -30 to 150 degC (the note's section 3), and a lump outside that is
+    /// read at the nearer end rather than extrapolated.
+    pub const RANGE_C: (f64, f64) = (-40.0, 150.0);
+
+    /// The oil's kinematic viscosity at `t_c`, mm2/s.
+    pub fn viscosity_cst(&self, t_c: f64) -> f64 {
+        let t_k = t_c.clamp(Self::RANGE_C.0, Self::RANGE_C.1) + 273.15;
+        (self.walther.0 + self.walther.1 * t_k.ln()).exp().exp() - 0.6
+    }
+
+    /// The rubbing friction at `t_c` as a share of the friction at the reference temperature.
+    pub fn ratio(&self, t_c: f64) -> f64 {
+        (self.viscosity_cst(t_c) / self.viscosity_cst(self.reference_c)).powf(self.exponent)
+    }
+
+    /// The initial start factor after a soak at `t_c`, degC (1 with no `[oil] start_*`).
+    pub fn start_ratio(&self, t_c: f64) -> f64 {
+        let Some(s) = &self.start else { return 1.0 };
+        let r = &s.ratio;
+        match r.iter().position(|&(x, _)| x >= t_c) {
+            None => r.last().map_or(1.0, |p| p.1),
+            Some(0) => r[0].1,
+            Some(k) => {
+                let ((x0, y0), (x1, y1)) = (r[k - 1], r[k]);
+                y0 + (y1 - y0) * (t_c - x0) / (x1 - x0)
+            }
+        }
+    }
+
+    /// The start excess `e` (the factor less 1) after `dt` seconds at the lump temperature
+    /// `t_c`: decaying over `start_decay` while the engine turns, returning toward the soak's
+    /// `start_ratio(t_c) - 1` over `start_soak` while it stands (0 with no `[oil] start_*`).
+    pub fn start_excess(&self, e: f64, t_c: f64, turning: bool, dt: f64) -> f64 {
+        let Some(s) = &self.start else { return 0.0 };
+        if turning {
+            e * (-dt / s.decay_s).exp()
+        } else {
+            let target = self.start_ratio(t_c) - 1.0;
+            target + (e - target) * (-dt / s.soak_s).exp()
+        }
     }
 }
 
@@ -1475,10 +1643,28 @@ pub struct IntakeDef {
     /// Volumetric efficiency with the exhaust at manifold pressure (the reference of the
     /// pressure-ratio term), and the compression ratio that term needs (`geometry.compression`).
     pub volumetric_efficiency: f64,
+    /// `[induction.volumetric_efficiency_curve]`: the efficiency against engine speed (x in rpm,
+    /// y without a unit, on the same reference as `volumetric_efficiency`), where the file gives
+    /// it; the scalar holds at every speed without.
+    pub volumetric_efficiency_curve: Option<crate::induction::VeCurve>,
+    /// What the curve is a share of (`induction.volumetric_efficiency_reference`): the plant's
+    /// own reference, or a cylinder of standard air at wide open (a module's wide-open load),
+    /// which the plant converts on its intake when it builds it.
+    pub volumetric_efficiency_reference: VeReference,
     pub compression: f64,
     /// Exhaust pressure above ambient at `exhaust_reference_flow_kg_s` (quadratic in flow).
     pub exhaust_backpressure_pa: f64,
     pub exhaust_reference_flow_kg_s: f64,
+}
+
+/// The reference of an engine file's volumetric efficiency curve ([`IntakeDef`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VeReference {
+    /// The plant's own: a cylinder of the manifold's air, before the pressure-ratio term.
+    Manifold,
+    /// A share of a cylinder of standard air (101.325 kPa, 288.15 K, 1.225 kg/m3) at wide open,
+    /// as a module's wide-open load is written.
+    StandardAir,
 }
 
 impl IntakeDef {
@@ -1507,6 +1693,53 @@ impl IntakeDef {
         n.done(d)
     }
 
+    /// The path of the efficiency curve.
+    pub const VE_CURVE: &'static str = "induction.volumetric_efficiency_curve";
+    pub const VE_REFERENCE: &'static str = "induction.volumetric_efficiency_reference";
+
+    /// `induction.volumetric_efficiency_reference`: `manifold` (the default) or `standard-air`;
+    /// only beside a curve.
+    fn ve_reference(n: &mut Need) -> VeReference {
+        match n.opt_string(IntakeDef::VE_REFERENCE).as_deref() {
+            None | Some("manifold") => VeReference::Manifold,
+            Some("standard-air") => {
+                if n.doc.curve_def(IntakeDef::VE_CURVE).is_none_or(|c| c.label == Label::Unknown) {
+                    n.pr.add(IntakeDef::VE_REFERENCE, "names the reference of the efficiency curve, so it needs one");
+                }
+                VeReference::StandardAir
+            }
+            Some(other) => {
+                n.pr.add(IntakeDef::VE_REFERENCE, format!("'{other}' is not manifold or standard-air"));
+                VeReference::Manifold
+            }
+        }
+    }
+
+    /// `[induction.volumetric_efficiency_curve]`: refused unless it is x in rpm and y without a
+    /// unit, each efficiency above 0 and at most 1.5, x ascending, at most
+    /// [`crate::induction::VeCurve::MAX`] points. An UNKNOWN curve is none.
+    fn ve_curve(n: &mut Need) -> Option<crate::induction::VeCurve> {
+        let c = n.doc.curve_def(IntakeDef::VE_CURVE)?;
+        if c.label == Label::Unknown {
+            return None;
+        }
+        let path = IntakeDef::VE_CURVE;
+        if c.x_unit.as_deref() != Some("rpm") || c.y_unit.as_deref() != Some("1") {
+            n.pr.add(path, "x_unit is rpm and y_unit is 1");
+            return None;
+        }
+        if c.y.iter().any(|v| !(*v > 0.0 && *v <= 1.5)) {
+            n.pr.add(path, "each efficiency is above 0 and at most 1.5");
+            return None;
+        }
+        let points: Vec<(f64, f64)> = c.x.iter().copied().zip(c.y.iter().copied()).collect();
+        let curve = crate::induction::VeCurve::new(&points);
+        if curve.is_none() {
+            n.pr.add(path, format!("needs 2 to {} points, rpm ascending", crate::induction::VeCurve::MAX));
+        }
+        curve
+    }
+
     /// As [`IntakeDef::from_doc`], inside another reader: every key or none; a `[boost]` engine
     /// names its intake there.
     fn read(n: &mut Need, boost: bool) -> Option<IntakeDef> {
@@ -1519,6 +1752,9 @@ impl IntakeDef {
             for p in IntakeDef::KEYS.iter().filter(|p| given(p)) {
                 n.pr.add(*p, "an engine with [boost] gives its intake there");
             }
+            if doc.curve_def(IntakeDef::VE_CURVE).is_some() {
+                n.pr.add(IntakeDef::VE_CURVE, "the charged engines' intakes take no efficiency curve yet");
+            }
             return None;
         }
         let d = IntakeDef {
@@ -1530,6 +1766,8 @@ impl IntakeDef {
             idle_valve_area_m2: n.positive("induction.idle_valve_area", "m2"),
             closed_leak_area_m2: n.num("induction.closed_leak_area", "m2"),
             volumetric_efficiency: n.positive("induction.volumetric_efficiency", "1"),
+            volumetric_efficiency_curve: IntakeDef::ve_curve(n),
+            volumetric_efficiency_reference: IntakeDef::ve_reference(n),
             compression: n.positive("geometry.compression", "1"),
             exhaust_backpressure_pa: n.num("induction.exhaust_backpressure", "Pa"),
             exhaust_reference_flow_kg_s: n.positive("induction.exhaust_reference_flow", "kg/s"),
@@ -1887,6 +2125,50 @@ impl PlantDef {
                 None
             }
         };
+        // The oil: its four keys all or none, and the start factor's curve and two times all or
+        // none.
+        let oil = {
+            let keys = ["oil.walther_w1", "oil.walther_w2", "oil.viscosity_exponent", "oil.reference_temp"];
+            let start_keys = ["oil.start_decay", "oil.start_soak"];
+            const START_RATIO: &str = "oil.start_ratio";
+            let any = |ks: &[&str]| ks.iter().any(|p| doc.field(p).is_some());
+            let has_ratio = doc.curve_def(START_RATIO).is_some();
+            if any(&keys) || any(&start_keys) || has_ratio {
+                let walther = (n.num(keys[0], "1"), n.num(keys[1], "1"));
+                let exponent = n.positive(keys[2], "1");
+                let reference_c = n.verbatim(keys[3], Some("degC"));
+                let start = if any(&start_keys) || has_ratio {
+                    let ratio = match doc.curve_def(START_RATIO) {
+                        Some(c) if c.x_unit.as_deref() == Some("degC") && c.y_unit.as_deref() == Some("1") => {
+                            let pts: Vec<(f64, f64)> = c.x.iter().copied().zip(c.y.iter().copied()).collect();
+                            let ascending = pts.windows(2).all(|w| w[1].0 > w[0].0);
+                            if pts.len() < 2 || pts.len() != c.y.len() || c.x.len() != c.y.len() || !ascending || pts.iter().any(|p| !(p.1 >= 1.0)) {
+                                n.pr.add(START_RATIO, "needs 2 or more points, degC ascending, each ratio at least 1");
+                            }
+                            pts
+                        }
+                        Some(_) => {
+                            n.pr.add(START_RATIO, "x_unit is degC and y_unit is 1");
+                            Vec::new()
+                        }
+                        None => {
+                            n.pr.add(START_RATIO, "the start factor needs its curve [oil.start_ratio]");
+                            Vec::new()
+                        }
+                    };
+                    Some(StartFriction { ratio, decay_s: n.positive(start_keys[0], "s"), soak_s: n.positive(start_keys[1], "s") })
+                } else {
+                    None
+                };
+                let oil = OilFriction { walther, exponent, reference_c, start };
+                if walther.0.is_finite() && walther.1.is_finite() && reference_c.is_finite() && !(oil.viscosity_cst(reference_c) > 0.0) {
+                    n.pr.add(keys[0], "the Walther constants give no positive viscosity at oil.reference_temp");
+                }
+                Some(oil)
+            } else {
+                None
+            }
+        };
         // Switched runners: the kind and the travel together; the switch's two levels both or
         // neither.
         let runner = if doc.field("induction.runner_kind").is_some() {
@@ -1916,12 +2198,55 @@ impl PlantDef {
         if cid_rise_deg.is_some_and(|d| !(0.0..720.0).contains(&d)) {
             n.pr.add("plant.cid_rise", "must be 0 to 720 degrees");
         }
+        // The residual gas the cycle model burns with, idle and wide open: the file's
+        // `model.residual_idle` and `residual_wot`, else tests/cycle_calibrated.rs's 15 % and 5 %
+        // (INFERENCE, the prototype's values).
+        let residual = |p: &str, or: f64| doc.field(p).and_then(|f| f.si()).unwrap_or(or);
+        // The cold burn: its four keys all or none.
+        let cold_burn = if ColdBurn::KEYS.iter().any(|p| doc.field(p).is_some()) {
+            let b = ColdBurn {
+                coolant_per_k: n.verbatim(ColdBurn::KEYS[0], Some("1/K")),
+                coolant_ref_c: n.verbatim(ColdBurn::KEYS[1], Some("degC")),
+                charge_exponent: n.num(ColdBurn::KEYS[2], "1"),
+                charge_ref_c: n.verbatim(ColdBurn::KEYS[3], Some("degC")),
+            };
+            if b.coolant_per_k < 0.0 || b.charge_exponent < 0.0 {
+                n.pr.add(ColdBurn::KEYS[0], "the cold burn's coefficient and exponent must not be negative");
+            }
+            Some(b)
+        } else {
+            None
+        };
+        // The exhaust's afterfire: its four keys all or none.
+        let exhaust = if ExhaustDef::KEYS.iter().any(|p| doc.field(p).is_some()) {
+            let e = ExhaustDef {
+                ignition_k: n.positive(ExhaustDef::KEYS[0], "K"),
+                lean: n.positive(ExhaustDef::KEYS[1], "1"),
+                rich: n.positive(ExhaustDef::KEYS[2], "1"),
+                fuel_molar_kg: n.positive(ExhaustDef::KEYS[3], "kg/mol"),
+                limiting_o2: n.positive(ExhaustDef::KEYS[4], "1"),
+            };
+            if e.lean >= e.rich || e.rich > 1.0 {
+                n.pr.add(ExhaustDef::KEYS[1], "the lean limit is below the rich limit, both under 100 %");
+            }
+            Some(e)
+        } else {
+            None
+        };
+        let torque_model = match EngineDef::from_doc(doc) {
+            Ok(d) => Ok(crate::cycle::TorqueMap::of(&crate::cycle::CycleEngine::from_def(&d), (residual("model.residual_idle", 0.15), residual("model.residual_wot", 0.05)), cold_burn.is_some())),
+            Err(r) => Err(format!("the closed-cycle model cannot read this file ({}): the plant takes its stand-in MBT line and torque per gram", r.problems.iter().map(|p| p.field.as_str()).collect::<Vec<_>>().join(", "))),
+        };
         n.done(PlantDef {
+            torque_model,
             fuel_film,
             starter,
             cid_rise_deg,
             inertia_kgm2,
             friction,
+            oil,
+            cold_burn,
+            exhaust,
             thermal,
             runner,
             rated_rpm,
@@ -3004,7 +3329,7 @@ impl<'a> Ledger<'a> {
 // ---------------------------------------------------------------------------------------------
 
 /// Sections of each layer (an override's first path segment picks the layer).
-const ENGINE_SECTIONS: [&str; 8] = ["geometry", "cam", "induction", "ratings", "fuel", "friction", "model", "thermal"];
+const ENGINE_SECTIONS: [&str; 10] = ["geometry", "cam", "induction", "ratings", "fuel", "friction", "oil", "model", "thermal", "exhaust"];
 const HARDWARE_SECTIONS: [&str; 15] =
     ["throttle", "maf", "injectors", "fuel_regulator", "thermistor", "ego", "ignition", "knock", "idle_air", "tps", "bp", "exhaust", "air_pump", "egr", "module"];
 const VEHICLE_SECTIONS: [&str; 6] = ["driveline", "wheels", "body", "evap", "ac", "steering"];

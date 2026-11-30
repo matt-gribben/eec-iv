@@ -49,6 +49,17 @@ volumetric_efficiency  = { v = 0.88, label = "INFERENCE", src = "INFERENCE from 
 exhaust_backpressure   = { v = 10, unit = "kPa", label = "INFERENCE", src = "not measured: the middle of the 5-15 kPa a stock exhaust gives at wide open (emulator/docs/plans/engine-physics.md 4.2, INFERENCE), at exhaust_reference_flow; quadratic in flow" }
 exhaust_reference_flow = { v = 0.1590, unit = "kg/s", label = "INFERENCE", src = "the air of the peak-power speed, as filter_coefficient" }
 
+volumetric_efficiency_reference = { v = "standard-air", label = "INFERENCE", src = "the curve below is written as a share of a cylinder of standard air (1.2255 kg/m3), the frame the plant's torque map keys on; the plant converts it on this intake" }
+
+[induction.volumetric_efficiency_curve]
+origin = "part"
+label  = "INFERENCE"
+src    = "From 1000 rpm: the full-throttle air the plant needs, through its own torque model (the closed-cycle torque map, this file's friction, best-torque spark and the mixture RUTH delivers, lambda 0.85-0.88, within 0.1 % of the burn's best), to make Ford's own torque curve for the BOB (ratings.curve, S-FS-BROCH94, FACT as graph readings). Fitted 2026-11-29 on a dyno hold at 100 % throttle, warm (engine-temp 88), 25 degC ambient, RUTH on the switched file (its spark there is within 1-2.6 % of best torque below 3500 rpm and within 0.7 % above; the fit divides RUTH's spark loss out, so the curve is the engine's, not RUTH's): within 0.12 % of each brochure point. INFERENCE: a fit to published torque through the plant's own model, not a measured airflow, so a torque test against the brochure is a regression guard. It carries every placeholder the fit runs on: this file's friction (a 0.50 bar prototype, not fitted; at the Duratec's fitted 0.66 the curve would be about 1.5 % higher), burn and valve figures. The intake's two states are in the curve as Ford's own change-over above 3200 rpm made them (the dip at 3500 rpm); the plant does not breathe by runner state, so a module that switches elsewhere (RUTH at about 3275 rpm) breathes this curve all the same. Peak 1.004 at 4300 rpm against the Duratec's 0.954: the BOB's 12.0 bar brake mean effective pressure at its peak against the Duratec's 11.1. Cross-check, not fitted: Ford's 3.0 Duratec of the same layout and size (2967 cm3, Mondeo ST220) is rated 280 N m (S-TG-ST220), 11.9 bar"
+x_unit = "rpm"
+y_unit = "1"
+x      = [1000, 1500, 2000, 3000, 3500, 4000, 4300, 4550, 5000, 5500, 6000, 6250]
+y      = [0.750, 0.781, 0.800, 0.932, 0.913, 0.984, 1.004, 0.996, 0.952, 0.928, 0.922, 0.882]
+
 [ratings]
 standard        = { v = "DIN, flywheel (PS)", label = "INFERENCE" }
 peak_power      = { v = 154.5, unit = "kW", rpm = 6000, label = "FACT", src = "S-WSM-BOB, S-FS-ENG24 210 PS DIN (154.5 kW) at 6000 rpm (151.4 kW EEC). CONFLICT: S-ADAC-BOB 152 kW, S-FS24V 206 bhp at 6000 rpm" }
@@ -58,7 +69,13 @@ max_rpm         = { v = 6250, unit = "rpm", label = "INFERENCE", src = "S-WSM-BO
 idle_rpm        = { v = 730, unit = "rpm", label = "FACT", src = "S-WSM-BOB 730 rpm in N, 650 in D (the automatic car); the target is the strategy's" }
 
 [ratings.curve]
-label = "UNKNOWN"
+origin = "part"
+label  = "FACT"
+src    = "S-FS-BROCH94: Ford's torque graph from the December 1994 Scorpio brochure (the 2.9i 24V, the BOB, on sale from January 1995), reproduced by fordscorpio.co.uk as images/pow24v.jpg; read off the graph's vertices 2026-11-29 to about 1-2 N m and 20 rpm (FACT, graph reading). The power trace agrees: 241.5 N m at 6000 rpm is 151.7 kW, the trace's peak about 152 kW (151.4 kW EEC, S-FS-ENG24). The dip at 3500 rpm is the variable intake's change-over above 3200 rpm (S-FS-VIS; the same S-FS-BROCH94 page: 'there is a drop in torque which is caused by changes in the inlet manifold ... This lasts for only about 500 rpm'). The standard the brochure rates to is not stated (the 281 N m EEC figure matches its peak; INFERENCE)"
+x_unit = "rpm"
+y_unit = "N*m"
+x      = [1000, 1500, 2000, 3000, 3500, 4000, 4300, 4550, 5000, 5500, 6000, 6250]
+y      = [198, 212, 219.7, 261.5, 253, 275, 280, 276, 258.5, 247, 241.5, 226]
 
 [fuel]
 octane_required = { v = 95, unit = "RON", label = "FACT", src = "S-FS-ENG24 'Super 95 RON unleaded'" }
@@ -73,10 +90,38 @@ inertia = { unit = "kg*m2", label = "UNKNOWN" }
 
 [model]
 burn_ref       = { v = 50, unit = "deg", label = "INFERENCE", src = "prototype value, 4-valve pent roof" }
+cold_burn_coefficient = { v = 0.0035, unit = "1/K", label = "INFERENCE", src = "The burn slows in a cold engine: the torque map's burn multiplier k = exp(b (T_ref - T_coolant)), from S-SP13 (Serras-Pereira et al. 2013, UCL/Jaguar DISI research engine, homogeneous, 1500 rpm, 0.5 bar): best spark 40-45 deg at 20 degC coolant, 35 at 50, 30 at 90 (FACT), converted through this model's MBT shift (about 35 (k - 1) deg at 1500 rpm, load 0.4); range 0.0033-0.0051 (emulator/docs/plans/evidence/cold-start/cold-combustion-sources.md, Recommended 2). Below 20 degC an extrapolation of one direct-injection engine (weak); no port-injected engine's MBT against coolant was found (Open 1). No separate cold combustion-efficiency loss: the port film's unburned share already takes it (Recommended 5)" }
+cold_burn_ref_temp    = { v = 90, unit = "degC", label = "INFERENCE", src = "S-SP13's warm point (FACT there); the torque map is built warm (emulator/docs/plans/evidence/cold-start/cold-combustion-sources.md, Recommended 2)" }
+charge_burn_exponent  = { v = 0.6, label = "INFERENCE", src = "The intake air's own temperature: k x (T_air / T_ref)^-0.6, T in K, a fit to this repository's cycle model (Metghalchi-Keck flame speed with viscosity at a fixed trapped mass, S-LMH22), not an engine measurement (emulator/docs/plans/evidence/cold-start/cold-combustion-sources.md, section 2c and Recommended 3)" }
+charge_burn_ref_temp  = { v = 25, unit = "degC", label = "INFERENCE", src = "PLACEHOLDER: the intake temperature S-SP13 ran at is not stated (UNKNOWN); 25 degC stands for a test cell (emulator/docs/plans/evidence/cold-start/cold-combustion-sources.md, Recommended 3)" }
 wiebe_a        = { v = 5.0, label = "INFERENCE", src = "textbook default" }
 wiebe_m        = { v = 2.0, label = "INFERENCE", src = "textbook default" }
 heat_mult      = { v = 0.6, label = "INFERENCE", src = "prototype value from the 5.0" }
 knock_tau_mult = { v = 1.0, label = "INFERENCE", src = "global 1.85 applies" }
+
+[oil]
+# How the rubbing friction rises in a cold engine (emulator/docs/plans/evidence/cold-start/friction-sources.md):
+# the [friction] coefficients hold at reference_temp; below it the plant scales them by
+# (nu(T) / nu(T_ref))^n on the oil's Walther viscosity, and for the first minute after the engine
+# begins to turn by the start factor ([oil.start_ratio]). The same figures in every engine file: no engine's own is known.
+grade              = { v = "SAE 10W-30", label = "INFERENCE", src = "PLACEHOLDER: the oil this engine was filled with is not sourced; 10W-30 is the grade the viscosity exponent was measured on (S-DAR), and a 1990s multigrade" }
+walther_w1         = { v = 19.0638, label = "FACT", src = "S-MOR Table 3.11 p. 162, SAE 10W-30 (nu = exp(exp(W1 + W2 ln T)) - 0.6, T in K, nu in mm2/s, MOR Eq. 3.73): 10.3 mm2/s at 100 degC" }
+walther_w2         = { v = -3.0724, label = "FACT", src = "S-MOR Table 3.11 p. 162, SAE 10W-30" }
+viscosity_exponent = { v = 0.19, label = "FACT", src = "S-DAR p. 63, Fig. 6.6: n = 0.19 for 10W-30 on a Ford 2 L DOHC petrol engine, fired warm-ups from -10 and +20 degC at 1000-2800 rpm (0.16 with 20W-50); INFERENCE that it holds for this engine and at a 600-800 rpm idle, which no source measured" }
+reference_temp     = { v = 90, unit = "degC", label = "INFERENCE", src = "S-DAR, S-MOR reference the friction to 90 degC oil; this file's [friction] holds for a warm engine (the plant's stand-in line where a is UNKNOWN)" }
+start_decay        = { v = 50, unit = "s", label = "INFERENCE", src = "S-MOR Eq. 3.22 after S-BUR: the start transient's decay while the engine turns; S-BUR p. 96 measured 7 s at +40 degC to 36 s at -20 degC on a diesel at 1000 rpm (emulator/docs/plans/evidence/cold-start/starter-sources.md section 3d)" }
+start_soak         = { v = 50, unit = "s", label = "INFERENCE", src = "PLACEHOLDER for a measured figure: the time the bearing films take to cool back to the block after a stop, taken equal to start_decay because S-BUR's bearing thermal network (Fig. 8.16, pp. 103-104) relaxes through the same thermal inertia either way (starter-sources.md section 3d). No friction against stop time was found (UNKNOWN); a hot restart after a few seconds then keeps only what is left of the transient" }
+
+[oil.start_ratio]
+# The start factor: initial rubbing friction over the steady figure, against the temperature the
+# engine soaked at; it fades over start_decay once the engine turns.
+origin = "model"
+label  = "INFERENCE"
+src    = "Points FACT, their use on this engine INFERENCE: S-BUR Fig. 8.4 fit (the line 1 + 0.01467 (45 - T), never below 1) and p. 116: 'At -20 degC, initial friction was about twice the steady value; at +40 degC this initial increase was not measurable'; independent of oil grade and engine type, measured on Ford diesels with the oil circuit primed (emulator/docs/plans/evidence/cold-start/starter-sources.md section 3a). The mechanism is the cold oil film at the bearings, not drained oil. Linear between the points (INFERENCE) and held past the ends. Replaces S-MOR's exponential, which gave 1.04 at 90 degC where S-BUR measured none"
+x_unit = "degC"
+y_unit = "1"
+x      = [-30, -10, 20, 45]
+y      = [2.10, 1.81, 1.37, 1.00]
 
 [thermal]
 # What the coolant sensor has to warm, one lump as the plant's coolant model is: the coolant on the
@@ -104,9 +149,9 @@ max_rpm             = { v = 7600, unit = "rpm", label = "INFERENCE", src = "PLAC
 cid_rise            = { v = 380, unit = "deg", label = "INFERENCE", src = "PLACEHOLDER from the Duratec file: the BOB's cam sensor phase against cylinder 1 is not traced; RUTH ran BOB engines on their own cam sensor 'pretty well' (S-FP10169), which a cycle-late injection would not, so the phase falls where RUTH takes cylinder 1 (INFERENCE, moderate)" }
 # The starter and the port fuel film (research fte1-cold-start-v4r.md sections 5.3 and 5.4; sourced
 # figures in emulator/docs/plans/evidence/cold-start/film-sources.md).
-# The same figures in every engine file: none is known per engine.
-starter_stall_torque = { v = 230, unit = "N*m", label = "INFERENCE", src = "S-F93-START minimum stall torque 14.7 N*m (11.0 lb-ft) at 5 V at the starter, times a ring-to-pinion ratio of 15.7 (157-tooth ring, 10-tooth pinion; S-HALD gives 15:1 to 20:1); a minimum at a reduced-voltage bench test, not this engine's starter (emulator/docs/plans/evidence/cold-start/film-sources.md section 4)" }
-starter_free_rpm     = { v = 232, unit = "rpm", label = "INFERENCE", src = "PLACEHOLDER: no free speed was found (emulator/docs/plans/evidence/cold-start/film-sources.md section 5). Chosen so the starter line meets the plant's cranking loss on this engine (FMEP and pumping of about 1.36 bar, as FTE1 cranked at 90 degC, over 2.9 L as the plant runs while cranking, 31 N*m) at about 200 rpm, the plant's former fixed cranking speed, inside S-F93-START's normal cranking speed of 140-220 rpm; not run (the plant does not run this engine)" }
+# A starter of the class, not this engine's own: none is known per engine (starter-sources.md).
+starter_stall_torque = { v = 310, unit = "N*m", label = "INFERENCE", src = "INFERENCE: no Ford or Bosch curve for this engine's own starter was found; a 12 V 1.4 kW permanent-magnet gear-reduction starter of this class (Bosch DW, S-BOSCH-DW test limits; S-SAAB-WIS no-load 3300 rpm at 12 V) as a straight line on a Motorcraft 650 A battery at +10 degC (S-BUR Fig. 4.1), through a ring/pinion ratio of 13, Bosch's typical figure (S-BOSCH-AS; this engine's teeth UNKNOWN) (emulator/docs/plans/evidence/cold-start/starter-sources.md sections 1, 2d). The battery's fall with temperature is not modelled (Open)" }
+starter_free_rpm     = { v = 255, unit = "rpm", label = "INFERENCE", src = "as starter_stall_torque: the no-load speed of the same line at the crank" }
 fuel_film_ref_rpm    = { v = 1000, unit = "rpm", label = "INFERENCE", src = "The speed fuel_film_tau was measured at: S-COL96 measured tau at 1000 rpm only (FACT). The plant holds the film time constant in engine cycles, tau(T) x 1000 / rpm: S-LOC04 p. 98 on Simons' measured per-cycle film retention A_P (Audi 2.8 V6, warm, 1000-3000 rpm): 'at high load this dependency [on engine speed] fades' (FACT), and its Fig. 4.21 reads A_P 0.77-0.85 at about 0.3 g per cylinder from 1000 to 3000 rpm, about 4-6 cycles at each speed (INFERENCE, graph reading), so tau in seconds falls about as 1/rpm. Applied at and above 1000 rpm, above 3000 rpm unsourced; below 1000 rpm (cranking, idle) tau(T) is held in seconds: nothing sourced stretches the film there, and FTE1's own film model keeps its time constant in seconds from 700 to 4000 rpm (word 0x0272, 1:76FC; research fte1-plant-regressions-v4r.md section 1.4). Stretched below 1000 rpm it slowed FTE1's 90 degC catch and stalled VET1 at -30 degC (emulator/docs/plans/cold-start-fixes.md F1). With tau in seconds at every speed the film at 5500 rpm full load held about 1.3 g per port and emptied into the closing-throttle charges, lambda 0.09-0.37, after a tip-out" }
 
 [plant.fuel_vapour_share]
@@ -136,7 +181,32 @@ y_unit = "1"
 x = [-15, 1, 16, 31, 49, 69, 86, 90]
 y = [0.36, 0.22, 0.13, 0.067, 0.052, 0.035, 0.019, 0.0]
 
+[exhaust]
+# Afterfire (emulator/src/defs.rs ExhaustDef; research/05-hardware-io/ataff-definition/r16-overrun-burble.md section 7): a charge that leaves a cylinder unburned
+# (a misfire, a cut cylinder the port film still feeds, no spark) goes down its bank's pipe as a
+# slug of fuel vapour and air; within the vapour's flammability limits, the bank's next blowdown at
+# or above the ignition temperature lights it: a pop. Not the exhaust's own hardware: no volume,
+# length or wall figure of this engine's exhaust is known (UNKNOWN), and the slug model needs none.
+afterfire_ignition_temp = { v = 1300, unit = "K", label = "INFERENCE", src = "The blowdown as the source, not the fuel's autoignition (246-280 degC for gasoline, long contact in still gas): exhaust-port oxidation of unburned fuel happens early in the exhaust stroke above about 1300 K, a cut-off of 1300-1500 K by species (S-YANG00, abstract); research/05-hardware-io/ataff-definition/r16-overrun-burble.md section 7.1" }
+fuel_lean_limit         = { v = 1.0, unit = "%", label = "FACT", src = "Gasoline vapour's lower flammability limit in air, 1.0-1.4 vol % by source (S-ETB-FL, S-CEP12); the lower figure. In a slug with burned gas in it the limit is read against all its moles, so a late burn's few percent of unburned fuel diluted in its own burned gas does not light (INFERENCE: inert dilution narrows the range)" }
+fuel_rich_limit         = { v = 7.6, unit = "%", label = "FACT", src = "Gasoline vapour's upper flammability limit in air (S-ETB-FL, S-CEP12)" }
+fuel_vapour_molar_mass  = { v = 100, unit = "g/mol", label = "INFERENCE", src = "Gasoline vapour, the lighter fractions that evaporate: about 100 g/mol, below iso-octane's 114.2 (FACT) and the liquid's average; not measured for any fuel here" }
+limiting_oxygen         = { v = 12, unit = "%", label = "INFERENCE", src = "The oxygen mole fraction below which a hydrocarbon vapour does not burn whatever its share, with nitrogen as the diluent: about 12 vol % for gasoline as commonly tabulated after Zabetakis (US Bureau of Mines Bulletin 627, 1965) and NFPA 69; not read in this session (to confirm). Burned gas stands for the nitrogen: a rich charge's burned slug, its oxygen used, does not light" }
+
 [sources]
+S-TG-ST220     = "Top Gear, Ford Mondeo 3.0 V6 ST220 4dr specification (search summary 2026-11-29): 226 bhp, 280 Nm: https://www.topgear.com/car-reviews/ford/30-v6-st220-4dr/spec-0"
+S-FS-BROCH94   = "fordscorpio.co.uk, Flat spot page, the 2.9i 24V torque and power graphs 'reproduced from December 1994 Scorpio brochure - Ford Copyright' (fetched 2026-11-29): https://www.fordscorpio.co.uk/flatspot.htm, image https://www.fordscorpio.co.uk/images/pow24v.jpg"
+S-DAR          = "N. J. Darnton, Fuel consumption and pollutant emissions of spark ignition engines during cold-started drive cycles, PhD thesis, Univ. of Nottingham, 1997: https://repository.nottingham.ac.uk/server/api/core/bitstreams/d3679b27-dffb-4a58-813a-f13123580fed/content"
+S-MOR          = "T. J. Morgan, The modelling of internal combustion engine thermal systems and behaviour, PhD thesis, Univ. of Nottingham, 2003: https://repository.nottingham.ac.uk/server/api/core/bitstreams/e84e6a01-0a2d-4692-b4fb-001a1aadbd6a/content"
+S-BUR          = "J. A. Burrows, An investigation into the cold start performance of automotive diesel engines, PhD thesis, Univ. of Nottingham, 1998: https://repository.nottingham.ac.uk/server/api/core/bitstreams/c8d341a0-6871-4733-89e9-ec632f3b1b80/content"
+S-YANG00       = "Yang et al., SAE 2000-01-1945 (abstract): exhaust-port oxidation of unburned fuel early in the exhaust stroke, above about 1300 K"
+S-ETB-FL       = "The Engineering ToolBox, Fuels and chemicals - explosive concentration limits: https://engineeringtoolbox.com/explosive-concentration-limits-d_423.html"
+S-CEP12        = "AIChE, Chemical Engineering Progress, April 2012, flammability limits table: https://www.aiche.org/sites/default/files/cep/20120428.pdf"
+S-SP13         = "J. Serras-Pereira, P. G. Aleiferis, D. Richardson, An analysis of the combustion behavior of ethanol, butanol, iso-octane, gasoline, and methane in a direct-injection spark-ignition research engine, Combust. Sci. Technol. 185: 484-513, 2013, doi:10.1080/00102202.2012.728650"
+S-LMH22        = "D. Li, R. Matthews, M. Hall, Improved correlations for the unstretched laminar flame properties of iso-octane/air mixtures, COMODIA 2022 (restating Metghalchi and Keck, Combust. Flame 48: 191-210, 1982)"
+S-BOSCH-DW     = "Robert Bosch, microfiche W-001/501, DM/DW starting motors, sections A2-A3 'Test specifications - electrical': https://archive.org/download/warchive/W-001_501_text.pdf"
+S-SAAB-WIS     = "Saab 900 WIS, Starter motor, technical data: https://saabwisonline.com/900/1995/3-electrical-system/starting-system/technical-data/starter-motor-v6-engine"
+S-BOSCH-AS     = "Robert Bosch GmbH, Alternators and Starter Motors (technical instruction, 2003), pp. 54-63"
 S-FS-RAIL      = "https://www.fordscorpio.co.uk/fuelrail.htm (Scorpio Fuel Rail, EricR 2004: 'The Cosworth fuel rail is mounted directly on top of the inlet ports'; fetched 2026-11-29)"
 S-WSM95-IDX    = "https://workshop-manuals.com/ford/scorpio_1995_10.1994-06.1998/ (Scorpio 1995 workshop manual index: Regulator - Variable Inlet System Vacuum; fetched 2026-11-28)"
 S-FS-VIS       = "https://fordscorpio.co.uk/vis.htm (VIS - how it works, 08/03/2005; fetched 2026-11-28)"

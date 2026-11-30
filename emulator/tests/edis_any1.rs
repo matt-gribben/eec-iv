@@ -371,9 +371,11 @@ fn test_point(mut cpu: Cpu) -> Point {
 ///   wherever it is read, the cell is doubled and × [0x02FB]/128, so Δword = 8 (FACT, run
 ///   `spark_poke_D0EE`: 138 → 146).
 /// - P2b: +8 counts on the cell with the largest bilinear weight w at the recorded (row, col);
-///   prediction Δword = 16 · w · [0x02FB]/128 ± 1 for the ROM's integer steps. At this point that
-///   is 0xD107 (row 2, column 5), w = 0.7324 at the run's column 5.0898 (11.72), 0.7292 one Ra6
-///   step above it (11.67); FACT from run `spark_poke_D0EE_cell`: +12.
+///   prediction Δword = 16 · w · [0x02FB]/128 ± 2 for the ROM's integer steps: the interpolated
+///   cell is a whole count before it is doubled into the word, so its rounding shows twice. At
+///   this point that is 0xD107 (row 2, column 5), w = 0.542 at the run's row 2.402 and column 5.094
+///   (8.67); +10 measured (2026-11-30; w 0.563, 9.01 and +10 at row 2.379 on 2026-11-29; w 0.7324
+///   and +12 at the old row 2.195, before the manifold air was swept out by the flow).
 ///
 /// In both, the base and edited runs read 0xD0EE at the same (row, col) within 1/256, and the
 /// landed advance moves by Δword/4 within 0.4°.
@@ -388,8 +390,14 @@ fn any1_fired_advance_follows_its_own_spark_table() {
     // Named (cold-start plant, the film held in engine cycles): Ra6 reads 9984 at the sample (one
     // 16-count step under 10000 on the 2500 rpm dyno); the start before the dyno holds is free,
     // so the sample falls at another point of the module's PIP-period reading. Load is unchanged.
-    assert!(matches!(base.ra6, 9984 | 10000) && base.load == 8835, "the test point of ANY1.md §11.7: {} {}", base.ra6, base.load);
-    assert_eq!(base.hit.row, 2.0 + 50.0 / 256.0, "the run's row");
+    // Named (2026-11-29, the manifold air swept out by the flow): at this dyno point the cylinders
+    // now breathe the manifold's 27 degC air, not the heat-soaked intake state, so Load reads 9434
+    // (was 8835) and the lookup sits at row 2 + 97/256 (was 2 + 50/256); the column is unchanged.
+    // Named (2026-11-30, the sourced starter line and Burrows' start ratio: the free start before
+    // the dyno hold cranks and catches differently, so the manifold and its air stand at another
+    // state at the sample): Load 9519 (was 9434), row 2 + 103/256 (was 2 + 97/256).
+    assert!(matches!(base.ra6, 9984 | 10000) && base.load == 9519, "the test point of ANY1.md §11.7: {} {}", base.ra6, base.load);
+    assert_eq!(base.hit.row, 2.0 + 103.0 / 256.0, "the run's row");
     assert!((base.hit.col - (5.0 + 23.0 / 256.0)).abs() <= 1.0 / 256.0, "the run's column: {}", base.hit.col);
     // P2a: every cell + 4.
     let all: Vec<(u16, u8)> = (0..80u16)
@@ -408,7 +416,7 @@ fn any1_fired_advance_follows_its_own_spark_table() {
     assert_eq!(cell(heaviest), 70);
     let one = [(heaviest, cell(heaviest) + 8)];
     let baro = 128.0;
-    for (name, pokes, predicted, tolerance, fact) in [("P2a", all.as_slice(), 8.0, 0.0, 8), ("P2b", one.as_slice(), 16.0 * w * baro / 128.0, 1.0, 12)] {
+    for (name, pokes, predicted, tolerance, fact) in [("P2a", all.as_slice(), 8.0, 0.0, 8), ("P2b", one.as_slice(), 16.0 * w * baro / 128.0, 2.0, 10)] {
         let poked = test_point(any1_with(pokes).unwrap());
         let dword = poked.word - base.word;
         let dlanded = poked.landed - base.landed;

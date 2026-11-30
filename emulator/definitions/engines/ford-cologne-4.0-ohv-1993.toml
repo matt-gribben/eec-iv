@@ -70,10 +70,38 @@ inertia = { unit = "kg*m2", label = "UNKNOWN", src = "no source found" }
 
 [model]
 burn_ref       = { v = 62, unit = "deg", label = "INFERENCE", src = "prototype value for a 2-valve wedge (ford-302-ho-1989.toml); not fitted to this engine" }
+cold_burn_coefficient = { v = 0.0035, unit = "1/K", label = "INFERENCE", src = "The burn slows in a cold engine: the torque map's burn multiplier k = exp(b (T_ref - T_coolant)), from S-SP13 (Serras-Pereira et al. 2013, UCL/Jaguar DISI research engine, homogeneous, 1500 rpm, 0.5 bar): best spark 40-45 deg at 20 degC coolant, 35 at 50, 30 at 90 (FACT), converted through this model's MBT shift (about 35 (k - 1) deg at 1500 rpm, load 0.4); range 0.0033-0.0051 (emulator/docs/plans/evidence/cold-start/cold-combustion-sources.md, Recommended 2). Below 20 degC an extrapolation of one direct-injection engine (weak); no port-injected engine's MBT against coolant was found (Open 1). No separate cold combustion-efficiency loss: the port film's unburned share already takes it (Recommended 5)" }
+cold_burn_ref_temp    = { v = 90, unit = "degC", label = "INFERENCE", src = "S-SP13's warm point (FACT there); the torque map is built warm (emulator/docs/plans/evidence/cold-start/cold-combustion-sources.md, Recommended 2)" }
+charge_burn_exponent  = { v = 0.6, label = "INFERENCE", src = "The intake air's own temperature: k x (T_air / T_ref)^-0.6, T in K, a fit to this repository's cycle model (Metghalchi-Keck flame speed with viscosity at a fixed trapped mass, S-LMH22), not an engine measurement (emulator/docs/plans/evidence/cold-start/cold-combustion-sources.md, section 2c and Recommended 3)" }
+charge_burn_ref_temp  = { v = 25, unit = "degC", label = "INFERENCE", src = "PLACEHOLDER: the intake temperature S-SP13 ran at is not stated (UNKNOWN); 25 degC stands for a test cell (emulator/docs/plans/evidence/cold-start/cold-combustion-sources.md, Recommended 3)" }
 wiebe_a        = { v = 5.0, label = "INFERENCE", src = "textbook default (as the other engine files)" }
 wiebe_m        = { v = 2.0, label = "INFERENCE", src = "textbook default (as the other engine files)" }
 heat_mult      = { v = 0.6, label = "INFERENCE", src = "prototype value from the 5.0 (as ford-cosworth-boa-2.9-24v.toml); not fitted to this engine" }
 knock_tau_mult = { v = 1.0, label = "INFERENCE", src = "global 1.85 applies; per-engine 1.0 until a knock point is measured" }
+
+[oil]
+# How the rubbing friction rises in a cold engine (emulator/docs/plans/evidence/cold-start/friction-sources.md):
+# the [friction] coefficients hold at reference_temp; below it the plant scales them by
+# (nu(T) / nu(T_ref))^n on the oil's Walther viscosity, and for the first minute after the engine
+# begins to turn by the start factor ([oil.start_ratio]). The same figures in every engine file: no engine's own is known.
+grade              = { v = "SAE 10W-30", label = "INFERENCE", src = "PLACEHOLDER: the oil this engine was filled with is not sourced; 10W-30 is the grade the viscosity exponent was measured on (S-DAR), and a 1990s multigrade" }
+walther_w1         = { v = 19.0638, label = "FACT", src = "S-MOR Table 3.11 p. 162, SAE 10W-30 (nu = exp(exp(W1 + W2 ln T)) - 0.6, T in K, nu in mm2/s, MOR Eq. 3.73): 10.3 mm2/s at 100 degC" }
+walther_w2         = { v = -3.0724, label = "FACT", src = "S-MOR Table 3.11 p. 162, SAE 10W-30" }
+viscosity_exponent = { v = 0.19, label = "FACT", src = "S-DAR p. 63, Fig. 6.6: n = 0.19 for 10W-30 on a Ford 2 L DOHC petrol engine, fired warm-ups from -10 and +20 degC at 1000-2800 rpm (0.16 with 20W-50); INFERENCE that it holds for this engine and at a 600-800 rpm idle, which no source measured" }
+reference_temp     = { v = 90, unit = "degC", label = "INFERENCE", src = "S-DAR, S-MOR reference the friction to 90 degC oil; this file's [friction] holds for a warm engine (the plant's stand-in line where a is UNKNOWN)" }
+start_decay        = { v = 50, unit = "s", label = "INFERENCE", src = "S-MOR Eq. 3.22 after S-BUR: the start transient's decay while the engine turns; S-BUR p. 96 measured 7 s at +40 degC to 36 s at -20 degC on a diesel at 1000 rpm (emulator/docs/plans/evidence/cold-start/starter-sources.md section 3d)" }
+start_soak         = { v = 50, unit = "s", label = "INFERENCE", src = "PLACEHOLDER for a measured figure: the time the bearing films take to cool back to the block after a stop, taken equal to start_decay because S-BUR's bearing thermal network (Fig. 8.16, pp. 103-104) relaxes through the same thermal inertia either way (starter-sources.md section 3d). No friction against stop time was found (UNKNOWN); a hot restart after a few seconds then keeps only what is left of the transient" }
+
+[oil.start_ratio]
+# The start factor: initial rubbing friction over the steady figure, against the temperature the
+# engine soaked at; it fades over start_decay once the engine turns.
+origin = "model"
+label  = "INFERENCE"
+src    = "Points FACT, their use on this engine INFERENCE: S-BUR Fig. 8.4 fit (the line 1 + 0.01467 (45 - T), never below 1) and p. 116: 'At -20 degC, initial friction was about twice the steady value; at +40 degC this initial increase was not measurable'; independent of oil grade and engine type, measured on Ford diesels with the oil circuit primed (emulator/docs/plans/evidence/cold-start/starter-sources.md section 3a). The mechanism is the cold oil film at the bearings, not drained oil. Linear between the points (INFERENCE) and held past the ends. Replaces S-MOR's exponential, which gave 1.04 at 90 degC where S-BUR measured none"
+x_unit = "degC"
+y_unit = "1"
+x      = [-30, -10, 20, 45]
+y      = [2.10, 1.81, 1.37, 1.00]
 
 [thermal]
 # What the coolant sensor has to warm, one lump as the plant's coolant model is: the coolant on the
@@ -99,10 +127,10 @@ max_rpm             = { v = 6400, unit = "rpm", label = "INFERENCE", src = "the 
 
 # The starter and the port fuel film (research fte1-cold-start-v4r.md sections 5.3 and 5.4; sourced
 # figures in emulator/docs/plans/evidence/cold-start/film-sources.md).
-# The same figures in every engine file: none is known per engine.
+# A starter of the class, not this engine's own: none is known per engine (starter-sources.md).
 cid_rise             = { v = 20, unit = "deg", label = "INFERENCE", src = "Where the camshaft signal rises, degrees after cylinder 1's compression TDC (it falls 360 degrees later): the plant's convention, which keeps both edges between the PIP edges. VET1 syncs on the rise (handler 0x64DF: the rise at Synctr = PIPsC x 32; vet1-definition/profile-trace.md section 4). The cam sensor's place is hardware, not traced. Check: the injectors then close 150-340 degrees before their cylinders' intake BDC on VET1, T4J1, ANTI and RUTH (runs, cold-start plant step)" }
-starter_stall_torque = { v = 230, unit = "N*m", label = "INFERENCE", src = "S-F93-START minimum stall torque 14.7 N*m (11.0 lb-ft) at 5 V at the starter, times a ring-to-pinion ratio of 15.7 (157-tooth ring, 10-tooth pinion; S-HALD gives 15:1 to 20:1); a minimum at a reduced-voltage bench test, not this engine's starter (emulator/docs/plans/evidence/cold-start/film-sources.md section 4)" }
-starter_free_rpm     = { v = 246, unit = "rpm", label = "INFERENCE", src = "PLACEHOLDER: no free speed was found (emulator/docs/plans/evidence/cold-start/film-sources.md section 5). Chosen so the starter line meets the plant's cranking loss on this engine (FMEP and pumping of about 1.36 bar, as FTE1 cranked at 90 degC, over 4.0 L as the plant runs while cranking, 43 N*m) at about 200 rpm, the plant's former fixed cranking speed, inside S-F93-START's normal cranking speed of 140-220 rpm; measured on the plant, a crank held 3 s with no firing at -20, 20 and 90 degC, ANY1 and VET1: 204-207 rpm, and no module left crank on the starter alone" }
+starter_stall_torque = { v = 310, unit = "N*m", label = "INFERENCE", src = "INFERENCE: no Ford or Bosch curve for this engine's own starter was found; a 12 V 1.4 kW permanent-magnet gear-reduction starter of this class (Bosch DW, S-BOSCH-DW test limits; S-SAAB-WIS no-load 3300 rpm at 12 V) as a straight line on a Motorcraft 650 A battery at +10 degC (S-BUR Fig. 4.1), through a ring/pinion ratio of 13, Bosch's typical figure (S-BOSCH-AS; this engine's teeth UNKNOWN) (emulator/docs/plans/evidence/cold-start/starter-sources.md sections 1, 2d). The battery's fall with temperature is not modelled (Open)" }
+starter_free_rpm     = { v = 255, unit = "rpm", label = "INFERENCE", src = "as starter_stall_torque: the no-load speed of the same line at the crank" }
 fuel_film_ref_rpm    = { v = 1000, unit = "rpm", label = "INFERENCE", src = "The speed fuel_film_tau was measured at: S-COL96 measured tau at 1000 rpm only (FACT). The plant holds the film time constant in engine cycles, tau(T) x 1000 / rpm: S-LOC04 p. 98 on Simons' measured per-cycle film retention A_P (Audi 2.8 V6, warm, 1000-3000 rpm): 'at high load this dependency [on engine speed] fades' (FACT), and its Fig. 4.21 reads A_P 0.77-0.85 at about 0.3 g per cylinder from 1000 to 3000 rpm, about 4-6 cycles at each speed (INFERENCE, graph reading), so tau in seconds falls about as 1/rpm. Applied at and above 1000 rpm, above 3000 rpm unsourced; below 1000 rpm (cranking, idle) tau(T) is held in seconds: nothing sourced stretches the film there, and FTE1's own film model keeps its time constant in seconds from 700 to 4000 rpm (word 0x0272, 1:76FC; research fte1-plant-regressions-v4r.md section 1.4). Stretched below 1000 rpm it slowed FTE1's 90 degC catch and stalled VET1 at -30 degC (emulator/docs/plans/cold-start-fixes.md F1). With tau in seconds at every speed the film at 5500 rpm full load held about 1.3 g per port and emptied into the closing-throttle charges, lambda 0.09-0.37, after a tip-out" }
 
 [plant.fuel_vapour_share]
@@ -133,6 +161,14 @@ x = [-15, 1, 16, 31, 49, 69, 86, 90]
 y = [0.36, 0.22, 0.13, 0.067, 0.052, 0.035, 0.019, 0.0]
 
 [sources]
+S-DAR          = "N. J. Darnton, Fuel consumption and pollutant emissions of spark ignition engines during cold-started drive cycles, PhD thesis, Univ. of Nottingham, 1997: https://repository.nottingham.ac.uk/server/api/core/bitstreams/d3679b27-dffb-4a58-813a-f13123580fed/content"
+S-MOR          = "T. J. Morgan, The modelling of internal combustion engine thermal systems and behaviour, PhD thesis, Univ. of Nottingham, 2003: https://repository.nottingham.ac.uk/server/api/core/bitstreams/e84e6a01-0a2d-4692-b4fb-001a1aadbd6a/content"
+S-BUR          = "J. A. Burrows, An investigation into the cold start performance of automotive diesel engines, PhD thesis, Univ. of Nottingham, 1998: https://repository.nottingham.ac.uk/server/api/core/bitstreams/c8d341a0-6871-4733-89e9-ec632f3b1b80/content"
+S-SP13         = "J. Serras-Pereira, P. G. Aleiferis, D. Richardson, An analysis of the combustion behavior of ethanol, butanol, iso-octane, gasoline, and methane in a direct-injection spark-ignition research engine, Combust. Sci. Technol. 185: 484-513, 2013, doi:10.1080/00102202.2012.728650"
+S-LMH22        = "D. Li, R. Matthews, M. Hall, Improved correlations for the unstretched laminar flame properties of iso-octane/air mixtures, COMODIA 2022 (restating Metghalchi and Keck, Combust. Flame 48: 191-210, 1982)"
+S-BOSCH-DW     = "Robert Bosch, microfiche W-001/501, DM/DW starting motors, sections A2-A3 'Test specifications - electrical': https://archive.org/download/warchive/W-001_501_text.pdf"
+S-SAAB-WIS     = "Saab 900 WIS, Starter motor, technical data: https://saabwisonline.com/900/1995/3-electrical-system/starting-system/technical-data/starter-motor-v6-engine"
+S-BOSCH-AS     = "Robert Bosch GmbH, Alternators and Starter Motors (technical instruction, 2003), pp. 54-63"
 S-HV11       = "A. Haury and J. Volkering, Modelisation of the engine coolant warming-up behavior, master's thesis 2011:13, Chalmers University of Technology (fetched 2026-11-28): section 3.8 and figure 3.15, a production five-cylinder engine lumped as block, coolant and oil, 'Total heat capacity: 125kJ/K', block metal 77 %, coolant 13 %, oil 10 %, 'the main part of the heat capacity is due to cast iron parts, 62%': https://publications.lib.chalmers.se/records/fulltext/152895.pdf"
 S-ENGWT      = "D. Williams' engine weights table (pounds), as quoted at https://forums.hybridz.org/topic/32264-complete-engine-weights-table/page/3 (fetched 2026-11-28); a community compilation, each row with its own reference number"
 S-WM94-FO     = "https://workshop-manuals.com/ford/explorer_2wd/v6-245_4.0l/engine_cooling_and_exhaust/engine/tune-up_and_engine_performance_checks/firing_order/component_information/specifications/ (diagram Page-547001.png)"

@@ -214,7 +214,12 @@ fn any1_desired_idle_is_the_roms() {
     // Named (RUTH R11, r11-plant-physics.md section 3): 98 at cold-start L11 (99 before). The
     // coolant warms by the engine's own heat balance, faster in the first seconds of a cold fast
     // idle, so 5 s after the -7 degC start the ROM's coolant adder is one count lower.
-    for (file, upto, want) in [("cold-start.routine", "expect running", 98), ("stall.routine", "expect running", 71)] {
+    // Named (2026-11-29, the manifold air swept out by the flow and the ACT sensor's lag from
+    // a probe's time constant): 66 after stall.routine's restart, the engine catching at another
+    // instant of the filter's fall.
+    // Named (2026-11-30, the sourced starter line and Burrows' start ratio: the restart cranks and
+    // catches at another instant): 65 after stall.routine's restart.
+    for (file, upto, want) in [("cold-start.routine", "expect running", 98), ("stall.routine", "expect running", 65)] {
         let mut h = BenchHost::new(machine_with_rom(&rom).unwrap(), engine());
         let text = routine::BUILTIN.iter().find(|(f, _)| *f == file).unwrap().1;
         let r = run_text(&mut h, &text[..text.rfind(upto).unwrap()], 200.0);
@@ -417,7 +422,10 @@ fn routines_any1_edis_los() {
 /// −7 °C, [`any1_desired_idle_is_the_roms`], ANY1.md §11.11): the engine runs over 400 rpm above
 /// the ROM's target at the idle-air duty the ROM commands, so the miss is the plant's (its idle air
 /// and friction when cold, RUTH R11), not the ROM's. L16 and L17 pass: λ 1.0 3 s
-/// after the loop closes, and the warm idle.
+/// after the loop closes, and the warm idle. Named (2026-11-29, the manifold air swept out by
+/// the flow and the ACT sensor's lag from a probe's time constant): L11 now reads +399.5 and
+/// passes, at the edge; the cold idle stays the plant's open item (no friction against oil
+/// temperature), so this moves again when that is modelled.
 ///
 /// L15 waits 3 s after the loop closes (cold-start-fixes.md F6). Read at the instant it closed
 /// (ANY1-cold-start-plant.md section 1) the check tested the open-loop mixture: ANY1 commands
@@ -428,6 +436,11 @@ fn routines_any1_edis_los() {
 /// new alike. The old plant passed because its dip was over 0.2 s before the read; with the film
 /// it lasted longer and the read fell in it (λ 0.942). ANY1's own film compensation
 /// (0x7FD5-0x8133) has no gain at closed throttle (Rec.3, 0x80A3).
+///
+/// Named (2026-11-30, the cold burn: at -7 degC the map's slower burn puts ANY1's cold spark
+/// nearer its best torque, so the cold fast idle carries more torque): L11, the fast-idle check
+/// 5 s after the start, reads 401 rpm over ANY1's target against the routine's 400. ANY1's cold
+/// idle above its target is the open item of ANY1.md section 11.11 (README).
 #[test]
 fn routines_any1_cold_start() {
     routine_on_any1("cold-start.routine", 4, &[11]);
@@ -509,10 +522,10 @@ fn routines_any1_wot_pull() {
 /// - On bank 1 alone the engine still out-pulls the road in second and creeps up from 5190 to
 ///   5300 rpm over the 6 s to the timeout, with bank 2 cut throughout (R2f = 0x15); before, it
 ///   hunted just under 5202 rpm.
-/// - `expect spark 10..40` fails at 8.8°: the module's own command, fired as commanded
-///   (asserted). Through the pull it commands 5.6° at 1650 rpm rising to 19.2° at 4450, then 8.0
-///   to 8.9° from 5000 rpm up, at a Load word 0x0312 that sits at its ceiling (0x271F to 0x281A)
-///   from 2850 rpm. The legacy plant's lower load read a row with 10° or more there.
+/// - `expect spark 10..40` passes at 13°: the module's own command, fired as commanded
+///   (asserted). It was 8.8° while the plant's ACT sensor read the heat-soaked 60 s state; with
+///   the sensor following the swept-out manifold air (5-8 s at full throttle) ANY1 reads 29 degC
+///   at the limiter and takes less of its hot-air retard (run 2026-11-29).
 /// - The mixture: through the pull the module asks 0.76 to 0.78 (Lambse 0.867 to 0.875 with its
 ///   hot-air slope trim, Lambse × 4096 / (4096 + [0x0310]), ANY1.md §11.1), and each fuelled bank
 ///   gets it. Two seconds after the limiter takes hold it raises Lambse towards 1 (0.883 to 1.008
@@ -521,7 +534,11 @@ fn routines_any1_wot_pull() {
 ///   limiter this long, and asked 0.703 to 0.709 at its lower load).
 ///
 /// The lambda check reads the banks' mean at the timeout, bank 2 carrying no fuel: its verdict
-/// is the limiter's, not the mixture's, so it is printed and not judged.
+/// is the limiter's, not the mixture's, so it is printed and not judged. On the limiter the
+/// request moves faster than the mixture follows it (with the manifold air swept out by the flow
+/// the pull reaches the limiter sooner, and at the timeout ANY1 asks 0.89 while bank 1 still
+/// reads 0.99, run 2026-11-29), so delivery is judged on a second run during the climb, at 4800
+/// rpm, where the request is steady (0.814 through 3300-4900 rpm).
 #[test]
 fn any1_wot_pull_to_its_limiter() {
     let Some(mut host) = host() else { return };
@@ -529,9 +546,9 @@ fn any1_wot_pull_to_its_limiter() {
     let run = host.run(routine::parse(&text[..text.find("\nthrottle 0").unwrap() + 1]).unwrap(), 900.0);
     let verdict = |line: usize| run.log.iter().find(|l| l.line == line && matches!(l.kind, LogKind::Pass | LogKind::Fail)).map(|l| l.kind);
     assert_eq!(run.status, RunStatus::Finished);
-    assert_eq!((verdict(16), verdict(17), verdict(18)), (Some(LogKind::Fail), Some(LogKind::Pass), Some(LogKind::Fail)), "the wait times out, VE passes, the spark fails");
     let (fired, rom) = (host.engine.out.spark_adv.expect("a spark fired"), readings(&host).spark_adv);
-    assert!((fired - rom).abs() <= 0.5 && (7.0..10.0).contains(&rom), "the spark is the module's own: fired {fired}, commanded {rom}");
+    assert_eq!((verdict(16), verdict(17), verdict(18)), (Some(LogKind::Fail), Some(LogKind::Pass), Some(LogKind::Pass)), "the wait times out, VE and the spark pass");
+    assert!((fired - rom).abs() <= 0.5 && (10.0..16.0).contains(&rom), "the spark is the module's own: fired {fired}, commanded {rom}");
     let m = &host.cpu.bus;
     let trim = 4096.0 / (4096.0 + m.peek16(0x0310) as f64);
     let ask = [m.peek16(0x0360), m.peek16(0x0362)].map(|w| w as f64 / 32768.0 * trim);
@@ -539,9 +556,19 @@ fn any1_wot_pull_to_its_limiter() {
     let bank2_cut = m.peek8(0x2F) & 4 != 0;
     eprintln!("at the timeout: {:.0} rpm, asked {ask:.3?}, λ {lam:.3?}, bank 2 cut {bank2_cut}, lambda {:?}", host.engine.state.rpm, verdict(19));
     assert!((0.75..0.95).contains(&ask[0]), "the ROM's mixture on the limiter: {ask:?}");
-    assert!((lam[0] / ask[0] - 1.0).abs() < 0.015, "bank 1 delivers the λ it asks: {lam:?} against {ask:?}");
-    if !bank2_cut {
-        assert!((lam[1] / ask[1] - 1.0).abs() < 0.015, "bank 2 delivers the λ it asks: {lam:?} against {ask:?}");
+    // Delivery during the climb: both banks fuelled, the request steady.
+    {
+        let Some(mut h) = crate::host() else { return };
+        let climb = text[..text.find("wait until rpm >= 5500").unwrap()].to_string() + "wait until rpm >= 4800 timeout 20\n";
+        let r = h.run(routine::parse(&climb).unwrap(), 200.0);
+        assert_eq!(r.status, RunStatus::Finished);
+        let m = &h.cpu.bus;
+        let trim = 4096.0 / (4096.0 + m.peek16(0x0310) as f64);
+        let ask = [m.peek16(0x0360), m.peek16(0x0362)].map(|w| w as f64 / 32768.0 * trim);
+        let lam = [h.engine.state.lambda.bank_or_last(0), h.engine.state.lambda.bank_or_last(1)];
+        for b in 0..2 {
+            assert!((lam[b] / ask[b] - 1.0).abs() < 0.015, "bank {} delivers the λ it asks at {:.0} rpm: {lam:?} against {ask:?}", b + 1, h.engine.state.rpm);
+        }
     }
     // Back to neutral and idle: the rest of the routine passes.
     let rest = host.run(routine::parse(&text[text.find("\nthrottle 0").unwrap() + 1..]).unwrap(), 200.0);

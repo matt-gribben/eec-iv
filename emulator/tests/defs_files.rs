@@ -108,18 +108,18 @@ fn the_50_engine_file_is_the_prototype_engine() {
     assert!(close(c.bore_m, 0.1016) && close(c.stroke_m, 0.0762) && close(c.rod_m, 0.1293));
     assert_eq!((c.compression, c.ivc_abdc, c.evo_bbdc, c.burn_ref_deg), (9.0, 60.0, 55.0, 62.0));
     assert_eq!((c.wiebe_a, c.wiebe_m, c.heat_mult, c.knock_tau_mult), (5.0, 2.0, 0.6, 1.0));
-    assert!(close(c.friction.a, 0.81e5) && close(c.friction.b, 0.006) && close(c.friction.c, 0.05e5) && close(c.friction.d, 0.001e5));
+    assert!(close(c.friction.a, 0.92e5) && close(c.friction.b, 0.006) && close(c.friction.c, 0.05e5) && close(c.friction.d, 0.001e5));
 }
 
 #[test]
-fn the_boa_engine_alone_lacks_its_inertia() {
+fn the_boa_engine_reads_whole_for_the_closed_cycle() {
     // Named (N1, na-breathing.md): the file's manifold volume was UNKNOWN; the intake the plant
     // breathes through needs one, so it carries the other files' "about one displacement"
-    // (PLACEHOLDER in its src) and is no longer among the missing.
+    // (PLACEHOLDER in its src). Its inertia is still UNKNOWN, but the closed cycle does not use
+    // it (the plant runs such a file on its stand-in inertia), so the file now reads whole.
     let s = set();
-    let r = EngineDef::from_doc(s.get(Schema::Engine, "ford-cosworth-boa-2.9-24v").unwrap()).unwrap_err();
-    assert_eq!(r.fields(), vec!["friction.inertia"], "{r}");
-    assert!(r.to_string().contains("UNKNOWN in the file"), "{r}");
+    let e = EngineDef::from_doc(s.get(Schema::Engine, "ford-cosworth-boa-2.9-24v").unwrap()).unwrap();
+    assert_eq!(e.inertia_kgm2, None);
 }
 
 /// ANY1's engine (EDIS E4 plan, R2): the file is refused for exactly the fields it leaves
@@ -130,7 +130,7 @@ fn the_4_0_ohv_engine_lacks_only_its_unsourced_fields() {
     let d = s.get(Schema::Engine, "ford-cologne-4.0-ohv-1993").unwrap();
     let r = EngineDef::from_doc(d).unwrap_err();
     // Named (N1, na-breathing.md): induction.manifold_volume left this list, as the BOA's.
-    let want = vec!["cam.ivc_abdc", "cam.evo_bbdc", "friction.a", "friction.inertia"];
+    let want = vec!["cam.ivc_abdc", "cam.evo_bbdc", "friction.a"];
     assert_eq!(r.fields(), want, "{r}");
     assert!(r.problems.iter().all(|p| p.reason.contains("UNKNOWN in the file")), "{r}");
     // The refused fields are the required ones the file labels UNKNOWN, and no others.
@@ -169,7 +169,7 @@ fn the_3_8_sc_engine_lacks_only_its_unsourced_fields() {
     let s = set();
     let d = s.get(Schema::Engine, "ford-essex-3.8-sc-1994").unwrap();
     let r = EngineDef::from_doc(d).unwrap_err();
-    let want = vec!["geometry.rod_length", "cam.ivc_abdc", "cam.evo_bbdc", "induction.manifold_volume", "friction.a", "friction.inertia"];
+    let want = vec!["geometry.rod_length", "cam.ivc_abdc", "cam.evo_bbdc", "induction.manifold_volume", "friction.a"];
     assert_eq!(r.fields(), want, "{r}");
     assert!(r.problems.iter().all(|p| p.reason.contains("UNKNOWN in the file")), "{r}");
     let num = |p: &str| d.field(p).unwrap().si().unwrap();
@@ -205,7 +205,7 @@ fn the_yb_engine_lacks_only_its_unsourced_fields() {
     let s = set();
     let d = s.get(Schema::Engine, "ford-cosworth-yb-2.0-turbo").unwrap();
     let r = EngineDef::from_doc(d).unwrap_err();
-    let want = vec!["geometry.rod_length", "cam.ivc_abdc", "cam.evo_bbdc", "induction.manifold_volume", "friction.a", "friction.inertia"];
+    let want = vec!["geometry.rod_length", "cam.ivc_abdc", "cam.evo_bbdc", "induction.manifold_volume", "friction.a"];
     assert_eq!(r.fields(), want, "{r}");
     assert!(r.problems.iter().all(|p| p.reason.contains("UNKNOWN in the file")), "{r}");
     let num = |p: &str| d.field(p).unwrap().si().unwrap();
@@ -833,21 +833,22 @@ fn the_plant_reads_its_inertia_from_the_engine_file() {
 /// Duratec), and none where `a` is UNKNOWN or the set is absent (the 4.0, the 3.8 SC, the YB, the
 /// 4.6): the plant then runs on its labelled stand-in line. Every engine file gives the thermal
 /// lump, coolant, oil and metal, and the lump's heat capacity is their sum. The 5.0's coefficients
-/// give the friction this repository's closed-cycle run reports at its rating (1.88 bar at 3000
-/// rpm with a 55 bar peak: evidence/engine-physics/run_calibrated.txt).
+/// gave the friction this repository's closed-cycle run reports at its rating (1.88 bar at 3000
+/// rpm with a 55 bar peak: evidence/engine-physics/run_calibrated.txt) at its former a of 0.81
+/// bar; refitted to the warm idle in the plant's own terms (0.92), 1.99.
 #[test]
 fn the_plant_reads_friction_and_the_thermal_lump_from_the_engine_file() {
     let plant = |id: &str| PlantDef::from_doc(&Doc::parse(&read(&format!("engines/{id}.toml")), id).unwrap()).unwrap();
     let f50 = plant("ford-302-ho-1989").friction.expect("the 5.0's Chen-Flynn set");
-    assert_eq!((f50.chen_flynn.a, f50.chen_flynn.b, f50.stroke_m, f50.compression), (0.81e5, 0.006, 0.0762, 9.0));
+    assert_eq!((f50.chen_flynn.a, f50.chen_flynn.b, f50.stroke_m, f50.compression), (0.92e5, 0.006, 0.0762, 9.0));
     let w = 3000.0 * std::f64::consts::PI / 30.0;
-    assert!((f50.fmep_pa(w, 55e5) / 1e5 - 1.88).abs() < 0.02, "{}", f50.fmep_pa(w, 55e5));
+    assert!((f50.fmep_pa(w, 55e5) / 1e5 - 1.99).abs() < 0.02, "{}", f50.fmep_pa(w, 55e5));
     // The estimated peak at wide-open throttle and best torque is inside the cycle runs' 52-59 bar.
     assert!((52e5..59e5).contains(&f50.peak_pressure_pa(100e3, 1.0)), "{}", f50.peak_pressure_pa(100e3, 1.0));
     // Motored (no burn), the manifold pressure compressed.
     assert!((f50.peak_pressure_pa(30e3, 0.0) - 30e3 * 9f64.powf(1.3)).abs() < 1.0);
     let duratec = plant("ford-duratec-2.5-24v-v6");
-    assert_eq!(duratec.friction.map(|f| f.chen_flynn.a), Some(0.45e5));
+    assert_eq!(duratec.friction.map(|f| f.chen_flynn.a), Some(0.66e5));
     for id in ["ford-cologne-4.0-ohv-1993", "ford-essex-3.8-sc-1994", "ford-cosworth-yb-2.0-turbo", "ford-modular-4.6-sohc-2v"] {
         assert_eq!(plant(id).friction, None, "{id} leaves its friction UNKNOWN");
     }
@@ -863,4 +864,92 @@ fn the_plant_reads_friction_and_the_thermal_lump_from_the_engine_file() {
     let partial = read("engines/ford-302-ho-1989.toml").replace("oil_volume ", "# oil_volume ");
     let refused = PlantDef::from_doc(&Doc::parse(&partial, "ford-302-ho-1989").unwrap()).unwrap_err();
     assert!(refused.problems.iter().any(|p| p.field == "thermal.oil_volume"), "{refused:?}");
+}
+
+/// The oil (friction-sources.md): every engine file the plant runs gives its `[oil]`, a 10W-30 on
+/// Morgan's Walther constants with Darnton's exponent, so its friction at 20 degC is about 1.6
+/// times the warm figure and at -10 degC about 2.3 times (the note's section 3b), and a start from
+/// a 20 degC soak adds Burrows' 37 %, fading over 50 s of turning and returning over 50 s of
+/// standing (starter-sources.md section 3). One key alone is refused, naming the others.
+#[test]
+fn the_plant_reads_the_oil_and_scales_friction_with_it() {
+    let plant = |src: &str, id: &str| PlantDef::from_doc(&Doc::parse(src, id).unwrap());
+    for id in ["ford-302-ho-1989", "ford-duratec-2.5-24v-v6", "ford-cosworth-bob-2.9-24v", "ford-cologne-4.0-ohv-1993", "ford-essex-3.8-sc-1994", "ford-cosworth-yb-2.0-turbo", "ford-modular-4.6-sohc-2v"] {
+        let oil = plant(&read(&format!("engines/{id}.toml")), id).unwrap().oil.unwrap_or_else(|| panic!("{id} has no [oil]"));
+        assert!((oil.viscosity_cst(100.0) - 10.3).abs() < 0.1, "{id}: {}", oil.viscosity_cst(100.0));
+        let at90 = |t: f64| oil.ratio(t) / oil.ratio(90.0);
+        assert!((at90(20.0) - 1.59).abs() < 0.02 && (at90(-10.0) - 2.32).abs() < 0.03, "{id}: {} {}", at90(20.0), at90(-10.0));
+        assert!((oil.ratio(oil.reference_c) - 1.0).abs() < 1e-12);
+        // Burrows' start ratio: 1.37 from a 20 degC soak, none from 45 degC up, held below -30.
+        assert!((oil.start_ratio(20.0) - 1.37).abs() < 1e-9 && oil.start_ratio(90.0) == 1.0 && oil.start_ratio(-40.0) == 2.10, "{id}");
+        assert!((oil.start_ratio(0.0) - (1.81 + (1.37 - 1.81) * 10.0 / 30.0)).abs() < 1e-9, "{id}");
+        // Turning, the excess fades over start_decay (50 s); standing, it returns toward the
+        // soak's over start_soak: a hot restart has none, a cold stall keeps most of it.
+        let e0 = oil.start_ratio(20.0) - 1.0;
+        assert!((oil.start_excess(e0, 20.0, true, 50.0) - e0 / std::f64::consts::E).abs() < 1e-9, "{id}");
+        assert_eq!(oil.start_excess(0.0, 90.0, false, 5.0), 0.0, "{id}");
+        assert!((oil.start_excess(0.0, 20.0, false, 50.0) - e0 * (1.0 - (-1.0f64).exp())).abs() < 1e-9, "{id}");
+        // Outside the fits' range the oil is read at the nearer end.
+        assert_eq!(oil.viscosity_cst(-60.0), oil.viscosity_cst(-40.0));
+    }
+    let src = read("engines/ford-302-ho-1989.toml");
+    let partial = src.replace("walther_w2 ", "# walther_w2 ");
+    let refused = plant(&partial, "ford-302-ho-1989").unwrap_err();
+    assert!(refused.problems.iter().any(|p| p.field == "oil.walther_w2"), "{refused:?}");
+    let no_start = src.replace("start_decay ", "# start_decay ");
+    let refused = plant(&no_start, "ford-302-ho-1989").unwrap_err();
+    assert!(refused.problems.iter().any(|p| p.field == "oil.start_decay"), "{refused:?}");
+}
+
+/// The cold burn (cold-combustion-sources.md): every engine file the closed-cycle model reads
+/// gives its burn multiplier, 1 warm with 25 degC air and about 1.62 for a -20 degC soak (the
+/// note's table); its torque map then holds MBT further advanced and a lower best torque per gram
+/// as the burn slows, and a file without the keys keeps the warm map.
+#[test]
+fn the_plant_reads_the_cold_burn_and_its_map_follows_it() {
+    let plant = |id: &str| PlantDef::from_doc(&Doc::parse(&read(&format!("engines/{id}.toml")), id).unwrap()).unwrap();
+    for id in ["ford-302-ho-1989", "ford-duratec-2.5-24v-v6", "ford-cosworth-bob-2.9-24v-vis-switch", "ford-cologne-4.0-ohv-1993", "ford-essex-3.8-sc-1994", "ford-cosworth-yb-2.0-turbo"] {
+        let b = plant(id).cold_burn.unwrap_or_else(|| panic!("{id} has no cold burn"));
+        assert!((b.k(90.0, 25.0) - 1.0).abs() < 1e-9, "{id}");
+        assert!((b.k(-20.0, -20.0) - 1.62).abs() < 0.01, "{id}: {}", b.k(-20.0, -20.0));
+        assert!((b.k(20.0, 20.0) - 1.29).abs() < 0.01, "{id}: {}", b.k(20.0, 20.0));
+    }
+    let p = plant("ford-302-ho-1989");
+    let map = p.torque_model.as_ref().unwrap();
+    let (warm, cold) = (map.mbt(2000.0, 0.4, 1.0), map.mbt(2000.0, 0.4, 1.62));
+    let best = |k: f64| map.torque_per_gram(2000.0, 0.4, map.mbt(2000.0, 0.4, k), k);
+    eprintln!("302 at 2000 rpm, load 0.4: MBT {warm:.1} warm, {cold:.1} at k 1.62; best torque {:.3} of warm", best(1.62) / best(1.0));
+    assert!(cold - warm > 15.0 && cold < 75.0, "MBT {warm} warm, {cold} cold");
+    assert!((0.85..0.97).contains(&(best(1.62) / best(1.0))), "{}", best(1.62) / best(1.0));
+    // The 4.6 has no [model]: no closed-cycle map and no cold burn.
+    assert!(plant("ford-modular-4.6-sohc-2v").cold_burn.is_none());
+}
+
+/// The exhaust afterfire (r16-overrun-burble.md section 7): RUTH's engine files give it, and the
+/// slug test lights what can burn in a pipe and nothing else, per Duratec charge (0.5 g of air):
+/// - a rich misfire (λ 0.45, nothing burned): vapour about 4 % of the moles, the slug air: lights;
+/// - a late burn at λ 1 with 2 % of its fuel left in its own burned gas: about 0.04 % vapour and
+///   no oxygen to speak of: does not;
+/// - a rich burn (λ 0.7) burned out: fuel left, its oxygen used: does not;
+/// - a cut cylinder's film vapour at λ 3: under the lean limit: does not.
+#[test]
+fn the_exhaust_afterfire_lights_only_what_can_burn() {
+    use eec_emu::defs::ExhaustDef;
+    let plant = |id: &str| PlantDef::from_doc(&Doc::parse(&read(&format!("engines/{id}.toml")), id).unwrap()).unwrap();
+    for id in ["ford-duratec-2.5-24v-v6", "ford-cosworth-bob-2.9-24v", "ford-cosworth-bob-2.9-24v-vis-switch"] {
+        assert!(plant(id).exhaust.is_some(), "{id} gives its [exhaust]");
+    }
+    assert!(plant("ford-302-ho-1989").exhaust.is_none(), "no [exhaust], no afterfire");
+    let x = plant("ford-duratec-2.5-24v-v6").exhaust.unwrap();
+    let (afr, air) = (14.64, 0.5);
+    let mol = |air_g: f64, burned_g: f64, fuel_g: f64| (air_g + burned_g) * 1e-3 / ExhaustDef::AIR_MOLAR_KG + fuel_g * 1e-3 / x.fuel_molar_kg;
+    let rich_misfire = air / (afr * 0.45);
+    assert!(x.flammable(rich_misfire, air, mol(air, 0.0, rich_misfire)), "a rich misfire lights");
+    let late = air / afr;
+    let burned = 0.98 * late;
+    assert!(!x.flammable(late - burned, air - burned * afr, mol(air - burned * afr, burned * (1.0 + afr), late - burned)), "a late burn's trace does not");
+    let rich = air / (afr * 0.7);
+    assert!(!x.flammable(rich - air / afr, 0.0, mol(0.0, air + air / afr, rich - air / afr)), "a burned-out rich slug has no oxygen");
+    let film = air / (afr * 3.0);
+    assert!(!x.flammable(film, air, mol(air, 0.0, film)), "a cut cylinder's film vapour is too lean");
 }

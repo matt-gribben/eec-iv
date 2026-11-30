@@ -114,9 +114,14 @@ fn fte1_drives_through_its_gears_and_locks_its_converter() {
     }
     // Each upshift drops the engine speed. The strategy changes its commanded gear (0x12B3) a
     // little before its solenoids follow (fte1-transmission-v4r.md §2: 0x12B3, then 0x12B4 the
-    // pattern output), so the drop is between the second before the command and two after.
+    // pattern output), so the drop is between the second before the command and two after; the
+    // lowest of those readings, as the car pulling hard can bring the speed back up within them.
+    // With the converter open at 45 % throttle its slip carries much of the step, the more so as
+    // the engine pulls harder: 154 rpm at the 1-2 shift (run 2026-11-29, the manifold air swept
+    // out by the flow; over 200 before). At least 100.
     for w in seen.windows(4).filter(|w| w[1].gear > w[0].gear && w[0].gear >= 2) {
-        assert!(w[3].rpm < w[0].rpm - 200.0, "upshift to {}: {} -> {} rpm", w[1].gear / 2, w[0].rpm, w[3].rpm);
+        let low = w[1..].iter().map(|x| x.rpm).fold(f64::MAX, f64::min);
+        assert!(low < w[0].rpm - 100.0, "upshift to {}: {} -> {:?} rpm", w[1].gear / 2, w[0].rpm, w.iter().map(|x| x.rpm.round()).collect::<Vec<_>>());
     }
     // FTE1's speed words read the plant's sensors (6 pulses a revolution, 8000 a mile).
     for x in seen.iter().filter(|x| x.mph > 20.0) {

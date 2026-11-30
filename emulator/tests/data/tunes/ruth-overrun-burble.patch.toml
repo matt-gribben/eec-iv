@@ -1,0 +1,56 @@
+# A tuner's overrun "burble" remap of RUTH (strategy ATAFF, Mondeo 2.5 Duratec V6, EEC-V).
+#
+# Test data, not production: read by tests/ruth_overrun_burble.rs. The trace behind every edit,
+# with FACT / INFERENCE / UNKNOWN labels and bank:addr evidence, is
+# research/05-hardware-io/ataff-definition/r16-overrun-burble.md.
+#
+# The shape is the byte-edit and checksum part of the patch file planned in
+# docs/plans/ghost-cam-patch-lab.md (D1): each edit names its address, the bytes it expects there
+# (applying refuses on a mismatch) and the bytes it writes; then the word that restores the code
+# checksum. Bytes are hex, in image order. Calibration only: no code is changed.
+
+[patch]
+name     = "Overrun burble"
+strategy = "ATAFF"
+image    = "RUTH.bin"
+note     = "Delay the decel fuel cut 2 s after the throttle closes on every lift-off in gear, and fire the overrun at 9 degrees ATDC from 2000 rpm up, so the engine keeps fuelling with a late burn before the stock cut ramp takes over."
+
+# The decel fuel cut's quick route (r16 section 1.3): with 0x03AC bit 6 clear and bit 7 clear the
+# cut request Rc3 bit 1 is set at once (9:75CD-9:75D6). Bit 6 is set while the road speed kept at
+# the release (0x06D1) plus 1:34C1 is below this function of the gear ratio 0x100F (9:759A-9:75B1).
+# Every Y to 0xFF: bit 6 is set on every release below 120 mph, so only the timed route is left.
+[edit.cut_speed_band]
+addr = "1:0x794C"
+old  = "FF 32 BE 32 78 46 50 50 00 50"
+new  = "FF FF BE FF 78 FF 50 FF 00 FF"
+why  = "fn 1:794C (throttle-release speed band, set 2) Y 50/50/70/80/80 to 255: blocks the immediate cut request on a lift-off"
+
+# The timed route (r16 section 1.3): 0x03AC bit 3 when the load is low (0x06D8 bit 5) and the
+# closed-throttle timer 0x1784 (1/8 s) is above this byte (9:7565-9:7576).
+[edit.cut_delay]
+addr = "1:0x34B5"
+old  = "18"
+new  = "10"
+why  = "closed-throttle time before the cut request 3.0 s to 2.0 s (the window; the cut is requested at 17 counts, 2.1 s)"
+
+# Base spark (r16 section 2): 11 x 9 signed bytes, 0.5 degree, row 0 = load at or below 0.1,
+# columns 4-10 = 2000, 2500, 3000, 3500, 4000, 5000, 6000 rpm. Closed-throttle overrun reads row 0
+# (load 0.08). -18 = -9 degrees; in the decel mode (0x0286 = FF) the sum is x 127/128 (1:319E),
+# so the module commands -36 counts of 1/4 degree, a SAW of about 1770 us, inside the stage's
+# 64-1792 us window. The module's own floor 1:3EF1 = -40 counts (1796 us) is past that window.
+[edit.base_spark_hi_baro_row0]
+addr = "1:0x426E"
+old  = "22 22 28 40 49 4A 4E"
+new  = "EE EE EE EE EE EE EE"
+why  = "base spark, high barometric pressure, row 0 from 2000 rpm: 17/17/20/32/36.5/37/39 deg BTDC to 9 deg ATDC"
+
+[edit.base_spark_lo_baro_row0]
+addr = "1:0x42D1"
+old  = "22 22 28 44 4A 4E 52"
+new  = "EE EE EE EE EE EE EE"
+why  = "base spark, low barometric pressure (its blend twin), row 0 from 2000 rpm: 17/17/20/34/37/39/41 deg BTDC to 9 deg ATDC"
+
+# The code checksum (the loop at 8:7E43 sums 8:2000-FFFF, 1:2000-9FFF, 0:2000-FFFF and
+# 9:2000-FEFF to 0000): the ledger's balance word, the last word of the bank 1 range.
+[checksum]
+balance = "1:0x9FFE"

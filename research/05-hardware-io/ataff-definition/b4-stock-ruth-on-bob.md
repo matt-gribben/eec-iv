@@ -245,3 +245,51 @@ Either would settle it.
    load 0.85, against the Duratec's 0.77 (section 3.4).
 4. **The injector and rail pressure** of section 4 (sources, not a trace).
 5. **The ECT sensor curve** (Y6).
+
+## 6. Revisited 2026-11-29: torque against Ford's own curve
+
+Section 2.2's torque figures were taken while the plant ran the BOB on its stand-in spark line
+and one torque per gram: the closed-cycle reader refused the BOB file for its UNKNOWN
+`friction.inertia`, a key the closed cycle does not use (FACT, `PlantDef::torque_model` gave
+"cannot read this file (friction.inertia)"). The reader now takes the inertia as optional, so
+the BOB, and the BOA, get their torque map (FACT, run).
+
+**Ford's curve** (FACT, graph reading): the December 1994 Scorpio brochure's torque graph for
+the 2.9i 24V, reproduced at fordscorpio.co.uk (`images/pow24v.jpg`): 198 N m at 1000 rpm,
+212 at 1500, 219.7 at 2000, 261.5 at 3000, the change-over dip to 253 at 3500, 275 at 4000,
+the peak 280 at 4300, 276 at 4550, 258.5 at 5000, 247 at 5500, 241.5 at 6000 and 226 at 6250
+rpm. The power trace agrees (151.7 kW at 6000 rpm). It is now the engine file's
+`ratings.curve`.
+
+**The breathing** (INFERENCE): the file's single efficiency of 0.88 gave RUTH 229 N m at 4250
+rpm, 20 % short. The file now carries an efficiency curve fitted to Ford's curve through the
+plant's own model at the engine's best-torque spark (RUTH's spark loss divided out), as the
+Duratec's was fitted to its published torque. Peak 1.004 of a standard-air cylinder at 4300
+rpm, against the Duratec's 0.954; the BOB's 12.0 bar at its peak against the Duratec's 11.1.
+Ford's 3.0 Duratec of the same layout and size (Mondeo ST220, 2967 cm3) is rated 280 N m,
+11.9 bar: the BOB sits with it, not with the 2.5. A torque test against the brochure is a
+regression guard; the friction it carries (a = 0.50 bar) is still the prototype's.
+
+**What the runs measure beyond the fit** (FACT, runs; `tests/plant_files.rs`
+`ruth_on_the_bob_makes_fords_curve_with_the_runner_switch`, dyno hold, full throttle, warm,
+25 degC):
+
+| rpm | Ford | RUTH, switched | RUTH, stock BOB |
+|---|---|---|---|
+| 1000 | 198 | 191.6 at -0.8 deg | as switched |
+| 2000 | 219.7 | 214.7 at 7.0 deg | as switched |
+| 3000 | 261.5 | 257.7 at 10.5 deg | as switched |
+| 3500 | 253 | 250.2 at 24.1 deg | 250.5 at 13.1 deg |
+| 4000 | 275 | 273.7 at 22.3 deg | 271.3 at 12.8 deg |
+| 4300 | 280 | 279.4 at 21.6 deg | 274.8 at 11.9 deg |
+| 5000 | 258.5 | 257.7 at 24.2 deg | 255.1 at 15.5 deg |
+| 6000 | 241.5 | 239.0 at 28.6 deg | 239.7 at 19.8 deg |
+
+- Below 3500 rpm RUTH's Duratec spark is short of the BOB's best torque, 1.1-3.2 % under
+  Ford's curve. From 4000 rpm, with the switch, it is within 1.5 %.
+- **Correction to section 3.2:** without the switch RUTH's runner fault path still runs 9-11
+  degrees less spark, but on the torque map that costs 1-2.5 % from 4000 rpm (4.6 N m at the
+  peak) and nothing by 6000 rpm, not the 9-15 % the stand-in spark line gave. P1519 is still
+  stored (section 3.2); the switch is still what keeps the module's runner monitor content.
+  The torque map's spark curve is the closed-cycle model's own (its MBT and the loss either
+  side), so this cost is as good as that model; a measured spark sweep on a BOB would test it.

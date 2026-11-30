@@ -79,3 +79,60 @@ fn ruth_runs_zero_to_sixty_in_the_capri() {
     assert!(timer.is_some(), "the stopwatch stopped at 60 mph: {run:?}");
     assert_eq!((s_of(&run, "status"), run.get("passed").and_then(Value::as_i64), run.get("failed").and_then(Value::as_i64)), (Some("finished"), Some(2), Some(0)), "{run:?}");
 }
+
+/// RUTH on BOB against Ford's own curve for the BOB (the December 1994 Scorpio brochure, the
+/// engine file's `ratings.curve`), on a dyno hold at full throttle, warm, at 25 degC.
+///
+/// The BOB file's efficiency curve is fitted to that brochure curve through the plant's own model
+/// at the engine's best-torque spark (its src), so the match is a regression guard. What the run
+/// measures beyond the fit is RUTH's own calibration on this engine: with the runner switch the
+/// swaps fitted, RUTH comes within 1.5 % of the curve from 4000 rpm, and 1.1-3.2 % under it
+/// below, where its Duratec spark is short of the BOB's best torque. Without the switch, RUTH's
+/// runner fault path runs about 9 degrees less spark from 3500 rpm (b4-stock-ruth-on-bob.md
+/// section 3.2), which on the closed-cycle torque map costs up to 2.5 % from 4000 rpm (1.6 % at the 4300 rpm peak) and nothing by 6000 rpm, not the 9-15 % of the
+/// earlier stand-in spark line.
+#[test]
+fn ruth_on_the_bob_makes_fords_curve_with_the_runner_switch() {
+    use eec_emu::session::{EngineSettings, RunLength};
+    let curve: Vec<(f64, f64)> = vec![(1000.0, 198.0), (2000.0, 219.7), (3000.0, 261.5), (3500.0, 253.0), (4000.0, 275.0), (4300.0, 280.0), (5000.0, 258.5), (6000.0, 241.5)];
+    let sweep = |engine: &str| -> Vec<(f64, f64)> {
+        let mut s = ruth().unwrap();
+        s.execute(files(Some(engine), Some("ford-scorpio-24v-mt75-1995"))).unwrap();
+        s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+        s.execute(Command::Routine { source: RoutineSource::Text("ambient 25\nwarmup 1\nengine-temp 88\nstart\nwait 30\n".into()), max_seconds: Some(60.0) }).unwrap();
+        curve
+            .iter()
+            .map(|&(rpm, _)| {
+                s.execute(Command::Engine(EngineSettings { hold: Some(true), rpm: Some(rpm), throttle: Some(100.0), ..Default::default() })).unwrap();
+                s.execute(Command::Run(RunLength::Seconds(4.0))).unwrap();
+                let e = s.engine().unwrap();
+                (e.state.torque_nm, e.out.spark_landed.unwrap_or(f64::NAN))
+            })
+            .collect()
+    };
+    if common::required(RUTH).is_none() {
+        return;
+    }
+    let switched = sweep("ford-cosworth-bob-2.9-24v-vis-switch");
+    let stock = sweep("ford-cosworth-bob-2.9-24v");
+    for (k, &(rpm, ford)) in curve.iter().enumerate() {
+        let ((t, spark), (t0, spark0)) = (switched[k], stock[k]);
+        eprintln!("{rpm} rpm: Ford {ford}, switched {t:.1} N m at {spark:.1} deg, stock {t0:.1} at {spark0:.1}");
+        // At 3500 rpm RUTH has just opened the runners (about 3275 rpm) and Ford's curve is in its
+        // change-over dip: the low band holds there too.
+        // Above, RUTH's spark is within 0.7 % of best torque (0.994 at 6000 rpm) and one run
+        // differs from the next by about 0.3 %.
+        let low = if rpm <= 3500.0 { 0.96 } else { 0.985 };
+        assert!((low..1.01).contains(&(t / ford)), "{rpm} rpm: {t:.1} N m against Ford's {ford}");
+        if rpm >= 3500.0 {
+            assert!(spark - spark0 >= 6.0, "{rpm} rpm: the runner fault path's spark, {spark0:.1} against {spark:.1}");
+        }
+        // At 6000 rpm the runner fault path costs nothing (stock 240.7 against switched 239.5 N m
+        // with the cold burn, 2026-11-30): a run differs from the next by about 0.5 %.
+        if rpm >= 4000.0 {
+            assert!((0.97..1.01).contains(&(t0 / t)), "{rpm} rpm: stock {t0:.1} against switched {t:.1} N m");
+        } else if rpm < 3500.0 {
+            assert!((t0 - t).abs() < 0.5, "{rpm} rpm: the runners stay shut, the two files alike");
+        }
+    }
+}
