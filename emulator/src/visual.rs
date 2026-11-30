@@ -4,12 +4,15 @@
 //! The column count comes, in order of strength, from:
 //! 1. **the run:** the lookup record of a table the strategy read (the count it passed);
 //! 2. **the code:** the constant the code loads into the lookup routine's column register at a
-//!    table lookup call whose table address is this one (`details::call_arguments`);
+//!    table lookup call whose table address is this one (`details::call_arguments`), or, for a
+//!    table read by direct indexing (`row × k + column`), the constant row stride `k`
+//!    ([`indexed_columns`]);
 //! 3. **the bytes:** the width whose rows line up best, by the mean difference between each cell
 //!    and the cells below and beside it, over the widths that divide the selection into at
 //!    least two rows. A table whose cells are all equal fits every width, and says so.
 use crate::details::{self, LookupKind, Scope, Source};
-use crate::program::{addr_of, bank_of, Loc, LookupRole, Program};
+use crate::decode::{AOp, AluOp, Kind, Size};
+use crate::program::{addr_of, bank_of, Loc, LookupRole, Program, XrefKind};
 
 /// Where a column count came from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -103,6 +106,58 @@ pub fn code_columns(s: &Scope, prog: &Program) -> Vec<CodeColumns> {
     }
     out.sort_unstable_by_key(|c| (c.table, c.cols, c.site));
     out.dedup_by_key(|c| (c.table, c.cols));
+    out
+}
+
+/// Instructions a direct-index search looks at before the address is formed, and after it.
+const INDEX_BEFORE: usize = 16;
+const INDEX_AFTER: usize = 4;
+
+/// The column counts of a table the code reads by direct indexing (`table + row × k + column`,
+/// never through the lookup routine): an instruction forms the table's address (a base register
+/// plus a constant, an `addr` reference of the program database), a word add puts an index
+/// register onto it a few instructions later in the same block, and earlier in that block the
+/// index was multiplied by the constant `k` (`ml2b Rx,a`), with only adds (the column) between
+/// the multiply and the add. `site` is the multiply.
+pub fn indexed_columns(prog: &Program, table: Loc) -> Vec<CodeColumns> {
+    let mut out = Vec::new();
+    for x in prog.xrefs_to(table, 1).iter().filter(|x| x.kind == XrefKind::Addr && x.to == table) {
+        let Some(b) = prog.block_at(x.from) else { continue };
+        let lo = prog.locs.partition_point(|&l| l < b.start);
+        let hi = prog.locs.partition_point(|&l| l < b.end);
+        let Some(at) = prog.locs[lo..hi].iter().position(|&l| l == x.from).map(|i| lo + i) else { continue };
+        // The register the address is formed in.
+        let formed = match prog.instrs[at].kind {
+            Kind::Alu3 { op: AluOp::Add, d, .. } => d,
+            Kind::Ld { b, .. } => b,
+            _ => continue,
+        };
+        // The index register added to it.
+        let add = (at + 1..hi.min(at + 1 + INDEX_AFTER)).find_map(|i| match prog.instrs[i].kind {
+            Kind::Alu2 { op: AluOp::Add, size: Size::Word, a: AOp::Direct(r), b } if b == formed => Some((i, r)),
+            _ => None,
+        });
+        let Some((added, index)) = add else { continue };
+        // Back from the add: adds to the index (the column) may come between; a multiply by a
+        // constant ends the search with the row stride; any other writer of it ends it with none.
+        for i in (lo.max(added.saturating_sub(INDEX_BEFORE))..added).rev() {
+            match prog.instrs[i].kind {
+                Kind::Alu2 { op: AluOp::Mul, a: AOp::Imm(k), b, .. } if b == index => {
+                    if (2..=255).contains(&k) {
+                        out.push(CodeColumns { table, cols: k, site: prog.locs[i] });
+                    }
+                    break;
+                }
+                Kind::Alu2 { op: AluOp::Add, b, .. } if b == index => {}
+                Kind::Alu3 { d, .. } if d == index => break,
+                Kind::Alu2 { b, .. } | Kind::Ld { b, .. } if b == index => break,
+                Kind::Shift { reg, .. } | Kind::Unary { reg, .. } if reg == index => break,
+                _ => {}
+            }
+        }
+    }
+    out.sort_unstable_by_key(|c| (c.cols, c.site));
+    out.dedup_by_key(|c| c.cols);
     out
 }
 

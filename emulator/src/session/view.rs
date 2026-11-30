@@ -69,7 +69,8 @@ pub struct ColumnGuess {
     pub from: visual::From,
     /// The run's lookup record of a table here.
     pub run: Option<u16>,
-    /// The code's lookup calls with this table's address and a constant count.
+    /// The code's lookup calls with this table's address and a constant count, or else the
+    /// row strides of direct indexing ([`visual::indexed_columns`]).
     pub code: Vec<CodeColumns>,
     /// What the bytes alone suggest, with every width's score.
     pub bytes: visual::ByteGuess,
@@ -179,7 +180,11 @@ impl Session {
         };
         // The run's record of a table here, in the bank it was read in.
         let run = st.cursor.get(addr_of(at)).filter(|h| !prog.banked || addr_of(at) < 0x2000 || h.bank.is_none_or(|b| b == bank_of(at))).map(|h| h.ncols as u16);
-        let code: Vec<CodeColumns> = visual::code_columns(&self.details_scope(), prog).into_iter().filter(|c| c.table == at).collect();
+        // The lookup calls with this table's address, then direct indexing of it.
+        let mut code: Vec<CodeColumns> = visual::code_columns(&self.details_scope(), prog).into_iter().filter(|c| c.table == at).collect();
+        if code.is_empty() {
+            code = visual::indexed_columns(prog, at);
+        }
         let bytes = visual::guess_from_bytes(bytes, signed);
         let (cols, from) = match (run, code.first(), bytes.cols) {
             (Some(c), _, _) => (Some(c), visual::From::Run),
