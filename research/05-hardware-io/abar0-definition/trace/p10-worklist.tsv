@@ -1,0 +1,84 @@
+addr	kind	needs	ledger id	name now	width	signed	sites	functions	census
+1:0x56C7	scalar	define scalar			byte	False	8:0xA85B	8:0xA804	
+1:0x5744	scalar	define scalar			word	False	8:0xA8CE,8:0xA8FC,8:0xA903,8:0xEAE5,8:0xEAEC	8:0xA8C5,8:0xEACE	
+1:0x56C2	scalar	define scalar			byte	False	8:0xA8D7,8:0xA961	8:0xA8C5	
+1:0x56AA	scalar	define scalar			word	False	8:0xA8E8	8:0xA8C5	
+1:0x56B2	scalar	define scalar			word	False	8:0xA942	8:0xA8C5	
+1:0x5742	scalar	define scalar			word	False	8:0xA958,8:0xA989,8:0xA990,8:0xEC03	8:0xA8C5,8:0xEBE6	
+1:0x56A8	scalar	define scalar			word	False	8:0xA972	8:0xA8C5	
+1:0x3129	scalar	define scalar			byte	False	8:0xA9E2	8:0xA9DE	
+1:0x312A	scalar	define scalar			byte	False	8:0xA9EB	8:0xA9DE	
+1:0x312C	scalar	define scalar			byte	False	8:0xAA08	8:0xA9DE	
+1:0x3EA0	function	trace role	function.f_3ea0	Curve of Air charge rate 10			8:0xAA17	8:0xA9DE	read=False conditions= dims= region=Rfa+0x382
+1:0x3E70	function	trace role	function.f_3e70	Unidentified fuel curve 88			8:0xAA26	8:0xA9DE	read=False conditions= dims= region=Rfa+0x352
+1:0x3E7C	function	trace role	function.f_3e7c	Unidentified fuel curve 89			8:0xAA33	8:0xA9DE	read=False conditions= dims= region=Rfa+0x35E
+1:0x3E88	function	trace role	function.f_3e88	Unidentified fuel curve 90			8:0xAA5D	8:0xA9DE	read=False conditions= dims= region=Rfa+0x36A
+1:0x3135	scalar	define scalar			byte	False	8:0xAA89	8:0xA9DE	
+1:0x3158	scalar	define scalar			byte	False	8:0xAB22	8:0xAB12	
+1:0x3150	scalar	define scalar			word	False	8:0xAB3A	8:0xAB12	
+1:0x315E	scalar	define scalar			word	False	8:0xAB41	8:0xAB12	
+1:0x315C	scalar	define scalar			word	False	8:0xAB46	8:0xAB12	
+1:0x3154	scalar	define scalar			word	False	8:0xAB8B	8:0xAB12	
+1:0x3152	scalar	define scalar			word	False	8:0xAB96	8:0xAB12	
+1:0x3E30	function	trace role	function.f_3e30	Curve of RPM 25			8:0xAC0F	8:0xABD1	read=True conditions=engine-idle,engine-part,engine-purge,engine-decel,engine-koer dims=word pairs region=Rfa+0x312
+1:0x3E50	function	check	function.f_3e50	Load to row 5			8:0xAC19	8:0xABD1	read=True conditions=engine-idle,engine-part,engine-purge,engine-decel,engine-koer dims=word pairs region=Rfa+0x332
+1:0x3138	scalar	define scalar			word	False	8:0xAC54	8:0xABD1	
+1:0x313E	scalar	define scalar			word	False	8:0xAD47	8:0xABD1	
+1:0x3EB8	function	trace role	function.f_3eb8	Curve of Air charge rate 11			8:0xAD5E	8:0xABD1	read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold,self-test,engine-koer dims=word pairs region=Rfa+0x39A
+1:0x3ED4	function	trace role	function.f_3ed4	Curve of Air charge rate 12			8:0xAD69	8:0xABD1	read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold,self-test,engine-koer dims=word pairs region=Rfa+0x3B6
+1:0x314E	scalar	define scalar			byte	False	8:0xADCC	8:0xABD1	
+1:0x313A	scalar	define scalar			word	False	8:0xADFD	8:0xABD1	
+1:0x3EF0	function	trace role	function.f_3ef0	Curve of Air charge rate 13			8:0xAE03	8:0xABD1	read=True conditions=engine-part,engine-purge,engine-decel dims=word pairs region=Rfa+0x3D2
+1:0x3F10	function	trace role	function.f_3f10	Curve of Air charge rate 14			8:0xAE0C	8:0xABD1	read=True conditions=engine-wot dims=word pairs region=Rfa+0x3F2
+1:0x3156	scalar	define scalar			word	False	8:0xAE29	8:0xABD1	
+1:0x3F9E	scalar	define scalar			word	False	8:0xAF4D	8:0xAEEA	
+1:0x311E	scalar	define scalar			word	False	8:0xAFAD	8:0xAEEA	
+1:0x3FA4	scalar	define scalar			word	False	8:0xB02E	8:0xAEEA	
+1:0x3FA0	scalar	define scalar			word	False	8:0xB0BA	8:0xAEEA	
+1:0x3FA2	scalar	define scalar			word	False	8:0xB0D3	8:0xAEEA	
+1:0x3FC6	scalar	define scalar			word	False	8:0xB10D	8:0xAEEA	
+1:0x3FA6	scalar	define scalar			word	False	8:0xB189	8:0xB180	
+1:0x3F9C	scalar	define scalar			word	False	8:0xB1E1	8:0xB180	
+1:0x3FBA	scalar	define scalar			word	False	8:0xB1FE	8:0xB180	
+1:0x3FBC	scalar	define scalar			word	False	8:0xB20C	8:0xB180	
+1:0x3FC0	scalar	define scalar			word	False	8:0xB21C,8:0xB227	8:0xB180	
+1:0x3FBE	scalar	define scalar			word	False	8:0xB22B	8:0xB180	
+1:0x4112	scalar	define scalar			word	False	8:0xB243	8:0xB180	
+1:0x3FA8	scalar	define scalar			word	False	8:0xB256	8:0xB180	
+1:0x3FD4	scalar	define scalar			word	False	8:0xB268	8:0xB180	
+1:0x3FAA	scalar	define scalar			word	False	8:0xB28B	8:0xB180	
+1:0x3FCC	scalar	define scalar			word	False	8:0xB2AA	8:0xB180	
+1:0x3FCE	scalar	define scalar			byte	False	8:0xB2B0	8:0xB180	
+1:0x4279	scalar	define scalar			byte	False	8:0xB2BB	8:0xB180	
+1:0x40FE	scalar	define scalar			word	False	8:0xB2E1	8:0xB180	
+1:0x4100	scalar	define scalar			word	False	8:0xB2EE	8:0xB180	
+1:0x4102	scalar	define scalar			word	False	8:0xB2FB	8:0xB180	
+1:0x4104	scalar	define scalar			word	False	8:0xB308	8:0xB180	
+1:0x3FB8	scalar	define scalar			word	False	8:0xB34F	8:0xB329	
+1:0x3FDA	scalar	define scalar			word	False	8:0xB3D3	8:0xB377	
+1:0x3FD8	scalar	define scalar			word	False	8:0xB3DA	8:0xB377	
+1:0x3FD6	scalar	define scalar			word	False	8:0xB3FA	8:0xB377	
+1:0x3FF4	scalar	define scalar			byte	False	8:0xB4D2	8:0xB4AA	
+1:0x3FF5	scalar	define scalar			byte	False	8:0xB60F	8:0xB54B	
+1:0x45FC	function	define new lookup					8:0xB725	8:0xB54B	read=False conditions= dims= region=Rfc+0x68C
+1:0x44CC	function	define new lookup					8:0xB72F	8:0xB54B	read=False conditions= dims= region=Rfc+0x55C
+1:0x4610	function	define new lookup					8:0xB739	8:0xB54B	read=False conditions= dims= region=Rfc+0x6A0
+1:0x46D4	function	define new lookup					8:0xB75C	8:0xB54B	read=False conditions= dims= region=Rfc+0x764
+1:0x44E0	function	define new lookup					8:0xB766	8:0xB54B	read=False conditions= dims= region=Rfc+0x570
+1:0x46E8	function	define new lookup					8:0xB770	8:0xB54B	read=False conditions= dims= region=Rfc+0x778
+1:0x46FC	function	define new lookup					8:0xB78E	8:0xB54B	read=False conditions= dims= region=Rfc+0x78C
+1:0x4508	function	define new lookup					8:0xB798	8:0xB54B	read=False conditions= dims= region=Rfc+0x598
+1:0x47B8	function	define new lookup					8:0xB7A7	8:0xB54B	read=False conditions= dims= region=Rfc+0x848
+1:0x4710	function	define new lookup					8:0xB7B1	8:0xB54B	read=False conditions= dims= region=Rfc+0x7A0
+1:0x477C	function	define new lookup					8:0xB7BB	8:0xB54B	read=False conditions= dims= region=Rfc+0x80C
+1:0x4724	function	define new lookup					8:0xB7D8	8:0xB54B	read=False conditions= dims= region=Rfc+0x7B4
+1:0x4530	function	define new lookup					8:0xB7E2	8:0xB54B	read=False conditions= dims= region=Rfc+0x5C0
+1:0x47E0	function	define new lookup					8:0xB7F1	8:0xB54B	read=False conditions= dims= region=Rfc+0x870
+1:0x4738	function	define new lookup					8:0xB7FB	8:0xB54B	read=False conditions= dims= region=Rfc+0x7C8
+1:0x4638	function	trace role	function.f_4638	Unidentified fuel curve 110			8:0xB6E0	8:0xB54B	read=True conditions=self-test dims=word pairs y signed region=Rfc+0x6C8
+1:0x4690	function	trace role	function.f_4690	Unidentified fuel curve 113			8:0xB698	8:0xB54B	read=True conditions=self-test dims=word pairs y signed region=Rfc+0x720
+1:0x3140	heat run	find the reader (pointer read, 14 bytes to 1:0x314D)					8:0xAD31	8:0xABD1	
+1:0x3F30	table	trace role	table.t_3f30	Unidentified fuel table 41			8:0xAC26	8:0xABD1	read=True conditions=engine-idle,engine-part,engine-purge,engine-decel,engine-koer dims=8 cols x >=4 rows seen, byte region=Rfa+0x412
+1:0x431E	table	trace role	table.t_431e	Unidentified fuel table 42			8:0xB477	8:0xB45C	read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold,self-test,engine-koer dims=10 cols x >=10 rows seen, byte region=Rfc+0x3AE
+1:0x457C	table	trace role	table.t_457c	Unidentified fuel table 44			8:0xB3AF	8:0xB377	read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold,self-test,engine-koer dims=8 cols x >=7 rows seen, byte region=Rfc+0x60C
+1:0x45BC	table	trace role	table.t_45bc	Unidentified fuel table 45			8:0xB3BD	8:0xB377	read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold,self-test,engine-koer dims=8 cols x >=7 rows seen, byte region=Rfc+0x64C

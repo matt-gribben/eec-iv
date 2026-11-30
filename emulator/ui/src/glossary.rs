@@ -1100,6 +1100,8 @@ pub const TERMS: &[(&str, &str)] = &[
     ("group.Air and idle", "Air and idle: air flow and idle speed control"),
     // 00-index/GLOSSARY.md
     ("group.Sensors", "Sensors: transfer curves from counts to units"),
+    ("group.Transmission", "Transmission: an automatic gearbox's shift schedules, line pressure and converter clutch"),
+    ("group.Diagnostics", "Diagnostics: the limits and timers of the on-board monitors and self-tests"),
     // ------------------------------------------ table and curve axes by name (axis.NAME)
     // 05-hardware-io/a9l-tables-and-idle.md §0.1 (Units: Load = air charge / a full cylinder of standard air)
     ("axis.Load", "Engine load\nAir charge per cylinder over a full cylinder of standard air."),

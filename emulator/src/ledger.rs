@@ -8426,8 +8426,10 @@ impl<'t> Walker<'t> {
             Some("fuel") => Group::Fuel,
             Some("air") => Group::Air,
             Some("sensor") => Group::Sensor,
+            Some("transmission") => Group::Transmission,
+            Some("diagnostics") => Group::Diagnostics,
             Some(o) => {
-                self.add(format!("{path}.group"), line_of(t, "group").unwrap_or(line), format!("group is spark, fuel, air or sensor, not {o:?}"));
+                self.add(format!("{path}.group"), line_of(t, "group").unwrap_or(line), format!("group is spark, fuel, air, sensor, transmission or diagnostics, not {o:?}"));
                 Group::Sensor
             }
             None => Group::Sensor,

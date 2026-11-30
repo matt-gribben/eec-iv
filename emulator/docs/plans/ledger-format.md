@@ -457,7 +457,7 @@ src    = "a9l-tables-and-idle.md (normaliser fn8CDE); tables.rs:646 at ecfc395"
 |---|---|---|---|
 | `addr` | address | yes | `addr` |
 | `name` | string | yes | `name` |
-| `group` | `"spark"`, `"fuel"`, `"air"` or `"sensor"` | yes | `group` |
+| `group` | `"spark"`, `"fuel"`, `"air"`, `"sensor"`, `"transmission"` (an automatic gearbox: shift schedules, pressures, converter clutch) or `"diagnostics"` (on-board monitor and self-test limits; both added 2026-12-01) | yes | `group` |
 | `signed` | bool | yes | `signed` |
 | `scale` | scale | yes | `scale` |
 | `unit` | display unit | yes | `unit` |

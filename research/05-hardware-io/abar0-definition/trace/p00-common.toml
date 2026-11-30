@@ -1,0 +1,31 @@
+[ram.r_006a]
+name   = "Coolant temperature, filtered byte"
+addr   = "0x006A"
+width  = "byte"
+signed = true
+scale  = 2
+unit   = "°F"
+label  = "FACT"
+field_labels = { scale = "INFERENCE" }
+src    = "research/05-hardware-io/abar0-definition/r-definition.md section 1.5: written at 8:32A2 after a filter (8:3298-8:32A2) from the coolant word 0x142E; 97 at 90 °C in run d2 (2 °F a count); the input of the coolant curves (inline curve calls carry 0x006A)"
+
+[ram.r_006b]
+name   = "Intake air temperature, filtered byte"
+addr   = "0x006B"
+width  = "byte"
+signed = true
+scale  = 2
+unit   = "°F"
+label  = "FACT"
+field_labels = { scale = "INFERENCE" }
+src    = "research/05-hardware-io/abar0-definition/r-definition.md section 1.5: written at 8:30A4 after a filter from the air temperature word 0x1428; 42 at 29 °C in run d2 (2 °F a count); the input of the air temperature curves"
+
+[ram.r_0837]
+name   = "Barometric pressure, kept"
+addr   = "0x0837"
+width  = "byte"
+signed = false
+scale  = 0.125
+unit   = "inHg"
+label  = "INFERENCE"
+src    = "research/05-hardware-io/abar0-definition/README.md section 11: the kept byte (default 1:31F0 when out of range at power-up, 8:21BF-8:21D4) copied to the working byte 0x0257 (8:21DC); 239 = 29.875 inHg at 8 a count (A9L's and FTE1's reference; no pressure sensor)"

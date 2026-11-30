@@ -1,0 +1,165 @@
+addr	kind	needs	ledger id	name now	width	signed	sites	functions	census
+1:0x26CC	function	trace role	function.f_26cc	Unidentified fuel curve 15					read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold,self-test,engine-koer dims=byte pairs x signed region=Rf4+0x22C
+1:0x580A	function	trace role	function.f_580a	Unidentified fuel curve 162					read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold,self-test,engine-koer dims=word pairs region=Rfe+0x23C
+1:0x266C	function	trace role	function.f_266c	Curve of RPM 4					read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold,self-test,engine-koer dims=word pairs region=Rf4+0x1CC
+1:0x2FFA	function	trace role	function.f_2ffa	Unidentified fuel curve 40					read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold,self-test,engine-koer dims=word pairs x signed region=Rf4+0xB5A
+1:0x2FEC	function	trace role	function.f_2fec	Unidentified fuel curve 39					read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold,self-test,engine-koer dims=byte pairs x signed region=Rf4+0xB4C
+1:0x21D2	function	trace role	function.f_21d2	Unidentified fuel curve 3					read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-koer dims=byte pairs x signed region=Rf0+0x172
+1:0x21A4	function	trace role	function.f_21a4	Unidentified fuel curve 2					read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-koer dims=byte pairs region=Rf0+0x144
+1:0x5216	function	check	function.f_5216	RPM to column 4					read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold,self-test,engine-koer dims=word pairs region=Rfc+0x12A6
+1:0x51DE	function	check	function.f_51de	Load to row 6					read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold,self-test,engine-koer dims=word pairs region=Rfc+0x126E
+1:0x21B2	function	check	function.f_21b2	Load to row					read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold,self-test,engine-koer dims=word pairs region=Rf0+0x152
+1:0x22EC	function	trace role	function.f_22ec	Unidentified fuel curve 9					read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold,self-test,engine-koer dims=word pairs region=Rf2+0x64
+1:0x2344	function	trace role	function.f_2344	Unidentified fuel curve 11					read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold,self-test,engine-koer dims=word pairs region=Rf2+0xBC
+1:0x2358	function	trace role	function.f_2358	Unidentified fuel curve 12					read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold,self-test,engine-koer dims=word pairs region=Rf2+0xD0
+1:0x2746	function	trace role	function.f_2746	Unidentified fuel curve 19					read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold,self-test,engine-koer dims=byte pairs x signed y signed region=Rf4+0x2A6
+1:0x2752	function	trace role	function.f_2752	Unidentified fuel curve 20					read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold,self-test,engine-koer dims=byte pairs x signed y signed region=Rf4+0x2B2
+1:0x2878	function	trace role	function.f_2878	Unidentified fuel curve 24					read=True conditions=self-test dims=byte pairs x signed region=Rf4+0x3D8
+1:0x2886	function	trace role	function.f_2886	Unidentified fuel curve 25					read=True conditions=self-test dims=byte pairs x signed region=Rf4+0x3E6
+1:0x39B4	function	trace role	function.f_39b4	Unidentified fuel curve 70					read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold,self-test,engine-koer dims=word pairs region=Rf8+0x3F8
+1:0x3A18	function	trace role	function.f_3a18	Unidentified fuel curve 71					read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold,self-test,engine-koer dims=byte pairs y signed region=Rf8+0x45C
+1:0x3A26	function	trace role	function.f_3a26	Unidentified fuel curve 72					read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold,self-test,engine-koer dims=byte pairs region=Rf8+0x46A
+1:0x3AFA	function	trace role	function.f_3afa	Unidentified fuel curve 76					read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold,self-test,engine-koer dims=word pairs y signed region=Rf8+0x53E
+1:0x42A2	function	trace role	function.f_42a2	Unidentified fuel curve 92					read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold,self-test,engine-koer dims=word pairs region=Rfc+0x332
+1:0x42CE	function	trace role	function.f_42ce	Unidentified fuel curve 93					read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold,self-test,engine-koer dims=word pairs region=Rfc+0x35E
+1:0x42FA	function	trace role	function.f_42fa	Unidentified fuel curve 94					read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold,self-test,engine-koer dims=word pairs x signed y signed region=Rfc+0x38A
+1:0x4312	function	trace role	function.f_4312	Unidentified fuel curve 95					read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold,self-test,engine-koer dims=byte pairs y signed region=Rfc+0x3A2
+1:0x4406	function	trace role	function.f_4406	Unidentified fuel curve 100					read=True conditions=engine-crank,engine-koer dims=word pairs x signed y signed region=Rfc+0x496
+1:0x44F4	function	trace role	function.f_44f4	Unidentified fuel curve 105					read=True conditions=self-test dims=byte pairs region=Rfc+0x584
+1:0x451C	function	trace role	function.f_451c	Unidentified fuel curve 106					read=True conditions=self-test dims=byte pairs region=Rfc+0x5AC
+1:0x4544	function	trace role	function.f_4544	Unidentified fuel curve 107					read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold,self-test,engine-koer dims=word pairs region=Rfc+0x5D4
+1:0x4560	function	trace role	function.f_4560	Unidentified fuel curve 108					read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold,self-test,engine-koer dims=word pairs x signed region=Rfc+0x5F0
+1:0x4624	function	trace role	function.f_4624	Unidentified fuel curve 109					read=True conditions=self-test dims=byte pairs y signed region=Rfc+0x6B4
+1:0x4668	function	trace role	function.f_4668	Unidentified fuel curve 111					read=True conditions=self-test dims=byte pairs region=Rfc+0x6F8
+1:0x467C	function	trace role	function.f_467c	Unidentified fuel curve 112					read=True conditions=self-test dims=byte pairs y signed region=Rfc+0x70C
+1:0x46C0	function	trace role	function.f_46c0	Unidentified fuel curve 114					read=True conditions=self-test dims=byte pairs region=Rfc+0x750
+1:0x47A4	function	trace role	function.f_47a4	Unidentified fuel curve 117					read=True conditions=self-test dims=byte pairs y signed region=Rfc+0x834
+1:0x47CC	function	trace role	function.f_47cc	Unidentified fuel curve 118					read=True conditions=self-test dims=byte pairs y signed region=Rfc+0x85C
+1:0x4AC8	function	trace role	function.f_4ac8	Unidentified fuel curve 126					
+1:0x4ADC	function	trace role	function.f_4adc	Unidentified fuel curve 127					
+1:0x4B04	function	trace role	function.f_4b04	Unidentified fuel curve 128					
+1:0x4B18	function	trace role	function.f_4b18	Unidentified fuel curve 129					
+1:0x4B40	function	trace role	function.f_4b40	Unidentified fuel curve 130					
+1:0x4B54	function	trace role	function.f_4b54	Unidentified fuel curve 131					
+1:0x4BCC	function	trace role	function.f_4bcc	Unidentified fuel curve 132					
+1:0x4BE0	function	trace role	function.f_4be0	Unidentified fuel curve 133					
+1:0x4D20	function	trace role	function.f_4d20	Unidentified fuel curve 134					
+1:0x4D34	function	trace role	function.f_4d34	Unidentified fuel curve 135					
+1:0x4D5C	function	trace role	function.f_4d5c	Unidentified fuel curve 136					
+1:0x4D70	function	trace role	function.f_4d70	Unidentified fuel curve 137					
+1:0x4E10	function	trace role	function.f_4e10	Unidentified fuel curve 141					read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold,self-test,engine-koer dims=word pairs x signed region=Rfc+0xEA0
+1:0x4EF8	function	trace role	function.f_4ef8	Unidentified fuel curve 145					read=True conditions=self-test dims=word pairs x signed region=Rfc+0xF88
+1:0x5072	function	trace role	function.f_5072	Unidentified fuel curve 150					read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold,self-test,engine-koer dims=word pairs x signed y signed region=Rfc+0x1102
+1:0x51FA	function	trace role	function.f_51fa	Unidentified fuel curve 155					read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold,self-test,engine-koer dims=word pairs region=Rfc+0x128A
+1:0x5232	function	trace role	function.f_5232	Unidentified fuel curve 156					read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold,self-test,engine-koer dims=byte pairs region=Rfc+0x12C2
+1:0x524A	function	trace role	function.f_524a	Unidentified fuel curve 157					read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold,self-test,engine-koer dims=word pairs x signed y signed region=Rfc+0x12DA
+1:0x527A	function	trace role	function.f_527a	Unidentified fuel curve 158					read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold,self-test,engine-koer dims=word pairs x signed region=Rfc+0x130A
+1:0x2088	heat run	find the reader (pointer read, 2 bytes to 1:0x2089)							
+1:0x2110	function	check	function.thermistor	Thermistor transfer (A/D to temperature)					read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold,self-test,engine-koer dims=word pairs y signed region=Rf0+0xB0
+1:0x216D	heat run	find the reader (pointer read, 2 bytes to 1:0x216E)							
+1:0x249F	heat run	find the reader (pointer read, 2 bytes to 1:0x24A0)							
+1:0x24A3	heat run	find the reader (pointer read, 1 bytes to 1:0x24A3)							
+1:0x24CD	heat run	find the reader (pointer read, 1 bytes to 1:0x24CD)							
+1:0x2666	heat run	find the reader (pointer read, 6 bytes to 1:0x266B)							
+1:0x2E26	function	check	function.injector_offset	Injector offset vs battery					read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold,self-test,engine-koer dims=byte pairs region=Rf4+0x986
+1:0x2E3F	heat run	find the reader (pointer read, 6 bytes to 1:0x2E44)							
+1:0x2E47	heat run	find the reader (pointer read, 6 bytes to 1:0x2E4C)							
+1:0x2F07	heat run	find the reader (pointer read, 56 bytes to 1:0x2F3E)							
+1:0x2F40	heat run	find the reader (pointer read, 1 bytes to 1:0x2F40)							
+1:0x30BB	heat run	find the reader (pointer read, 10 bytes to 1:0x30C4)							
+1:0x360A	heat run	find the reader (pointer read, 1 bytes to 1:0x360A)							
+1:0x360C	heat run	find the reader (pointer read, 20 bytes to 1:0x361F)							
+1:0x3622	heat run	find the reader (pointer read, 6 bytes to 1:0x3627)							
+1:0x3925	heat run	find the reader (pointer read, 9 bytes to 1:0x392D)							
+1:0x39D0	table	trace role	table.t_39d0	Unidentified fuel table 34					read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold,self-test,engine-koer dims=7 cols x >=6 rows seen, byte region=Rf8+0x414
+1:0x39FA	table	trace role	table.t_39fa	Unidentified fuel table 35					read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold,self-test,engine-koer dims=6 cols x >=5 rows seen, byte region=Rf8+0x43E
+1:0x3A30	table	trace role	table.t_3a30	Unidentified fuel table 36					read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold,self-test,engine-koer dims=6 cols x >=6 rows seen, byte region=Rf8+0x474
+1:0x3A54	table	trace role	table.t_3a54	Unidentified fuel table 37					read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold,self-test,engine-koer dims=6 cols x >=5 rows seen, byte region=Rf8+0x498
+1:0x3F48	heat run	find the reader (pointer read, 7 bytes to 1:0x3F4E)							
+1:0x3FE2	heat run	find the reader (pointer read, 4 bytes to 1:0x3FE5)							
+1:0x3FE8	heat run	find the reader (pointer read, 4 bytes to 1:0x3FEB)							
+1:0x4050	heat run	find the reader (pointer read, 2 bytes to 1:0x4051)							
+1:0x405C	heat run	find the reader (pointer read, 2 bytes to 1:0x405D)							
+1:0x4062	heat run	find the reader (pointer read, 2 bytes to 1:0x4063)							
+1:0x40B4	heat run	find the reader (pointer read, 2 bytes to 1:0x40B5)							
+1:0x40CC	heat run	find the reader (pointer read, 2 bytes to 1:0x40CD)							
+1:0x4141	heat run	find the reader (pointer read, 1 bytes to 1:0x4141)							
+1:0x4145	heat run	find the reader (pointer read, 1 bytes to 1:0x4145)							
+1:0x4157	heat run	find the reader (pointer read, 2 bytes to 1:0x4158)							
+1:0x4162	heat run	find the reader (pointer read, 3 bytes to 1:0x4164)							
+1:0x4167	heat run	find the reader (pointer read, 2 bytes to 1:0x4168)							
+1:0x4177	heat run	find the reader (pointer read, 1 bytes to 1:0x4177)							
+1:0x41B4	heat run	find the reader (pointer read, 6 bytes to 1:0x41B9)							
+1:0x4224	heat run	find the reader (pointer read, 4 bytes to 1:0x4227)							
+1:0x4350	heat run	find the reader (pointer read, 3 bytes to 1:0x4352)							
+1:0x4357	heat run	find the reader (pointer read, 2 bytes to 1:0x4358)							
+1:0x435A	heat run	find the reader (pointer read, 3 bytes to 1:0x435C)							
+1:0x4362	heat run	find the reader (pointer read, 33 bytes to 1:0x4382)							
+1:0x4907	heat run	find the reader (pointer read, 2 bytes to 1:0x4908)							
+1:0x490C	heat run	find the reader (pointer read, 2 bytes to 1:0x490D)							
+1:0x4911	heat run	find the reader (pointer read, 2 bytes to 1:0x4912)							
+1:0x49E5	table	trace role	table.t_49e5	Unidentified fuel table 47					
+1:0x4A16	table	trace role	table.t_4a16	Unidentified fuel table 48					
+1:0x4BBA	heat run	find the reader (pointer read, 1 bytes to 1:0x4BBA)							
+1:0x4BBC	heat run	find the reader (pointer read, 1 bytes to 1:0x4BBC)							
+1:0x4BBE	heat run	find the reader (pointer read, 1 bytes to 1:0x4BBE)							
+1:0x4BC0	heat run	find the reader (pointer read, 4 bytes to 1:0x4BC3)							
+1:0x4CA8	function	trace role	function.f_4ca8	Unidentified fuel curve 165					
+1:0x4CE4	function	trace role	function.f_4ce4	Unidentified fuel curve 166					
+1:0x52A8	heat run	find the reader (pointer read, 4 bytes to 1:0x52AB)							
+1:0x533A	function	define new lookup							read=True conditions=self-test dims=word pairs region=Rfc+0x13CA
+1:0x533E	heat run	find the reader (pointer read, 2 bytes to 1:0x533F)							
+1:0x5342	heat run	find the reader (pointer read, 2 bytes to 1:0x5343)							
+1:0x5346	heat run	find the reader (pointer read, 2 bytes to 1:0x5347)							
+1:0x534A	heat run	find the reader (pointer read, 8 bytes to 1:0x5351)							
+1:0x53AA	function	define new lookup							read=True conditions=self-test dims=word pairs region=Rfc+0x143A
+1:0x53AE	heat run	find the reader (pointer read, 2 bytes to 1:0x53AF)							
+1:0x53B2	heat run	find the reader (pointer read, 2 bytes to 1:0x53B3)							
+1:0x53B6	heat run	find the reader (pointer read, 2 bytes to 1:0x53B7)							
+1:0x53BA	heat run	find the reader (pointer read, 8 bytes to 1:0x53C1)							
+1:0x56EA	heat run	find the reader (pointer read, 6 bytes to 1:0x56EF)							
+1:0x59C4	heat run	find the reader (pointer read, 45 bytes to 1:0x59F0)							
+1:0x59F3	heat run	find the reader (pointer read, 1 bytes to 1:0x59F3)							
+1:0x59F8	heat run	find the reader (pointer read, 2 bytes to 1:0x59F9)							
+1:0x59FE	heat run	find the reader (pointer read, 2 bytes to 1:0x59FF)							
+1:0x5A02	heat run	find the reader (pointer read, 40 bytes to 1:0x5A29)							
+1:0x5A70	heat run	find the reader (pointer read, 18 bytes to 1:0x5A81)							
+1:0x5A86	heat run	find the reader (pointer read, 8 bytes to 1:0x5A8D)							
+1:0x5A92	heat run	find the reader (pointer read, 8 bytes to 1:0x5A99)							
+1:0x5A9E	heat run	find the reader (pointer read, 8 bytes to 1:0x5AA5)							
+1:0x5AAA	heat run	find the reader (pointer read, 8 bytes to 1:0x5AB1)							
+1:0x5AB6	heat run	find the reader (pointer read, 8 bytes to 1:0x5ABD)							
+1:0x5AC2	heat run	find the reader (pointer read, 8 bytes to 1:0x5AC9)							
+1:0x5ACE	heat run	find the reader (pointer read, 8 bytes to 1:0x5AD5)							
+1:0x5ADA	heat run	find the reader (pointer read, 8 bytes to 1:0x5AE1)							
+1:0x5AE6	heat run	find the reader (pointer read, 40 bytes to 1:0x5B0D)							
+1:0x5B12	heat run	find the reader (pointer read, 4 bytes to 1:0x5B15)							
+1:0x5B1A	heat run	find the reader (pointer read, 24 bytes to 1:0x5B31)							
+1:0x5B3A	heat run	find the reader (pointer read, 40 bytes to 1:0x5B61)							
+1:0x5B6E	heat run	find the reader (pointer read, 171 bytes to 1:0x5C18)							
+1:0x5C26	heat run	find the reader (pointer read, 2 bytes to 1:0x5C27)							
+1:0x5C2C	heat run	find the reader (pointer read, 2 bytes to 1:0x5C2D)							
+1:0x5C30	heat run	find the reader (pointer read, 8 bytes to 1:0x5C37)							
+1:0x5CAC	heat run	find the reader (pointer read, 7 bytes to 1:0x5CB2)							
+1:0x5CBC	heat run	find the reader (pointer read, 2 bytes to 1:0x5CBD)							
+1:0x5CE0	heat run	find the reader (pointer read, 2 bytes to 1:0x5CE1)							
+1:0x5FE3	heat run	find the reader (pointer read, 170 bytes to 1:0x608C)							
+1:0xA0CC	heat run	find the reader (pointer read, 7 bytes to 1:0xA0D2)							
+1:0xA304	heat run	find the reader (pointer read, 4 bytes to 1:0xA307)							
+1:0xA321	heat run	find the reader (pointer read, 4 bytes to 1:0xA324)							
+1:0xA331	heat run	find the reader (pointer read, 4 bytes to 1:0xA334)							
+1:0xA377	heat run	find the reader (pointer read, 4 bytes to 1:0xA37A)							
+1:0xA383	heat run	find the reader (pointer read, 4 bytes to 1:0xA386)							
+1:0xA3B0	heat run	find the reader (pointer read, 4 bytes to 1:0xA3B3)							
+1:0xA3C3	heat run	find the reader (pointer read, 4 bytes to 1:0xA3C6)							
+1:0xA4D3	heat run	find the reader (pointer read, 4 bytes to 1:0xA4D6)							
+1:0xA6D1	heat run	find the reader (pointer read, 4 bytes to 1:0xA6D4)							
+1:0xA789	heat run	find the reader (pointer read, 4 bytes to 1:0xA78C)							
+1:0xE002	heat run	find the reader (pointer read, 2 bytes to 1:0xE003)							
+8:0x2062	heat run	find the reader (pointer read, 16 bytes to 8:0x2071)							
+8:0x7C28	heat run	find the reader (pointer read, 1 bytes to 8:0x7C28)							
+8:0x7D49	heat run	find the reader (pointer read, 1 bytes to 8:0x7D49)							
+8:0x7D75	heat run	find the reader (pointer read, 1 bytes to 8:0x7D75)							
+8:0x7E22	heat run	find the reader (pointer read, 1 bytes to 8:0x7E22)							
+8:0xE83A	heat run	find the reader (pointer read, 16 bytes to 8:0xE849)							
+8:0xE8B8	heat run	find the reader (pointer read, 7 bytes to 8:0xE8BE)							

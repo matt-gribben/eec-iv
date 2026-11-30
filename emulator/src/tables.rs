@@ -438,6 +438,10 @@ pub enum Group {
     Fuel,
     Air,
     Sensor,
+    /// An automatic gearbox's schedules, pressures and converter clutch.
+    Transmission,
+    /// On-board monitors and self-test limits.
+    Diagnostics,
 }
 
 impl Group {
@@ -447,6 +451,8 @@ impl Group {
             Group::Fuel => "Fuel",
             Group::Air => "Air and idle",
             Group::Sensor => "Sensors",
+            Group::Transmission => "Transmission",
+            Group::Diagnostics => "Diagnostics",
         }
     }
 }

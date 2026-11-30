@@ -1,0 +1,90 @@
+addr	kind	needs	ledger id	name now	width	signed	sites	functions	census
+1:0x24EC	scalar	define scalar			word	False	8:0x485D,8:0x486E	8:0x45E9	
+1:0x24E4	scalar	define scalar			byte	False	8:0x48B6	8:0x45E9	
+1:0x2216	function	trace role	function.f_2216	Unidentified fuel curve 4			8:0x48C6	8:0x45E9	read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-koer dims=word pairs region=Rf0+0x1B6
+1:0x28C4	function	trace role	function.f_28c4	Curve of ACT 5			8:0x4976		read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-koer dims=byte pairs x signed region=Rf4+0x424
+1:0x24E5	scalar	define scalar			byte	False	8:0x48FD	8:0x45E9	
+1:0x24EE	scalar	define scalar			word	False	8:0x4936,8:0x498A	8:0x45E9	
+1:0x2894	function	trace role	function.f_2894	Curve of RPM 9			8:0x494A	8:0x45E9	read=False conditions= dims= region=Rf4+0x3F4
+1:0x28AC	function	trace role	function.f_28ac	Unidentified fuel curve 26			8:0x4954	8:0x45E9	read=False conditions= dims= region=Rf4+0x40C
+1:0x2940	function	trace role	function.f_2940	Curve of ECT 9			8:0x496C	8:0x45E9	read=False conditions= dims= region=Rf4+0x4A0
+1:0x24FA	scalar	define scalar			word	False	8:0x49B3	8:0x45E9	
+1:0x24FC	scalar	define scalar			word	False	8:0x49BA	8:0x45E9	
+1:0x294E	function	trace role	function.f_294e	Unidentified fuel curve 27			8:0x49C1	8:0x45E9	read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-koer dims=word pairs x signed region=Rf4+0x4AE
+1:0x24F8	scalar	define scalar			word	False	8:0x4A58	8:0x45E9	
+1:0x5842	function	trace role	function.f_5842	Unidentified fuel curve 164			8:0x4AC6	8:0x4AC0	read=False conditions= dims= region=Rfe+0x274
+1:0x298E	function	trace role	function.f_298e	Unidentified fuel curve 29			8:0x4AD2	8:0x4AC0	read=False conditions= dims= region=Rf4+0x4EE
+1:0x2908	function	trace role	function.f_2908	Curve of RPM 12			8:0x4ADE	8:0x4AC0	read=False conditions= dims= region=Rf4+0x468
+1:0x3C36	function	trace role	function.f_3c36	Curve of Barometric pressure 8			8:0x4AE8	8:0x4AC0	read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold,self-test,engine-koer dims=byte pairs region=Rfa+0x118
+1:0x2924	function	trace role	function.f_2924	Curve of RPM 13			8:0x4AF7	8:0x4AC0	read=False conditions= dims= region=Rf4+0x484
+1:0x363C	function	trace role	function.f_363c	Curve of Barometric pressure 5			8:0x4B01	8:0x4AC0	read=False conditions= dims= region=Rf8+0x80
+1:0x28D0	function	trace role	function.f_28d0	Curve of RPM 10			8:0x4B2C	8:0x4AC0	read=False conditions= dims= region=Rf4+0x430
+1:0x24E3	scalar	define scalar			byte	False	8:0x4B3E	8:0x4AC0	
+1:0x24E2	scalar	define scalar			byte	False	8:0x4B44	8:0x4AC0	
+1:0x24EA	scalar	define scalar			byte	False	8:0x4B4A,8:0x4B69	8:0x4AC0	
+1:0x24E8	scalar	define scalar			byte	False	8:0x4B4E	8:0x4AC0	
+1:0x24E9	scalar	define scalar			byte	False	8:0x4B62	8:0x4AC0	
+1:0x24E6	scalar	define scalar			word	False	8:0x4B72	8:0x4AC0	
+1:0x28E8	function	trace role	function.f_28e8	Curve of RPM 11			8:0x4B7C	8:0x4AC0	read=True conditions=engine-wot dims=word pairs region=Rf4+0x448
+1:0x2660	scalar	define scalar			byte	False	8:0x4C18	8:0x4BFB	
+1:0x326A	function	trace role	function.f_326a	Unidentified fuel curve 47			8:0x4CA1	8:0x4C5E	read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-koer dims=byte pairs region=Rf6+0x1A4
+1:0x327E	function	trace role	function.f_327e	Unidentified fuel curve 48			8:0x4CB1	8:0x4C5E	read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-koer dims=byte pairs region=Rf6+0x1B8
+1:0x3256	function	trace role	function.f_3256	Unidentified fuel curve 46			8:0x4CCC	8:0x4C5E	read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-koer dims=byte pairs region=Rf6+0x190
+1:0x328C	function	trace role	function.f_328c	Curve of Air charge rate 3			8:0x4CE5	8:0x4C5E	read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-koer dims=word pairs region=Rf6+0x1C6
+1:0x32B4	function	trace role	function.f_32b4	Curve of Air charge rate 4			8:0x4CF4	8:0x4C5E	read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-koer dims=word pairs region=Rf6+0x1EE
+1:0x32D0	function	trace role	function.f_32d0	Unidentified fuel curve 49			8:0x4D02	8:0x4C5E	read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-koer dims=word pairs region=Rf6+0x20A
+1:0x3324	function	trace role	function.f_3324	Curve of Air charge rate 6			8:0x4D1E	8:0x4C5E	read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-koer dims=word pairs region=Rf6+0x25E
+1:0x3340	function	trace role	function.f_3340	Unidentified fuel curve 51			8:0x4D2E	8:0x4C5E	read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-koer dims=word pairs region=Rf6+0x27A
+1:0x3368	function	trace role	function.f_3368	Curve of Air charge rate 7			8:0x4D51	8:0x4C5E	read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-koer dims=word pairs region=Rf6+0x2A2
+1:0x2664	scalar	define scalar			word	False	8:0x4D69	8:0x4C5E	
+1:0x32EC	function	trace role	function.f_32ec	Curve of Air charge rate 5			8:0x4D7E	8:0x4C5E	read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-koer dims=word pairs region=Rf6+0x226
+1:0x3308	function	trace role	function.f_3308	Unidentified fuel curve 50			8:0x4D8C	8:0x4C5E	read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-koer dims=word pairs region=Rf6+0x242
+1:0x3390	function	trace role	function.f_3390	Curve of Air charge rate 8			8:0x4DB2	8:0x4C5E	read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-koer dims=word pairs region=Rf6+0x2CA
+1:0x265C	scalar	define scalar			byte	False	8:0x4DCA	8:0x4DC4	
+1:0x265F	scalar	define scalar			byte	False	8:0x4DD2	8:0x4DC4	
+1:0x2661	scalar	define scalar			byte	False	8:0x4DDD	8:0x4DC4	
+1:0x265E	scalar	define scalar			byte	False	8:0x4DF0	8:0x4DC4	
+1:0x2662	scalar	define scalar			word	False	8:0x4E0F	8:0x4DC4	
+1:0x265D	scalar	define scalar			byte	False	8:0x4E1F	8:0x4DC4	
+1:0x2F74	function	trace role	function.f_2f74	Curve of RPM 18			8:0x4EC2	8:0x4EBF	read=False conditions= dims= region=Rf4+0xAD4
+1:0x2F64	function	trace role	function.f_2f64	Curve of Load 3			8:0x4ECC	8:0x4EBF	read=False conditions= dims= region=Rf4+0xAC4
+1:0x2AAC	function	check	function.f_2aac	RPM to column 3			8:0x4EE0	8:0x4EBF	read=True conditions=engine-idle,engine-part,engine-purge,engine-decel,engine-koer dims=word pairs region=Rf4+0x60C
+1:0x265B	scalar	define scalar			byte	False	8:0x4EFB	8:0x4EBF	
+1:0x2AD4	function	trace role	function.f_2ad4	Unidentified fuel curve 30			8:0x4F03	8:0x4EBF	read=True conditions=engine-idle,engine-part,engine-purge,engine-decel,engine-koer dims=byte pairs region=Rf4+0x634
+1:0x3198	scalar	define scalar			byte	False	8:0x4F3B	8:0x4EBF	
+1:0x3199	scalar	define scalar			byte	False	8:0x4F45	8:0x4EBF	
+1:0x3C16	scalar	define scalar			word	False	8:0x4F5E	8:0x4EBF	
+1:0x3C08	scalar	define scalar			word	False	8:0x4F70,8:0x4F77	8:0x4EBF	
+1:0x2F98	function	trace role	function.f_2f98	Curve of RPM 19			8:0x4F9B	8:0x4EBF	read=False conditions= dims= region=Rf4+0xAF8
+1:0x2F88	function	trace role	function.f_2f88	Curve of Load 4			8:0x4FA5	8:0x4EBF	read=False conditions= dims= region=Rf4+0xAE8
+1:0x2104	function	trace role	function.f_2104	Curve of ECT 3			8:0x4FC9	8:0x4EBF	read=True conditions=engine-idle,engine-part,engine-purge,engine-decel,engine-koer dims=byte pairs x signed region=Rf0+0xA4
+1:0x2232	function	trace role	function.f_2232	Unidentified fuel curve 5			8:0x4FEF	8:0x4EBF	read=True conditions=engine-idle,engine-part,engine-purge,engine-decel,engine-koer dims=byte pairs region=Rf0+0x1D2
+1:0x224A	function	trace role	function.f_224a	Unidentified fuel curve 7			8:0x508E	8:0x4EBF	read=True conditions=engine-idle,engine-part,engine-purge,engine-decel,engine-koer dims=byte pairs region=Rf0+0x1EA
+1:0x223C	function	trace role	function.f_223c	Unidentified fuel curve 6			8:0x509A	8:0x4EBF	read=True conditions=engine-part,engine-purge,engine-decel,engine-koer dims=byte pairs region=Rf0+0x1DC
+1:0x2254	function	trace role	function.f_2254	Unidentified fuel curve 8			8:0x50F9	8:0x4EBF	read=True conditions=engine-part,engine-purge,engine-decel,engine-koer dims=byte pairs region=Rf0+0x1F4
+1:0x2A8C	function	trace role	function.f_2a8c	Curve of RPM 14			8:0x5135	8:0x5135	read=True conditions=engine-idle,engine-part,engine-purge,engine-decel,engine-koer dims=word pairs region=Rf4+0x5EC
+1:0x24F6	scalar	define scalar			word	False	8:0x517C,8:0x51CE,8:0xEB20,8:0xEC48	8:0x5158,8:0xEACE,8:0xEBE6	
+1:0x24F4	scalar	define scalar			word	False	8:0x5186,8:0x51D8,8:0xEB01,8:0xEC29,8:0xF478,8:0xF5F2	8:0x5158,8:0xEACE,8:0xEBE6,8:0xF430,8:0xF5EA,8:0xF5F2	
+1:0x255C	scalar	define scalar			byte	False	8:0x51AE,8:0x5257,8:0x52CA,8:0x52F0,8:0x5312,8:0x925C,8:0xE90D,8:0xEA74,8:0xEAAF,8:0xEB24,8:0xEB48,8:0xEC4C,8:0xEC70,8:0xF147,8:0xF180,8:0xF1A3,8:0xF362,8:0xFA2D,8:0xFB14,8:0xFD00,8:0xFD13,8:0xFD71,8:0xFDA6	8:0x5158,8:0x5233,8:0x915B,8:0xE8DC,8:0xEA60,8:0xEACE,8:0xEBE6,8:0xF084,8:0xF362,8:0xFA28,8:0xFB08,8:0xFCFD,8:0xFD67	
+1:0x3C14	scalar	define scalar			word	False	8:0x523A,8:0x524C	8:0x5233	
+1:0x3C04	scalar	define scalar			byte	False	8:0x527F	8:0x5233	
+1:0x3C05	scalar	define scalar			byte	False	8:0x5286	8:0x5233	
+1:0x3C06	scalar	define scalar			byte	False	8:0x528D	8:0x5233	
+1:0x3C0A	scalar	define scalar			word	False	8:0x5294	8:0x5233	
+1:0x3C0C	scalar	define scalar			word	False	8:0x529B	8:0x5233	
+1:0x3C0E	scalar	define scalar			word	False	8:0x52A5	8:0x5233	
+1:0x3C10	scalar	define scalar			word	False	8:0x52AC	8:0x5233	
+1:0x3C12	scalar	define scalar			word	False	8:0x52BA	8:0x5233	
+1:0x3C02	scalar	define scalar			byte	False	8:0x5335	8:0x5325	
+1:0x3C03	scalar	define scalar			byte	False	8:0x5340	8:0x5325	
+1:0x2F48	function	trace role	function.f_2f48	Unidentified fuel curve 38			8:0x534C	8:0x5325	read=False conditions= dims= region=Rf4+0xAA8
+1:0x3BAA	scalar	define scalar			word	False	8:0x539B	8:0x5325	
+1:0x3BAC	scalar	define scalar			word	False	8:0x53D4	8:0x5325	
+1:0x299C	table	trace role	table.t_299c	Unidentified fuel table 6			8:0x4961	8:0x45E9	read=False conditions= dims= region=Rf4+0x4FC
+1:0x29EC	table	trace role	table.t_29ec	Unidentified fuel table 7			8:0x491A	8:0x45E9	read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-koer dims=10 cols x >=5 rows seen, byte region=Rf4+0x54C
+1:0x2A3C	table	trace role	table.t_2a3c	Unidentified fuel table 8			8:0x48DD	8:0x45E9	read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-koer dims=10 cols x >=8 rows seen, byte region=Rf4+0x59C
+1:0x2AE0	table	trace role	table.t_2ae0	Unidentified fuel table 9			8:0x4FBC	8:0x4EBF	read=True conditions=engine-idle,engine-part,engine-purge,engine-decel,engine-koer dims=4 cols x >=8 rows seen, byte region=Rf4+0x640
+1:0x2B00	table	trace role	table.t_2b00	Unidentified fuel table 10			8:0x4F4C	8:0x4EBF	read=True conditions=engine-idle,engine-part,engine-purge,engine-decel,engine-koer dims=4 cols x >=8 rows seen, byte region=Rf4+0x660
+1:0x2B20	table	trace role	table.t_2b20	Unidentified fuel table 11			8:0x4EF0	8:0x4EBF	read=True conditions=engine-idle,engine-part,engine-purge,engine-decel,engine-koer dims=10 cols x >=8 rows seen, byte region=Rf4+0x680
+1:0x2FA8	table	trace role	table.t_2fa8	Unidentified fuel table 18			8:0x4FB2	8:0x4EBF	read=False conditions= dims= region=Rf4+0xB08
+1:0x33B8	table	trace role	table.t_33b8	Unidentified fuel table 22			8:0x4C94	8:0x4C5E	read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-koer dims=6 cols x >=6 rows seen, byte region=Rf6+0x2F2
