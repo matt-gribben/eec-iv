@@ -1109,6 +1109,10 @@ pub const TERMS: &[(&str, &str)] = &[
     // 05-hardware-io/a9l-tables-and-idle.md §1.2 (Tar 0x29E); 05-hardware-io/engine-sim-a9l.md §6.7
     ("axis.Throttle rate (Tar)", TAR),
     // 05-hardware-io/a9l-tables-and-idle.md §6.4 (desired bypass air to the ISC duty)
+    ("axis.Unidentified input", "Unidentified input\nAn input to this curve or table whose meaning has not been traced."),
+    ("axis.Desired valve air", "Desired valve air\nThe air the ECU wants through the idle valve, around the throttle."),
+    ("axis.Desired idle speed", "Desired idle speed\nThe engine speed the ECU aims for at idle."),
+    ("axis.Air charge rate", "Air charge rate\nThe air the engine takes in each second, from the airflow per cylinder event and the RPM."),
     ("axis.Bypass air", "Bypass air\nThe air the ECU wants through the idle valve, around the throttle."),
     // 00-index/GLOSSARY.md (MAF); 05-hardware-io/engine-sim-a9l.md §6.2
     ("axis.MAF signal", "Mass air flow signal\nThe MAF sensor's voltage, before the curve turns it into air flow."),
@@ -1323,6 +1327,7 @@ pub const TERMS: &[(&str, &str)] = &[
     // 00-index/GLOSSARY.md (HEGO); 05-hardware-io/engine-sim-a9l.md §6.6
     ("sig.EGO2", "Exhaust gas oxygen sensor 2\nRich or lean, for closed loop fuel."),
     // 00-index/GLOSSARY.md (HEGO / HO2S)
+    ("sig.PFE", "Pressure feedback EGR sensor\nThe pressure across the EGR orifice, so the ECU can measure EGR flow."),
     ("sig.EGO", "Exhaust gas oxygen sensor\nRich or lean, for closed loop fuel."),
     // 00-index/GLOSSARY.md (HEGO / HO2S)
     ("sig.HEGO", "Heated exhaust gas oxygen sensor\nRich or lean, for closed loop fuel."),
