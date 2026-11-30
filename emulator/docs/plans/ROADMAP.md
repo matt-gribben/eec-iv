@@ -166,6 +166,9 @@ Everything below is on `main`, except where marked.
    - **N9XL1's HSO0 pile-up** (`n9xl1-hso-pileup.md`, written 2026-11-30): since the CAM write
      reservation, N9XL1's bare boot fills its 15 free slots with "injector 1 off" commands and
      resets on the watchdog. Trace why, against the passing N9XJ6D7.
+   - **NGVC0 and NGVB5 full ledgers** (`ngv-ledgers.md`, written 2026-12-01): the AU2 Falcon XR8
+     5.0 modules 22NA (automatic) and 22CA (manual), filed as stubs, traced into full ledgers with
+     the forum definitions (`defs/`) as leads only. Neither image passes its own ROM checksum.
    - per-OS hashes for `tests/engine_natural.rs` (owner, 2026-11-27): **built 2026-11-27** (a
      Linux and a macOS pin per run, picked by `target_os`). The macOS values were recorded
      2026-11-30. Open: the Linux pins are stale (they predate 5c9a4f05, 4d12320b, a0e1efae and
