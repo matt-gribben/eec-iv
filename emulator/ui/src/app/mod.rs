@@ -407,12 +407,15 @@ pub enum ViewTab {
     /// The calibration's tables, and its curves: tabs of their own (W3).
     Tables,
     Curves,
+    /// The calibration editor's constants, and its net changes (constants-editor.md CE1).
+    Constants,
+    Edits,
     Hex,
     Authoring,
 }
 
 impl ViewTab {
-    pub const ALL: [ViewTab; 6] = [ViewTab::Emulator, ViewTab::Instruments, ViewTab::Tables, ViewTab::Curves, ViewTab::Hex, ViewTab::Authoring];
+    pub const ALL: [ViewTab; 8] = [ViewTab::Emulator, ViewTab::Instruments, ViewTab::Tables, ViewTab::Curves, ViewTab::Constants, ViewTab::Edits, ViewTab::Hex, ViewTab::Authoring];
 
     /// The tab named `name` (its label), any case.
     pub fn from_name(name: &str) -> Option<ViewTab> {
@@ -432,6 +435,8 @@ impl ViewTab {
             ViewTab::Instruments => "@tab-Instruments",
             ViewTab::Tables => "@tab-Tables",
             ViewTab::Curves => "@tab-Curves",
+            ViewTab::Constants => "@tab-Constants",
+            ViewTab::Edits => "@tab-Edits",
             ViewTab::Hex => "@tab-Hex",
             ViewTab::Authoring => "@tab-Authoring",
         }
@@ -444,6 +449,8 @@ impl ViewTab {
             ViewTab::Instruments => "view.Instruments",
             ViewTab::Tables => "view.Tables",
             ViewTab::Curves => "view.Curves",
+            ViewTab::Constants => "view.Constants",
+            ViewTab::Edits => "view.Edits",
             ViewTab::Hex => "view.Hex",
             ViewTab::Authoring => "view.Authoring",
         }
@@ -455,6 +462,8 @@ impl ViewTab {
             ViewTab::Instruments => "Instruments",
             ViewTab::Tables => "Tables",
             ViewTab::Curves => "Curves",
+            ViewTab::Constants => "Constants",
+            ViewTab::Edits => "Edits",
             ViewTab::Hex => "Hex",
             ViewTab::Authoring => "Authoring",
         }
@@ -465,6 +474,9 @@ impl ViewTab {
 #[derive(Clone)]
 pub(crate) enum ViewState {
     Instruments(crate::instruments::InstrumentsState),
+    Constants(crate::constants_view::ConstantsState),
+    /// Edits keeps nothing of its own.
+    Edits,
     Hex(crate::hex_window::HexState),
     Authoring(crate::authoring_window::AuthoringState),
 }
@@ -484,6 +496,8 @@ pub(crate) struct Views {
     pub(crate) instruments: Option<Entity<crate::instruments::Instruments>>,
     pub(crate) tables: Option<Entity<crate::instruments::Instruments>>,
     pub(crate) curves: Option<Entity<crate::instruments::Instruments>>,
+    pub(crate) constants: Option<Entity<crate::constants_view::ConstantsView>>,
+    pub(crate) edits: Option<Entity<crate::edits_view::EditsView>>,
     pub(crate) hex: Option<Entity<crate::hex_window::HexWindow>>,
     pub(crate) authoring: Option<Entity<crate::authoring_window::AuthoringWindow>>,
 }

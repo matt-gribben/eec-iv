@@ -23,6 +23,8 @@ const REFRESH: Duration = Duration::from_millis(100);
 /// The view a torn-off window holds.
 pub(crate) enum TornView {
     Instruments(Entity<Instruments>),
+    Constants(Entity<crate::constants_view::ConstantsView>),
+    Edits(Entity<crate::edits_view::EditsView>),
     Hex(Entity<HexWindow>),
     Authoring(Entity<AuthoringWindow>),
 }
@@ -56,6 +58,14 @@ impl TornWindow {
                 });
                 TornView::Instruments(v)
             }
+            ViewTab::Constants => {
+                let v = cx.new(|cx| crate::constants_view::ConstantsView::new(app.clone(), window, cx));
+                if let Some(ViewState::Constants(s)) = state {
+                    v.update(cx, |v, cx| v.restore_state(s, window, cx));
+                }
+                TornView::Constants(v)
+            }
+            ViewTab::Edits => TornView::Edits(cx.new(|cx| crate::edits_view::EditsView::new(app.clone(), window, cx))),
             ViewTab::Hex => {
                 let v = cx.new(|cx| HexWindow::new(app.clone(), window, cx));
                 if let Some(ViewState::Hex(s)) = state {
@@ -98,6 +108,9 @@ impl TornWindow {
     pub(crate) fn state(&self, cx: &App) -> ViewState {
         match &self.view {
             TornView::Instruments(v) => ViewState::Instruments(v.read(cx).save_state()),
+            TornView::Constants(v) => ViewState::Constants(v.read(cx).save_state(cx)),
+            // Edits carries nothing: it shows the net change, which is the session's.
+            TornView::Edits(_) => ViewState::Edits,
             TornView::Hex(v) => ViewState::Hex(v.read(cx).save_state()),
             TornView::Authoring(v) => ViewState::Authoring(v.read(cx).save_state()),
         }
@@ -170,6 +183,8 @@ impl Render for TornWindow {
             ));
         let body = match &self.view {
             TornView::Instruments(v) => v.clone().into_any_element(),
+            TornView::Constants(v) => v.clone().into_any_element(),
+            TornView::Edits(v) => v.clone().into_any_element(),
             TornView::Hex(v) => v.clone().into_any_element(),
             TornView::Authoring(v) => v.clone().into_any_element(),
         };

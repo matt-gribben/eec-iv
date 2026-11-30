@@ -501,6 +501,39 @@ impl Machine {
         self.session.restarts()
     }
 
+    // ------------------------------------------------------------------ calibration editor
+
+    /// The verified ledger's constants (`Session::constants`).
+    pub fn constants(&self) -> Vec<eec_emu::caledit::ConstantRow> {
+        self.session.constants()
+    }
+
+    /// The net change against the image as loaded (`Session::net_changes`).
+    pub fn net_changes(&self) -> Vec<eec_emu::caledit::NetChange> {
+        self.session.net_changes()
+    }
+
+    /// Changes when the editor's views must be read again: the image loaded, an edit, an undo, a
+    /// revert, a host route laid or lifted.
+    pub fn edit_version(&self) -> (u64, (usize, u32, usize)) {
+        (self.loads, self.session.edit_version())
+    }
+
+    /// Calibration edits as one action (`set_cal`): the session's response, or why it refused.
+    pub fn set_cal(&mut self, edits: Vec<(eec_emu::caledit::CalTarget, eec_emu::caledit::CalValue)>) -> Result<eec_emu::session::Value, String> {
+        self.session.execute(SessionCommand::SetCal { edits })
+    }
+
+    /// The image's bytes as loaded, back over each target, as one action (`revert_cal`).
+    pub fn revert_cal(&mut self, targets: Vec<eec_emu::caledit::CalTarget>) -> Result<eec_emu::session::Value, String> {
+        self.session.execute(SessionCommand::RevertCal { targets })
+    }
+
+    /// Undoes the last `n` actions, or all (`undo_edits`).
+    pub fn undo_edits(&mut self, n: Option<usize>) -> Result<eec_emu::session::Value, String> {
+        self.session.execute(SessionCommand::UndoEdits { last: n })
+    }
+
     /// The session the window drives, read-only (the Hex window reads its region map, notes,
     /// debugger and read heat; changes go through [`Machine::debug_command`]).
     pub fn session(&self) -> &Session {

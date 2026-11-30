@@ -269,3 +269,25 @@ fn route_c_is_the_ledger_route_and_d_is_selectable() {
     let p = s.execute(Command::SetPatsRoute { route: None }).unwrap();
     assert!(matches!(p.get("patches"), Some(Value::List(l)) if !l.is_empty()) && p.get("route").and_then(Value::as_str) == Some("switch"), "{p:?}");
 }
+
+/// The calibration editor's proof (constants-editor.md CE1): a tuner switches PATS off in the
+/// calibration (`set_cal` of the ledger's `scalar.pats_enable`, 1:0x2067, to 0; the edit is the
+/// subject of the test) and, on route (d) with no transponder (no host patch, no held RAM), RUTH
+/// starts and keeps running after a key cycle, where with the image's 1 it cuts the fuel.
+#[test]
+fn a_tune_with_pats_switched_off_runs_with_no_key() {
+    use eec_emu::caledit::{CalTarget, CalValue};
+    let Some(mut s) = ruth() else { return };
+    valid_start(&mut s);
+    start_and_cut(&mut s, Transponder::None);
+    let r = s.execute(Command::SetCal { edits: vec![(CalTarget::Scalar { id: "pats_enable".into(), index: 0 }, CalValue::Raw(0))] }).unwrap();
+    assert_eq!(r.get("written").and_then(Value::as_i64), Some(1), "{r:?}");
+    key_off_and_on_with(&mut s, Transponder::None);
+    let before = pulses(&s);
+    crank(&mut s, 1.5);
+    wait_for(&mut s, 3.0, |s| !underspeed(s) && pulses(s) > before).expect("runs above underspeed");
+    run(&mut s, 4.0);
+    assert!(!immobilised(&s), "no fuel cut with PATS off in the tune");
+    assert!(rpm(&mut s) > 500.0 && pulses(&s) > before + 50, "still running: {} rpm", rpm(&mut s));
+    assert_eq!(word(&s, P1260) & RECORD_SET, 0, "P1260 not found on this power-up");
+}

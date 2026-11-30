@@ -21,6 +21,8 @@
 mod app;
 mod authoring;
 mod authoring_window;
+mod constants_view;
+mod edits_view;
 mod controls;
 #[cfg(test)]
 mod copy_lint;

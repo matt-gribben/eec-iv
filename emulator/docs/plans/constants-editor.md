@@ -527,6 +527,22 @@ CE0 to CE2 answer the owner's question end to end. CE3 to CE5 complete requireme
   - `tests/caledit_ledgers.rs`: A9L by name (a scaled word, an array element, a flag, a code scalar refused, a spark cell, a curve's order) and RUTH's banked `pats_enable` under its PATS host patch.
   - `eec-bench`: a `set_cal` log replays to the same machine.
 
+**CE1 built (2026-11-30, branch `ce1-constants`, on the workspace tabs).**
+- **Constants tab** (`ui/src/constants_view.rs`):
+  - a filtered list of every scalar element and flag, each with its value and unit, a lit dot when changed and "patched" under a host route; locked rows are dimmed;
+  - a detail pane: entry, address, how it is stored, its values now, as loaded and in the reference member, and a host-patch note;
+  - the editor: a number field (Enter or Apply; `0x1F` or `#31` is raw) or a switch for a flag, refusals shown as the session words them, and Revert and Undo. A locked row says why.
+- **Edits tab** (`ui/src/edits_view.rs`): the net change by entry, each value before and after (bytes for a raw run), Revert per row, Revert all and Undo.
+- **Plumbing:**
+  - Both views cache on `Session::edit_version`.
+  - `Machine` gains `constants`, `net_changes`, `set_cal`, `revert_cal` and `undo_edits`.
+  - The Constants tab is disabled where the definition names no scalar or flag.
+  - Both tabs tear off like the others; Constants carries its selection and filter.
+- **Proof:**
+  - `tests/ruth_pats.rs::a_tune_with_pats_switched_off_runs_with_no_key`: on route (d) with no transponder RUTH cuts the fuel; after a `set_cal` of `pats_enable` to 0 and a key cycle it starts and runs, with no P1260.
+  - The shots harness's `constants_and_edits` section, on A9L in both themes: −3.6 typed into `ct_spark_add` is stored as −3.5 and read back (183); `pump_timeout` is locked; Edits lists the change (184); Revert all and Undo.
+- **Deviations from §2:** no groups pane until CE3 (it needs `group`); the Hex Definition tab's editor waits for CE5; no INFERENCE marker (owner decision); the reference value is shown in the detail pane, not as a list mark.
+
 ## Next step
 
-The workspace tabs first (`workspace-tabs.md`), since CE1's views go into them; then CE1, the Constants and Edits tabs on the CE0 commands; then CE2, Save.
+CE2: File > Save and Save As..., the 8061 checksum rule in `fix_checksum`, and `[checksum] fix` in the ledger format.

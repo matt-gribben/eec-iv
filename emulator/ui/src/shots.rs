@@ -738,6 +738,65 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
     faults_tab(kind, rom, out);
     view_tabs(kind, rom, out);
     torn_tabs(kind, rom, out);
+    constants_and_edits(kind, rom, out);
+}
+
+/// The calibration editor CE1 (constants-editor.md): on A9L, the Constants tab stores a value
+/// typed in its units, rounded to what the bytes hold and read back (183); the Edits tab lists the
+/// change by its entry (184); Revert all puts the image back, and Undo takes the revert back.
+fn constants_and_edits(kind: ThemeKind, rom: &Path, out: &mut Out) {
+    use crate::app::ViewTab;
+    let mut s = Session::launch(kind, rom);
+    run_paused(&mut s, 2.0);
+    let main = s.main;
+    s.app(|a, _, cx| a.select_view(ViewTab::Constants, cx));
+    s.cx.run_until_parked();
+    s.draw(main);
+    s.cx.run_until_parked();
+    let view = s.app(|a, _, _| a.views.constants.clone()).expect("the Constants tab's view");
+    s.draw(main);
+    let row = |s: &mut Session, key: &str| {
+        let view = view.clone();
+        s.cx.update(|cx| view.read(cx).rows().iter().find(|r| format!("{}#{}", r.entry, r.index.unwrap_or(0)) == key).cloned()).expect(key)
+    };
+    let before = row(&mut s, "scalar.ct_spark_add#0");
+    assert!(before.locked.is_none() && before.was.is_none(), "{before:?}");
+    s.cx
+        .update_window(main, |_, w, cx| {
+            view.update(cx, |v, cx| {
+                v.select("scalar.ct_spark_add#0".into(), w, cx);
+                v.type_value("-3.6", w, cx);
+                v.apply(w, cx);
+            })
+        })
+        .expect("main");
+    s.cx.run_until_parked();
+    let after = row(&mut s, "scalar.ct_spark_add#0");
+    assert_eq!((after.value, after.was), (Some(-3.5), before.value), "stored as the nearest x0.25 and read back");
+    assert!(row(&mut s, "scalar.pump_timeout#0").locked.is_some(), "a constant inside the code is locked");
+    s.draw(main);
+    s.shot(out, "183-constants-edited", main);
+    // The Edits tab lists it by its entry.
+    s.app(|a, _, cx| a.select_view(ViewTab::Edits, cx));
+    s.cx.run_until_parked();
+    s.draw(main);
+    s.cx.run_until_parked();
+    let edits = s.app(|a, _, _| a.views.edits.clone()).expect("the Edits tab's view");
+    s.draw(main);
+    let entries = |s: &mut Session| {
+        let e = edits.clone();
+        s.cx.update(|cx| e.read(cx).rows().iter().map(|r| r.entry.clone().unwrap_or_default()).collect::<Vec<_>>())
+    };
+    assert_eq!(entries(&mut s), vec!["scalar.ct_spark_add".to_string()]);
+    s.shot(out, "184-edits", main);
+    // Revert all, then Undo the revert.
+    s.cx.update_window(main, |_, _, cx| edits.update(cx, |v, cx| v.revert_all(cx))).expect("main");
+    s.draw(main);
+    assert!(entries(&mut s).is_empty(), "reverted");
+    s.app(|a, _, _| a.machine.undo_edits(Some(1)).map(|_| ())).expect("undo");
+    s.draw(main);
+    s.draw(main);
+    assert_eq!(entries(&mut s), vec!["scalar.ct_spark_add".to_string()], "the revert undone");
 }
 
 /// Workspace tabs W2 (workspace-tabs.md): a tab torn off into its own window keeps what was
@@ -775,7 +834,7 @@ fn torn_tabs(kind: ThemeKind, rom: &Path, out: &mut Out) {
     s.shot(out, "182-torn-tables", torn.window);
     // The strip reorders by a drop: Authoring before Hex.
     s.app(|a, _, cx| a.move_tab(ViewTab::Authoring, ViewTab::Hex, cx));
-    assert_eq!(s.app(|a, _, _| a.docked_tabs()), vec![ViewTab::Emulator, ViewTab::Instruments, ViewTab::Curves, ViewTab::Authoring, ViewTab::Hex]);
+    assert_eq!(s.app(|a, _, _| a.docked_tabs()), vec![ViewTab::Emulator, ViewTab::Instruments, ViewTab::Curves, ViewTab::Constants, ViewTab::Edits, ViewTab::Authoring, ViewTab::Hex]);
     // Window > Dock Tables: the window closes, the tab is back and shown, with its table.
     // (The views are let go first: the torn-off view docks when it is released.)
     drop((tv, ins2));

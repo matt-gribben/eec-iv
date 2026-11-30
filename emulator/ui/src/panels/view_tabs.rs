@@ -14,6 +14,8 @@ use gpui_kit::*;
 
 /// Why a tab with nothing to show is disabled.
 pub(crate) const NO_ROM: &str = "Open a ROM first";
+/// The Constants tab with no definition, or one that names no scalar or flag.
+pub(crate) const NO_CONSTANTS: &str = "No constants defined for this strategy: edit its bytes in the Hex tab";
 
 impl EecApp {
     /// Whether tab `t` has something to show, else why not.
@@ -21,6 +23,7 @@ impl EecApp {
         match t {
             ViewTab::Emulator => Ok(()),
             _ if !self.has_rom() => Err(NO_ROM),
+            ViewTab::Constants if !self.machine.ledger.as_ref().is_some_and(|l| !l.scalars.is_empty() || !l.flags.is_empty()) => Err(NO_CONSTANTS),
             _ => Ok(()),
         }
     }
@@ -131,6 +134,8 @@ impl EecApp {
         let built = match t {
             ViewTab::Emulator => None,
             ViewTab::Instruments | ViewTab::Tables | ViewTab::Curves => self.views.instruments_of(t).and_then(|v| v.take()).map(|v| ViewState::Instruments(v.read(cx).save_state())),
+            ViewTab::Constants => self.views.constants.take().map(|v| ViewState::Constants(v.read(cx).save_state(cx))),
+            ViewTab::Edits => self.views.edits.take().and(None),
             ViewTab::Hex => self.views.hex.take().map(|v| ViewState::Hex(v.read(cx).save_state())),
             ViewTab::Authoring => self.views.authoring.take().map(|v| ViewState::Authoring(v.read(cx).save_state())),
         };
@@ -238,6 +243,8 @@ impl EecApp {
             ViewTab::Instruments => self.views.instruments.clone().map(|v| v.into_any_element()),
             ViewTab::Tables => self.views.tables.clone().map(|v| v.into_any_element()),
             ViewTab::Curves => self.views.curves.clone().map(|v| v.into_any_element()),
+            ViewTab::Constants => self.views.constants.clone().map(|v| v.into_any_element()),
+            ViewTab::Edits => self.views.edits.clone().map(|v| v.into_any_element()),
             ViewTab::Hex => self.views.hex.clone().map(|v| v.into_any_element()),
             ViewTab::Authoring => self.views.authoring.clone().map(|v| v.into_any_element()),
         };
@@ -261,6 +268,8 @@ fn build_view(t: ViewTab, app: WeakEntity<EecApp>, window: &mut Window, cx: &mut
         ViewTab::Instruments => views.instruments.is_none(),
         ViewTab::Tables => views.tables.is_none(),
         ViewTab::Curves => views.curves.is_none(),
+        ViewTab::Constants => views.constants.is_none(),
+        ViewTab::Edits => views.edits.is_none(),
         ViewTab::Hex => views.hex.is_none(),
         ViewTab::Authoring => views.authoring.is_none(),
     };
@@ -284,6 +293,23 @@ fn build_view(t: ViewTab, app: WeakEntity<EecApp>, window: &mut Window, cx: &mut
                 if let Some(slot) = a.views.instruments_of(t) {
                     *slot = Some(v);
                 }
+                cx.notify();
+            });
+        }
+        ViewTab::Constants => {
+            let v = cx.new(|cx| crate::constants_view::ConstantsView::new(app.clone(), window, cx));
+            if let Some(ViewState::Constants(s)) = state {
+                v.update(cx, |v, cx| v.restore_state(s, window, cx));
+            }
+            this.update(cx, |a, cx| {
+                a.views.constants = Some(v);
+                cx.notify();
+            });
+        }
+        ViewTab::Edits => {
+            let v = cx.new(|cx| crate::edits_view::EditsView::new(app.clone(), window, cx));
+            this.update(cx, |a, cx| {
+                a.views.edits = Some(v);
                 cx.notify();
             });
         }
@@ -325,6 +351,7 @@ impl Render for DraggedTab {
 fn default_size(t: ViewTab) -> Size<Pixels> {
     match t {
         ViewTab::Hex => size(px(1180.), px(760.)),
+        ViewTab::Constants | ViewTab::Edits => size(px(1000.), px(700.)),
         ViewTab::Authoring => size(px(1240.), px(800.)),
         ViewTab::Instruments | ViewTab::Tables | ViewTab::Curves | ViewTab::Emulator => size(px(1240.), px(760.)),
     }
@@ -369,7 +396,7 @@ mod tests {
         use crate::app::EecApp;
         let names = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         let order = EecApp::order_from(&names(&["Hex", "Emulator", "Instruments", "Authoring"]));
-        assert_eq!(order, vec![ViewTab::Hex, ViewTab::Emulator, ViewTab::Instruments, ViewTab::Tables, ViewTab::Curves, ViewTab::Authoring]);
+        assert_eq!(order, vec![ViewTab::Hex, ViewTab::Emulator, ViewTab::Instruments, ViewTab::Tables, ViewTab::Curves, ViewTab::Constants, ViewTab::Edits, ViewTab::Authoring]);
         assert_eq!(EecApp::order_from(&[]), ViewTab::ALL.to_vec());
     }
 

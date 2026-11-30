@@ -227,6 +227,13 @@ impl Session {
         (was, now)
     }
 
+    /// Changes whenever the image's bytes can have changed for the editor's views: an edit, an
+    /// undo or a revert (the record's length and its newest group), or a host route laid or lifted.
+    /// A front end caches [`Session::constants`] and [`Session::net_changes`] on it.
+    pub fn edit_version(&self) -> (usize, u32, usize) {
+        self.state().map_or((0, 0, 0), |st| (st.edits.len(), st.edits.last().map_or(0, |e| e.group), st.host_patches.len()))
+    }
+
     /// The verified ledger's constants: each scalar (each element of one with `count` > 1) and
     /// each flag, in ledger order, with its value now, as loaded where they differ, and in the
     /// reference member, and why it cannot be edited here if so. Empty with no ledger.
