@@ -271,7 +271,7 @@ sentinel; trace it in the lookup routines before CE4 relaxes or tightens this ru
 | Reference differs | Differs from the ledger's reference member | The entry's `reference`; tables have none today, so tables use the compare image |
 | Over limits (amber) | Outside the advisory `min`/`max` | §6 |
 | Not read since edit | The strategy has not read the changed bytes | Read heat, §4 |
-| INFERENCE | The entry, or its name, unit or scale, is not FACT | `label`, `field_labels` |
+| ~~INFERENCE~~ | Not shown: evidence is shown in the Authoring tab only (owner, 2026-11-30, the existing UI rule); the core's `ConstantRow::label` carries it for that tab | `label`, `field_labels` |
 | Host patch | A host route holds this byte on the bus | `host_patches` |
 
 #### 3.8 Undo and revert
