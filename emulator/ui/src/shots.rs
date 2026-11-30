@@ -1317,7 +1317,7 @@ fn koeo_mil(kind: ThemeKind, rom: &Path, out: &mut Out) {
 /// breaking on breakpoints off (the count follows).
 fn break_on(kind: ThemeKind, rom: &Path, out: &mut Out) {
     let mut s = Session::launch(kind, rom);
-    let on = s.app(|a, _, _| a.machine.break_on);
+    let on = s.app(|a, _, _| a.machine.break_on());
     assert!(on.breakpoints && on.illegal && on.watchdog, "all three on at launch");
     let (x, y) = s.centre("@break-on");
     s.click((x, y));
@@ -1326,7 +1326,7 @@ fn break_on(kind: ThemeKind, rom: &Path, out: &mut Out) {
     // The menu opens under the button; its first row is Breakpoints.
     let b = s.draw(s.main)["@break-on"];
     s.click((x, (b[1] + b[3]) as f32 + 16.));
-    let after = s.app(|a, _, _| a.machine.break_on);
+    let after = s.app(|a, _, _| a.machine.break_on());
     assert!(!after.breakpoints && after.illegal && after.watchdog, "the first item turned breakpoints off: {after:?}");
     assert_eq!(crate::panels::disasm::break_on_count(after), 2);
 
@@ -1342,13 +1342,13 @@ fn break_on(kind: ThemeKind, rom: &Path, out: &mut Out) {
         s.cx.run_until_parked();
     };
     f9(&mut s);
-    assert!(s.app(|a, _, _| a.machine.breakpoints.contains_at(sel.0, sel.1)), "F9 set a breakpoint on the selected row");
+    assert!(s.app(|a, _, _| a.machine.breakpoints().contains_at(sel.0, sel.1)), "F9 set a breakpoint on the selected row");
     s.snap(out, "37-disasm-selected-breakpoint", main);
     f9(&mut s);
-    assert!(s.app(|a, _, _| !a.machine.breakpoints.contains_at(sel.0, sel.1)), "F9 again cleared it");
+    assert!(s.app(|a, _, _| !a.machine.breakpoints().contains_at(sel.0, sel.1)), "F9 again cleared it");
     s.app(|a, _, _| a.disasm_sel = None);
     f9(&mut s);
-    assert!(s.app(|a, _, _| a.machine.breakpoints.contains(pc) && a.machine.breakpoints.len() == 1), "F9 with no row selected: the PC");
+    assert!(s.app(|a, _, _| a.machine.breakpoints().contains(pc) && a.machine.breakpoints().len() == 1), "F9 with no row selected: the PC");
 }
 
 /// The colour of the main window's pixel at `at` (points), from the 2x render.
@@ -1487,7 +1487,7 @@ fn messages(kind: ThemeKind, rom: &Path, out: &mut Out) {
     s.app(|a, _, _| a.pause());
     let pc = s.app(|a, _, _| {
         let pc = a.machine.cpu().expect("ROM").pc;
-        a.machine.breakpoints.toggle(pc);
+        a.machine.breakpoints_mut().toggle(pc);
         pc
     });
     s.app(|a, _, _| a.start_run());
@@ -1522,7 +1522,7 @@ fn messages(kind: ThemeKind, rom: &Path, out: &mut Out) {
     // A routine's result is a toast while its log is out of view.
     let shown = s.app(|a, _, _| a.toasts_shown);
     s.app(|a, window, cx| {
-        a.machine.breakpoints.toggle(pc);
+        a.machine.breakpoints_mut().toggle(pc);
         a.routine_editor.update(cx, |t, cx| t.set_value("name Short check\nwait 1\n", window, cx));
         a.run_routine(cx);
     });

@@ -99,6 +99,19 @@ pub enum RoutineSource {
     Builtin(String),
 }
 
+/// What `find` looks for.
+#[derive(Clone, Debug, PartialEq)]
+pub enum FindWhat {
+    /// Bytes as hex digit pairs, `??` (or `?`, `*`) for any byte: `"12 ?? 3f"`.
+    Bytes(String),
+    /// A number in units (`value` = raw x `scale`), stored little-endian in `width` bytes.
+    Value { value: f64, scale: f64, width: u8, signed: bool },
+    /// ASCII text.
+    Text(String),
+    /// Instructions whose text matches (case-insensitive, `*` for any run of characters).
+    Code(String),
+}
+
 /// A command. See `emulator/bench/README.md` for each one with an example.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
@@ -237,6 +250,109 @@ pub enum Command {
     CalReads,
     /// How much of the program the runs since the load executed; lists with `details`.
     Coverage { details: bool },
+    /// Sets (or replaces) a breakpoint (`crate::debug`): stops `run` and the steps before the
+    /// instruction at `addr` (banked on an 8065, `8:0xE98F`); with `log`, writes a line to the
+    /// debug log instead of stopping.
+    Break { addr: Addr, condition: Option<String>, log: Option<String>, temporary: bool, ignore: u64 },
+    /// Removes the breakpoint at `addr`, or every breakpoint.
+    Unbreak { addr: Option<Addr> },
+    /// Sets (or replaces) a watchpoint on `addr..addr + len`: stops after an instruction that
+    /// accesses it the way `on` says.
+    Watch { addr: Addr, len: u16, on: crate::debug::WatchOn, condition: Option<String> },
+    /// Removes the watchpoints starting at `addr`, or every watchpoint.
+    Unwatch { addr: Option<Addr> },
+    /// Which events stop a run besides breakpoints and watchpoints (unset fields keep theirs).
+    BreakOn { illegal: Option<bool>, watchdog: Option<bool>, interrupts: Option<Vec<u8>> },
+    /// The breakpoints, watchpoints and stop events.
+    Breakpoints,
+    /// Runs `count` instructions (the first even on a breakpoint), stopping early as `run` does.
+    Step { count: u32 },
+    /// Runs until the instruction at PC is done: a call returns, or any other instruction ran.
+    StepOver { max_seconds: Option<f64> },
+    /// Runs until the routine now running returns to its caller.
+    StepOut { max_seconds: Option<f64> },
+    /// Runs until PC reaches `addr` (or another stop).
+    RunTo { addr: Addr, max_seconds: Option<f64> },
+    /// The call stack: return addresses on the stack, with their calls and functions.
+    Stack,
+    /// The value of an expression now (`crate::debug::Expr`).
+    Eval { expr: String },
+    /// The last instruction that wrote each byte of `addr..addr + len` (below 0x2000).
+    LastWriter { addr: u16, len: u16 },
+    /// The lines log points wrote (the last `last`, default all kept).
+    DebugLog { last: Option<usize> },
+    /// Keep the last writer of every byte below 0x2000 from the next run on (`on`), or stop
+    /// keeping it (the record is dropped). It is kept anyway while a watchpoint is set.
+    TrackWrites { on: bool },
+    /// Count data reads per location from the next run on (`on`: read heat, HX2), or stop (the
+    /// counts are dropped). Instruction fetches are not counted.
+    TrackReads { on: bool },
+    /// The region map (HX1): the regions overlapping `lo..=hi` (one bank on an 8065).
+    Regions { lo: Addr, hi: Addr },
+    /// The data inspector: the byte at `addr` in every reading, its region, the instruction
+    /// starting there, the bookmarks holding it, its last writer and its read count.
+    Inspect { addr: Addr },
+    /// Adds (or replaces) a bookmark in the strategy's notes; `this_calibration` ties it to the
+    /// loaded image's calibration.
+    Bookmark { id: Option<String>, name: String, addr: Addr, len: u16, comment: String, color: Option<String>, this_calibration: bool },
+    Unbookmark { id: String },
+    Bookmarks,
+    /// The strategy's notes file as text; with `text`, replaces the notes with it.
+    Notes { text: Option<String> },
+    /// Read heat (HX2): the runs of bytes read as data since `track_reads` went on, in `lo..=hi`
+    /// (one bank on an 8065) or everywhere; `undefined`: only the runs no ledger entry defines.
+    ReadHeat { lo: Option<Addr>, hi: Option<Addr>, undefined: bool, limit: Option<usize> },
+    /// The lookup census (`crate::census`, analysis-workbench LW1): runs the standard conditions
+    /// (or those named), each in a session of its own on this image and its edits, and lists
+    /// every lookup read with the conditions that read it, and the lookup calls none reached.
+    /// `wiring` fills in the bench inputs the strategy's ledger does not wire; with `heat`, the
+    /// conditions' read heat is added to the session's.
+    Census { wiring: crate::census::Wiring, conditions: Vec<String>, plant: crate::census::CensusPlant, heat: bool },
+    /// An A/B experiment from the machine as it is (analysis-workbench §4.2): runs `seconds`
+    /// as it is, and again after the `change` commands (`poke_cal`, `set_ad`, `write_ram`, ...),
+    /// and gives each `watch` expression in both runs. The machine is left as it was.
+    Probe { change: Vec<Command>, watch: Vec<String>, seconds: f64 },
+    /// Steps an A/D channel's counts from `from` to `to` in `steps` steps, each from the machine
+    /// as it is, runs `seconds`, and gives each `watch` expression with a straight-line fit. The
+    /// machine is left as it was.
+    Sweep { channel: u8, from: u16, to: u16, steps: u16, watch: Vec<String>, seconds: f64 },
+    /// A table's axes from the normalisers that feed its row and column (§4.2): the curve each
+    /// position comes from, and the input values where the position is a whole row or column.
+    /// The table must have been read since the load.
+    Axis { addr: Addr },
+    /// Opens a draft of a strategy ledger (analysis-workbench LW2, §4.3): the file at `path`, or
+    /// the ledger verified for the loaded image. Refused while another draft has changes.
+    DraftOpen { path: Option<String> },
+    /// The draft's status: entries changed, problems, logs waiting to be written; with `entry`,
+    /// that entry's keys as the draft has them.
+    Draft { entry: Option<String> },
+    /// Defines or changes the entry `kind.id`: each field set, a null removing the key; with
+    /// `replace`, the entry is written afresh from `fields`.
+    Define { entry: String, fields: Vec<(String, Value)>, replace: bool },
+    /// Defines the table or curve at `addr` (banked on an 8065) from the run's lookup record:
+    /// its address and layout, labelled FACT by the record's `lookup` evidence, the rest for the
+    /// author.
+    DefineLookup { addr: Addr, kind: Option<LookupKind>, id: Option<String> },
+    /// Sets an entry's label, or a field's (`label` null removes the field's).
+    SetLabel { entry: String, field: Option<String>, label: Option<String> },
+    /// Appends evidence to an entry. With `measured`, the last probe, sweep or axis run is the
+    /// evidence: its command log is written with the ledger (`evidence/` beside it) and its
+    /// result is the `expect` that `reverify` checks.
+    AttachEvidence { entry: String, kind: String, src: Option<String>, label: Option<String>, result: Option<String>, field: Option<String>, measured: bool },
+    /// Removes an entry from the draft.
+    DropEntry { entry: String },
+    /// The draft's changes as unified-diff hunks against the file.
+    DraftDiff,
+    /// Writes the draft (and its evidence logs); refused while the draft has problems.
+    DraftWrite { path: Option<String> },
+    /// Closes the draft without writing it.
+    DraftDiscard,
+    /// Entropy, byte classes and read heat of `lo..=hi` per `window` bytes, and its histogram.
+    DataInfo { lo: Addr, hi: Addr, window: Option<u32> },
+    /// Every match in `lo..=hi`, or in the whole image.
+    Find { what: FindWhat, lo: Option<Addr>, hi: Option<Addr>, limit: Option<usize> },
+    /// The image's own checksum over its ROM as it is now; with `lo` and `hi`, also their sums.
+    Checksum { lo: Option<Addr>, hi: Option<Addr> },
     Readings,
     /// Trouble codes decoded from the STO line since the last load, reset or key cycle.
     Codes,
@@ -340,6 +456,14 @@ impl Command {
     pub fn to_value(&self) -> Value {
         let mut m: Vec<(String, Value)> = vec![("cmd".into(), self.name().into())];
         let mut put = |k: &str, v: Value| m.push((k.to_string(), v));
+        fn put_range(put: &mut impl FnMut(&str, Value), lo: &Option<Addr>, hi: &Option<Addr>) {
+            if let Some(a) = lo {
+                put("lo", a.to_string().into());
+            }
+            if let Some(a) = hi {
+                put("hi", a.to_string().into());
+            }
+        }
         match self {
             Command::Load { path, image, layout } => {
                 put("path", path.clone().into());
@@ -362,9 +486,12 @@ impl Command {
             | Command::Lookups
             | Command::Definition
             | Command::Program
+            | Command::Bookmarks
             | Command::Functions
             | Command::RamVars
             | Command::CalReads
+            | Command::Breakpoints
+            | Command::Stack
             | Command::Readings
             | Command::Codes
             | Command::StoredCodes
@@ -619,6 +746,216 @@ impl Command {
                 put("len", (*len).into());
             }
             Command::Coverage { details } => put("details", (*details).into()),
+            Command::Break { addr, condition, log, temporary, ignore } => {
+                put("addr", addr.to_string().into());
+                if let Some(c) = condition {
+                    put("condition", c.clone().into());
+                }
+                if let Some(l) = log {
+                    put("log", l.clone().into());
+                }
+                if *temporary {
+                    put("temporary", true.into());
+                }
+                if *ignore > 0 {
+                    put("ignore", (*ignore).into());
+                }
+            }
+            Command::Unbreak { addr } | Command::Unwatch { addr } => {
+                if let Some(a) = addr {
+                    put("addr", a.to_string().into());
+                }
+            }
+            Command::Watch { addr, len, on, condition } => {
+                put("addr", addr.to_string().into());
+                put("len", (*len).into());
+                put("on", on.name().into());
+                if let Some(c) = condition {
+                    put("condition", c.clone().into());
+                }
+            }
+            Command::BreakOn { illegal, watchdog, interrupts } => {
+                if let Some(b) = illegal {
+                    put("illegal", (*b).into());
+                }
+                if let Some(b) = watchdog {
+                    put("watchdog", (*b).into());
+                }
+                if let Some(v) = interrupts {
+                    put("interrupts", Value::List(v.iter().map(|&n| n.into()).collect()));
+                }
+            }
+            Command::Step { count } => put("count", (*count).into()),
+            Command::StepOver { max_seconds } | Command::StepOut { max_seconds } => {
+                if let Some(s) = max_seconds {
+                    put("max_seconds", Value::Num(*s));
+                }
+            }
+            Command::RunTo { addr, max_seconds } => {
+                put("addr", addr.to_string().into());
+                if let Some(s) = max_seconds {
+                    put("max_seconds", Value::Num(*s));
+                }
+            }
+            Command::Eval { expr } => put("expr", expr.clone().into()),
+            Command::LastWriter { addr, len } => {
+                put("addr", hex(*addr));
+                put("len", (*len).into());
+            }
+            Command::DebugLog { last } => {
+                if let Some(n) = last {
+                    put("last", (*n).into());
+                }
+            }
+            Command::TrackWrites { on } | Command::TrackReads { on } => put("on", (*on).into()),
+            Command::Regions { lo, hi } => {
+                put("lo", lo.to_string().into());
+                put("hi", hi.to_string().into());
+            }
+            Command::Inspect { addr } => put("addr", addr.to_string().into()),
+            Command::Bookmark { id, name, addr, len, comment, color, this_calibration } => {
+                if let Some(i) = id {
+                    put("id", i.clone().into());
+                }
+                put("name", name.clone().into());
+                put("addr", addr.to_string().into());
+                put("len", (*len).into());
+                if !comment.is_empty() {
+                    put("comment", comment.clone().into());
+                }
+                if let Some(c) = color {
+                    put("color", c.clone().into());
+                }
+                if *this_calibration {
+                    put("this_calibration", true.into());
+                }
+            }
+            Command::Unbookmark { id } => put("id", id.clone().into()),
+            Command::Notes { text } => {
+                if let Some(t) = text {
+                    put("text", t.clone().into());
+                }
+            }
+            Command::Census { wiring, conditions, plant, heat } => {
+                if *plant != crate::census::CensusPlant::Bench {
+                    put("plant", plant.name().into());
+                }
+                if *heat {
+                    put("heat", true.into());
+                }
+                let w = wiring;
+                let fields = [("vpwr", w.vpwr), ("maf", w.maf), ("tp", w.tp), ("ect", w.ect), ("act", w.act), ("ego", w.ego), ("pips_per_rev", w.pips_per_rev), ("bp", w.bp), ("vss", w.vss)];
+                let set: Vec<(String, Value)> = fields.iter().filter_map(|(k, v)| v.map(|v| (k.to_string(), Value::from(v)))).collect();
+                if !set.is_empty() {
+                    put("wiring", Value::Map(set));
+                }
+                if !conditions.is_empty() {
+                    put("conditions", Value::List(conditions.iter().map(|c| c.clone().into()).collect()));
+                }
+            }
+            Command::Probe { change, watch, seconds } => {
+                put("change", Value::List(change.iter().map(Command::to_value).collect()));
+                put("watch", Value::List(watch.iter().map(|w| w.clone().into()).collect()));
+                put("seconds", Value::Num(*seconds));
+            }
+            Command::Sweep { channel, from, to, steps, watch, seconds } => {
+                put("channel", (*channel).into());
+                put("from", (*from).into());
+                put("to", (*to).into());
+                put("steps", (*steps).into());
+                put("watch", Value::List(watch.iter().map(|w| w.clone().into()).collect()));
+                put("seconds", Value::Num(*seconds));
+            }
+            Command::Axis { addr } => put("addr", addr.to_string().into()),
+            Command::DraftOpen { path } | Command::DraftWrite { path } => {
+                if let Some(p) = path {
+                    put("path", p.clone().into());
+                }
+            }
+            Command::Draft { entry } => {
+                if let Some(e) = entry {
+                    put("entry", e.clone().into());
+                }
+            }
+            Command::DraftDiff | Command::DraftDiscard => {}
+            Command::Define { entry, fields, replace } => {
+                put("entry", entry.clone().into());
+                put("fields", Value::Map(fields.clone()));
+                if *replace {
+                    put("replace", true.into());
+                }
+            }
+            Command::DefineLookup { addr, kind, id } => {
+                put("addr", addr.to_string().into());
+                if let Some(k) = kind {
+                    put("kind", k.name().into());
+                }
+                if let Some(i) = id {
+                    put("id", i.clone().into());
+                }
+            }
+            Command::SetLabel { entry, field, label } => {
+                put("entry", entry.clone().into());
+                if let Some(f) = field {
+                    put("field", f.clone().into());
+                }
+                if let Some(l) = label {
+                    put("label", l.clone().into());
+                }
+            }
+            Command::AttachEvidence { entry, kind, src, label, result, field, measured } => {
+                put("entry", entry.clone().into());
+                put("kind", kind.clone().into());
+                for (k, v) in [("src", src), ("label", label), ("result", result), ("field", field)] {
+                    if let Some(v) = v {
+                        put(k, v.clone().into());
+                    }
+                }
+                if *measured {
+                    put("measured", true.into());
+                }
+            }
+            Command::DropEntry { entry } => put("entry", entry.clone().into()),
+            Command::ReadHeat { lo, hi, undefined, limit } => {
+                put_range(&mut put, lo, hi);
+                if *undefined {
+                    put("undefined", true.into());
+                }
+                if let Some(n) = limit {
+                    put("limit", (*n).into());
+                }
+            }
+            Command::DataInfo { lo, hi, window } => {
+                put("lo", lo.to_string().into());
+                put("hi", hi.to_string().into());
+                if let Some(w) = window {
+                    put("window", (*w).into());
+                }
+            }
+            Command::Find { what, lo, hi, limit } => {
+                match what {
+                    FindWhat::Bytes(b) => put("bytes", b.clone().into()),
+                    FindWhat::Value { value, scale, width, signed } => {
+                        put("value", (*value).into());
+                        if *scale != 1.0 {
+                            put("scale", (*scale).into());
+                        }
+                        if *width != 1 {
+                            put("width", (*width).into());
+                        }
+                        if *signed {
+                            put("signed", true.into());
+                        }
+                    }
+                    FindWhat::Text(t) => put("text", t.clone().into()),
+                    FindWhat::Code(c) => put("code", c.clone().into()),
+                }
+                put_range(&mut put, lo, hi);
+                if let Some(n) = limit {
+                    put("limit", (*n).into());
+                }
+            }
+            Command::Checksum { lo, hi } => put_range(&mut put, lo, hi),
             Command::Routine { source, max_seconds } => {
                 match source {
                     RoutineSource::Text(t) => put("text", t.clone().into()),
@@ -638,6 +975,24 @@ impl Command {
     pub fn changes_state(&self) -> bool {
         match self {
             Command::Engine(s) => *s != EngineSettings::default(),
+            Command::Notes { text } => text.is_some(),
+            Command::ReadHeat { .. } | Command::DataInfo { .. } | Command::Find { .. } | Command::Checksum { .. } => false,
+            // They leave the machine as it was (a census runs sessions of its own).
+            Command::Census { .. } | Command::Probe { .. } | Command::Sweep { .. } | Command::Axis { .. } => false,
+            // The draft's reads, and writing it, are not logged; a measured attach is not either:
+            // the probe it takes is not logged (it changes nothing), so a replay could not repeat
+            // it, and the evidence keeps its own log.
+            Command::Draft { .. } | Command::DraftDiff | Command::DraftWrite { .. } | Command::AttachEvidence { measured: true, .. } => false,
+            // The draft's edits: a replay rebuilds the same draft (writing it is not replayed).
+            Command::DraftOpen { .. }
+            | Command::Define { .. }
+            | Command::DefineLookup { .. }
+            | Command::SetLabel { .. }
+            | Command::AttachEvidence { measured: false, .. }
+            | Command::DropEntry { .. }
+            | Command::DraftDiscard => true,
+            Command::Regions { .. } | Command::Inspect { .. } | Command::Bookmarks => false,
+            Command::Bookmark { .. } | Command::Unbookmark { .. } => true,
             Command::Info
             | Command::Inputs
             | Command::Outputs { .. }
@@ -660,6 +1015,11 @@ impl Command {
             | Command::RamVars
             | Command::CalReads
             | Command::Coverage { .. }
+            | Command::Breakpoints
+            | Command::Stack
+            | Command::Eval { .. }
+            | Command::LastWriter { .. }
+            | Command::DebugLog { .. }
             | Command::Readings
             | Command::Codes
             | Command::StoredCodes
@@ -699,6 +1059,18 @@ impl Command {
             | Command::Restore { .. }
             | Command::DropSnapshot { .. }
             | Command::Routine { .. }
+            // Breakpoints and the like change what later runs do, so a replay needs them.
+            | Command::Break { .. }
+            | Command::Unbreak { .. }
+            | Command::Watch { .. }
+            | Command::Unwatch { .. }
+            | Command::BreakOn { .. }
+            | Command::Step { .. }
+            | Command::StepOver { .. }
+            | Command::StepOut { .. }
+            | Command::RunTo { .. }
+            | Command::TrackWrites { .. }
+            | Command::TrackReads { .. }
             // Every DCL command but `dcl_frames` runs the machine (or changes the link).
             | Command::DclAttach
             | Command::DclDetach
@@ -785,6 +1157,46 @@ impl Command {
             Command::RamVars => "ram_vars",
             Command::CalReads => "cal_reads",
             Command::Coverage { .. } => "coverage",
+            Command::Break { .. } => "break",
+            Command::Unbreak { .. } => "unbreak",
+            Command::Watch { .. } => "watch",
+            Command::Unwatch { .. } => "unwatch",
+            Command::BreakOn { .. } => "break_on",
+            Command::Breakpoints => "breakpoints",
+            Command::Step { .. } => "step",
+            Command::StepOver { .. } => "step_over",
+            Command::StepOut { .. } => "step_out",
+            Command::RunTo { .. } => "run_to",
+            Command::Stack => "stack",
+            Command::Eval { .. } => "eval",
+            Command::LastWriter { .. } => "last_writer",
+            Command::DebugLog { .. } => "debug_log",
+            Command::TrackWrites { .. } => "track_writes",
+            Command::TrackReads { .. } => "track_reads",
+            Command::Regions { .. } => "regions",
+            Command::Inspect { .. } => "inspect",
+            Command::Bookmark { .. } => "bookmark",
+            Command::Unbookmark { .. } => "unbookmark",
+            Command::Bookmarks => "bookmarks",
+            Command::Notes { .. } => "notes",
+            Command::ReadHeat { .. } => "read_heat",
+            Command::Census { .. } => "census",
+            Command::Probe { .. } => "probe",
+            Command::Sweep { .. } => "sweep",
+            Command::Axis { .. } => "axis",
+            Command::DraftOpen { .. } => "draft_open",
+            Command::Draft { .. } => "draft",
+            Command::Define { .. } => "define",
+            Command::DefineLookup { .. } => "define_lookup",
+            Command::SetLabel { .. } => "set_label",
+            Command::AttachEvidence { .. } => "attach_evidence",
+            Command::DropEntry { .. } => "drop_entry",
+            Command::DraftDiff => "draft_diff",
+            Command::DraftWrite { .. } => "draft_write",
+            Command::DraftDiscard => "draft_discard",
+            Command::DataInfo { .. } => "data_info",
+            Command::Find { .. } => "find",
+            Command::Checksum { .. } => "checksum",
             Command::Readings => "readings",
             Command::Codes => "codes",
             Command::Routine { .. } => "routine",

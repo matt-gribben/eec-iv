@@ -57,25 +57,20 @@ fn check(rel: &str) -> Option<Vec<String>> {
     // Instructions and blocks.
     let in_blocks: usize = p.blocks.iter().map(|b| b.instructions).sum();
     // On an 8061 the database holds exactly the walk; on an 8065 it holds the wide walk
-    // (`identity65::walk_wide`), at least as many instructions as the key's walk.
+    // (`identity65::walk_wide`), every instruction of the key's walk and the code its jump tables
+    // reach.
     let exact = map.banked.is_none();
     if in_blocks != p.instrs.len() || (exact && p.instrs.len() != walked) || p.instrs.len() < walked {
         note(format!("{} instructions in blocks, {} in the database, {} walked", in_blocks, p.instrs.len(), walked));
     }
     if let Some(w) = &map.banked {
-        // The key's walk measures how calls end with memory expansion off, so a call through a
-        // ROMBANK prefix can be measured in the wrong routine: it then walks the argument bytes,
-        // or falls through a call that does not come back, as code. The wide walk measures them
-        // as the module runs, so a few such straight-line instructions fall away (8 images, 1-9
-        // each, 2026-11-29). Nothing structural may: no root, and no target of a call the
-        // database reaches.
-        let lost: Vec<u32> = w.starts.keys().map(|&(b, a)| loc_of(Some(b), a)).filter(|&l| p.instr(l).is_none()).collect();
+        // Both walks run the call sandbox as the module does after start-up and differ only by
+        // the wide walk's jump tables, so the database holds every instruction the key's walk
+        // reached. (While the key's walk measured calls with memory expansion off, 1-9
+        // straight-line instructions on 8 images fell away; strategy-identity.md 7.1.)
+        let lost: Vec<String> = w.starts.keys().map(|&(b, a)| loc_of(Some(b), a)).filter(|&l| p.instr(l).is_none()).map(&at).collect();
         if !lost.is_empty() {
-            eprintln!("{rel}: {} instructions of the key's walk fall away: {:?}", lost.len(), lost.iter().map(|&l| at(l)).collect::<Vec<_>>());
-        }
-        let structural: Vec<String> = lost.iter().filter(|&&l| p.roots.iter().any(|r| r.entry == l) || p.calls.iter().any(|c| c.target == l)).map(|&l| at(l)).collect();
-        if !structural.is_empty() {
-            note(format!("roots or call targets of the key's walk not in the database: {structural:?}"));
+            note(format!("instructions of the key's walk not in the database: {lost:?}"));
         }
     }
     for w in p.blocks.windows(2) {

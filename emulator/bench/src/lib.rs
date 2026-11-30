@@ -14,9 +14,10 @@
 
 use eec_emu::bounded::{self, MAX_IMAGE_BYTES, MAX_LINE_BYTES};
 use eec_emu::bus65::LsiModel;
+use eec_emu::debug::WatchOn;
 use eec_emu::engine::{EngineMode, IgnitionChoice};
 use eec_emu::power::KeyPosition;
-use eec_emu::session::{image_hash, Addr, BankLayout, Command, DclMessage, EngineSettings, PlantKind, Response, RoutineSource, RunLength, Session, Value, CURRENT};
+use eec_emu::session::{image_hash, Addr, BankLayout, Command, DclMessage, EngineSettings, FindWhat, PlantKind, Response, RoutineSource, RunLength, Session, Value, CURRENT};
 use serde_json::{Map, Number, Value as Json};
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
@@ -399,6 +400,233 @@ pub const COMMANDS: &[CommandSpec] = &[
         about: "How much of the program the runs since the load executed.",
         fields: &[f("details", "true or false", Optional, "include the unreached functions and lookup calls; default false")],
     },
+    CommandSpec {
+        name: "break",
+        about: "Sets (or replaces) a breakpoint: run and the steps stop before the instruction at addr; with log, a line goes to the debug log instead.",
+        fields: &[
+            f("addr", BANK_ADDR, Required, "instruction address (banked on an 8065)"),
+            f("condition", "expression", Optional, "stop only when it holds (e.g. \"ram.saftot > 20\")"),
+            f("log", "text with {expression} parts", Optional, "a log point: write this line and go on"),
+            f("temporary", "true or false", Optional, "removed when it stops a run; default false"),
+            f("ignore", "integer", Optional, "passes to ignore before stopping; default 0"),
+        ],
+    },
+    CommandSpec { name: "unbreak", about: "Removes the breakpoint at addr, or every breakpoint.", fields: &[f("addr", BANK_ADDR, Optional, "default: all")] },
+    CommandSpec {
+        name: "watch",
+        about: "Sets (or replaces) a watchpoint: stops after an instruction that accesses addr..addr+len.",
+        fields: &[
+            f("addr", BANK_ADDR, Required, "first byte (banked on an 8065 at 0x2000 or above)"),
+            f("len", "integer 1-65535", Optional, "bytes; default 1"),
+            f("on", "\"write\", \"change\", \"read\" or \"access\"", Optional, "default \"write\""),
+            f("condition", "expression", Optional, "stop only when it holds (after the instruction)"),
+        ],
+    },
+    CommandSpec { name: "unwatch", about: "Removes the watchpoints starting at addr, or every watchpoint.", fields: &[f("addr", BANK_ADDR, Optional, "default: all")] },
+    CommandSpec {
+        name: "break_on",
+        about: "Which events stop a run besides breakpoints and watchpoints (fields left out keep their setting).",
+        fields: &[
+            f("illegal", "true or false", Optional, "an illegal opcode"),
+            f("watchdog", "true or false", Optional, "a watchdog reset"),
+            f("interrupts", "list of interrupt numbers", Optional, "interrupt entries to stop at: 0-7 on an 8061, 0-39 on an 8065 (interrupt n is cell 0x2010 + 2n); [] for none"),
+        ],
+    },
+    CommandSpec { name: "breakpoints", about: "The breakpoints, watchpoints and stop events.", fields: &[] },
+    CommandSpec {
+        name: "step",
+        about: "Runs count instructions (the first even on a breakpoint), stopping early as run does.",
+        fields: &[f("count", "integer 1-100000", Optional, "default 1")],
+    },
+    CommandSpec {
+        name: "step_over",
+        about: "Runs the instruction at PC; a call runs until it returns.",
+        fields: &[f("max_seconds", "number, more than 0, at most 3600", Optional, "default 10")],
+    },
+    CommandSpec {
+        name: "step_out",
+        about: "Runs until the routine now running returns to its caller.",
+        fields: &[f("max_seconds", "number, more than 0, at most 3600", Optional, "default 10")],
+    },
+    CommandSpec {
+        name: "run_to",
+        about: "Runs until PC reaches addr (or another stop).",
+        fields: &[f("addr", BANK_ADDR, Required, "instruction address (banked on an 8065)"), f("max_seconds", "number, more than 0, at most 3600", Optional, "default 10")],
+    },
+    CommandSpec { name: "stack", about: "The call stack: return addresses on the stack with their calls and functions.", fields: &[] },
+    CommandSpec { name: "eval", about: "The value of an expression now.", fields: &[f("expr", "expression", Required, "e.g. \"R30\", \"word[0x29A]\", \"ram.saftot\"")] },
+    CommandSpec {
+        name: "last_writer",
+        about: "The last instruction that wrote each byte of addr..addr+len (below 0x2000).",
+        fields: &[f("addr", ADDR, Required, "first byte"), f("len", "integer 1-256", Optional, "bytes; default 1")],
+    },
+    CommandSpec { name: "debug_log", about: "The lines log points wrote.", fields: &[f("last", "integer", Optional, "only the last n lines")] },
+    CommandSpec {
+        name: "track_writes",
+        about: "Keep the last writer of every byte below 0x2000 from the next run on, or stop (dropping the record). Kept anyway while a watchpoint is set; costs run speed.",
+        fields: &[f("on", "true or false", Required, "")],
+    },
+    CommandSpec {
+        name: "track_reads",
+        about: "Count data reads per location (read heat) from the next run on, or stop (dropping the counts). Instruction fetches are not counted.",
+        fields: &[f("on", "true or false", Required, "")],
+    },
+    CommandSpec {
+        name: "regions",
+        about: "The region map: what each run of bytes is (ledger entry, recorded lookup, code, data, fill, RAM) between two addresses in one bank.",
+        fields: &[f("lo", BANK_ADDR, Required, "first address"), f("hi", BANK_ADDR, Required, "last address (same bank)")],
+    },
+    CommandSpec {
+        name: "inspect",
+        about: "The data inspector: the byte at addr as u8, s8, binary, u16 and s16, its region and value in units, the instruction there, its bookmarks, last writer and read count.",
+        fields: &[f("addr", BANK_ADDR, Required, "")],
+    },
+    CommandSpec {
+        name: "bookmark",
+        about: "Adds or replaces a bookmark in the strategy's notes.",
+        fields: &[
+            f("name", "string", Required, ""),
+            f("addr", BANK_ADDR, Required, "first byte"),
+            f("len", "integer 1-65535", Optional, "bytes; default 1"),
+            f("id", "letters, digits and _", Optional, "default: from the name"),
+            f("comment", "string", Optional, ""),
+            f("color", "string", Optional, "a colour name or #rrggbb"),
+            f("this_calibration", "true or false", Optional, "only for this image's calibration; default false"),
+        ],
+    },
+    CommandSpec { name: "unbookmark", about: "Removes a bookmark.", fields: &[f("id", "string", Required, "")] },
+    CommandSpec { name: "bookmarks", about: "The strategy's bookmarks.", fields: &[] },
+    CommandSpec { name: "notes", about: "The strategy's notes file as text; with text, replaces the notes.", fields: &[f("text", "string", Optional, "a notes.toml text")] },
+    CommandSpec {
+        name: "read_heat",
+        about: "Read heat: the runs of bytes the strategy read as data since track_reads went on, each with its region and entry.",
+        fields: &[
+            f("lo", BANK_ADDR, Optional, "with hi: one range in one bank; default everywhere"),
+            f("hi", BANK_ADDR, Optional, ""),
+            f("undefined", "true or false", Optional, "only runs no ledger entry defines; default false"),
+            f("limit", "integer", Optional, "runs to list; default 500, at most 20000"),
+        ],
+    },
+    CommandSpec {
+        name: "data_info",
+        about: "Entropy, byte classes and read heat of a range per window, and its byte histogram.",
+        fields: &[
+            f("lo", BANK_ADDR, Required, "first address"),
+            f("hi", BANK_ADDR, Required, "last address (same bank)"),
+            f("window", "integer", Optional, "bytes per window; default from the length"),
+        ],
+    },
+    CommandSpec {
+        name: "find",
+        about: "Finds bytes (?? for any byte), a number in units, text, or instructions in a range or the whole image.",
+        fields: &[
+            f("bytes", "hex digit pairs", Optional, "e.g. \"12 ?? 3f\""),
+            f("value", "number", Optional, "in units; raw = value / scale"),
+            f("scale", "number", Optional, "units per count; default 1"),
+            f("width", "1 or 2", Optional, "bytes; default 1"),
+            f("signed", "true or false", Optional, "default false"),
+            f("text", "string", Optional, "ASCII"),
+            f("code", "string", Optional, "instruction text, * for any run"),
+            f("lo", BANK_ADDR, Optional, "with hi: one range in one bank; default the image"),
+            f("hi", BANK_ADDR, Optional, ""),
+            f("limit", "integer", Optional, "matches to list; default 500, at most 20000"),
+        ],
+    },
+    CommandSpec {
+        name: "checksum",
+        about: "The image's own checksum over its ROM as it is now (edits included); with lo and hi, also their word and byte sums.",
+        fields: &[f("lo", BANK_ADDR, Optional, "with hi: a range to sum"), f("hi", BANK_ADDR, Optional, "")],
+    },
+    CommandSpec {
+        name: "census",
+        about: "The lookup census: runs the conditions, each in a session of its own on this image and its edits, and lists every lookup read with the conditions that read it, and every lookup call none reached, as census.tsv rows. Addresses are banked on an 8065.",
+        fields: &[
+            f("wiring", "object: vpwr, maf, tp, ect, act, ego (A/D channels), bp, vss (HSI pins), pips_per_rev", Optional, "bench inputs the strategy's ledger does not wire"),
+            f("conditions", "list of condition names", Optional, "default: every condition of the plant"),
+            f("plant", "\"bench\", \"engine\" or \"both\"", Optional, "bench: the seven raw-input conditions, 8061 only (default); engine: crank, idle, idle in gear, part load, purge, WOT, decel, cold start, city drive, KOEO and KOER on the engine simulator (needs an engine profile)"),
+            f("heat", "bool", Optional, "count data reads in every condition and add them to the session's read heat (default false)"),
+        ],
+    },
+    CommandSpec {
+        name: "probe",
+        about: "An A/B experiment from the machine as it is: runs seconds as it is and again after the change commands, and gives each watch expression in both runs. The machine is left as it was.",
+        fields: &[
+            f("change", "list of requests (poke_cal, set_ad, set_hsi, set_pip_rpm, set_hsi_wave, write_ram, engine)", Required, "applied to the second run only"),
+            f("watch", "list of expressions", Required, "e.g. \"ram.saftot\""),
+            f("seconds", "number, more than 0, at most 3600", Optional, "default 2"),
+        ],
+    },
+    CommandSpec {
+        name: "sweep",
+        about: "Steps an A/D channel's counts, each step from the machine as it is, and fits each watch expression to a straight line. The machine is left as it was.",
+        fields: &[
+            f("channel", "integer 0-15", Required, ""),
+            f("from", "integer 0-1023", Required, ""),
+            f("to", "integer 0-1023", Required, ""),
+            f("steps", "integer 2-64", Optional, "default 8"),
+            f("watch", "list of expressions", Required, ""),
+            f("seconds", "number, more than 0, at most 60", Optional, "per step; default 1"),
+        ],
+    },
+    CommandSpec {
+        name: "axis",
+        about: "A table's axes from the normaliser curves that feed its row and column: the input values at each whole row and column. The table must have been read since the load.",
+        fields: &[f("addr", BANK_ADDR, Required, "table address")],
+    },
+    CommandSpec {
+        name: "draft_open",
+        about: "Opens a draft of a strategy ledger: the file at path, or the ledger verified for the loaded image. The draft writes only that file and the evidence logs beside it. Refused while another draft has changes. Needs no image.",
+        fields: &[f("path", "string", Optional, "a ledger.toml; relative to the script directory if it is there, else the working directory")],
+    },
+    CommandSpec {
+        name: "draft",
+        about: "The draft's status: source, file, changed entries, problems (missing keys counted apart), evidence logs waiting; with entry, that entry's keys as the draft has them.",
+        fields: &[f("entry", "string", Optional, "kind.id")],
+    },
+    CommandSpec {
+        name: "define",
+        about: "Defines or changes the entry kind.id (axis, table, function, scalar, flag, ram, relation, members). The draft is loaded after the change: one that adds a problem other than a missing key is refused, and raising a label to FACT needs FACT-kind evidence.",
+        fields: &[
+            f("entry", "string", Required, "e.g. \"table.t_9574\""),
+            f("fields", "object", Required, "key: value as the ledger writes it (strings, numbers, booleans, arrays, objects for inline tables); null removes the key"),
+            f("replace", "bool", Optional, "write the entry afresh from fields (default false: change only these keys)"),
+        ],
+    },
+    CommandSpec {
+        name: "define_lookup",
+        about: "Defines the table or curve at addr from the run's lookup record: the address (banked on an 8065) and layout (FACT, with lookup evidence naming the call sites), a table's two axes as entries to fill, the rest for the author.",
+        fields: &[
+            f("addr", BANK_ADDR, Required, "a lookup the run recorded and the ledger does not define"),
+            f("kind", "\"table\" or \"function\"", Optional, "when both read the address"),
+            f("id", "string", Optional, "entry id; default t_<addr> or f_<addr>"),
+        ],
+    },
+    CommandSpec {
+        name: "set_label",
+        about: "Sets an entry's label (FACT, INFERENCE, UNKNOWN), or a field's (FACT, INFERENCE; null removes it).",
+        fields: &[f("entry", "string", Required, ""), f("field", "string", Optional, "a key of the entry"), f("label", "string", Optional, "required for the entry's label; for a field's, absent or null removes it")],
+    },
+    CommandSpec {
+        name: "attach_evidence",
+        about: "Appends evidence to an entry. measured: the last probe, sweep or axis run (on the reference member) is the evidence: its command log is written with the ledger (evidence/ beside it), and its result is the expect that reverify checks. With field, FACT-kind evidence labels that field.",
+        fields: &[
+            f("entry", "string", Required, ""),
+            f("kind", "string", Required, "listing, research, rom, lookup, probe, static, dynamic, xdf or test"),
+            f("src", "string", Optional, "required unless measured"),
+            f("label", "string", Optional, "default FACT when measured"),
+            f("result", "string", Optional, "default: the measured result"),
+            f("field", "string", Optional, "the key the evidence shows"),
+            f("measured", "bool", Optional, "default false"),
+        ],
+    },
+    CommandSpec { name: "drop_entry", about: "Removes an entry from the draft (refused when the ledger would not load without it).", fields: &[f("entry", "string", Required, "")] },
+    CommandSpec { name: "draft_diff", about: "The draft's changes: changed entries and unified-diff hunks against the file.", fields: &[] },
+    CommandSpec {
+        name: "draft_write",
+        about: "Writes the draft and its evidence logs; refused while the draft has problems. Not logged.",
+        fields: &[f("path", "string", Optional, "default: the file the draft was opened from")],
+    },
+    CommandSpec { name: "draft_discard", about: "Closes the draft without writing it.", fields: &[] },
     CommandSpec { name: "readings", about: "The strategy's own view of the engine, from its RAM (needs a dashboard profile). Also accepted as `a9l_readings`.", fields: &[] },
     CommandSpec { name: "codes", about: "Trouble codes decoded from the STO line (needs a self-test profile).", fields: &[] },
     CommandSpec {
@@ -471,6 +699,11 @@ pub const LEDGER_COMMANDS: &[CommandSpec] = &[
         about: "Writes a ledger beside the loaded image's file (<stem>.ledger.toml, with <stem>.code.sig for a base ledger; 8065 code too since EEC-V V3c): one that extends the session's ledger for the image's strategy, else a base ledger from the image's bytes. Refused when a ledger is already beside the image. Responds with its path, form (base, group or extends) and origin (written). Not logged.",
         fields: &[f("force_base", "true or false", Optional, "write a base ledger even when the session's ledgers know the strategy; default false")],
     },
+    CommandSpec {
+        name: "reverify",
+        about: "Re-checks a ledger against its reference member (the image its members entry names, beside the ledger file): size and hash, every function, scalar and flag reference against the bytes (in their banks on an 8065), every table inside the image, and every evidence log replayed in a fresh session (its result compared with the evidence's expect). The ledger is the file at path, else the open draft, else the loaded image's. Not logged.",
+        fields: &[f("path", "string", Optional, "a ledger.toml"), f("logs", "bool", Optional, "replay the evidence logs (default true)"), f("entries", "list of kind.id", Optional, "check only these entries (default all)")],
+    },
 ];
 
 /// The strategy queries for the strategy browser (`docs/plans/ledger-format.md` §14.9). They are
@@ -536,6 +769,38 @@ pub fn help_value(command: Option<&str>) -> Result<Json, String> {
 // ------------------------------------------------------------------------------ Value -> JSON
 
 /// A core value as JSON. Map order is kept.
+/// A JSON value as a response value (a `define`'s fields).
+pub fn from_json(v: &Json) -> Value {
+    match v {
+        Json::Null => Value::Null,
+        Json::Bool(b) => Value::Bool(*b),
+        Json::Number(n) => n.as_i64().map_or_else(|| Value::Num(n.as_f64().unwrap_or(0.0)), Value::Int),
+        Json::String(s) => Value::Str(s.clone()),
+        Json::Array(a) => Value::List(a.iter().map(from_json).collect()),
+        Json::Object(o) => Value::Map(o.iter().map(|(k, v)| (k.clone(), from_json(v))).collect()),
+    }
+}
+
+/// A relative path as the script directory has it when the file is there, else as given.
+fn near(base: &Path, p: &str) -> String {
+    let path = Path::new(p);
+    if !path.is_absolute() && base != Path::new(".") && base.join(path).exists() { base.join(path).display().to_string() } else { p.to_string() }
+}
+
+/// Runs a log's request lines in `session` (an evidence log, `reverify`): the last response's
+/// command and value, or the first error with its line.
+pub fn replay_lines(session: &mut Session, text: &str, base: &Path) -> Result<(String, Value), String> {
+    let mut last = (String::new(), Value::Null);
+    for (i, line) in text.lines().enumerate() {
+        let Some(r) = handle_line(session, line, base) else { continue };
+        if r.get("ok") != Some(&Json::Bool(true)) {
+            return Err(format!("line {}: {}", i + 1, r.get("error").and_then(Json::as_str).unwrap_or("failed")));
+        }
+        last = (r.get("cmd").and_then(Json::as_str).unwrap_or("").to_string(), from_json(&r));
+    }
+    Ok(last)
+}
+
 pub fn to_json(v: &Value) -> Json {
     match v {
         Value::Null => Json::Null,
@@ -675,6 +940,11 @@ fn int(v: &Json) -> Result<i64, String> {
     }
 }
 
+fn watch_on(v: &Json) -> Result<WatchOn, String> {
+    let s = string(v)?;
+    WatchOn::parse(&s).ok_or_else(|| format!("must be \"write\", \"change\", \"read\" or \"access\", not \"{s}\""))
+}
+
 fn ranged<T: TryFrom<i64>>(v: &Json, lo: i64, hi: i64) -> Result<T, String> {
     let i = int(v)?;
     if i < lo || i > hi {
@@ -725,6 +995,37 @@ fn num(v: &Json) -> Result<f64, String> {
         Json::Number(n) => n.as_f64().ok_or_else(|| "must be a number".to_string()),
         other => Err(format!("must be a number, not {other}")),
     }
+}
+
+/// A list of strings (at most 256).
+fn string_list(v: &Json) -> Result<Vec<String>, String> {
+    match v {
+        Json::Array(items) if items.len() <= 256 => items.iter().map(string).collect(),
+        Json::Array(_) => Err("at most 256 items".into()),
+        other => Err(format!("must be a list of strings, not {other}")),
+    }
+}
+
+/// The census wiring: `{"vpwr": 2, "maf": 6, ..., "pips_per_rev": 3}`.
+fn wiring(v: &Json) -> Result<eec_emu::census::Wiring, String> {
+    let Json::Object(o) = v else { return Err(format!("must be an object, not {v}")) };
+    let mut w = eec_emu::census::Wiring::default();
+    for (k, x) in o {
+        let n: u8 = ranged(x, 0, 15).map_err(|e| format!("wiring.{k}: {e}"))?;
+        match k.as_str() {
+            "vpwr" => w.vpwr = Some(n),
+            "maf" => w.maf = Some(n),
+            "tp" => w.tp = Some(n),
+            "ect" => w.ect = Some(n),
+            "act" => w.act = Some(n),
+            "ego" => w.ego = Some(n),
+            "pips_per_rev" => w.pips_per_rev = Some(n),
+            "bp" => w.bp = Some(n),
+            "vss" => w.vss = Some(n),
+            other => return Err(format!("wiring has no field '{other}' (vpwr, maf, tp, ect, act, ego, pips_per_rev, bp, vss)")),
+        }
+    }
+    Ok(w)
 }
 
 fn boolean(v: &Json) -> Result<bool, String> {
@@ -1084,6 +1385,132 @@ pub fn parse_command(request: &Json, base: &Path) -> Result<Command, String> {
         "ram_vars" => Command::RamVars,
         "cal_reads" => Command::CalReads,
         "coverage" => Command::Coverage { details: a.opt("details", boolean)?.unwrap_or(false) },
+        "break" => Command::Break {
+            addr: a.req("addr", bank_addr)?,
+            condition: a.opt("condition", string)?,
+            log: a.opt("log", string)?,
+            temporary: a.opt("temporary", boolean)?.unwrap_or(false),
+            ignore: a.opt("ignore", u64v)?.unwrap_or(0),
+        },
+        "unbreak" => Command::Unbreak { addr: a.opt("addr", bank_addr)? },
+        "watch" => Command::Watch {
+            addr: a.req("addr", bank_addr)?,
+            len: a.opt("len", u16v)?.unwrap_or(1).max(1),
+            on: a.opt("on", watch_on)?.unwrap_or(WatchOn::Write),
+            condition: a.opt("condition", string)?,
+        },
+        "unwatch" => Command::Unwatch { addr: a.opt("addr", bank_addr)? },
+        "break_on" => Command::BreakOn {
+            illegal: a.opt("illegal", boolean)?,
+            watchdog: a.opt("watchdog", boolean)?,
+            interrupts: a.opt("interrupts", |v| match v {
+                Json::Array(items) if items.len() <= 64 => items.iter().map(|x| ranged(x, 0, 63)).collect(),
+                other => Err(format!("must be a list of interrupt numbers, not {other}")),
+            })?,
+        },
+        "breakpoints" => Command::Breakpoints,
+        "step" => Command::Step { count: a.opt("count", |v| ranged(v, 1, 100_000))?.unwrap_or(1) },
+        "step_over" => Command::StepOver { max_seconds: a.opt("max_seconds", num)? },
+        "step_out" => Command::StepOut { max_seconds: a.opt("max_seconds", num)? },
+        "run_to" => Command::RunTo { addr: a.req("addr", bank_addr)?, max_seconds: a.opt("max_seconds", num)? },
+        "stack" => Command::Stack,
+        "eval" => Command::Eval { expr: a.req("expr", string)? },
+        "last_writer" => Command::LastWriter { addr: a.req("addr", addr)?, len: a.opt("len", u16v)?.unwrap_or(1).max(1) },
+        "debug_log" => Command::DebugLog { last: a.opt("last", usizev)? },
+        "track_writes" => Command::TrackWrites { on: a.req("on", boolean)? },
+        "track_reads" => Command::TrackReads { on: a.req("on", boolean)? },
+        "regions" => Command::Regions { lo: a.req("lo", bank_addr)?, hi: a.req("hi", bank_addr)? },
+        "inspect" => Command::Inspect { addr: a.req("addr", bank_addr)? },
+        "bookmark" => Command::Bookmark {
+            id: a.opt("id", string)?,
+            name: a.req("name", string)?,
+            addr: a.req("addr", bank_addr)?,
+            len: a.opt("len", u16v)?.unwrap_or(1),
+            comment: a.opt("comment", string)?.unwrap_or_default(),
+            color: a.opt("color", string)?,
+            this_calibration: a.opt("this_calibration", boolean)?.unwrap_or(false),
+        },
+        "unbookmark" => Command::Unbookmark { id: a.req("id", string)? },
+        "bookmarks" => Command::Bookmarks,
+        "notes" => Command::Notes { text: a.opt("text", string)? },
+        "read_heat" => Command::ReadHeat {
+            lo: a.opt("lo", bank_addr)?,
+            hi: a.opt("hi", bank_addr)?,
+            undefined: a.opt("undefined", boolean)?.unwrap_or(false),
+            limit: a.opt("limit", usizev)?,
+        },
+        "data_info" => Command::DataInfo { lo: a.req("lo", bank_addr)?, hi: a.req("hi", bank_addr)?, window: a.opt("window", usizev)?.map(|w| w as u32) },
+        "find" => {
+            let what = match (a.opt("bytes", string)?, a.opt("value", num)?, a.opt("text", string)?, a.opt("code", string)?) {
+                (Some(b), None, None, None) => FindWhat::Bytes(b),
+                (None, Some(value), None, None) => FindWhat::Value {
+                    value,
+                    scale: a.opt("scale", num)?.unwrap_or(1.0),
+                    width: a.opt("width", byte)?.unwrap_or(1),
+                    signed: a.opt("signed", boolean)?.unwrap_or(false),
+                },
+                (None, None, Some(t), None) => FindWhat::Text(t),
+                (None, None, None, Some(c)) => FindWhat::Code(c),
+                _ => return Err("find takes exactly one of bytes, value, text or code".into()),
+            };
+            Command::Find { what, lo: a.opt("lo", bank_addr)?, hi: a.opt("hi", bank_addr)?, limit: a.opt("limit", usizev)? }
+        }
+        "checksum" => Command::Checksum { lo: a.opt("lo", bank_addr)?, hi: a.opt("hi", bank_addr)? },
+        "census" => Command::Census {
+            wiring: a.opt("wiring", wiring)?.unwrap_or_default(),
+            conditions: a.opt("conditions", string_list)?.unwrap_or_default(),
+            plant: a
+                .opt("plant", |v| {
+                    let s = string(v)?;
+                    eec_emu::census::CensusPlant::parse(&s).ok_or_else(|| format!("must be \"bench\", \"engine\" or \"both\", not \"{s}\""))
+                })?
+                .unwrap_or_default(),
+            heat: a.opt("heat", boolean)?.unwrap_or(false),
+        },
+        "probe" => Command::Probe {
+            change: a.req("change", |v| match v {
+                Json::Array(items) if items.len() <= 64 => items.iter().map(|x| parse_command(x, base)).collect(),
+                Json::Array(_) => Err("at most 64 change requests".into()),
+                other => Err(format!("must be a list of requests, not {other}")),
+            })?,
+            watch: a.req("watch", string_list)?,
+            seconds: a.opt("seconds", num)?.unwrap_or(2.0),
+        },
+        "sweep" => Command::Sweep {
+            channel: a.req("channel", |v| ranged(v, 0, 15))?,
+            from: a.req("from", |v| ranged(v, 0, 1023))?,
+            to: a.req("to", |v| ranged(v, 0, 1023))?,
+            steps: a.opt("steps", |v| ranged(v, 2, 64))?.unwrap_or(8),
+            watch: a.req("watch", string_list)?,
+            seconds: a.opt("seconds", num)?.unwrap_or(1.0),
+        },
+        "axis" => Command::Axis { addr: a.req("addr", bank_addr)? },
+        "draft_open" => Command::DraftOpen { path: a.opt("path", string)?.map(|p| near(base, &p)) },
+        "draft" => Command::Draft { entry: a.opt("entry", string)? },
+        "define" => Command::Define {
+            entry: a.req("entry", string)?,
+            fields: a.req("fields", |v| match v {
+                Json::Object(o) if o.len() <= 256 => Ok(o.iter().map(|(k, v)| (k.clone(), from_json(v))).collect()),
+                Json::Object(_) => Err("at most 256 fields".into()),
+                other => Err(format!("must be an object of key: value, not {other}")),
+            })?,
+            replace: a.opt("replace", boolean)?.unwrap_or(false),
+        },
+        "define_lookup" => Command::DefineLookup { addr: a.req("addr", bank_addr)?, kind: a.opt("kind", lookup_kind)?, id: a.opt("id", string)? },
+        "set_label" => Command::SetLabel { entry: a.req("entry", string)?, field: a.opt("field", string)?, label: a.opt("label", string)? },
+        "attach_evidence" => Command::AttachEvidence {
+            entry: a.req("entry", string)?,
+            kind: a.req("kind", string)?,
+            src: a.opt("src", string)?,
+            label: a.opt("label", string)?,
+            result: a.opt("result", string)?,
+            field: a.opt("field", string)?,
+            measured: a.opt("measured", boolean)?.unwrap_or(false),
+        },
+        "drop_entry" => Command::DropEntry { entry: a.req("entry", string)? },
+        "draft_diff" => Command::DraftDiff,
+        "draft_write" => Command::DraftWrite { path: a.opt("path", string)?.map(|p| near(base, &p)) },
+        "draft_discard" => Command::DraftDiscard,
         "readings" => Command::Readings,
         "codes" => Command::Codes,
         "routine" => {
@@ -1180,6 +1607,13 @@ fn handle_request(session: &mut Session, request: &Json, base: &Path) -> Json {
                     let force_base = a.opt("force_base", boolean)?.unwrap_or(false);
                     a.finish()?;
                     session.write_ledger(force_base, base)
+                }
+                "reverify" => {
+                    let path = a.opt("path", string)?.map(|p| near(base, &p));
+                    let logs = a.opt("logs", boolean)?.unwrap_or(true);
+                    let entries = a.opt("entries", string_list)?.unwrap_or_default();
+                    a.finish()?;
+                    session.reverify(path.as_deref(), logs, &entries, &|s, text, dir| replay_lines(s, text, dir))
                 }
                 _ => {
                     a.finish()?;

@@ -228,7 +228,7 @@ fn the_ignition_research_carries_current_strategy_keys() {
     let mut key: BTreeMap<String, String> = BTreeMap::new();
     for line in golden.lines().filter(|l| !l.starts_with('#')) {
         let f: Vec<&str> = line.split('\t').collect();
-        assert_eq!(f[1], IDENTITY_SCHEME.to_string(), "{line}");
+        assert!(f[1].parse().is_ok_and(identity::is_current_scheme), "{line}");
         key.insert(f[0].to_string(), format!("v{}-{}", f[1], f[2]));
     }
     let aliases: std::collections::HashMap<String, String> = common::library().ledgers.iter().flat_map(|l| l.aliases.iter().filter(|a| a.starts_with("v3-")).map(|a| (a.clone(), l.key.to_string()))).collect();
@@ -378,7 +378,10 @@ fn fingerprints_agree_within_a_strategy_and_verdicts_are_ok() {
     assert_eq!(paths.len(), 39, "distinct reset paths");
     let unknown: Vec<&str> = got.iter().filter(|(_, i)| !i.verdict.is_ok()).map(|(p, _)| p.as_str()).collect();
     assert!(unknown.is_empty(), "{unknown:?}");
-    assert!(got.values().all(|i| i.scheme == IDENTITY_SCHEME));
+    // Every 8061 image is under the 8061's scheme; the one 8065 image of this catalogue (P3M)
+    // under the 8065's.
+    let wrong: Vec<&str> = got.iter().filter(|(p, i)| i.scheme != if p.contains("P3M") { identity::IDENTITY_SCHEME_8065 } else { IDENTITY_SCHEME }).map(|(p, _)| p.as_str()).collect();
+    assert!(wrong.is_empty(), "{wrong:?}");
 }
 
 /// The fingerprint's checksum table against the catalog, which found its checksums with a

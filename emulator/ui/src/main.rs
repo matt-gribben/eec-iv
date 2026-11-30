@@ -19,6 +19,8 @@
 //! GPUI-free and unit-tested.
 
 mod app;
+mod authoring;
+mod authoring_window;
 mod controls;
 #[cfg(test)]
 mod copy_lint;
@@ -27,6 +29,8 @@ mod engine_bay;
 mod scan_tool;
 mod gauge;
 mod glossary;
+mod hex_window;
+mod hexmodel;
 mod instruments;
 mod hsi_inputs;
 mod key_switch;

@@ -46,6 +46,9 @@ pub enum StopReason {
     /// The module has no power (the key is Off or Acc, or VPWR browned out), so a step or an
     /// instruction-bounded run has nothing to execute.
     Unpowered,
+    /// Another stop of the session's debugger (a watchpoint, an interrupt or a step goal set with
+    /// its commands), as it describes itself.
+    Debugger(eec_emu::debug::Stop),
 }
 
 impl fmt::Display for StopReason {
@@ -55,23 +58,13 @@ impl fmt::Display for StopReason {
             StopReason::Illegal { addr, op } => write!(f, "Illegal opcode {op:02X} at {addr}"),
             StopReason::WatchdogReset { at } => write!(f, "Watchdog reset at {at}"),
             StopReason::Unpowered => f.write_str("No power"),
+            StopReason::Debugger(s) => write!(f, "{s}"),
         }
     }
 }
 
-/// Which events stop a run.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct BreakOn {
-    pub breakpoints: bool,
-    pub illegal: bool,
-    pub watchdog: bool,
-}
-
-impl Default for BreakOn {
-    fn default() -> Self {
-        BreakOn { breakpoints: true, illegal: true, watchdog: true }
-    }
-}
+/// Which events stop a run, and the breakpoints: the session's debugger's.
+pub use eec_emu::debug::{BreakOn, Breakpoints};
 
 
 /// How often the decoded STO codes are refreshed while the LSO log is not changing (machine
@@ -168,64 +161,9 @@ pub struct RunOutcome {
     pub stop: Option<StopReason>,
 }
 
-/// Breakpoints as a 64K bitmap per bank: the per-instruction check is a shift and a mask.
-#[derive(Default)]
-pub struct Breakpoints {
-    /// A 64K bitmap per program bank that holds a breakpoint (an 8061 and a one-bank image use
-    /// bank 8, the boot bank, which is the fetch bank there).
-    pub(super) banks: [Option<Box<[u64; 1024]>>; 16],
-    pub(super) count: usize,
-}
-
 /// The bank a one-bank image (every 8061) fetches from.
 pub const BOOT_BANK: u8 = eec_emu::image::BOOT_BANK;
 
-impl Breakpoints {
-    /// A breakpoint at `addr` in `bank`.
-    #[inline]
-    pub fn contains_at(&self, bank: u8, addr: u16) -> bool {
-        self.banks[bank as usize & 15].as_ref().is_some_and(|b| b[(addr >> 6) as usize] & (1 << (addr & 63)) != 0)
-    }
-
-    /// Toggles the breakpoint at `addr` in `bank`; returns whether it is now set.
-    pub fn toggle_at(&mut self, bank: u8, addr: u16) -> bool {
-        let map = self.banks[bank as usize & 15].get_or_insert_with(|| Box::new([0; 1024]));
-        let w = &mut map[(addr >> 6) as usize];
-        *w ^= 1 << (addr & 63);
-        let on = *w & (1 << (addr & 63)) != 0;
-        if on {
-            self.count += 1;
-        } else {
-            self.count -= 1;
-        }
-        on
-    }
-
-    /// A breakpoint at `addr` on a one-bank image.
-    #[cfg(any(test, feature = "shots"))]
-    pub fn contains(&self, addr: u16) -> bool {
-        self.contains_at(BOOT_BANK, addr)
-    }
-
-    /// Toggles the breakpoint at `addr` on a one-bank image.
-    #[cfg(any(test, feature = "shots"))]
-    pub fn toggle(&mut self, addr: u16) -> bool {
-        self.toggle_at(BOOT_BANK, addr)
-    }
-
-    pub fn clear(&mut self) {
-        self.banks = Default::default();
-        self.count = 0;
-    }
-
-    pub fn len(&self) -> usize {
-        self.count
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.count == 0
-    }
-}
 
 /// Peripheral state copied out for one render (peek-only; no side effects).
 #[derive(Clone, Debug, Default)]

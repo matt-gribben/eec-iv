@@ -279,7 +279,7 @@ functions, scalars, flags, RAM variables and relations. It has plain keys, plus:
 | `label` | `"FACT"`, `"INFERENCE"` or `"UNKNOWN"` | Required on every entry. It labels the entry's main claim: that this address holds this thing with this layout. |
 | `src` | string | Required unless `label = "UNKNOWN"`. File and line, listing address, test name or probe. `S-…` tokens must be `[sources]` keys (the `check_sources` rule of `defs.rs`). |
 | `field_labels` | inline table `{ <key> = "<LABEL>", … }` | Optional. Overrides the label for the keys it names (for example `{ y_unit = "INFERENCE" }`). The values must be FACT or INFERENCE: an unknown value is left out of the file, never written as a guess. Every named key must exist in the entry. |
-| `evidence` | array of inline tables | Optional in 4a. Phases 2 and 3 write it. Each element has keys from `kind` (`listing`, `research`, `rom`, `lookup`, `probe`, `static`, `dynamic`, `xdf`, `test`), `src`, `label`, `log` (a command-log path) and `result`. `kind` and `src` are required. |
+| `evidence` | array of inline tables | Optional in 4a. Phases 2 and 3 write it. Each element has keys from `kind` (`listing`, `research`, `rom`, `lookup`, `probe`, `static`, `dynamic`, `xdf`, `test`), `src`, `label`, `log` (a command-log path: absolute, or relative to the ledger's folder, or for an older ledger to the nearest folder above it that has it), `result`, and `expect` (with `log` only: the result replaying the log must give, which `reverify` compares). `kind` and `src` are required. |
 | `conflict` | string | Optional. The entry disagrees with other evidence: say with what. Consumers still use the entry's values. The value is never shown in the UI. |
 | `note` | string | Optional free text, for the session and the file only. |
 
@@ -2904,7 +2904,7 @@ A shared file of another strategy is passed over. A folder that cannot be writte
 
 | Entry | Source |
 |---|---|
-| `[identity] key` | `identity::identify` (scheme 3) |
+| `[identity] key` | `identity::identify` (scheme 3 for 8061 code, 4 for 8065 code since 2026-11-29: `strategy-identity.md` §7.1) |
 | `strategy`, `short_name` | the key's first 8 hex digits (§14.7 rule 3) |
 | `signature = "S.code.sig"` | `CodeSignature::of`, named after `strategy` |
 | `reference` | the one member |

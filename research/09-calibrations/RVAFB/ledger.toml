@@ -6,7 +6,7 @@ schema = "ledger/1"
 # with tools/strategy-catalog/gen.py.
 
 [identity]
-key        = "v3-95ab506bfd6f60bf"
+key        = "v4-97d25a6ea561c7e8"
 strategy   = "RVAFB"
 reference  = "eecanalyzer-ksg2"
 signature  = "code.sig"
@@ -18,7 +18,7 @@ src        = "the eecanalyzer folder name RVAFB, S-EA, and the VID text of its i
 image  = "roms/KSG2.BIN"
 size   = 262144
 sha256 = "8d3bb1e7d08e254b55d75db6252cd6066a803005c5e2dea48f9c45aac6fdd0f5"
-calibration        = "da2126aef6870fe0"
+calibration        = "ebdebe365617243b"
 fingerprint        = "ck@none-reset59bc965b32644514"
 definition_checked = false
 label  = "FACT"

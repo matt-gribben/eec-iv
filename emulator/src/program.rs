@@ -356,6 +356,9 @@ pub struct Program {
     pub roots: Vec<Root>,
     /// An 8065's data bank after start-up (INFERENCE: the sandbox run of the reset path).
     pub data_bank: Option<u8>,
+    /// Jump-table cells that hold the location of reached code (two bytes each, by first byte),
+    /// ascending: the 8061 walk's table cells, or the cells of the 8065 wide walk's tables.
+    pub jump_cells: Vec<Loc>,
     pub blocks: Vec<Block>,
     pub functions: Vec<Function>,
     pub calls: Vec<CallSite>,
@@ -554,6 +557,7 @@ struct Walked {
     tables: Vec<Loc>,
     dispatches: Vec<Dispatch>,
     roots: Vec<Root>,
+    jump_cells: Vec<Loc>,
 }
 
 impl Walked {
@@ -587,6 +591,7 @@ impl Walked {
             tables: map.table_entries.iter().chain(map.table_cells.iter().map(|(_, e)| e)).map(|&a| a as Loc).collect(),
             dispatches: map.table_sites.iter().map(|t| Dispatch { site: t.site as Loc, entries: t.entries.iter().map(|&e| e as Loc).collect() }).collect(),
             roots,
+            jump_cells: map.table_cells.iter().map(|&(c, _)| c as Loc).collect(),
         }
     }
 
@@ -628,6 +633,12 @@ impl Walked {
             tables: w.table_sites.iter().flat_map(|t| t.entries.iter()).map(|&(b, a)| loc_of(Some(b), a)).collect(),
             dispatches: w.table_sites.iter().map(|t| Dispatch { site: loc_of(Some(t.site.0), t.site.1), entries: t.entries.iter().map(|&(b, a)| loc_of(Some(b), a)).collect() }).collect(),
             roots,
+            jump_cells: {
+                let mut c: Vec<Loc> = w.table_sites.iter().flat_map(|t| t.cells.iter().map(move |&a| loc_of(Some(t.base.0), a))).collect();
+                c.sort_unstable();
+                c.dedup();
+                c
+            },
         }
     }
 
@@ -670,7 +681,7 @@ impl Program {
         let data_bank = init.as_ref().and_then(|i| i.data_bank);
         // An 8065's code: the banked walk widened by jump tables (`identity65::walk_wide`), which
         // reaches the code a task table dispatches; the key keeps the narrower walk.
-        let wide = map.banked.as_ref().map(|_| crate::identity65::walk_wide(bus, data_bank.unwrap_or(crate::image::BOOT_BANK)));
+        let wide = map.banked.as_ref().map(|_| crate::identity65::walk_wide(bus, data_bank));
         let w = match &wide {
             Some(w65) => Walked::from_8065(bus, w65),
             None => Walked::from_8061(bus, map),
@@ -1111,8 +1122,8 @@ impl Program {
             no_context: functions.iter().filter(|f| f.context.is_empty()).count(),
             orphan_blocks: blocks.iter().filter(|b| b.functions.is_empty()).count(),
         };
-        let Walked { banked, instrs, locs, roots, .. } = w;
-        Program { banked, instrs, locs, roots, data_bank, blocks, functions, calls, xrefs, by_from, bases, pointers, ram, cal, rom_start, stats }
+        let Walked { banked, instrs, locs, roots, jump_cells, .. } = w;
+        Program { banked, instrs, locs, roots, data_bank, jump_cells, blocks, functions, calls, xrefs, by_from, bases, pointers, ram, cal, rom_start, stats }
     }
 
     /// What the instruction `ins` at `at` reads and writes ([`Operands`]).
@@ -1138,6 +1149,25 @@ impl Program {
             loc_of(Some(ins.rombank.or(self.data_bank).unwrap_or(crate::image::BOOT_BANK)), addr)
         } else {
             addr as Loc
+        }
+    }
+
+    /// The data address `addr` as an operand with no ROMBANK prefix reaches it: unbanked below
+    /// 0x2000 (and always on an 8061), else in the data bank after start-up.
+    pub fn data_at(&self, addr: u16) -> Loc {
+        if self.banked && addr >= BANKED_FROM {
+            loc_of(Some(self.data_bank.unwrap_or(crate::image::BOOT_BANK)), addr)
+        } else {
+            addr as Loc
+        }
+    }
+
+    /// The image's byte at `l` (a bank's ROM on an 8065, the plain space on an 8061).
+    pub fn rom_byte(&self, bus: &Bus, l: Loc) -> u8 {
+        if self.banked && addr_of(l) >= BANKED_FROM {
+            bus.rom65(bank_of(l), addr_of(l))
+        } else {
+            bus.peek8(addr_of(l))
         }
     }
 
@@ -1539,12 +1569,32 @@ struct InitState {
 /// sandbox (the watchdog off, interrupts disabled). `None` if the run stops at an illegal opcode
 /// first.
 fn init_state(bus: &Bus) -> Option<InitState> {
-    let mut cpu = if bus.x65.is_some() {
-        let mut c = Cpu::new(bus.clone());
-        c.bus.periph.watchdog_enabled = false;
-        c.reset();
-        c
-    } else {
+    if bus.x65.is_some() {
+        // An 8065: the identity walk's start-up sandbox, and its rule for the data bank
+        // (`identity65::data_bank_after_start`), so the database and the key's walk agree.
+        let mut cpu = crate::identity65::start_sandbox(bus);
+        // The register file as the code addresses it directly (register bank 0).
+        let regs = |c: &Cpu| {
+            let mut r = [0u16; 0x100];
+            for (a, v) in r.iter_mut().enumerate().step_by(2) {
+                *v = u16::from_le_bytes([c.bus.mem[a], c.bus.mem[a + 1]]);
+            }
+            r
+        };
+        let data = |c: &Cpu| c.bus.x65.as_deref().map(|x| (x.expand, x.bank_select & 0x0F));
+        let mut first = None;
+        if !crate::identity65::run_start(&mut cpu, |c| first = Some((regs(c), data(c)))) {
+            return None;
+        }
+        let (early, early_bank) = first?;
+        let late_bank = data(&cpu);
+        let data_bank = match (early_bank, late_bank) {
+            (Some(e), Some(l)) if e == l && l.0 => Some(l.1),
+            _ => None,
+        };
+        return Some(InitState { early, late: regs(&cpu), data_bank });
+    }
+    let mut cpu = {
         let mut b = bus.clone();
         b.periph = crate::periph::Periph::new();
         for x in b.mem[..bus.rom_start as usize].iter_mut() {
@@ -1557,32 +1607,23 @@ fn init_state(bus: &Bus) -> Option<InitState> {
         c.reset();
         c
     };
-    let banked = cpu.bus.x65.is_some();
-    // The register file as the code addresses it directly (an 8065's register bank 0).
     let regs = |c: &Cpu| {
         let mut r = [0u16; 0x100];
         for (a, v) in r.iter_mut().enumerate().step_by(2) {
-            *v = if banked { u16::from_le_bytes([c.bus.mem[a], c.bus.mem[a + 1]]) } else { c.bus.peek16(a as u16) };
+            *v = c.bus.peek16(a as u16);
         }
         r
     };
-    let data = |c: &Cpu| c.bus.x65.as_deref().map(|x| x.bank_for(crate::bus65::Space::Data));
     let mut first = None;
     for n in 0..INIT_STEPS {
         if n == INIT_CHECK {
-            first = Some((regs(&cpu), data(&cpu)));
-        }
-        if banked {
-            // Interrupts stay disabled, as in the identity walk's sandbox.
-            cpu.f.i = false;
+            first = Some(regs(&cpu));
         }
         if let Event::Illegal { .. } = cpu.step() {
             return None;
         }
     }
-    let (early, early_bank) = first?;
-    let late_bank = data(&cpu);
-    Some(InitState { early, late: regs(&cpu), data_bank: if early_bank == late_bank { late_bank } else { None } })
+    Some(InitState { early: first?, late: regs(&cpu), data_bank: None })
 }
 
 #[cfg(test)]

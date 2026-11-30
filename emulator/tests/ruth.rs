@@ -81,7 +81,7 @@ fn ruth_profile_reads_its_supply_and_its_spark_stage() {
     if common::required("ATAFF/roms/RUTH.bin").is_none() {
         return;
     }
-    let held = common::library().by_key("v3-f0e22827c84a6637".parse().unwrap()).expect("RUTH's ledger");
+    let held = common::library().by_key("v4-66746242c7de2640".parse().unwrap()).expect("RUTH's ledger");
     let e = held.profile.engine.as_ref().expect("RUTH's engine profile");
     assert_eq!(e.ad.vpwr, Some(eec_emu::ledger::AnalogIn::Ext(8)));
     assert!(e.ignition.saw_restart);

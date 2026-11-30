@@ -27,7 +27,7 @@ use crate::bus65::WordDirectA0;
 use crate::cpu::Cpu;
 use crate::defs::{unit_si, Axes, Label, Ledger, LedgerCurve, Problem, Refusal};
 use crate::engine::IoMap;
-use crate::identity::{self, CodeDiff, CodeMap, CodeSignature, Identity, StrategyKey, IDENTITY_SCHEME};
+use crate::identity::{self, CodeDiff, CodeMap, CodeSignature, Identity, StrategyKey, IDENTITY_SCHEME, IDENTITY_SCHEME_8065};
 use crate::session;
 use crate::tables::{Axis, Definition, FuncDef, Group, TableDef, Width, RELATED_SIMILARITY};
 use crate::toml::{parse_toml, Table, Value};
@@ -132,7 +132,7 @@ pub const CONSUMERS: &[(Capability, &[&str])] = &[
     (Capability::Bench, &["session plant bench", "ui Vehicle: Bench", "ui bench plant", "eec-run --koeo"]),
     (
         Capability::Engine,
-        &["session plant engine", "session plant_files", "session set_pip_rpm default", "EngineSim::for_ledger", "ui Vehicle: Engine", "ui Start", "ui routine Run", "ui PIP pulses per revolution", "ui tachometer red zone", "ui Dashboard duty bar name", "ui Vehicle readouts", "ui Engine bay"],
+        &["session plant engine", "session plant_files", "session set_pip_rpm default", "EngineSim::for_ledger", "ui Vehicle: Engine", "ui Start", "ui routine Run", "ui PIP pulses per revolution", "ui tachometer red zone", "ui Dashboard duty bar name", "ui Vehicle readouts", "ui Engine bay", "session census wiring", "session census on the engine"],
     ),
     (Capability::Phase, &["PhaseProfile::from_ledger", "session phase", "RoutineHost::phase", "ui phase strip"]),
     (
@@ -3925,7 +3925,8 @@ impl Registry {
 const META_KEYS: [&str; 6] = ["label", "src", "field_labels", "evidence", "conflict", "note"];
 const FIELD_KEYS: [&str; 6] = ["v", "unit", "label", "src", "note", "conflict"];
 const EVIDENCE_KINDS: [&str; 9] = ["listing", "research", "rom", "lookup", "probe", "static", "dynamic", "xdf", "test"];
-const TOP_SECTIONS: [&str; 26] = [
+/// The top-level sections a ledger may have, in the order a ledger writes them.
+pub const TOP_SECTIONS: [&str; 26] = [
     "schema", "identity", "members", "sources", "application", "features", "catalogue", "axis", "table", "function", "scalar", "flag", "ram", "relation", "signals", "profile", "readings", "self_test", "bench",
     "plant", "phase", "dcl", "machine", "scan", "codes", "connector",
 ];
@@ -4490,7 +4491,7 @@ impl<'t> Walker<'t> {
                             self.add(&p, l, "evidence is an array of inline tables");
                             continue;
                         };
-                        self.keys(&p, et, &["kind", "src", "label", "log", "result"], false);
+                        self.keys(&p, et, &["kind", "src", "label", "log", "result", "expect"], false);
                         match self.str_(&p, et, l, "kind", true) {
                             Some(k) if !EVIDENCE_KINDS.contains(&k.as_str()) => self.add(format!("{p}.kind"), l, format!("evidence kind is one of {}", EVIDENCE_KINDS.join(", "))),
                             _ => {}
@@ -4501,6 +4502,9 @@ impl<'t> Walker<'t> {
                         }
                         self.str_(&p, et, l, "log", false);
                         self.str_(&p, et, l, "result", false);
+                        if self.str_(&p, et, l, "expect", false).is_some() && et.get("log").is_none() {
+                            self.add(format!("{p}.expect"), l, "expect is the result of replaying log, so it needs a log");
+                        }
                     }
                 }
                 v => self.add(format!("{path}.evidence"), l, format!("expected an array, found {}", v.kind())),
@@ -5232,7 +5236,7 @@ impl<'t> Walker<'t> {
                 }
                 None => {
                     match x.parse::<StrategyKey>() {
-                        Ok(k) if k.scheme != IDENTITY_SCHEME => self.add("identity.extends", xline, format!("key is scheme {}; this build computes scheme {IDENTITY_SCHEME}; regenerate", k.scheme)),
+                        Ok(k) if !identity::is_current_scheme(k.scheme) => self.add("identity.extends", xline, format!("key is scheme {}; this build computes schemes {IDENTITY_SCHEME} (8061) and {IDENTITY_SCHEME_8065} (8065); regenerate", k.scheme)),
                         Ok(_) => {}
                         Err(_) => self.add("identity.extends", xline, format!("extends names a strategy key (v{IDENTITY_SCHEME}-<16 hex digits>) or an EEC-V group id (eecv-<strategy>), not {x:?}")),
                     }
@@ -5291,8 +5295,8 @@ impl<'t> Walker<'t> {
         let key_line = line_of(it, "key").unwrap_or(iline);
         let key = match key_s.as_deref().map(str::parse::<StrategyKey>) {
             Some(Ok(k)) => {
-                if k.scheme != IDENTITY_SCHEME {
-                    self.add("identity.key", key_line, format!("key is scheme {}; this build computes scheme {IDENTITY_SCHEME}; regenerate", k.scheme));
+                if !identity::is_current_scheme(k.scheme) {
+                    self.add("identity.key", key_line, format!("key is scheme {}; this build computes schemes {IDENTITY_SCHEME} (8061) and {IDENTITY_SCHEME_8065} (8065); regenerate", k.scheme));
                 }
                 Some(k)
             }

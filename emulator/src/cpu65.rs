@@ -349,6 +349,9 @@ impl Cpu {
             }
         }
         let ins = self.decode_in_bank(fb, self.pc);
+        if self.bus.tap.is_some() {
+            self.bus.set_tap_pc(fb, ins.addr);
+        }
         let mut apply_mb = self.r65.pending_mb.take();
         if ins.alt {
             // ALT is its own instruction to the hardware, so a pending PSW.MB update lands before
@@ -650,6 +653,10 @@ impl Cpu {
         let fb = self.fetch_bank();
         let va = 0x2010 + 2 * p as u16;
         let vector = self.bus.rom65(fb, va) as u16 | (self.bus.rom65(fb, va + 1) as u16) << 8;
+        // The debugger names the writer of the pushed PC by the vector's cell.
+        if self.bus.tap.is_some() {
+            self.bus.set_tap_pc(fb, va);
+        }
         self.push65(self.pc, false);
         let x = self.bus.x65.as_deref_mut().expect("8065");
         x.irq.enter(p);

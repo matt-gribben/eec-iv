@@ -30,7 +30,7 @@ mod key;
 mod routine_runs;
 mod run_loop;
 
-actions!(eec_ui, [RunPause, StepOnce, ResetMachine, KeyCycle, OpenRom, OpenInstruments, ToggleBreakpoint, Quit]);
+actions!(eec_ui, [RunPause, StepOnce, StepOver, StepOut, ResetMachine, KeyCycle, OpenRom, OpenInstruments, OpenHex, OpenAuthoring, ToggleBreakpoint, Quit]);
 // The ignition key: its positions, a step either way, the starter held while C is down, and a
 // crank until the engine runs (the Run menu's, which cannot be held).
 actions!(eec_ui, [KeyOff, KeyAcc, KeyOn, KeyNext, KeyPrev, StarterPress, CrankHold]);
@@ -38,7 +38,7 @@ actions!(eec_ui, [KeyOff, KeyAcc, KeyOn, KeyNext, KeyPrev, StarterPress, CrankHo
 actions!(eec_ui, [ListPrev, ListNext, ListFirst, ListLast]);
 // The menu bar's commands (`menus.rs`).
 actions!(eec_ui, [
-    CloseWindow, Minimize, Zoom, SpeedX1, SpeedX10, SpeedMax, BreakOnBreakpoints, BreakOnIllegal, BreakOnWatchdog, ToggleTrace,
+    CloseWindow, Minimize, Zoom, SpeedX1, SpeedX10, SpeedMax, BreakOnBreakpoints, BreakOnWatchpoints, BreakOnIllegal, BreakOnWatchdog, ToggleTrace,
     ShowMemory, ShowHsoLog, ShowTrace, ShowVehicle, ShowRoutines, ShowState, ShowInputs, ShowCodes, GoToAddress, ThemeModern,
     ThemeRetro, UnitsImperial, UnitsMetric, UnitsUk, Blur,
 ]);
@@ -64,10 +64,17 @@ pub fn key_bindings() -> Vec<KeyBinding> {
         KeyBinding::new("f10", StepOnce, Some("EecUi && !Input")),
         KeyBinding::new("s", StepOnce, Some("EecUi && !Input")),
         KeyBinding::new("f10", StepOnce, Some("EecUi && !Input")),
+        KeyBinding::new("shift-f10", StepOver, Some("EecUi && !Input")),
+        KeyBinding::new("o", StepOver, Some("EecUi && !Input")),
+        KeyBinding::new("shift-f10", StepOver, Some("EecUi && !Input")),
+        KeyBinding::new("shift-f11", StepOut, Some("EecUi && !Input")),
+        KeyBinding::new("u", StepOut, Some("EecUi && !Input")),
+        KeyBinding::new("shift-f11", StepOut, Some("EecUi && !Input")),
         KeyBinding::new("cmd-r", ResetMachine, Some("EecUi")),
         KeyBinding::new("cmd-k", KeyCycle, Some("EecUi")),
         KeyBinding::new("cmd-o", OpenRom, Some("EecUi")),
         KeyBinding::new("cmd-i", OpenInstruments, Some("EecUi")),
+        KeyBinding::new("cmd-shift-h", OpenHex, Some("EecUi")),
         KeyBinding::new("f9", ToggleBreakpoint, Some("EecUi && !Input")),
         KeyBinding::new("[", KeyPrev, Some("EecUi && !Input")),
         KeyBinding::new("]", KeyNext, Some("EecUi && !Input")),
@@ -151,6 +158,8 @@ pub fn forward_app_actions(el: Stateful<Div>, app: &WeakEntity<EecApp>) -> State
     })
     .on_action(on::<RunPause>(app, |a, _| a.toggle_run()))
         .on_action(on::<StepOnce>(app, |a, _| a.step_once()))
+        .on_action(on::<StepOver>(app, |a, _| a.step_goal(false)))
+        .on_action(on::<StepOut>(app, |a, _| a.step_goal(true)))
         .on_action(on::<ResetMachine>(app, |a, _| a.reset()))
         .on_action(on::<KeyCycle>(app, |a, _| a.key_cycle()))
         .on_action(on::<KeyOff>(app, |a, _| a.set_key(KeyPosition::Off)))
@@ -171,9 +180,10 @@ pub fn forward_app_actions(el: Stateful<Div>, app: &WeakEntity<EecApp>) -> State
         .on_action(on::<SpeedX1>(app, |a, _| a.set_speed(Speed::X1)))
         .on_action(on::<SpeedX10>(app, |a, _| a.set_speed(Speed::X10)))
         .on_action(on::<SpeedMax>(app, |a, _| a.set_speed(Speed::Max)))
-        .on_action(on::<BreakOnBreakpoints>(app, |a, _| a.machine.break_on.breakpoints ^= true))
-        .on_action(on::<BreakOnIllegal>(app, |a, _| a.machine.break_on.illegal ^= true))
-        .on_action(on::<BreakOnWatchdog>(app, |a, _| a.machine.break_on.watchdog ^= true))
+        .on_action(on::<BreakOnBreakpoints>(app, |a, _| a.machine.break_on_mut().breakpoints ^= true))
+        .on_action(on::<BreakOnWatchpoints>(app, |a, _| a.machine.break_on_mut().watchpoints ^= true))
+        .on_action(on::<BreakOnIllegal>(app, |a, _| a.machine.break_on_mut().illegal ^= true))
+        .on_action(on::<BreakOnWatchdog>(app, |a, _| a.machine.break_on_mut().watchdog ^= true))
         .on_action(on::<ToggleTrace>(app, |a, _| a.machine.trace_on ^= true))
         .on_action(on::<ThemeModern>(app, |a, cx| a.set_theme(theme::ThemeKind::Modern, cx)))
         .on_action(on::<ThemeRetro>(app, |a, cx| a.set_theme(theme::ThemeKind::Retro, cx)))
@@ -326,7 +336,7 @@ pub fn run_chip(has_rom: bool, run: RunState) -> (String, Option<theme::Role>) {
         RunState::Stopped(r) => {
             let role = match r {
                 StopReason::Breakpoint(_) | StopReason::Illegal { .. } => theme::Role::Error,
-                StopReason::WatchdogReset { .. } | StopReason::Unpowered => theme::Role::Warn,
+                StopReason::WatchdogReset { .. } | StopReason::Unpowered | StopReason::Debugger(_) => theme::Role::Warn,
             };
             (format!("Stopped  {r}"), Some(role))
         }
@@ -477,6 +487,13 @@ pub struct EecApp {
     pub(crate) routine_reveal: bool,
     /// The Instruments window, while open.
     instruments: Option<AnyWindowHandle>,
+    /// The Hex window, while open.
+    pub(crate) hex: Option<AnyWindowHandle>,
+    /// What the Hex window selects and scrolls to when it next draws (another window's "Show in
+    /// Hex").
+    pub(crate) hex_reveal: Option<(eec_emu::program::Loc, eec_emu::program::Loc)>,
+    /// The Authoring window, while open.
+    pub(crate) authoring: Option<AnyWindowHandle>,
     /// Watchdog resets already reported, to toast new ones while "break on watchdog" is off.
     seen_wd_resets: u64,
     /// When the last watchdog toast went up (toasts are rate-limited to [`WD_TOAST_EVERY`]).
@@ -673,6 +690,9 @@ impl EecApp {
             routine_list_scroll: ScrollHandle::new(),
             routine_reveal: false,
             instruments: None,
+            hex: None,
+            hex_reveal: None,
+            authoring: None,
             seen_wd_resets: 0,
             last_wd_toast: None,
             identity_open: false,
@@ -697,6 +717,12 @@ impl EecApp {
             for w in list.split(',').map(str::trim) {
                 if w == "instruments" {
                     app.open_instruments(cx);
+                }
+                if w == "hex" {
+                    app.open_hex(cx);
+                }
+                if w == "authoring" {
+                    app.open_authoring(cx);
                 }
             }
         }
@@ -917,6 +943,8 @@ impl Render for EecApp {
         let root = div().id("root").key_context("EecUi").track_focus(&self.focus);
         forward_app_actions(root, &cx.entity().downgrade())
             .on_action(cx.listener(|this, _: &OpenInstruments, _, cx| this.open_instruments(cx)))
+            .on_action(cx.listener(|this, _: &OpenHex, _, cx| this.open_hex(cx)))
+            .on_action(cx.listener(|this, _: &OpenAuthoring, _, cx| this.open_authoring(cx)))
             .on_action(cx.listener(|this, _: &ToggleBreakpoint, _, cx| {
                 this.toggle_breakpoint();
                 cx.notify();

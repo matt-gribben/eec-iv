@@ -56,8 +56,9 @@ cat_row = {r[1]: i for i, r in enumerate(cat)}
 
 by_key = collections.OrderedDict()
 for p, scheme, strat, *_ in gold:
-    assert scheme == "3"
-    by_key.setdefault("v3-" + strat, []).append(p)
+    # Scheme 3 is the 8061's; 4 the 8065's (P3M is 8065 code in the EEC-IV catalogue).
+    assert scheme in ("3", "4"), scheme
+    by_key.setdefault(f"v{scheme}-" + strat, []).append(p)
 assert len(gold) == 115, len(gold)
 assert len(by_key) == 55, len(by_key)
 eecv_paths = [r[1] for r in cat if r[0] == "eec-v"]
@@ -184,8 +185,9 @@ for f in FIELDS:
         COLS += [f, f + "_label"]
 COLS.append("sources")
 
-HEADER = """# Strategy catalogue: one row per public strategy. EEC-IV rows are keyed by identity scheme 3 (v3-...);
-# EEC-V rows by the key of the group's ledger (the 8065 walk by banks, EEC-V V3b); a group whose
+HEADER = """# Strategy catalogue: one row per public strategy. EEC-IV rows are keyed by identity scheme 3 (v3-...),
+# 8065 code by scheme 4 (v4-...: P3M among the EEC-IV images, and the EEC-V rows, each the key of the
+# group's ledger: the 8065 walk by banks, EEC-V V3b, its call sandbox as after start-up); a group whose
 # members give several keys has one ledger per key, and the row lists every member image.
 # Generated together with strategy-catalog.md by tools/strategy-catalog/gen.py from the strategy ledgers
 # (research/09-calibrations/<NAME>/ledger.toml; edit those, then run:
@@ -195,7 +197,7 @@ HEADER = """# Strategy catalogue: one row per public strategy. EEC-IV rows are k
 # (reasoned, a search summary, or general knowledge), UNKNOWN (searched, not found) or CONFLICT (sources
 # disagree; the cell gives each side as 'A [src] | B [src]'). Multi-valued cells use '; '.
 # Columns:
-#   key               v3-<16 hex> (EEC-IV: emulator/tests/data/identity-golden.tsv; EEC-V: the group's ledger)
+#   key               v3-<16 hex> or, for 8065 code, v4-<16 hex> (EEC-IV: emulator/tests/data/identity-golden.tsv; EEC-V: the group's ledger)
 #   family            EEC-IV or EEC-V
 #   strategy_name     Ford strategy name (e.g. GUFB, CDAN4)
 #   catch_codes       catch (box) codes of the images, normally the file stem
@@ -374,7 +376,7 @@ w("10. [Sources](#sources)")
 w("")
 w("## Summary counts")
 w("")
-w(f"- **Rows:** {len(rows)}. {len(EEC4)} EEC-IV strategies (scheme-3 keys covering {sum(len(r['images']) for r in EEC4)} images) and {len(EEC5)} EEC-V groups (covering {sum(len(r['images']) for r in EEC5)} images, with {len(EEC5) + sum(len(r.get('split_keys', [])) for r in EEC5)} keys).")
+w(f"- **Rows:** {len(rows)}. {len(EEC4)} EEC-IV strategies (scheme-3 keys, scheme 4 for P3M, covering {sum(len(r['images']) for r in EEC4)} images) and {len(EEC5)} EEC-V groups (covering {sum(len(r['images']) for r in EEC5)} images, with {len(EEC5) + sum(len(r.get('split_keys', [])) for r in EEC5)} keys).")
 w("- **Vehicle known, by the label of the vehicle column:**")
 w("")
 w("  | Label | EEC-IV | EEC-V | All |")
@@ -388,8 +390,8 @@ w("")
 w("## How it was built")
 w("")
 w("- **Rows.**")
-w(f"  - EEC-IV: one row per identity scheme 3 key in {link('emulator/tests/data/identity-golden.tsv', 'identity-golden.tsv')} (115 images, 55 keys). The key and image list come from that file; the checksum column comes from {link('research/09-calibrations/roms/public/catalog.tsv', 'catalog.tsv')}.")
-w(f"  - EEC-V: since EEC-V V3b 8065 code has a scheme-3 key (the walk by banks, {link('research/09-calibrations/strategy-identity.md', 'strategy-identity.md')} §7), and since V3c each group is a ledger with that key; CDAN4's members give 9 keys and CCAQA's 2, so those groups have one ledger per key (the others in `<GROUP>-<key8>` folders, each listed in the group's `MOVED.tsv`), joined here in one row per group. The 52 EEC-V images are grouped as the EEC-V census groups them: the census walk counts in {link('emulator/docs/plans/evidence/eec-v/scan-all.txt', 'scan-all.txt')}, the bank hashes in {link('emulator/docs/plans/evidence/eec-v/survey.txt', 'survey.txt')}, and the VID text in each image. The 39 images of 2026-11-20 give 8 groups: the eecanalyzer and dantob folders, with two splits the ROM shows. 22VA_NGICA2Z has its own code banks and VID name, and the two mercury64 'RZASA' files differ in every bank and name different strategies in their VID. The 12 images catalogued on 2026-11-23 (from pcmhacking, and RUTH from eecforum) add 4 members to NGIC9 and NGICA and 6 groups: ATAFF, CVAF1, JCOL (a tuner's patched CVAF1, its own group because its code banks differ), MPAL6, N9XJ6 and N9XL1. The 12ND image (roms/public/unknown-layout) has no code banks, so the census cannot place it; it is a note under NGIC9. The PYAF2 image added 2026-11-25 (EFIDynoTuning forum, a 2002 Explorer Sport Trac 4.0 SOHC) is a group of one by its bank hashes; it is not in the census yet.")
+w(f"  - EEC-IV: one row per identity key (scheme 3; scheme 4 for P3M, which is 8065 code) in {link('emulator/tests/data/identity-golden.tsv', 'identity-golden.tsv')} (115 images, 55 keys). The key and image list come from that file; the checksum column comes from {link('research/09-calibrations/roms/public/catalog.tsv', 'catalog.tsv')}.")
+w(f"  - EEC-V: since EEC-V V3b 8065 code has its own key (the walk by banks; scheme 4 since 2026-11-29, when its call sandbox began to run as the module does after start-up; {link('research/09-calibrations/strategy-identity.md', 'strategy-identity.md')} §7), and since V3c each group is a ledger with that key; CDAN4's members give 9 keys and CCAQA's 2, so those groups have one ledger per key (the others in `<GROUP>-<key8>` folders, each listed in the group's `MOVED.tsv`), joined here in one row per group. The 52 EEC-V images are grouped as the EEC-V census groups them: the census walk counts in {link('emulator/docs/plans/evidence/eec-v/scan-all.txt', 'scan-all.txt')}, the bank hashes in {link('emulator/docs/plans/evidence/eec-v/survey.txt', 'survey.txt')}, and the VID text in each image. The 39 images of 2026-11-20 give 8 groups: the eecanalyzer and dantob folders, with two splits the ROM shows. 22VA_NGICA2Z has its own code banks and VID name, and the two mercury64 'RZASA' files differ in every bank and name different strategies in their VID. The 12 images catalogued on 2026-11-23 (from pcmhacking, and RUTH from eecforum) add 4 members to NGIC9 and NGICA and 6 groups: ATAFF, CVAF1, JCOL (a tuner's patched CVAF1, its own group because its code banks differ), MPAL6, N9XJ6 and N9XL1. The 12ND image (roms/public/unknown-layout) has no code banks, so the census cannot place it; it is a note under NGIC9. The PYAF2 image added 2026-11-25 (EFIDynoTuning forum, a 2002 Explorer Sport Trac 4.0 SOHC) is a group of one by its bank hashes; it is not in the census yet.")
 w("- **Inputs.** Three surveys of 2026-11-20, merged here:")
 w("  - the repo and the ROMs (existing research files plus new ROM runs, [SCAN]);")
 w("  - the web for EEC-IV (Moates, CoreTuning, xanthefin, OpenEEC, passionford, Falcon lists);")

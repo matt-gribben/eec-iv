@@ -127,7 +127,7 @@ fn refusals_name_the_line_and_field() {
         (edit(t, "inj8     = ", "inj9     = "), "signals", "no gaps", "[signals]"),
         // Schema, folder, key scheme, reserved names.
         (edit(t, "schema = \"ledger/1\"", "schema = \"ledger/2\""), "schema", "schema is \"ledger/1\"", "ledger/2"),
-        (edit(t, "key        = \"v3-", "key        = \"v2-"), "identity.key", "key is scheme 2; this build computes scheme 3; regenerate", "key        = \"v2-"),
+        (edit(t, "key        = \"v3-", "key        = \"v2-"), "identity.key", "key is scheme 2; this build computes schemes 3 (8061) and 4 (8065); regenerate", "key        = \"v2-"),
         (format!("{t}\n[machine]\nbank_map = {{ v = [8, 9], label = \"FACT\", src = \"x\" }}\n"), "machine.bank_map", "belongs to its file", "bank_map"),
         (edit(t, "\"engine\", \"phase\"]", "\"engine\", \"phase\", \"checksum\"]"), "capability.checksum", "is reserved (workbench phase 5)", "capabilities = "),
         // Signal wiring (faults plan §2.3): analogue inputs only, a level needs the class, counts

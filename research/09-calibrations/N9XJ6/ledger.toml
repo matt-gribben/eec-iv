@@ -6,7 +6,7 @@ schema = "ledger/1"
 # regenerate the catalogue with tools/strategy-catalog/gen.py.
 
 [identity]
-key        = "v3-76ae39429127a901"
+key        = "v4-76ae39429127a901"
 strategy   = "N9XJ6"
 reference  = "pcmhacking-wadc-updated-to-wade-n9xj6d7"
 aliases    = ["eecv-N9XJ6"]

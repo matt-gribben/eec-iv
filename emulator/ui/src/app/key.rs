@@ -89,6 +89,77 @@ impl EecApp {
         }
     }
 
+    /// Opens the Hex window (the image as hex by region, with the inspector, watchpoints, the
+    /// ledger tree, bookmarks, data and find), or brings it to the front.
+    pub(crate) fn open_hex(&mut self, cx: &mut Context<Self>) {
+        if !self.machine.has_rom() {
+            return;
+        }
+        if let Some(h) = self.hex
+            && h.update(cx, |_, window, _| window.activate_window()).is_ok()
+        {
+            return;
+        }
+        let app = cx.entity().downgrade();
+        cx.defer(move |cx: &mut App| {
+            let options = WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size(px(1180.), px(760.)), cx))),
+                window_min_size: Some(size(px(860.), px(520.))),
+                titlebar: Some(TitlebarOptions { title: Some("Hex".into()), ..Default::default() }),
+                ..Default::default()
+            };
+            let weak = app.clone();
+            let opened = gpui_kit::open_window(options, cx, move |window, cx| cx.new(|cx| crate::hex_window::HexWindow::new(weak, window, cx)));
+            let _ = app.update(cx, |this, cx| {
+                match opened {
+                    Ok((h, _)) => this.hex = Some(h),
+                    Err(e) => this.set_banner(BannerKind::Error, format!("Can't open Hex: {e}")),
+                }
+                cx.notify();
+            });
+        });
+    }
+
+    /// Opens the Authoring window (the census board and the draft of the strategy's ledger file),
+    /// or brings it to the front.
+    pub(crate) fn open_authoring(&mut self, cx: &mut Context<Self>) {
+        if !self.machine.has_rom() {
+            return;
+        }
+        if let Some(h) = self.authoring
+            && h.update(cx, |_, window, _| window.activate_window()).is_ok()
+        {
+            return;
+        }
+        let app = cx.entity().downgrade();
+        cx.defer(move |cx: &mut App| {
+            let options = WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size(px(1240.), px(800.)), cx))),
+                window_min_size: Some(size(px(980.), px(520.))),
+                titlebar: Some(TitlebarOptions { title: Some("Authoring".into()), ..Default::default() }),
+                ..Default::default()
+            };
+            let weak = app.clone();
+            let opened = gpui_kit::open_window(options, cx, move |window, cx| cx.new(|cx| crate::authoring_window::AuthoringWindow::new(weak, window, cx)));
+            let _ = app.update(cx, |this, cx| {
+                match opened {
+                    Ok((h, _)) => this.authoring = Some(h),
+                    Err(e) => this.set_banner(BannerKind::Error, format!("Can't open Authoring: {e}")),
+                }
+                cx.notify();
+            });
+        });
+    }
+
+    /// Shows `lo..=hi` in the Hex window, opening it first when it is closed.
+    pub(crate) fn show_in_hex(&mut self, lo: eec_emu::program::Loc, hi: eec_emu::program::Loc, cx: &mut Context<Self>) {
+        self.hex_reveal = Some((lo, hi));
+        self.open_hex(cx);
+        if let Some(h) = self.hex {
+            let _ = h.update(cx, |_, window, _| window.refresh());
+        }
+    }
+
     /// Opens the Instruments window (dashboard, tables, curves), or brings it to the front.
     pub(crate) fn open_instruments(&mut self, cx: &mut Context<Self>) {
         // Cmd-I does nothing while Instruments is disabled.

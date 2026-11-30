@@ -448,10 +448,11 @@ pub trait StepHook {
     /// Just before an instruction executes (after the table cursor has seen it).
     #[inline]
     fn exec(&mut self, _cpu: &Cpu) {}
-    /// After an instruction, with what it did (`pc`: where it started). True stops the run once
-    /// the slot's power edge is handled.
+    /// After an instruction, with what it did (`pc`: where it started) and the machine after it
+    /// (the debugger collects its watch hits there). True stops the run once the slot's power
+    /// edge is handled.
     #[inline]
-    fn event(&mut self, _event: &Event, _pc: u16) -> bool {
+    fn event(&mut self, _cpu: &mut Cpu, _event: &Event, _pc: u16) -> bool {
         false
     }
     /// The module powered up inside the run (its housekeeping is done: [`after_power`], then
@@ -534,7 +535,7 @@ impl Runtime {
                     since_harvest = 0;
                     harvest(st, sto_line);
                 }
-                stop = hook.event(&event, pc);
+                stop = hook.event(&mut st.cpu, &event, pc);
             }
             match slot.edge {
                 Some(PowerEdge::On) => {

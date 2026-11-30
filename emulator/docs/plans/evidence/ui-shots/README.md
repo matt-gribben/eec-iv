@@ -288,6 +288,25 @@ EEC_SHOTS_EDIS_ROM=$EDIS_ROM EEC_SHOTS_DIFFERS_ROM=$DIFFERS_ROM EEC_SHOTS_DEF_RO
 | 150 | 149 with the mouse on the MAP dial: its definition ("Manifold absolute pressure", the ECU's own reading). Owed to the macOS harness (the Linux script's hover shows no tooltip in Instruments) |
 | 151 | 21 as the 3-D surface (Grid / 3D, the default view): the open-loop fuel table in AFR, its breakpoints on the floor, the value as height, the axis names on the plot (Perload, ECT (°F), Open-loop fuel (AFR)), the live lookup marked on the surface; taken after 21, the shots after it see the grid again |
 | 151 | 144, then Instruments, Dashboard, the mouse on the MAP dial: A9L maps no MAP reading, so the dial (the 0-35 inHg naturally aspirated scale) and the "Boost solenoid" bar are drawn dimmed with `--`, the tooltip "No such reading in this strategy". On Linux (A9L at idle): both dimmed with `--` as described. Owed to the macOS harness |
+| 152 | The Hex window (View > Hex, HX1) on A9L at its open: one segment, 0x2000 (the reset vector) selected and scrolled into view, bytes coloured by region, the overview strip, the footer `2000 (1 byte)  code`; the Inspector tab (at, u8, s8, binary, u16, s16, hex, instruction `nop`) and the Watchpoints section (Write, Change, Read, Access; Watch selection; No watchpoints). Owed to the macOS harness. On Linux (`shoot-linux.sh`, `EEC_UI_OPEN=hex`, 2026-11-29): as described, both themes |
+| 153 | 152, Definition tab, a click on "Base part-throttle spark": the tree (tables, curves, scalars, flags, RAM with live values) and spark_base selected; the hex rows fitted to its 10 columns from 0x9574 (checked: each table row one hex row), footer `9574 - 95C3 (0x50 \| 80 bytes)  table.spark_base row 7 col 9`. On Linux: as described |
+| 154 | 153 with the decoded column on Units: the table's cells in degrees (0x70 → 28) beside its rows, other bytes as dots. On Linux: as described |
+| 155 | 153, Bookmarks tab, Add bookmark: the selection kept as "Base part-throttle spark" with its range, saved in the strategy's notes. On Linux: the bookmark listed, its notes file written to the run's ledger folder copy |
+| 156 | 153, Data tab, Count reads on, 6 s of the running module: Checksum (Range 2000-9FFF, table 786A; Sum 0000, holds), the selection's word and byte sums, SHA-256, strategy and calibration ids; Read (692 bytes, 144 in entries); Read, not defined (2020, 2022-2031, 225F-2283, ... with their reads); the plot over the range (classes band, entropy bars, reads band) and the histogram. On Linux (KOEO, no plant): as described |
+| 157 | Find tab, Code, `ad3w *,Rf6,4e`: 1 found, 6350 `ad3w R30,Rf6,4e`. On Linux: as described |
+| 158 | Data tab's first undefined read (2020) clicked, Inspector, Read, Watch selection: the watchpoint `2020 read` listed (reads 4271) |
+| 159 | The main window after 158: the run stopped, the run chip `Stopped  Read of 2020 at 84F9`, the disassembly at 84F9 `ldb R1a,[R0+2020]`; the toolbar's Over and Out beside Step. On Linux: as described |
+| 160 | RUTH (8065) in the Hex window at its open: the bank selector (0000-1FFF, Bank 0, Bank 1, Bank 8, Bank 9) on Bank 8, addresses printed `8:2000`. On Linux: as described, both themes |
+| 161 | 160, Bank 1, Definition, the first table (sol_pattern_a, 1:2102, 6x8): the rows fitted to its 6 columns. On Linux: as described |
+| 162 | 161, Data, Count reads, 8 s: Checksum (Range 8:2000-FFFF, 1:2000-9FFF, ... by the code's sum loops; 0000, holds); bank 1's reads and its read-not-defined runs. On Linux (KOEO): as described |
+| 163 | Find, Code, `ad2w *84b2`: 1 found, 8:24F1 `ad2w R34,84b2` (the background task table's index); clicked, Bank 8 selected and the instruction's bytes shown. On Linux: as described |
+| 164 | Bank 1, Data, the first undefined read clicked, Inspector, Read, Watch selection: `1:2069 read`; the main window's run chip `Stopped  Read of 1:2069 at 8:3B5C`. On Linux: as described |
+| 165 | The Authoring window (View > Authoring, LW2) on A9L running (the app's `--run`), the third row (Curve 0x8CDE) clicked: the board of the 15 lookups the run has read, each with its entry (`function.rpm_scale`) and layout, `15 of 15 named, 0 changed, 0 to fix`; the define panel with the entry's keys as the definition file has them (addr `"0x8CDE"`, name, group, width, scales, `reference`, label `"FACT"`, src) and Show in Hex; Changes: No changes. The file is GUFB's `ledger.toml` (the ROM's own extends ledger names it). Owed to the macOS harness. On Linux (`shoot-linux.sh`, `EEC_UI_OPEN=authoring`, 2026-11-29): as described, both themes |
+| 166 | 165, Show in Hex: the Hex window opens with 0x8CDE selected and centred, the rows fitted to the curve's word pairs (4 bytes), the footer `8CDE (1 byte)  function.rpm_scale point 0 x`. On Linux: as described |
+| 167 | 165, Run census (bench), then the first row clicked: the six calls no run reached first (`Table at 0x49E2 ... Curve at 0x6381`, Not reached, the panel: "The call's table is chosen at run time"), then the read lookups with their conditions (`koeo crank idle part wot decel cold`), `113 of 113 named`, footer `Census: 113 of 113 named`. On Linux: as described, both themes |
+| 168 | RUTH (8065) in the Authoring window, running, the third row clicked: banked rows (`Curve 1:0x2162`, `function.f_2162`), `172 of 172 named`, Engine checked and dimmed (an 8065 runs only the engine conditions), the panel's addr `"1:0x2162"`. On Linux: as described, both themes |
+| 169 | 168, Run census: the calls no run reached with their banked call sites (`Table at 0:0x9C52`, `Table at 8:0x635E`, `Table at 9:0x37BC`), `357 of 357 named`. On Linux (about 4 minutes on the software renderer): as described, both themes |
+| 170 | 168, Show in Hex: the Hex window on Bank 1 with 1:2162 selected, rows fitted to word pairs, footer `1:2162 (1 byte)  function.f_2162 point 0 x`. On Linux (Retro): as described |
 
 The `ui-before-5287289/` set predates this harness: it was taken by driving the app on the
 desktop (`screencapture` of the window, 1280x852 with the title bar), so its shots are 32 points
@@ -301,7 +320,7 @@ taller than the harness's and its timings are wall-clock.
 
 It is for seeing a change on any Linux machine. The evidence shots stay with `shoot.sh`.
 
-`EEC_UI_OPEN` (default `instruments`) opens windows at start. It stands in for the menu bar, which GPUI draws only on macOS. The script spreads the windows because there is no window manager.
+`EEC_UI_OPEN` (default `instruments`; also `hex` and `authoring`, comma-separated) opens windows at start, and `THEME` (`modern`, `retro`) sets the theme for the run. It stands in for the menu bar, which GPUI draws only on macOS. The script spreads the windows because there is no window manager.
 
 Nothing of the user's or the repository's is written:
 - The routines, the settings and the ledger index go to `OUT_DIR`.

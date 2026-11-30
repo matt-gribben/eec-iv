@@ -438,6 +438,9 @@ impl Cpu {
             return self.step_8065();
         }
         let ins = self.decode_at(self.pc);
+        if self.bus.tap.is_some() {
+            self.bus.set_tap_pc(crate::image::BOOT_BANK, ins.addr);
+        }
         let next = self.pc.wrapping_add(ins.len as u16);
         self.pc = next;
         let mut cost = base_states(&ins);
@@ -676,6 +679,10 @@ impl Cpu {
             if let Some(bit) = self.bus.periph.irq_poll() {
                 let vector_addr = 0x2010 + 2 * bit as u16;
                 let vector = self.bus.read16(vector_addr);
+                // The debugger names the writer of the pushed PC by the vector's cell.
+                if self.bus.tap.is_some() {
+                    self.bus.set_tap_pc(crate::image::BOOT_BANK, vector_addr);
+                }
                 self.push16(self.pc);
                 self.bus.periph.irq_enter(bit);
                 self.pc = vector;

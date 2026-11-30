@@ -182,7 +182,7 @@ impl EecApp {
             can_key_on: self.key_gate(KeyPosition::On).is_ok(),
             can_crank: self.key_gate(KeyPosition::Start).is_ok(),
             speed: self.speed,
-            break_on: self.machine.break_on,
+            break_on: self.machine.break_on(),
             trace: self.machine.trace_on,
             theme: theme::kind(),
             library: self.settings.library.iter().map(|p| p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into_owned())).collect(),
@@ -197,6 +197,21 @@ impl EecApp {
         self.run = RunState::Paused; // a new stop from this step replaces it below
         self.lamps_from_now();
         let out = self.machine.step();
+        if let Some(r) = out.stop {
+            self.stopped(r);
+        }
+        self.show_pc(true);
+    }
+
+    /// Step over (`out` false: a call at the PC runs until it returns) or step out (`out`: the
+    /// routine at the PC runs until it returns to its caller).
+    pub(crate) fn step_goal(&mut self, out: bool) {
+        if !self.machine.enabled(Command::Step) {
+            return;
+        }
+        self.run = RunState::Paused;
+        self.lamps_from_now();
+        let out = if out { self.machine.step_out() } else { self.machine.step_over() };
         if let Some(r) = out.stop {
             self.stopped(r);
         }

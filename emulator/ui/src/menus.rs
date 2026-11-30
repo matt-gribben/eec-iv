@@ -49,6 +49,8 @@ pub fn menus(s: &MenuState) -> Vec<Menu> {
         Menu::new("Run").items([
             item("Run/Pause", RunPause).disabled(!s.has_rom),
             item("Step", StepOnce).disabled(!s.has_rom),
+            item("Step over", StepOver).disabled(!s.has_rom),
+            item("Step out", StepOut).disabled(!s.has_rom),
             item("Reset", ResetMachine).disabled(!s.has_rom),
             item("Key cycle", KeyCycle).disabled(!s.can_key_cycle),
             MenuItem::separator(),
@@ -64,6 +66,7 @@ pub fn menus(s: &MenuState) -> Vec<Menu> {
             ])),
             MenuItem::submenu(Menu::new("Break on").items([
                 item("Breakpoints", BreakOnBreakpoints).checked(s.break_on.breakpoints),
+                item("Watchpoints", BreakOnWatchpoints).checked(s.break_on.watchpoints),
                 item("Illegal", BreakOnIllegal).checked(s.break_on.illegal),
                 item("Watchdog", BreakOnWatchdog).checked(s.break_on.watchdog),
             ])),
@@ -84,6 +87,8 @@ pub fn menus(s: &MenuState) -> Vec<Menu> {
             item("Toggle breakpoint", ToggleBreakpoint).disabled(!s.has_rom),
             MenuItem::separator(),
             item("Instruments", OpenInstruments).disabled(!s.has_rom),
+            item("Hex", OpenHex).disabled(!s.has_rom),
+            item("Authoring", OpenAuthoring).disabled(!s.has_rom),
             MenuItem::separator(),
             MenuItem::submenu(Menu::new("Theme").items([
                 item("Modern", ThemeModern).checked(s.theme == ThemeKind::Modern),
@@ -121,7 +126,7 @@ mod tests {
     }
 
     fn state() -> MenuState {
-        MenuState { has_rom: true, can_key_cycle: true, can_key_off: true, can_key_on: true, can_crank: true, speed: Speed::X10, break_on: BreakOn { breakpoints: true, illegal: false, watchdog: true }, trace: true, theme: ThemeKind::Retro, units: UnitSystem::Uk, library: vec!["ledgers".into(), "mine".into()] }
+        MenuState { has_rom: true, can_key_cycle: true, can_key_off: true, can_key_on: true, can_crank: true, speed: Speed::X10, break_on: BreakOn { breakpoints: true, illegal: false, watchdog: true, ..BreakOn::default() }, trace: true, theme: ThemeKind::Retro, units: UnitSystem::Uk, library: vec!["ledgers".into(), "mine".into()] }
     }
 
     /// L10: the menus as the spec lists them, each item with the binding the spec gives it. macOS
@@ -138,6 +143,8 @@ mod tests {
             ("File > Close window", Some("cmd-w")),
             ("Run > Run/Pause", Some("space")),
             ("Run > Step", Some("f10")),
+            ("Run > Step over", Some("shift-f10")),
+            ("Run > Step out", Some("shift-f11")),
             ("Run > Reset", Some("cmd-r")),
             ("Run > Key cycle", Some("cmd-k")),
             ("Run > Key off", None),
@@ -148,6 +155,7 @@ mod tests {
             ("Run > Speed > 10x", Some("ctrl-2")),
             ("Run > Speed > Max", Some("ctrl-3")),
             ("Run > Break on > Breakpoints", None),
+            ("Run > Break on > Watchpoints", None),
             ("Run > Break on > Illegal", None),
             ("Run > Break on > Watchdog", None),
             ("Run > Record trace", None),
@@ -162,6 +170,8 @@ mod tests {
             ("View > Go to address", Some("cmd-l")),
             ("View > Toggle breakpoint", Some("f9")),
             ("View > Instruments", Some("cmd-i")),
+            ("View > Hex", Some("cmd-shift-h")),
+            ("View > Authoring", None),
             ("View > Theme > Modern", None),
             ("View > Theme > Retro", None),
             ("View > Units > Imperial", None),
@@ -246,7 +256,7 @@ mod tests {
         assert_eq!(find(&on, "View > Units > UK"), (true, false));
         assert_eq!(find(&on, "View > Units > Imperial"), (false, false));
         let off = marks(&MenuState { library: Vec::new(), has_rom: false, can_key_cycle: false, can_key_off: false, can_key_on: false, can_crank: false, speed: Speed::Max, trace: false, theme: ThemeKind::Modern, units: UnitSystem::Metric, ..state() });
-        for p in ["Run > Run/Pause", "Run > Step", "Run > Reset", "Run > Key cycle", "Run > Key off", "Run > Key acc", "Run > Key on", "Run > Crank (hold)", "View > Go to address", "View > Toggle breakpoint", "View > Instruments"] {
+        for p in ["Run > Run/Pause", "Run > Step", "Run > Step over", "Run > Step out", "Run > Reset", "Run > Key cycle", "Run > Key off", "Run > Key acc", "Run > Key on", "Run > Crank (hold)", "View > Go to address", "View > Toggle breakpoint", "View > Instruments", "View > Hex", "View > Authoring"] {
             assert!(find(&off, p).1, "{p} is disabled with no ROM");
         }
         assert_eq!(find(&off, "File > Open ROM…"), (false, false));

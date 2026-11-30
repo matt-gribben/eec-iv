@@ -380,8 +380,9 @@ Runs for a number of emulated seconds or a number of instructions. Give exactly 
 | `watchdog_resets` | resets caused by the watchdog during this run (a healthy strategy has 0) |
 | `illegal` | illegal opcodes executed (a healthy strategy has 0) |
 | `first_illegal` | `{"addr","opcode"}` of the first one, or `null` |
-| `time_s`, `pc` | emulated time and program counter afterwards |
+| `time_s`, `pc` | emulated time and program counter afterwards (on an 8065, in the fetch bank: `8:0x2239`) |
 | `stopped` | `"unpowered"` when a run bounded by instructions lost power (see `key`) |
+| `stop`, `logged` | why the debugger stopped the run, and the debug log lines it wrote (see "Debugging") |
 
 A run of seconds that follows the last one with nothing else run between counts from where that
 run was asked to end, not from the instruction it ended on, so runs sliced finer end where one run
@@ -988,6 +989,183 @@ On an 8065 image, locations carry their bank (`8:0x2000`; `addr` takes `<bank>:0
 
 `cargo run --release --example program_stats` prints the summary of every public EEC-IV image (`--detail` adds the base registers, pointers and any function with no context; `--range lo hi` prints the blocks in a range).
 
+### Debugging: break, unbreak, watch, unwatch, break_on, breakpoints, step, step_over, step_out, run_to, stack, eval, last_writer, debug_log, track_writes
+
+The debugger (`src/debug.rs`, `docs/plans/analysis-workbench.md` phase DBG1), the same one the UI runs on. Any 8061 or 8065 image, with or without a ledger (`ram.<id>` and `scalar.<id>` need one). Breakpoints and the like are tool settings, not machine state: a snapshot does not carry them, but the command log does, so a replay sets them again.
+
+- **`run` stops** at a breakpoint (before the instruction), a watchpoint (after the instruction that made the access) or an interrupt entry chosen with `break_on`, and also at an illegal opcode or a watchdog reset if `break_on` says so (both on by default). Its response then has a `stop` (below) and the machine rests where it stopped. With none of these set, `run` runs as it always has. A run that starts where the machine came to rest after a stop or a step runs that instruction instead of stopping on it again; `load`, `reset`, `key_cycle` and `restore` forget where that was. Routines and DCL exchanges ignore breakpoints.
+- **Locations.** On an 8065 a code address names its bank (`8:0xE98F`; an unbanked one means the boot bank, as in the ledger), and a breakpoint matches the fetch bank as well as the address. A data address below 0x2000 is unbanked; at 0x2000 or above it names the bank the access goes to (the instruction's ROMBANK prefix bank, else the data bank), and a range does not cross 0x2000.
+- **Expressions** (`condition`, `log` parts, `eval`): numbers (`1500`, `0x29A`, `12.5`); registers `R30` (word) and `R30.b` (byte); `pc`, `bank` (the fetch bank), `sp`, `psw`, `psw.z` `psw.n` `psw.v` `psw.vt` `psw.c` `psw.st` `psw.i`; memory `byte[a]`, `sbyte[a]`, `word[a]`, `sword[a]` (on an 8065, at 0x2000 or above in the data bank); the strategy's ledger `ram.<id>` (in its units) and `ram.<id>.raw`, `scalar.<id>` and `scalar.<id>.raw`; `t` (emulated seconds) and `states`; operators `|| && == != < <= > >= | ^ & << >> + - * / %`, unary `- ! ~`, parentheses. A condition holds when its value is not 0. A name the ledger lacks is refused when the point is set. An expression is at most 1024 characters and 64 levels deep.
+- **Step over** a `call` or `scall` stops after the first `ret`/`reti` that leaves the stack pointer at or above where it was (so inline arguments, a `rombank n; call` into another bank and routines that drop their own return address are handled); any other instruction is a single step. **Step out** stops after the first `ret`/`reti` that leaves it above where it was.
+- **The last writer** of each byte below 0x2000 is kept while a watchpoint is set, or after `track_writes` with `on: true`, by a tap on the bus that costs run speed (see the plan's "DBG1 as built"); it is not installed otherwise, and breakpoints and the steps need none. The record lasts until `track_writes` with `on: false`. The PC an interrupt entry pushes is written by the vector's cell (`interrupt entry (vector 0x2012)`).
+
+| Request | Fields | Returns |
+|---|---|---|
+| `break` | `addr` (required), `condition`, `log` (text with `{expression}` parts: a log point, which writes a line and goes on), `temporary` (removed when it stops a run), `ignore` (passes to let by) | the breakpoint: `addr`, `condition`, `log`, `temporary`, `ignore`, `hits` |
+| `unbreak` | `addr` (default: all) | `removed` |
+| `watch` | `addr` (required), `len` (default 1), `on` (`write` default, `change`, `read`, `access`), `condition` | the watchpoint: `addr`, `len`, `on`, `condition`, `hits` |
+| `unwatch` | `addr` (default: all) | `removed` |
+| `break_on` | `illegal`, `watchdog`, `interrupts` (interrupt numbers, 0-7 on an 8061 and 0-39 on an 8065, interrupt n's cell being 0x2010 + 2n; `[]` for none) | as `breakpoints` |
+| `breakpoints` | none | `breakpoints`, `watchpoints`, `break_on` |
+| `step` | `count` (default 1, at most 100000) | as `run`, plus `next` (the instruction now at PC) |
+| `step_over`, `step_out` | `max_seconds` (default 10) | as `run` |
+| `run_to` | `addr` (required), `max_seconds` (default 10) | as `run` |
+| `stack` | none | `pc`, `sp`, `functions` holding PC, `frames` innermost first: `slot`, `ret`, `call`, `target`, `caller` (a return address the code pushed as a constant has no `call`). From the program database: words on the stack that are return addresses of its calls or addresses it pushes |
+| `eval` | `expr` (required) | `expr`, `value` |
+| `last_writer` | `addr` (required, below 0x2000), `len` (1-256) | `writes`: `addr`, `pc` (null if nothing wrote it since the record started), `time_s`, `instruction`, `functions` |
+| `debug_log` | `last` | `count`, `dropped`, `lines`: `addr`, `time_s`, `text` |
+| `track_writes` | `on` (required) | `on`; `false` drops the record |
+
+A `stop` is `{"kind", "text", ...}`: `breakpoint` (`addr`), `watchpoint` (`addr`, `write`, `old`, `new`, `by`: the instruction), `illegal` (`addr`, `opcode`), `watchdog` (`addr`), `interrupt` (`source`, `vector`, `from`), `returned`, `reached` (`addr`), `condition_error` (`addr`, `error`), `unpowered`. A run that wrote debug log lines has `logged`.
+
+```json
+{"cmd":"plant","plant":"engine"}
+{"cmd":"engine","mode":"crank","temperature":85}
+{"cmd":"run","seconds":3}
+{"cmd":"watch","addr":"0x029A","len":2,"on":"write"}
+{"cmd":"run","seconds":1}
+{"ok":true,"cmd":"run","instructions":3215,...,"pc":"0x2ACC","stop":{"kind":"watchpoint","text":"Write of 029A at 2AC8","addr":"0x029A","write":true,"old":87,"new":88,"by":"0x2AC8"}}
+{"cmd":"last_writer","addr":"0x029A"}
+{"ok":true,"cmd":"last_writer","addr":"0x029A","len":1,"writes":[{"addr":"0x029A","pc":"0x2AC8","time_s":3.0046388,"instruction":"stw   R54,[R74+1c]","functions":["0x2A4C"]}]}
+{"cmd":"stack"}
+{"ok":true,"cmd":"stack","pc":"0x2ACC","sp":"0x0068","functions":["0x2A4C"],"frames":[{"slot":"0x0068","ret":"0x29C8","call":"0x29C6","target":"0x2A4C","caller":["0x27CA"]},...]}
+{"cmd":"step_out"}
+{"ok":true,"cmd":"step_out","instructions":122,...,"pc":"0x29C8","stop":{"kind":"returned","text":"Returned"}}
+{"cmd":"unwatch"}
+{"cmd":"break","addr":"0x2AC8","log":"saftot {ram.saftot} deg, R54={R54}"}
+{"cmd":"run","seconds":0.2}
+{"ok":true,"cmd":"run",...,"logged":10}
+{"cmd":"debug_log","last":1}
+{"ok":true,"cmd":"debug_log","count":10,"dropped":0,"lines":[{"addr":"0x2AC8","time_s":3.1959978,"text":"saftot 23 deg, R54=92"}]}
+```
+
+On RUTH (8065), a breakpoint in task 54 and a watchpoint on the runner state:
+
+```json
+{"cmd":"break","addr":"8:0xE98F"}
+{"cmd":"run","seconds":1}
+{"ok":true,"cmd":"run",...,"pc":"8:0xE98F","stop":{"kind":"breakpoint","text":"Breakpoint at 8:E98F","addr":"8:0xE98F"}}
+{"cmd":"watch","addr":"0x15C0","on":"write"}
+{"ok":true,"cmd":"run",...,"pc":"8:0xECE3","stop":{"kind":"watchpoint","text":"Write of 15C0 at 8:ECDF","addr":"0x15C0","write":true,"old":0,"new":0,"by":"8:0xECDF"}}
+```
+
+### Hex workspace: regions, inspect, bookmark, unbookmark, bookmarks, notes, track_reads, read_heat, data_info, find, checksum
+
+The hex workspace's commands (`docs/plans/analysis-workbench.md` Part 5, HX1 and HX2), the same the UI's Hex window runs on. Any 8061 or 8065 image; a verified ledger adds its entries. Addresses are banked on an 8065 as in the debugger (`1:0x2362`; below 0x2000 unbanked), and a range stays in one bank.
+
+- **The region map** (`src/regions.rs`) says what every byte is: a ledger entry (`table`, `curve`, `scalar`, `flag`, `ram`, with the table's column count or a curve's pair size as its layout), a lookup a run recorded, or what the program database says (`code`, `args` after a call, `jump cell`, `vector`, `header`), else `fill` (long runs of 00 or FF; on an 8061 also repeating blocks above the checksum range) or `data`; below 0x2000 `sfr`, `register`, `zero register` or `memory`.
+- **Bookmarks** are the strategy's notes, not its definition: nothing is gated on them. A front end keeps them in `notes.toml` beside the ledger file, else in its notes folder as `<strategy key>.toml` (`EEC_NOTES_DIR` overrides it); `notes` gives the text to save and takes one to load (at most 1 MiB and 10000 bookmarks; notes for another strategy are refused).
+- **Read heat** counts the data reads of every location while `track_reads` is on (instruction fetches are not counted), kept by the session between runs and outside machine state: a snapshot does not carry it, and a load starts it again at zero. It costs run speed while on (the plan's "HX2 on main"). A census does not count heat.
+- **Checksum** follows the image's own rule: on an 8061 the `2000, end` table found at load (A9L: 0x786A, 0x2000-0x9FFF), on an 8065 the sum loops in its code (`image::code_checksum`, each over one bank's range). The sum is of the ROM as it is now, edits included; `fix` is what to add to any one summed word to make it 0 (`fix_checksum` writes it on an 8065).
+
+| Request | Fields | Returns |
+|---|---|---|
+| `regions` | `lo`, `hi` (required, one bank) | `count`, `regions`: `lo`, `hi`, `len`, `kind`, `entry`, `name`, `ledger`, `layout` (`cols`, `pair_bytes` or `element_bytes`) |
+| `inspect` | `addr` (required) | `addr`, `u8`, `s8`, `binary`, `u16`, `s16` (this byte and the next, low first), `region`, `at` (`table.spark_base row 1 col 2`), `value` (in the entry's units, when the ledger gives a scale), `instruction` (starting there), `bookmarks`, `last_writer` (while the tap keeps writers), `reads` (while read heat is on) |
+| `bookmark` | `name`, `addr` (required), `len` (default 1), `id` (default from the name), `comment`, `color`, `this_calibration` | the bookmark |
+| `unbookmark` | `id` (required) | `removed` |
+| `bookmarks` | none | `bookmarks` |
+| `notes` | `text` (replaces the notes) | `text`, `bookmarks` (the count) |
+| `track_reads` | `on` (required) | `on`; `false` drops the counts |
+| `read_heat` | `lo` and `hi` (default everywhere), `undefined` (only the runs no ledger entry defines), `limit` (default 500, at most 20000) | `reads`, `bytes_read`, `in_entries`, `undefined_bytes`, `undefined_runs`, `count`, `more`, `runs`: `lo`, `hi`, `len`, `reads`, `kind`, `entry` |
+| `data_info` | `lo`, `hi` (required, one bank), `window` (default from the length; at most 4096 windows) | `entropy` (bits per byte), `window`, `heat`, `histogram` (256 counts), `windows`: `lo`, `hi`, `entropy`, `class` (the kind most bytes are), `classes`, `reads`, `read_bytes` |
+| `find` | one of `bytes` (`"12 ?? 3f"`), `value` (with `scale`, default 1, `width` 1 or 2, `signed`), `text` (ASCII), `code` (instruction text, `*` for any run, case-insensitive); `lo` and `hi` (default the image), `limit` (default 500, at most 20000) | `raw` (for a value), `count`, `more`, `found`: `addr`, `len`, `text`, `kind`, `entry` |
+| `checksum` | `lo` and `hi` (a range to sum) | `edits`, `verdict`, `sha256` (the file at load), `sha256_now`, `rule` (`table`, `code` or null), `ranges`, `sum`, `holds`, `fix`, `sum_at_load`, `table` (an 8061's), `selection`: `word_sum`, `byte_sum` |
+
+```json
+{"cmd":"inspect","addr":"0x9580"}
+{"ok":true,"cmd":"inspect","addr":"0x9580","u8":112,"s8":112,"binary":"01110000","u16":31856,"s16":31856,"region":{"lo":"0x9574","hi":"0x95C3","len":80,"kind":"table","entry":"table.spark_base","name":"Base part-throttle spark","ledger":true,"layout":{"cols":10}},"at":"table.spark_base row 1 col 2","value":28.0,"instruction":null,"bookmarks":[]}
+{"cmd":"poke_cal","addr":"0x9580","bytes":[127]}
+{"cmd":"checksum"}
+{"ok":true,"cmd":"checksum","edits":1,...,"rule":"table","ranges":[{"lo":"0x2000","hi":"0x9FFF"}],"sum":"0x000F","holds":false,"fix":"0xFFF1","sum_at_load":"0x0000","table":"0x786A"}
+{"cmd":"find","code":"ad3w *,Rf6,4e"}
+{"ok":true,"cmd":"find","raw":null,"count":1,"more":false,"found":[{"addr":"0x6350","len":4,"text":"ad3w  R30,Rf6,4e","kind":"code","entry":null}]}
+{"cmd":"find","value":650,"scale":0.25,"width":2,"lo":"0x8000","hi":"0x9FFF"}
+{"cmd":"track_reads","on":true}
+{"cmd":"plant","plant":"engine"}
+{"cmd":"routine","builtin":"city-drive"}
+{"cmd":"read_heat","lo":"0x2000","hi":"0xFFFF","undefined":true}
+```
+
+On RUTH (8065), the background task table (jump cells its dispatch reads as data) and the instruction that indexes it:
+
+```json
+{"cmd":"regions","lo":"1:0x84A0","hi":"1:0x84C0"}
+{"ok":true,"cmd":"regions","count":2,"regions":[{"lo":"1:0x8394","hi":"1:0x84B1","len":286,"kind":"data",...},{"lo":"1:0x84B2","hi":"1:0x857D","len":204,"kind":"jump cell",...}]}
+{"cmd":"find","code":"84b2"}
+{"ok":true,"cmd":"find",...,"found":[{"addr":"8:0x24F1","len":4,"text":"ad2w  R34,84b2","kind":"code","entry":null}]}
+```
+
+### Defining a strategy: census, probe, sweep, axis
+
+The definition loop as commands (`src/census.rs`, `docs/plans/analysis-workbench.md` phase LW1): what the hand-made censuses of A9L, T4J1 and VET1 did with Python scripts (`research/05-hardware-io/*-definition/probes/`).
+
+- **`census`** runs seven conditions on the bench with raw inputs, as `gen.py` did: `koeo` (5 s), `crank` (200 RPM), `idle` (800 RPM), `part` (2500 RPM, TP 380, MAF 230), `wot` (2500 then 4500 RPM, TP 920), `decel` (part load, then TP 180, MAF 60) and `cold` (ECT 820, ACT 780). With `plant: "engine"` (needs an engine profile), eleven conditions run on the engine simulator instead: `engine-crank`, `engine-idle`, `engine-idle-gear` (650 RPM held in first), `engine-part` (2500 RPM held, 25 % throttle), `engine-purge` (the same for 240 s: canister purge starts minutes after a start), `engine-wot`, `engine-decel`, `engine-cold` (a -7 °C start), `engine-drive` (the `city-drive` routine), `self-test` (`koeo`) and `engine-koer` (`koer`). `plant: "both"` runs all eighteen. Each runs in a session of its own on the loaded image and its edits (so a `poke_cal` that opens a calibration gate applies), and the session is left as it was; with `heat: true` each condition counts its data reads (`track_reads`) and the counts are added to the session's read heat (`read_heat`), so the Hex window's heat strip shows what the conditions read. A lookup belongs to a condition when its read count rises during the condition (not its setup). Every lookup call site the program database lists that no run returned through is a gated row; its table or curve address comes from a rule (`base+constant`: an `ad3w Rx,Rfn,#k` before the call; `inline base word`: the word after the call, Rf0 + 2 × bits 15-13, plus bits 12-0) that is used for a stub only when it gave the recorded address for every read lookup through that stub (or, for a stub no run used, every stub of the same kind and argument count). A gated call no verified rule decodes is a row with its call site and no address.
+- **8065 images:** lookups, stubs and call sites are banked (`1:0x249A`, `8:0x26AA`, `0:0x667E`). The bench conditions drive raw A/D inputs, which an 8065 reads through its external converter, so on an 8065 the census asks for `plant: "engine"`. A lookup entry that pushes before the routine's hook (RUTH's `pushp` entries) leaves the caller's return address under the top of the stack; the census takes it from there when it is a lookup call's return address.
+- **Wiring:** which A/D channel is VPWR, MAF, TP, ECT, ACT and EGO, and which HSI pin is BP and VSS, comes from the ledger's `[signals]`; give `wiring` for an image with no ledger, or a ledger with no `[signals]` (T4J1's channels: `{"vpwr":2,"maf":6,"tp":7,"ect":8,"act":9,"ego":11,"pips_per_rev":3,"bp":2,"vss":5}`).
+- **`probe`** runs `seconds` from the machine as it is, then again from the same state after the `change` requests, and gives each `watch` expression in both runs and the difference; **`sweep`** steps an A/D channel and fits each watch expression to a line. Both leave the machine as they found it (state, edits, coverage).
+- **`axis`** finds the curves that feed a table's row and column positions (the argument's source; or, when the position is read from RAM, the curves whose results the code stores there, chosen by which gives the position now) and inverts them at each whole row and column, in the curve's ledger units when it has an entry. `ambiguous` is true when another candidate gives the same position now (a probe of the curve would settle it).
+
+| Request | Fields | Returns |
+|---|---|---|
+| `census` | `wiring`, `conditions` (default all of the plant's), `plant` (`bench`, `engine` or `both`; default `bench`), `heat` (default false) | `strategy`, `plant`, `heat_bytes` (with `heat`: bytes the conditions read), `conditions`, `read`, `gated`, `gated_unknown_address`, `rules` (`rule`, `stub`, `matches`, `mismatches`, `used`), `rows` (`addr`, `kind`, `dims`, `entry`, `read`, `conditions`, `returns`, `stubs`, `region` such as `Rf4+0x1E6`, `count`, `stores`, `call_sites`, `reason`), and `tsv`: the rows in the hand-made census.tsv columns plus `call_sites` (`hint` and `batch` left empty for the author) |
+| `probe` | `change` (requests: `poke_cal`, `set_ad`, `set_hsi`, `set_pip_rpm`, `set_hsi_wave`, `write_ram`, `engine`), `watch` (expressions), `seconds` (default 2) | `watch`: `expr`, `base`, `changed`, `delta` |
+| `sweep` | `channel`, `from`, `to` (counts), `steps` (default 8), `watch`, `seconds` per step (default 1) | `counts`, `fits`: `expr`, `values`, `slope`, `intercept`, `max_residual` |
+| `axis` | `addr` (a table read since the load; `bank:addr` on an 8065) | `rows`, `cols`, `axes`: `axis` (`row`, `column`), `normaliser`, `entry`, `candidates`, `ambiguous`, `y_per_index`, `position`, `normaliser_now`, `breakpoints_raw`, `breakpoints` (in the curve's units) |
+
+```json
+{"cmd":"census","wiring":{"vpwr":2,"maf":6,"tp":7,"ect":8,"act":9,"ego":11,"pips_per_rev":3,"bp":2,"vss":5}}
+{"ok":true,"cmd":"census","strategy":"v3-e708e5b1cf7b8d36",...,"read":142,"gated":76,"gated_unknown_address":12,"rules":[{"rule":"base+constant","stub":"0x75FD","matches":14,"mismatches":0,"used":true},...],"rows":[...],"tsv":"address\tkind\tdims\tentry\tread\t..."}
+{"cmd":"probe","change":[{"cmd":"poke_cal","addr":"0x9574","bytes":"..."},{"cmd":"poke_cal","addr":"0x95C4","bytes":"..."}],"watch":["ram.saftot","sword[0x29A]"],"seconds":1}
+{"ok":true,"cmd":"probe","seconds":1.0,"watch":[{"expr":"ram.saftot","base":37.5,"changed":38.5,"delta":1.0},{"expr":"sword[0x29A]","base":150.0,"changed":154.0,"delta":4.0}]}
+{"cmd":"axis","addr":"0x9574"}
+{"ok":true,"cmd":"axis","addr":"0x9574","rows":8,"cols":10,"axes":[{"axis":"row","normaliser":"0x8CB2","candidates":["0x8CB2","0x8CFA"],"ambiguous":true,...,"breakpoints":[0.05,0.1,0.2,0.3,0.4,0.5,0.6,0.75]},{"axis":"column","normaliser":"0x8CDE","entry":"function.rpm_scale",...,"breakpoints":[500.0,700.0,900.0,1100.0,1300.0,1500.0,2000.0,2500.0,3000.0,4000.0]}]}
+
+{"cmd":"census","plant":"engine","conditions":["engine-idle","engine-part"],"heat":true}
+{"ok":true,"cmd":"census","strategy":"v4-66746242c7de2640","plant":"engine","heat_bytes":9849,"conditions":["engine-idle","engine-part"],"read":266,"gated":67,"gated_unknown_address":157,"rules":[{"rule":"inline base word","stub":"8:0x26AA","matches":18,"mismatches":0,"used":true},...],...}
+```
+
+The last two lines are RUTH (8065): every lookup read is in data bank 1 and is named by its ledger.
+
+### Writing the ledger: draft, define, evidence, reverify
+
+The ledger draft (`src/draft.rs`, `src/ledger_edit.rs`, `docs/plans/analysis-workbench.md` phase LW2): what was done by hand-editing `ledger.toml`, as commands. A draft is a ledger file and its edits; it writes only that file (the image's ledger, the strategy ledger an extends ledger names, or the file `path` names) and evidence logs in `evidence/` beside it. It needs no image (except `define_lookup` and measured evidence), stays open across loads, and is logged so a replay rebuilds it (except `draft_write`, and `attach_evidence` with `measured`, whose probe is not logged; the evidence keeps its own log).
+
+- **Checked as it is made.** After every edit the whole draft is loaded as a ledger (the same loader the registry uses). An edit that adds a problem other than a missing key is refused and the draft stays as it was: an unknown key, a value of the wrong type, a reference to no entry, an entry something else needs (an axis a table uses, RAM a profile reads, the curve a capability needs). Missing keys are allowed while an entry is being written, and listed in `problems`; `draft_write` is refused until there are none.
+- **Label rules.** Raising a label to FACT (the entry's, or a field's in `field_labels`) needs evidence on the entry of kind `rom`, `listing`, `static`, `lookup`, `probe`, `dynamic` or `test`; `research` and `xdf` evidence supports INFERENCE only. Labels the file already has are not re-judged.
+- **In place.** The file is rewritten line by line: a key that did not change keeps its bytes, comments and alignment; a changed key keeps its `key   = ` prefix; a new key goes where its kind's key order puts it, aligned with its neighbours; a new entry goes after the last entry of its kind. Every GUFB, T4J1, VET1 and RUTH entry changed or dropped and then defined again from its values gives the file byte for byte (`tests/ledger_draft.rs`).
+- **`define_lookup`** starts an entry from the run's lookup record (as `lookup_details` gives it): the address (banked on an 8065, `1:0x2182`; a bank the run did not read it in is refused), the call sites the run returned to (`0:0x9A4E`), and for a curve the width, input sign, output sign when the search showed it, and the ROM pairs, labelled FACT in `field_labels` by `lookup` evidence; the entry's own label is UNKNOWN. A table gets two axis entries to fill (`<id>_rows`, `<id>_cols`). The id defaults to `t_<addr>` or `f_<addr>` (ledger-format §2.1). Refused when the ledger or the draft already defines the address.
+- **Measured evidence.** `attach_evidence` with `measured: true` takes the last `probe`, `sweep` or `axis` since the load, which must have run on the ledger's reference member: its command log (the session's state-changing commands since the load, without `load` and the draft's own, then the measuring request) is written with the ledger to `evidence/<kind>-<id>-<n>.jsonl` beside it, and the evidence gets `log`, `result` and `expect` (the result as `reverify` writes it, for example `probe: ram.saftot 37.25 -> 38.25 (1)`: base, changed and the difference). With `field`, FACT-kind evidence labels that field FACT (for the reference member, which the run used).
+- **`reverify`** re-checks a ledger against its reference member: the image's size and hash; every curve's `reference` pairs as the lookup reads them (in its bank on an 8065) (and that the lookup stops at the last); every scalar's and flag's `reference`; every table inside the image; and every evidence `log` replayed in a fresh session on the image (each log once, in parallel), the last response compared with `expect` where the evidence has one. A hand-written log with no `expect` passes when it replays without an error; a relative `log` is found beside the ledger, or for an older ledger in the nearest folder above that has it. On an open draft, logs not yet written are replayed from the draft. The image is the reference member's file beside the ledger, read as it is (not the session's machine, which may carry a PATS route's patches). GUFB: 247 checks with its 28 probe logs, about 70 s; T4J1 134, VET1 99, RUTH 646 (they have no logs).
+
+| Request | Fields | Returns |
+|---|---|---|
+| `draft_open` | `path` (a `ledger.toml`; default the ledger verified for the loaded image) | the status: `source`, `file`, `changes` (`entry`, `change`: new, changed, dropped), `valid`, `missing`, `problems` (`field`, `reason`), `logs` |
+| `draft` | `entry` (optional `kind.id`) | the status, and with `entry` its keys as the draft has them |
+| `define` | `entry` (`kind.id`: axis, table, function, scalar, flag, ram, relation, members), `fields` (object; null removes a key), `replace` (default false) | the status |
+| `define_lookup` | `addr` (`bank:addr` on an 8065), `kind`, `id` | `entry` and the status |
+| `set_label` | `entry`, `field` (optional), `label` (FACT, INFERENCE, UNKNOWN; for a field FACT or INFERENCE, absent to remove) | the status |
+| `attach_evidence` | `entry`, `kind`, `src`, `label`, `result`, `field`, `measured` | the status |
+| `drop_entry` | `entry` | the status |
+| `draft_diff` | | `changes`, `diff` (unified hunks against the file, the file's line numbers) |
+| `draft_write` | `path` (default the opened file) | `written` (the ledger and logs), and the status of the draft, which starts afresh from what was written |
+| `draft_discard` | | `discarded`, `changes` |
+| `reverify` | `path` (default the draft, else the image's ledger), `logs` (default true), `entries` (default all) | `ledger`, `member`, `checks`, `logs_replayed`, `passed`, `failed` and `all` (`entry`, `check`: size, sha256, reference, inside, log, expect; `ok`, `detail`) |
+
+```json
+{"cmd":"draft_open"}
+{"ok":true,"cmd":"draft_open","source":".../GUFB/ledger.toml","file":".../GUFB/ledger.toml","changes":[],"valid":true,"missing":0,"problems":[],"logs":[]}
+{"cmd":"probe","change":[{"cmd":"poke_cal","addr":"0x9574","bytes":"..."},{"cmd":"poke_cal","addr":"0x95C4","bytes":"..."}],"watch":["ram.saftot"],"seconds":1}
+{"ok":true,"cmd":"probe","seconds":1.0,"watch":[{"expr":"ram.saftot","base":37.25,"changed":38.25,"delta":1.0}]}
+{"cmd":"attach_evidence","entry":"table.spark_base","kind":"probe","field":"scale","measured":true}
+{"ok":true,"cmd":"attach_evidence",...,"changes":[{"entry":"table.spark_base","change":"changed"}],"valid":true,"missing":0,"problems":[],"logs":["evidence/table-spark_base-1.jsonl"]}
+{"cmd":"draft_diff"}
+{"ok":true,"cmd":"draft_diff","changes":[...],"diff":"--- .../GUFB/ledger.toml\n+++ .../GUFB/ledger.toml (draft)\n@@ -364,3 +364,7 @@\n label     = \"FACT\"\n+field_labels = { scale = \"FACT\" }\n src       = \"a9l-tables-and-idle.md:54 ...\"\n+evidence  = [\n+  { kind = \"probe\", src = \"probe on openeec-a9l (A9L.bin)\", label = \"FACT\", log = \"evidence/table-spark_base-1.jsonl\", result = \"probe: ram.saftot 37.25 -> 38.25 (1)\", expect = \"probe: ram.saftot 37.25 -> 38.25 (1)\" },\n+]\n \n"}
+{"cmd":"reverify","entries":["table.spark_base"]}
+{"ok":true,"cmd":"reverify","ledger":".../GUFB/ledger.toml","member":"openeec-a9l","checks":2,"logs_replayed":1,"passed":true,"failed":[],"all":[{"entry":"table.spark_base","check":"inside","ok":true,"detail":"0x9574..0x95C3"},{"entry":"table.spark_base","check":"expect","ok":true,"detail":"evidence/table-spark_base-1.jsonl: probe: ram.saftot 37.25 -> 38.25 (1)"}]}
+```
+
+The probe ran after a warm start held at 2500 RPM and 20 % throttle (the `engine` and `run` requests before it are in the log the evidence keeps).
 ### readings
 
 Also accepted as `a9l_readings` (its earlier name); the response echoes the name sent.

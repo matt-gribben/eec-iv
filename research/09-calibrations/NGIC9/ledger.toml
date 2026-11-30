@@ -6,7 +6,7 @@ schema = "ledger/1"
 # regenerate the catalogue with tools/strategy-catalog/gen.py.
 
 [identity]
-key        = "v3-e8e5f8f0b72b8ca7"
+key        = "v4-e8e5f8f0b72b8ca7"
 strategy   = "NGIC9"
 reference  = "dantob-12af-ngic9a5-256k"
 aliases    = ["eecv-NGIC9"]

@@ -19,15 +19,17 @@ On `main`:
   printed `8:0x2000`), and every command takes and gives banked addresses.
   - **Code.** It comes from `identity65::walk_wide`, the banked walk widened by jump tables:
     `push [..]` followed by a `ret`, with the table read in the push's prefix bank or the data
-    bank, and the entries taken as code in the site's bank. Without it RUTH's database held 2,906
-    instructions; its background tasks run from the table at 1:84B2 (8:24F8). With it, it holds
-    35,711 instructions and 1,004 functions.
-  - **The wide walk's sandbox.** It starts with memory expansion on and the data bank set. The
-    key's walk (`identity65::walk`) runs its call sandbox from a fresh machine with expansion off,
-    where every access goes to bank 8, so a `rombank 0; call` is measured in the wrong routine
-    (RUTH 8:EFDE; 0:8525 takes five argument bytes). The key's walk is left as it is, because
-    changing it moves every 8065 strategy key. Open, for the owner: fix the key walk's sandbox
-    and re-key the 8065 ledgers.
+    bank, and the entries taken as code in the site's bank. Without the tables RUTH's walk
+    reaches 7,610 instructions (2,906 before the key walk's sandbox fix); its background tasks
+    run from the table at 1:84B2 (8:24F8). With them, the database holds 35,711 instructions and
+    1,004 functions.
+  - **The sandbox.** Both walks start their call sandbox as the module runs after start-up:
+    memory expansion on, and the data bank the start-up selects
+    (`identity65::data_bank_after_start`). The key's walk ran it from a fresh machine until
+    2026-11-29. There, with expansion off, every access goes to bank 8, so a `rombank 0; call`
+    was measured in the wrong routine (RUTH 8:EFDE, `rombank 0; call 8525`: five bytes of instruction, then three argument bytes). Fixing
+    it moved the 8065 keys, now scheme 4, and every 8065 ledger was re-keyed
+    (`research/09-calibrations/strategy-identity.md` §7.1).
   - **Roots and memory.** The roots are the reset address 8:2000 and the 40 vectors of every
     bank. A memory operand below 0x2000 is unbanked; above it, the access goes to the prefix bank,
     or else to the data bank after a sandbox run of the reset path (INFERENCE, as the base
@@ -37,9 +39,186 @@ On `main`:
     ones. `tests/program_ruth.rs` pins RUTH against the B5 trace: data bank 1, the bases of
     census-method.md, the task table's entries, 1:47CE from 0:8CD0, 1:2362 at 8:EE7B, and 0x15C0
     at 8:EA01 and 8:ECDF.
-  - **Where the walks differ.** On 8 EEC-V images the wide walk drops 1-9 straight-line
-    instructions the key's walk reached by mismeasuring a call's end. No root and no call target
-    is lost.
+  - **Where the walks differ.** Only in the jump tables and what they reach. The database holds
+    every instruction of the key's walk on all 76 EEC-V images and P3M (`tests/program_corpus.rs`).
+    Before the key's sandbox was fixed, 1-9 straight-line instructions on 8 images fell away.
+- **DBG1 ported 2026-11-29.** Covers `src/debug.rs` (breakpoints, watchpoints and the bus tap,
+  the stop events, step, step over and out, run to, the call stack, expressions), the session
+  and `eec-bench` commands `break`, `unbreak`, `watch`, `unwatch`, `break_on`, `breakpoints`,
+  `step`, `step_over`, `step_out`, `run_to`, `stack`, `eval`, `last_writer`, `debug_log` and
+  `track_writes` (`src/session/debugging.rs`), the UI's machine on the core debugger, and the
+  proofs in `tests/debug_a9l.rs` and `tests/debug_ruth.rs` (see "DBG1 as built" under Phases).
+  The debugger is a hook (`DebugHook`) inside the coverage count on the session's one stepping
+  loop; `StepHook::event` now gets the CPU, so it reads watch hits and SP after each instruction.
+  - **8065.** Code locations are (fetch bank, address); a breakpoint matches both, and on an
+    8065 every stop, the call stack and a run's `pc` print banked (`8:0xE98F`), as the program
+    database does. The tap sees the 8065 data space through `read65`/`write65` (registers
+    included), banked at 0x2000 and above (prefix bank or data bank), and `Cpu::step` passes the
+    fetch bank; an interrupt entry's push is attributed to the vector cell in either CPU.
+    `break_on` takes interrupt numbers 0-39 on an 8065.
+  - **The tap only when needed.** It goes on while a watchpoint is set or after `track_writes`
+    (on either CPU), not for breakpoints, the steps or interrupt stops, which need none; once on
+    it stays until `track_writes` turns it off, so the last-writer record survives removing a
+    watchpoint. The branch installed it whenever anything was armed and allowed `track_writes`
+    on an 8061 only.
+  - **Speed** (A9L, 5M instructions after a 3 s crank, best of 68 runs per mode over 7
+    alternating rounds, a timing example kept outside the tree; the machine was shared with
+    other builds, load 5-6, and one mode's best moved up to 25 % between rounds): 0.394 s on
+    `main` (586bcad) and 0.397 s with DBG1 and nothing armed (+0.6 %, within the 3 % bar);
+    0.415 s with `track_writes` (+4.5 %); 0.427 s with a breakpoint whose condition never holds
+    (+7.6 %: its check runs before every instruction); 0.516 s with a watchpoint that never
+    fires (+30 %: the range check on every access and the old value read on every write).
+  - **Read heat (HX2)** is now in the tap: see "HX1 and HX2 ported" below.
+  - **RUTH's `rombank 0; call 8525`.** The five bytes at 8:EFDE are the instruction (`10 00`
+    ROMBANK prefix, `ef 42 95` call); its inline arguments are three (`44 09 01`), and the
+    `sjmp` at 8:EFE6 is the block's next instruction, as the wide walk finds. Neither of those
+    two sites can run as RUTH is calibrated. 8:EFDE's out-of-window timer 0x175B is cleared every
+    pass, because the second runner monitor is not fitted. 8:EFC9's timer 0x175A needs the
+    monitor's A/D word outside two windows that tile every 10-bit value
+    (`research/05-hardware-io/ataff-definition/dbg-8525-trace.md` §2). The step over a
+    `rombank 0; call 8525` is proved at run time at the cam sensor monitor's site 8:7156 instead,
+    with the cam sensor unplugged at a warm idle: it lands at 8:715E, after the three argument
+    bytes, and record 0x0918 (P0340) goes pending (`tests/debug_ruth_8525.rs`, the note's §3).
+    `tests/debug_ruth.rs` also steps over 8:EC32 `rombank 0; call 43cb` with its 7 argument
+    bytes.
+  - **Not in DBG1 on main:** reverse execution (DBG3). The UI's watchpoint, step-over and
+    step-out controls and read heat came with HX1 and HX2.
+- **HX1 and HX2 ported 2026-11-29.** Covers `src/regions.rs` (the region map), `src/notes.rs`
+  (bookmarks), `src/datainfo.rs` (entropy, classes and heat per window, histogram, read-heat
+  runs, find, sums), the session and `eec-bench` commands `regions`, `inspect`, `bookmark`,
+  `unbookmark`, `bookmarks`, `notes`, `track_reads`, `read_heat`, `data_info`, `find` and
+  `checksum` (`src/session/hex.rs`, `src/session/data.rs`), the UI's Hex window and debugger
+  controls, and the proofs in `tests/hex_compare_a9l.rs`, `tests/hex_data_a9l.rs` and
+  `tests/hex_ruth.rs`. CMP1, the two-image compare the branch built with HX1, is not part of this
+  port.
+  - **8065.** Everything is in program-database locations: a region, a bookmark, a heat count, a
+    find match and a checksum range name their bank (`1:0x2362`). The map has one segment per
+    bank of the image (0x2000-0xFFFF) and one for the unbanked space below 0x2000 (SFRs,
+    registers, RAM); a range stays in one. The program kinds come from the database: code,
+    inline arguments, vectors (0x2010-0x205F in every bank on an 8065), the header, and jump
+    cells, which on an 8065 are the wide walk's table cells (`TableSite65::cells`; RUTH's task
+    table 1:84B2-857D). Fill on an 8065 is runs of 00 or FF only; the 8061's repeating-block
+    rule needs the checksum end, which an 8065 does not give.
+  - **Checksum by the image's rule.** An 8061's `2000, end` table is found at load (the
+    identity's `checksum_table` and `checksum_end`), so an edit that breaks the sum does not move
+    it; an 8065's is `image::code_checksum`, its code's own sum loops, one range per bank. The
+    map also takes the checksum end from the load, not the edited ROM. A9L: 0 → 0x000F with
+    0x9580 from 0x70 to 0x7F (fix 0xFFF1) → 0 after the undo. RUTH: the sum now equals the
+    verdict at load (0, holds), and a bank-1 edit moves it by the word's change.
+  - **Read heat** is counted by the tap (`Tap::heat`, one `u32` per location of the tap's 1 MB
+    space on an 8065, 64 K on an 8061), lent to the tap for each run and kept by the session
+    between runs, outside machine state: a snapshot does not carry it, a load zeroes it, and
+    `track_reads` off drops it. Census heat came with LW1 (below). The proofs use a routine: after A9L's city
+    drive 2,790 ROM bytes were read (8.8 M reads), 1,484 in ledger entries and 965 in 133 runs
+    no entry defines, every one of them on a data line of SAD's listing (517 `struct`, 346
+    `word`, 91 `byte`, 10 `??`, 1 bare: 0x9AA9, the high byte of a word SAD typed as a byte),
+    and 341 program bytes (213 inline arguments, 122 jump cells, 6 vectors). On RUTH at a warm
+    idle bank 1 had 5,038 bytes read, 2,487 in ledger entries and 2,329 in 423 runs no entry
+    defines (1:2362 among them), and the task table's cells are read.
+  - **The UI.** The Hex window (View > Hex, Cmd-Shift-H) shows one segment, chosen at the top on
+    an 8065, and drives the session: its region map, `image_checksum`, `find_matches`,
+    `read_heat`, the notes and the debugger, and changes only through the session's commands
+    (`Machine::debug_command`). The Inspector tab has the debugger's watchpoints: the four kinds,
+    one on the selection, the list. Step over (Shift-F10, O) and Step out (Shift-F11, U) are in
+    the toolbar and the Run menu, through `Session::step_over_goal` and `step_out_goal`, the same
+    decision the `step_over` command makes, bounded at 2 s of machine time; Run > Break on >
+    Watchpoints. The run chip names the stop (`Stopped  Read of 2020 at 84F9`). Bookmarks are
+    saved to `notes.toml` beside the ledger file, else the app's notes folder.
+  - **A faster tap** (the owner asked for it). The bus keeps a flag per direction
+    (`Bus::sync_tap`), so a read costs one branch while only writes are wanted and the reverse;
+    a watched range is tested against a per-location bitmap (one bit per location of the tap's
+    space) before the exact check, which is out of line (`#[cold]`); a write reads the old byte
+    only when the location is watched; the debugger hook returns early when no goal is set and
+    no breakpoint is at the PC (`Debugger::before`) and when no event or hit came
+    (`Debugger::after`). A fix with it: a plain `run` with only `track_writes` on never installed
+    the tap, so the last-writer record stayed empty outside the debugger's own runs (DBG1's
+    "+4.5 %" was measured without the tap). Speed, `examples/tap_cost.rs` (an engine plant at a
+    warm idle, 5M instructions per run, the modes interleaved), DBG1 (472e182, its ledgers) and
+    now, best of 75 runs per mode over three alternating rounds; the machine was shared (load
+    1.6-4) and one mode's best moved up to 10 % between rounds:
+
+    | Mode | A9L DBG1 | A9L now | RUTH DBG1 | RUTH now |
+    |---|---|---|---|---|
+    | Nothing armed | 0.383 s | 0.381 s | 0.497 s | 0.500 s |
+    | `track_writes` | (no tap) | 0.434 s (+14 %) | (no tap) | 0.505 s (+1 %) |
+    | Read heat | | 0.409 s (+7.5 %) | | 0.526 s (+5 %) |
+    | A write watchpoint that never fires | 0.526 s (+37 %) | 0.432 s (+14 %) | 0.651 s (+31 %) | 0.547 s (+9 %) |
+    | A breakpoint whose condition never holds | 0.412 s (+8 %) | 0.422 s (+11 %) | 0.536 s (+8 %) | 0.517 s (+3 %) |
+    | Read heat and the watchpoint | | 0.451 s (+18 %) | | 0.553 s (+11 %) |
+
+    A run with nothing armed is unchanged. A watchpoint costs about a third of what it did. A
+    conditional breakpoint is unchanged within the noise: its condition is evaluated each time
+    the PC reaches it, as before. What a watchpoint still costs is the tap's per-instruction PC
+    and per-write writer store, which the last-writer record needs.
+
+- **LW1 and LW2 ported 2026-11-29.** Covers `src/census.rs` and the session's `census`,
+  `probe`, `sweep` and `axis` (`src/session/workbench.rs`); `src/ledger_edit.rs` (the in-place
+  writer), `src/draft.rs` (the draft, its label rules, `reverify`'s image checks) and the
+  session's draft commands `draft_open`, `draft`, `define`, `define_lookup`, `set_label`,
+  `attach_evidence`, `drop_entry`, `draft_diff`, `draft_write`, `draft_discard` and `reverify`
+  (`src/session/authoring.rs`); their eec-bench requests (`reverify` with `ledgers` and
+  `ledger_write`); the UI's Authoring window (View > Authoring); and the proofs in
+  `tests/census_t4j1.rs`, `tests/census_ruth.rs`, `tests/probes_a9l.rs`,
+  `tests/ledger_draft.rs` and `bench/tests/ledger_lw2.rs`. HX3's live text editor and preview
+  (`draft_text`, `draft_preview`) are not part of this port.
+  - **8065.** Lookups, stubs and call sites are program-database locations: a census row reads
+    `1:0x2182`, a stub `8:0x26AA`, a call site `0:0x9A4E`. The cursor records a return address
+    without its bank, so it is matched to a lookup call in any bank (`census::call_for_return`).
+    The bench conditions drive raw A/D inputs, which an 8065 reads through its external
+    converter, so on an 8065 `census` asks for `plant: "engine"`. A draft writes addresses as the
+    ledger spells them (`1:0x2182`); `define_lookup` takes `bank:addr` and refuses a bank the run
+    did not read it in; `reverify` reads a reference in its bank. `axis` checks the bank, but on
+    RUTH it finds no normaliser yet (below).
+  - **RUTH's lookup entries push the PSW before the hook** (`pushp`, 8:26AA, 8:2802), so the
+    caller's return address is under the top of the stack. FACT (listing 8:26AA-8:26BB, 8:2802;
+    run: the census's raw returns were PSW words such as 0xE010, inside code at 8:E010). The
+    table cursor now also keeps the two stack words under the top (`deeper_callers`), and the
+    census takes one when it is a lookup call's return address. With that RUTH's census verifies
+    the inline base-word rule on bank-8 stubs and decodes 67 gated lookups (it found none
+    before).
+  - **Census heat** (the branch's `heat: true`): each condition counts its data reads, and the
+    sum is added to the session's read heat, so the Hex window's heat shows what the conditions
+    read. RUTH at idle and part load: 9,849 bytes read.
+  - **Files.** A draft reads and writes only the ledger file it was opened on (the image's
+    ledger, the strategy ledger an extends ledger names, or a file the user names) and evidence
+    logs in `evidence/` beside it. There are no built-in ledgers or repository paths: a
+    measured evidence log is named relative to the ledger's folder, and a relative `log` an
+    older ledger names relative to a folder above it (GUFB's `research/05-hardware-io/...`) is
+    found in the nearest folder above that has it. Evidence gains `expect` (ledger-format §4.4).
+    Two of GUFB's evidence logs (p23, p24) loaded A9L.bin from where `roms/MOVED.tsv` moved it;
+    their load lines now name `GUFB/roms/A9L.bin` (same SHA-256).
+  - **`reverify`** reads the reference member's own bytes (a session's machine carries RUTH's
+    PATS route patches, which made `scalar.pats_enable` differ) and replays logs in sessions
+    matched to the ledger being checked. Passes: T4J1 134 checks (97 references), VET1 99 (56),
+    RUTH 646 (529), GUFB 247 with its 28 logs replayed.
+  - **The Authoring window** drives the session's draft (`Machine::authoring_command`), the same
+    commands eec-bench sends; the window keeps no draft of its own. A census runs on another
+    thread in a copy of the image and its edits (`Session::census_copy`); on an 8065 only the
+    engine conditions; with Heat its reads go to the session's read heat. Show in Hex selects a
+    lookup's address in the Hex window.
+  - **Proofs.** T4J1's census reproduces the hand census (142 read, all 78 hand-scanned gated
+    lookups). A9L on bench and engine names 116 of GUFB's 123 tables and curves (the branch:
+    117); with the research's two calibration edits, 4 more. On A9L a spark cell is 1/4 °, an
+    open-loop λ cell 1/128, and `spark_base`'s axes are the ledger's. RUTH: 266 lookups read at
+    idle and part load, all in bank 1 and all named by its ledger. Every entry of the GUFB,
+    T4J1, VET1 and RUTH ledgers dropped and defined again gives the file byte for byte (GUFB 292
+    entries, T4J1 260, VET1 264, RUTH 855). On RUTH `function.f_2182` dropped from a temp copy
+    and defined from the run comes back as `1:0x2182` with the ledger's reference pairs and call
+    site 0:0x9A4E, is written and reads back in bank 1.
+  - **Open.**
+    - The purge curve (`function.purge_duty_am`) is no longer read in `engine-purge`. GUFB
+      purges only below 230 °F (FACT, `function.purge_timer`'s note, A9L_lst.txt). On the
+      engine simulator held at 2500 rpm and 25 % with no road speed, ECT passes 230 °F before
+      the 165 s delay ends and is 254 °F at 276 s, and Cprgtmr (0x14A) stays 0. Whether the
+      held engine's cooling with no road air is right is a plant trace. The census test lists
+      the curve as open.
+    - `axis` and `lookup_details` on RUTH: details reads the call sites from the top of the
+      stack (PSW words on RUTH) and decodes them in the current bank, so `axis` finds no
+      normaliser there and `define_lookup` takes its call sites from the census's matching
+      instead.
+    - RUTH's stubs 8:26BA and 8:271D are not used by the census's rules: one or two
+      mismatches each. INFERENCE: a return address matched in the wrong bank, since several
+      banks share an address. A bank for the return would settle it.
 
 The "as built" sections below for the other phases describe the branch. They are not on `main`
 until ported.
@@ -415,6 +594,9 @@ What the proofs found, against the phase table:
   `slice`, `callgraph` and `find_*` (AN1).
 
 ### DBG1 as built (2026-11-22)
+
+On the branch; the port on `main` and where it differs are under "On main" at the top.
+
 
 - **Core and front ends.** `src/debug.rs` holds the debugger; the session drives it in its run
   loop (`run` stops at what is set, and the step commands), and the UI's `Machine` runs on it:

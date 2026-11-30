@@ -6,7 +6,7 @@ schema = "ledger/1"
 # with tools/strategy-catalog/gen.py.
 
 [identity]
-key        = "v3-d905248b7bc8d593"
+key        = "v4-f92b98af2d264238"
 strategy   = "RVAF3"
 reference  = "eecanalyzer-tdc0"
 signature  = "code.sig"
@@ -18,7 +18,7 @@ src        = "the eecanalyzer folder name RVAF3, S-EA, and the VID text of its i
 image  = "roms/TDC0.BIN"
 size   = 262144
 sha256 = "35512e3d13c6fc41231c66e411b987dfbb389592e0b0ae73f78d200a1f1cb2d7"
-calibration        = "c2af019798fbba98"
+calibration        = "3edd4bec15847aaf"
 fingerprint        = "ck@none-resetd51a432282e221e9"
 definition_checked = false
 label  = "FACT"

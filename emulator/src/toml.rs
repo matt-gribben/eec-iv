@@ -108,6 +108,139 @@ impl Table {
     pub fn is_inline(&self) -> bool {
         self.inline
     }
+
+    /// An inline table (`{ k = v, … }`) of these entries, in this order.
+    pub fn inline_of(entries: Vec<(String, Value)>) -> Table {
+        let entries = entries.into_iter().map(|(key, value)| Entry { quoted: !is_bare_key(&key), key, value, line: 0 }).collect();
+        Table { entries, explicit: false, inline: true }
+    }
+}
+
+/// Whether `key` can be written bare (`[A-Za-z0-9_-]+`).
+pub fn is_bare_key(key: &str) -> bool {
+    !key.is_empty() && key.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
+}
+
+/// Equality of values as written: the same keys, order and values, whatever lines they were on.
+pub fn same_value(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Array(x), Value::Array(y)) => x.len() == y.len() && x.iter().zip(y).all(|(p, q)| same_value(p, q)),
+        (Value::Table(x), Value::Table(y)) => {
+            x.entries.len() == y.entries.len() && x.entries.iter().zip(&y.entries).all(|(p, q)| p.key == q.key && same_value(&p.value, &q.value))
+        }
+        _ => a == b,
+    }
+}
+
+/// A TOML basic string.
+pub fn quote(s: &str) -> String {
+    let mut o = String::from("\"");
+    for c in s.chars() {
+        match c {
+            '"' => o.push_str("\\\""),
+            '\\' => o.push_str("\\\\"),
+            '\n' => o.push_str("\\n"),
+            '\t' => o.push_str("\\t"),
+            '\r' => o.push_str("\\r"),
+            c if c.is_control() => o.push_str(&format!("\\u{:04X}", c as u32)),
+            c => o.push(c),
+        }
+    }
+    o.push('"');
+    o
+}
+
+/// A key as written: bare when it can be.
+pub fn key_text(key: &str) -> String {
+    if is_bare_key(key) { key.to_string() } else { quote(key) }
+}
+
+/// A value written back as TOML: floats keep a decimal point, tables are inline, and an array of
+/// arrays or inline tables longer than 100 characters wraps (arrays several to a line, tables one
+/// to a line), each line indented two spaces and ending in a comma.
+pub fn value_text(v: &Value) -> String {
+    match v {
+        Value::Str(s) => quote(s),
+        Value::Int(i) => i.to_string(),
+        Value::Float(f) => {
+            let s = f.to_string();
+            if s.contains(['.', 'e', 'E']) || !f.is_finite() { s } else { s + ".0" }
+        }
+        Value::Bool(b) => b.to_string(),
+        Value::Array(a) => {
+            let items: Vec<String> = a.iter().map(value_text).collect();
+            let one = format!("[{}]", items.join(", "));
+            let tables = !a.is_empty() && a.iter().all(|x| matches!(x, Value::Table(_)));
+            let arrays = !a.is_empty() && a.iter().all(|x| matches!(x, Value::Array(_)));
+            if one.len() <= 100 || !(tables || arrays) {
+                return one;
+            }
+            let mut o = String::from("[\n");
+            let mut row = String::new();
+            for it in items {
+                if !row.is_empty() && (tables || row.len() + it.len() + 2 > 100) {
+                    o.push_str("  ");
+                    o.push_str(row.trim_end());
+                    o.push('\n');
+                    row.clear();
+                }
+                row.push_str(&it);
+                row.push_str(", ");
+            }
+            if !row.is_empty() {
+                o.push_str("  ");
+                o.push_str(row.trim_end());
+                o.push('\n');
+            }
+            o.push(']');
+            o
+        }
+        Value::Table(t) if t.entries.is_empty() => "{}".into(),
+        Value::Table(t) => {
+            let kv: Vec<String> = t.entries.iter().map(|e| format!("{} = {}", if e.quoted { quote(&e.key) } else { e.key.clone() }, value_text(&e.value))).collect();
+            format!("{{ {} }}", kv.join(", "))
+        }
+    }
+}
+
+/// One statement of a file, with the 1-based lines it spans.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Statement {
+    Header { path: Vec<String>, line: usize },
+    Key { key: String, quoted: bool, value: Value, first: usize, last: usize },
+}
+
+/// The statements of a file in order (what [`parse_toml`] builds its tree from). Only syntax is
+/// checked: a key defined twice is the tree's concern.
+pub fn statements(src: &str) -> Result<Vec<Statement>, ParseError> {
+    if src.len() > MAX_SOURCE_BYTES {
+        return Err(ParseError { line: 1, msg: format!("the file is larger than {MAX_SOURCE_BYTES} bytes") });
+    }
+    let mut p = Parser { s: src.as_bytes(), i: 0, line: 1, depth: 0 };
+    let mut out = Vec::new();
+    loop {
+        p.skip_ws_nl();
+        let Some(c) = p.peek() else { break };
+        let line = p.line;
+        if c == b'[' {
+            let path = p.header()?;
+            p.end_of_line()?;
+            out.push(Statement::Header { path, line });
+            continue;
+        }
+        let (key, quoted) = p.key()?;
+        p.skip_ws();
+        if p.peek() != Some(b'=') {
+            return p.err(format!("expected '=' after '{key}'"));
+        }
+        p.i += 1;
+        p.skip_ws();
+        let value = p.value()?;
+        let last = p.line;
+        p.end_of_line()?;
+        out.push(Statement::Key { key, quoted, value, first: line, last });
+    }
+    Ok(out)
 }
 
 /// A syntax error, with the 1-based line.
