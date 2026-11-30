@@ -1,0 +1,20 @@
+{"cmd":"load","path":"../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd":"plant","plant":"engine"}
+{"cmd":"plant_files","engine":"zz-exp-bob"}
+{"cmd":"run","seconds":1}
+{"cmd":"routine","text":"ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 2\n","max_seconds":30}
+{"cmd":"run","seconds":20}
+{"cmd":"find_value","op":"start","width":"byte"}
+{"cmd":"run","seconds":2}
+{"cmd":"find_value","op":"unchanged"}
+{"cmd":"run","seconds":2}
+{"cmd":"find_value","op":"unchanged"}
+{"cmd":"engine","throttle":12}
+{"cmd":"run","seconds":3}
+{"cmd":"find_value","op":"changed"}
+{"cmd":"run","seconds":2}
+{"cmd":"find_value","op":"unchanged"}
+{"cmd":"engine","throttle":0}
+{"cmd":"run","seconds":4}
+{"cmd":"find_value","op":"changed"}
+{"cmd":"engine"}

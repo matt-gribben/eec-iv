@@ -1,0 +1,6 @@
+{"cmd":"load","path":"../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd":"find","bytes":"12 01 13 01"}
+{"cmd":"find","bytes":"17 01 18 01"}
+{"cmd":"find","bytes":"02 01 03 01"}
+{"cmd":"find","bytes":"40 03"}
+{"cmd":"find","bytes":"51 D4"}

@@ -1,0 +1,310 @@
+address	kind	dims	entry	read	conditions	returns	lookup_stub	region	count	stores_after	hint	batch	undefined_reason	call_sites
+1:0x2070	function			n			0x27AE	Rf0+0x10	0				gated: no condition read it	8:0x96B5
+1:0x2104	function	byte pairs x signed		y	engine-idle	8:0x4FD0	0x27AE	Rf0+0xA4	210				read; no entry	
+1:0x2110	function	word pairs y signed	function.thermistor	y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0xE00A,8:0xE010,8:0xE01A,8:0xE01B,8:0xE044,8:0xE054,8:0xE055,8:0xE09C,8:0xE09D		Rf0+0xB0	17262					
+1:0x213C	table	6 cols x >=6 rows seen, byte		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0xE010,8:0xE011		Rf0+0xDC	1470				read; no entry	
+1:0x2166	function	byte pairs x signed		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x973E	0x27AE	Rf0+0x106	224				read; no entry	
+1:0x2174	function			n			0x2811	Rf0+0x114	0				gated: no condition read it	8:0x9994
+1:0x21A4	function	byte pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x4914,8:0x5B82	0x27BE	Rf0+0x144	9016				read; no entry	
+1:0x21B2	function	word pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x5147,8:0x573B,8:0x59A8	0x2821	Rf0+0x152	13841	0x113F			read; no entry	
+1:0x21D2	function	byte pairs x signed		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x48C3,8:0x490A	0x27AE	Rf0+0x172	4428				read; no entry	
+1:0x21DE	function	word pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x419E	0x2821	Rf0+0x17E	6904	0x1192			read; no entry	
+1:0x21FA	function	word pairs		y	engine-purge	8:0x5F30	0x2821	Rf0+0x19A	3774				read; no entry	
+1:0x2216	function	word pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x48CD	0x2821	Rf0+0x1B6	2214				read; no entry	
+1:0x2232	function	byte pairs		y	engine-idle	8:0x4FF6	0x27BE	Rf0+0x1D2	210				read; no entry	
+1:0x223C	function			n			0x27BE	Rf0+0x1DC	0				gated: no condition read it	8:0x509A
+1:0x224A	function			n			0x27BE	Rf0+0x1EA	0				gated: no condition read it	8:0x508E
+1:0x2254	function			n			0x27BE	Rf0+0x1F4	0				gated: no condition read it	8:0x50F9
+1:0x226A	function	byte pairs x signed		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x96E3	0x27AE	Rf0+0x20A	6906				read; no entry	
+1:0x227A	function	byte pairs x signed		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x96ED	0x27AE	Rf0+0x21A	6906				read; no entry	
+1:0x22D0	function	word pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x6CE6	0x2821	Rf2+0x48	6906				read; no entry	
+1:0x22EC	function	word pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0xE011		Rf2+0x64	6905				read; no entry	
+1:0x230C	function	word pairs x signed		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x444C	0x2811	Rf2+0x84	9918				read; no entry	
+1:0x2328	function	word pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x42C0	0x2821	Rf2+0xA0	13809				read; no entry	
+1:0x2344	function	word pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0xE094		Rf2+0xBC	6905				read; no entry	
+1:0x2358	function	word pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0xE094		Rf2+0xD0	6905				read; no entry	
+1:0x2374	table	10 cols x >=10 rows seen, byte		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x42D2	0x2918	Rf2+0xEC	20714				read; no entry	
+1:0x23D8	table	10 cols x >=5 rows seen, byte		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0xE011		Rf2+0x150	6905				read; no entry	
+1:0x243C	table	11 cols x >=9 rows seen, byte		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0xE010		Rf2+0x1B4	6905				read; no entry	
+1:0x25AA	function			n			0x2811	Rf4+0x10A	0				gated: no condition read it	8:0x46AE
+1:0x25CA	function			n			0x27AE	Rf4+0x12A	0				gated: no condition read it	8:0x5414
+1:0x266C	function	word pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x44D3,8:0xA037	0x2821	Rf4+0x1CC	13728	0x1190			read; no entry	
+1:0x269C	function			n			0x2821	Rf4+0x1FC	0				gated: no condition read it	8:0x4359
+1:0x26BC	function	byte pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x4403	0x27BE	Rf4+0x21C	6904	0x0024,0x1336			read; no entry	
+1:0x26CC	function	byte pairs x signed		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x4280,8:0x428A	0x27AE	Rf4+0x22C	13808				read; no entry	
+1:0x26DA	function	byte pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x4418	0x27BE	Rf4+0x23A	6904	0x0083			read; no entry	
+1:0x26E6	function	word pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x424E	0x2821	Rf4+0x246	6904				read; no entry	
+1:0x2706	function	word pairs x signed		y	engine-crank,engine-cold	8:0x430E	0x2811	Rf4+0x266	2	0x0013,0x0021			read; no entry	
+1:0x271E	function	byte pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x440E	0x27BE	Rf4+0x27E	6904	0x0024			read; no entry	
+1:0x272E	function	word pairs x signed		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x42AD	0x2811	Rf4+0x28E	6904				read; no entry	
+1:0x2746	function	byte pairs x signed y signed		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0xE010		Rf4+0x2A6	6904				read; no entry	
+1:0x2752	function	byte pairs x signed y signed		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0xE010		Rf4+0x2B2	6904				read; no entry	
+1:0x275E	table	8 cols x >=7 rows seen, byte		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x4298	0x2906	Rf4+0x2BE	6904				read; no entry	
+1:0x279E	function	byte pairs x signed y signed		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x5CA9	0x27B4	Rf4+0x2FE	6835				read; no entry	
+1:0x27AA	function	word pairs x signed		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	1:0x8C4B	0x2811	Rf4+0x30A	6837				read; no entry	
+1:0x27C6	function	word pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	1:0x8C76	0x2821	Rf4+0x326	6837				read; no entry	
+1:0x27E2	function	byte pairs x signed		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	1:0x8C6A	0x27AE	Rf4+0x342	6837				read; no entry	
+1:0x27F0	function	word pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	1:0x8CAD	0x2821	Rf4+0x350	6837				read; no entry	
+1:0x280C	function	word pairs x signed		y	engine-crank,engine-cold	8:0x54C3	0x2811	Rf4+0x36C	66				read; no entry	
+1:0x2838	function	byte pairs		y	engine-crank,engine-cold	8:0x54D3	0x27BE	Rf4+0x398	66	0x029C			read; no entry	
+1:0x2844	function	word pairs x signed		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x2A2B	0x2811	Rf4+0x3A4	6837				read; no entry	
+1:0x285C	function	byte pairs x signed		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x46C3	0x27AE	Rf4+0x3BC	6836				read; no entry	
+1:0x286A	function			n			0x27AE	Rf4+0x3CA	0				gated: no condition read it	8:0x46C5
+1:0x2878	function	byte pairs x signed		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0xE010,8:0xE054,8:0xE094		Rf4+0x3D8	6894				read; no entry	
+1:0x2886	function	byte pairs x signed		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0xE010,8:0xE054,8:0xE094		Rf4+0x3E6	6894				read; no entry	
+1:0x2894	function	word pairs		y	engine-purge	8:0x4951	0x2821	Rf4+0x3F4	4514				read; no entry	
+1:0x28AC	function	word pairs		y	engine-purge	8:0x495B	0x2821	Rf4+0x40C	4514				read; no entry	
+1:0x28C4	function	byte pairs x signed		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x48EF,8:0x497D	0x27AE	Rf4+0x424	6728				read; no entry	
+1:0x28D0	function			n			0x2821	Rf4+0x430	0				gated: no condition read it	8:0x4B2C
+1:0x28E8	function			n			0x2821	Rf4+0x448	0				gated: no condition read it	8:0x4B7C
+1:0x2908	function			n			0x2821	Rf4+0x468	0				gated: no condition read it	8:0x4ADE
+1:0x2924	function			n			0x2821	Rf4+0x484	0				gated: no condition read it	8:0x4AF7
+1:0x2940	function	byte pairs x signed		y	engine-purge	8:0x4973	0x27AE	Rf4+0x4A0	4514				read; no entry	
+1:0x294E	function	word pairs x signed		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x49C8	0x2811	Rf4+0x4AE	13460				read; no entry	
+1:0x296E	function	word pairs x signed		y	engine-cold	8:0x46AC	0x2811	Rf4+0x4CE	1				read; no entry	
+1:0x298E	function			n			0x27BE	Rf4+0x4EE	0				gated: no condition read it	8:0x4AD2
+1:0x299C	table	10 cols x >=8 rows seen, byte		y	engine-purge	8:0x4969	0x2918	Rf4+0x4FC	4514				read; no entry	
+1:0x29EC	table	10 cols x >=7 rows seen, byte		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x4922	0x2906	Rf4+0x54C	2214				read; no entry	
+1:0x2A3C	table	10 cols x >=8 rows seen, byte		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x48E5	0x2906	Rf4+0x59C	2214				read; no entry	
+1:0x2A8C	function	word pairs		y	engine-idle	8:0x513C	0x2821	Rf4+0x5EC	105	0x0069,0x1386			read; no entry	
+1:0x2AAC	function	word pairs		y	engine-idle	8:0x4EE7	0x2821	Rf4+0x60C	210	0x0034			read; no entry	
+1:0x2AD4	function	byte pairs		y	engine-idle	8:0x4F0A	0x27BE	Rf4+0x634	210	0x0CB3			read; no entry	
+1:0x2AE0	table	4 cols x >=4 rows seen, byte		y	engine-idle	8:0x4FC3	0x514B	Rf4+0x640	210				read; no entry	
+1:0x2B00	table	4 cols x >=4 rows seen, byte		y	engine-idle	8:0x4F53	0x514B	Rf4+0x660	210				read; no entry	
+1:0x2B20	table	10 cols x >=4 rows seen, byte		y	engine-idle	8:0x4EF8	0x2913	Rf4+0x680	210				read; no entry	
+1:0x2B70	function	byte pairs x signed		y	engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x5BBA	0x27AE	Rf4+0x6D0	6803	0x1388			read; no entry	
+1:0x2B7C	function	word pairs		y	engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x5BC8	0x2821	Rf4+0x6DC	6803	0x0069			read; no entry	
+1:0x2B9C	function	word pairs x signed		y	engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x5B2C	0x2811	Rf4+0x6FC	6802	0x002F			read; no entry	
+1:0x2BC4	function	word pairs		y	engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x5BEC	0x2821	Rf4+0x724	6803				read; no entry	
+1:0x2BDC	function	word pairs		y	engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x5B68	0x2821	Rf4+0x73C	6802	0x0025			read; no entry	
+1:0x2BFC	function	word pairs		y	engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x5B75	0x2821	Rf4+0x75C	6394	0x0025			read; no entry	
+1:0x2C1C	table	10 cols x >=8 rows seen, byte		y	engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x5BDD	0x2918	Rf4+0x77C	6803				read; no entry	
+1:0x2C6C	table	10 cols x >=8 rows seen, byte		y	engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x5B59	0x2918	Rf4+0x7CC	6393				read; no entry	
+1:0x2CBC	table	10 cols x >=8 rows seen, byte		y	engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x5B59	0x2918	Rf4+0x81C	409				read; no entry	
+1:0x2D0C	table	10 cols x >=8 rows seen, byte		y	engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x5B95	0x2918	Rf4+0x86C	6393	0x002D			read; no entry	
+1:0x2D5C	table	10 cols x >=8 rows seen, byte		y	engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x5B95	0x2918	Rf4+0x8BC	409	0x002D			read; no entry	
+1:0x2DAC	function	byte pairs x signed		y	engine-crank,engine-cold	8:0x5424	0x27AE	Rf4+0x90C	68				read; no entry	
+1:0x2DBE	function	word pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x5C8A	0x2821	Rf4+0x91E	6835				read; no entry	
+1:0x2DD6	table	10 cols x >=8 rows seen, byte		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x5C9F	0x2906	Rf4+0x936	6835				read; no entry	
+1:0x2E26	function	byte pairs	function.injector_offset	y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0xE075		Rf4+0x986	6904					
+1:0x2E4F	function	byte pairs		y	engine-purge	8:0x638B	0x27BE	Rf4+0x9AF	3774				read; no entry	
+1:0x2E59	function			n			0x27BE	Rf4+0x9B9	0				gated: no condition read it	8:0x682B
+1:0x2E66	function			n			0x2821	Rf4+0x9C6	0				gated: no condition read it	8:0x55F8
+1:0x2E8E	function			n			0x2821	Rf4+0x9EE	0				gated: no condition read it	8:0x99BF
+1:0x2EAE	function			n			0x2817	Rf4+0xA0E	0				gated: no condition read it	8:0xA006
+1:0x2ECE	function			n			0x2817	Rf4+0xA2E	0				gated: no condition read it	8:0x9FF1
+1:0x2F48	function			n			0x281C	Rf4+0xAA8	0				gated: no condition read it	8:0x534C
+1:0x2F64	function			n			0x2821	Rf4+0xAC4	0				gated: no condition read it	8:0x4ECC
+1:0x2F74	function			n			0x2821	Rf4+0xAD4	0				gated: no condition read it	8:0x4EC2
+1:0x2F88	function			n			0x2821	Rf4+0xAE8	0				gated: no condition read it	8:0x4FA5
+1:0x2F98	function			n			0x2821	Rf4+0xAF8	0				gated: no condition read it	8:0x4F9B
+1:0x2FA8	table			n			0x2918	Rf4+0xB08	0				gated: no condition read it	8:0x4FB7
+1:0x2FEC	function	byte pairs x signed		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x4635,8:0xF2B7	0x27AE	Rf4+0xB4C	7138				read; no entry	
+1:0x2FFA	function	word pairs x signed		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x459F,8:0x45AD	0x2811	Rf4+0xB5A	13802	0x0024			read; no entry	
+1:0x3016	function	word pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x45D3	0x2821	Rf4+0xB76	6901	0x112E			read; no entry	
+1:0x302E	function	word pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x45C9	0x2821	Rf4+0xB8E	6901	0x112E			read; no entry	
+1:0x3046	function	word pairs		y	engine-crank,engine-cold	8:0x5499	0x2821	Rf4+0xBA6	66				read; no entry	
+1:0x305E	function	word pairs x signed		y	engine-crank,engine-cold	8:0x54A6	0x2811	Rf4+0xBBE	66				read; no entry	
+1:0x307A	table	5 cols x >=5 rows seen, byte		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x45E1	0x2918	Rf4+0xBDA	6901	0x112E			read; no entry	
+1:0x3093	table	5 cols x >=1 rows seen, byte		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x45BB	0x2918	Rf4+0xBF3	6901	0x0024			read; no entry	
+1:0x30AC	table	5 cols x >=4 rows seen, byte		y	engine-crank,engine-cold	8:0x54B4	0x2918	Rf4+0xC0C	66				read; no entry	
+1:0x31FA	function	word pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x5E86	0x2821	Rf6+0x134	6906	0x1566			read; no entry	
+1:0x323E	function			n			0x27AE	Rf6+0x178	0				gated: no condition read it	8:0xA45E
+1:0x324A	function			n			0x27AE	Rf6+0x184	0				gated: no condition read it	8:0xA49D
+1:0x3256	function	byte pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x4CD3	0x27BE	Rf6+0x190	6835	0x0033,0x2008			read; no entry	
+1:0x326A	function	byte pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x4CA8	0x27BE	Rf6+0x1A4	6835				read; no entry	
+1:0x327E	function	byte pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x4CB8	0x27BE	Rf6+0x1B8	6835				read; no entry	
+1:0x328C	function	word pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x4CEC	0x2821	Rf6+0x1C6	6835	0x0031			read; no entry	
+1:0x32B4	function	word pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x4CFB	0x2821	Rf6+0x1EE	6835	0x11D0			read; no entry	
+1:0x32D0	function	word pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x4D09	0x2821	Rf6+0x20A	6835	0x11C0,0x11D0			read; no entry	
+1:0x32EC	function	word pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x4D85	0x2821	Rf6+0x226	6834	0x11BE			read; no entry	
+1:0x3308	function	word pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x4D93	0x2821	Rf6+0x242	6834	0x11BE,0x11C8			read; no entry	
+1:0x3324	function	word pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x4D25	0x2821	Rf6+0x25E	6834	0x11CA			read; no entry	
+1:0x3340	function	word pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x4D35	0x2821	Rf6+0x27A	6834	0x11CA,0x11CE			read; no entry	
+1:0x3368	function	word pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x4D58	0x2821	Rf6+0x2A2	431	0x11C2,0x11C4			read; no entry	
+1:0x3390	function	word pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x4DB9	0x2821	Rf6+0x2CA	431	0x11C6			read; no entry	
+1:0x33B8	table	6 cols x >=6 rows seen, byte		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x4C9C	0x2918	Rf6+0x2F2	6835				read; no entry	
+1:0x33DC	function	word pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x98B5	0x2821	Rf6+0x316	13730				read; no entry	
+1:0x33F0	function	byte pairs x signed		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x98A4	0x27AE	Rf6+0x32A	13730				read; no entry	
+1:0x33FE	function	word pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0xA08F	0x2821	Rf6+0x338	13648	0x0036			read; no entry	
+1:0x341E	function	word pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0xA085	0x2821	Rf6+0x358	13648				read; no entry	
+1:0x3446	function	byte pairs x signed		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x9734	0x27AE	Rf6+0x380	224				read; no entry	
+1:0x3454	function	word pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x9D58	0x2821	Rf6+0x38E	6824				read; no entry	
+1:0x346C	function	byte pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x9887	0x27BE	Rf6+0x3A6	6824				read; no entry	
+1:0x347E	function	byte pairs		y	engine-crank	8:0x989A	0x27BE	Rf6+0x3B8	4				read; no entry	
+1:0x3490	function			n			0x2821	Rf6+0x3CA	0				gated: no condition read it	8:0x9D86
+1:0x34AC	function	byte pairs x signed		y	engine-crank,engine-cold	8:0x959A	0x27AE	Rf6+0x3E6	82	0x0005,0x026E,0x11AC,0x11AE			read; no entry	
+1:0x34B8	function			n			0x2821	Rf6+0x3F2	0				gated: no condition read it	8:0x9972
+1:0x34D0	function			n			0x2821	Rf6+0x40A	0				gated: no condition read it	8:0x9980
+1:0x34E0	function	byte pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0xA054	0x27BE	Rf6+0x41A	13648				read; no entry	
+1:0x34E8	function	word pairs		y	engine-wot	8:0x9D2A	0x2821	Rf6+0x422	185				read; no entry	
+1:0x34FC	table	7 cols x >=6 rows seen, byte		y	engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x98D6	0x2918	Rf6+0x436	6820				read; no entry	
+1:0x3526	table	7 cols x >=1 rows seen, byte		y	engine-crank	8:0x98D6	0x2918	Rf6+0x460	4				read; no entry	
+1:0x3550	table	10 cols x >=6 rows seen, byte		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0xA09D	0x2918	Rf6+0x48A	13648				read; no entry	
+1:0x358C	function	word pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x9CB8	0x2821	Rf6+0x4C6	6824				read; no entry	
+1:0x35A8	function	byte pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x9CC2	0x27BE	Rf6+0x4E2	6824				read; no entry	
+1:0x35D0	function			n			0x27AE	Rf8+0x14	0				gated: no condition read it	1:0xA45F
+1:0x3628	function	word pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	1:0x8C1E	0x2821	Rf8+0x6C	6837	0x16A5			read; no entry	
+1:0x363C	function			n			0x27BE	Rf8+0x80	0				gated: no condition read it	8:0x4B01
+1:0x3648	function			n			0x27BE	Rf8+0x8C	0				gated: no condition read it	8:0x96FD
+1:0x3656	table			n			0x2901	Rf8+0x9A	0				gated: no condition read it	8:0x6F53
+1:0x3674	table			n			0x2901	Rf8+0xB8	0				gated: no condition read it	8:0x6F3C
+1:0x3692	table			n			0x2906	Rf8+0xD6	0				gated: no condition read it	8:0x6F6A
+1:0x36B0	function	byte pairs x signed		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	1:0xA473	0x27AE	Rf8+0xF4	13812				read; no entry	
+1:0x36BE	function	byte pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	1:0xA16D	0x27BE	Rf8+0x102	6906	0x00D9,0x0288			read; no entry	
+1:0x36CA	function	byte pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	1:0xA14C	0x27BE	Rf8+0x10E	6906	0x028A			read; no entry	
+1:0x36D4	function	byte pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	1:0xA10D	0x27BE	Rf8+0x118	6906				read; no entry	
+1:0x36DE	table	11 cols x >=9 rows seen, byte		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	1:0xA420	0x2913	Rf8+0x122	6906				read; no entry	
+1:0x3741	table	11 cols x >=9 rows seen, byte		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	1:0xA420	0x2913	Rf8+0x185	6906				read; no entry	
+1:0x37A4	table	6 cols x >=5 rows seen, byte		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	1:0xA485	0x2901	Rf8+0x1E8	6906				read; no entry	
+1:0x37C2	table	6 cols x >=5 rows seen, byte		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	1:0xA455	0x2901	Rf8+0x206	6906				read; no entry	
+1:0x37FE	function	byte pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	1:0xA1B8	0x27BE	Rf8+0x242	6906				read; no entry	
+1:0x380A	function	byte pairs y signed		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	1:0xA209	0x27B9	Rf8+0x24E	6906				read; no entry	
+1:0x3812	function	byte pairs y signed		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	1:0xA19C	0x27B9	Rf8+0x256	6906				read; no entry	
+1:0x3820	function	byte pairs x signed y signed		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	1:0xA1D5	0x27B4	Rf8+0x264	6906				read; no entry	
+1:0x382E	function	byte pairs x signed y signed		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	1:0xA1F4	0x27B4	Rf8+0x272	6906				read; no entry	
+1:0x383C	function			n			0x281C	Rf8+0x280	0				gated: no condition read it	1:0xA21A
+1:0x3850	table	11 cols x >=9 rows seen, byte		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	1:0xA420	0x2913	Rf8+0x294	6906				read; no entry	
+1:0x38B3	table	6 cols x >=5 rows seen, byte		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	1:0xA43E	0x2906	Rf8+0x2F7	6906				read; no entry	
+1:0x38D1	table	6 cols x >=5 rows seen, byte		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	1:0xA43E	0x2906	Rf8+0x315	6906				read; no entry	
+1:0x38EF	table	6 cols x >=5 rows seen, byte		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	1:0xA455	0x2901	Rf8+0x333	6906				read; no entry	
+1:0x390D	table	6 cols x >=5 rows seen, byte		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	1:0xA43E	0x2906	Rf8+0x351	6906				read; no entry	
+1:0x394A	function	word pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	1:0xA24F	0x2821	Rf8+0x38E	6906	0x00D3			read; no entry	
+1:0x3962	function	byte pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	1:0xA268	0x27BE	Rf8+0x3A6	6906	0x0286,0x1156			read; no entry	
+1:0x396E	function	byte pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	1:0xA25B	0x27BE	Rf8+0x3B2	6906	0x0287			read; no entry	
+1:0x397A	function	word pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	1:0xA236	0x2821	Rf8+0x3BE	6906	0x00D1			read; no entry	
+1:0x39A6	function	byte pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	1:0xA242	0x27BE	Rf8+0x3EA	6906	0x0289			read; no entry	
+1:0x39B4	function	word pairs		y	engine-crank,engine-cold	8:0xC49C		Rf8+0x3F8	74				read; no entry	
+1:0x39D0	table	7 cols x >=6 rows seen, byte		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0xC410,8:0xC411		Rf8+0x414	6906	0x0057			read; no entry	
+1:0x39FA	table	6 cols x >=5 rows seen, byte		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	1:0xA43E	0x2906	Rf8+0x43E	6906				read; no entry	
+1:0x3A18	function	byte pairs y signed		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0xC410		Rf8+0x45C	6906	0x0057			read; no entry	
+1:0x3A26	function	byte pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0xC410		Rf8+0x46A	6906	0x0057			read; no entry	
+1:0x3A30	table	6 cols x >=6 rows seen, byte		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0xC410		Rf8+0x474	6906	0x0057			read; no entry	
+1:0x3A54	table	6 cols x >=5 rows seen, byte		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	1:0xA485	0x2901	Rf8+0x498	6906				read; no entry	
+1:0x3A90	function	byte pairs x signed y signed		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	1:0xA3F9	0x27B4	Rf8+0x4D4	6906	0x00E7			read; no entry	
+1:0x3AA0	function	byte pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	1:0xA3E6	0x27BE	Rf8+0x4E4	6906	0x00E7,0x00E9			read; no entry	
+1:0x3AB2	table	6 cols x >=5 rows seen, byte		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	1:0xA444	0x2901	Rf8+0x4F6	6906				read; no entry	
+1:0x3AE8	function	byte pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	1:0xA49F	0x27BE	Rf8+0x52C	26424				read; no entry	
+1:0x3AFA	function	word pairs y signed		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0xC410,8:0xC430,8:0xC454,8:0xC494,8:0xE010,8:0xE030		Rf8+0x53E	13835	0x0057,0x162A			read; no entry	
+1:0x3C1E	function	word pairs x signed		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x29D5	0x2811	Rfa+0x100	6905	0x0023			read; no entry	
+1:0x3C36	function	byte pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0xE094		Rfa+0x118	6904				read; no entry	8:0x4AE8
+1:0x3C40	function	byte pairs x signed		y	engine-purge	8:0x5F7B	0x27AE	Rfa+0x122	3774				read; no entry	
+1:0x3C4C	function	byte pairs		y	engine-purge	8:0x5F6E	0x27BE	Rfa+0x12E	3774				read; no entry	
+1:0x3C58	function	byte pairs x signed		y	engine-purge	8:0x5F85	0x27AE	Rfa+0x13A	3774				read; no entry	
+1:0x3C62	table	10 cols x >=8 rows seen, byte		y	engine-purge	8:0x5F45	0x2918	Rfa+0x144	3774				read; no entry	
+1:0x3CB2	table	10 cols x >=8 rows seen, byte		y	engine-purge	8:0x5F64	0x2918	Rfa+0x194	3774				read; no entry	
+1:0x3D02	function	word pairs		y	engine-purge	8:0x5FB6	0x2821	Rfa+0x1E4	3774				read; no entry	
+1:0x3D1A	function	byte pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x610D	0x27BE	Rfa+0x1FC	6906	0x0045			read; no entry	
+1:0x3D24	function	word pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x611C	0x2821	Rfa+0x206	6906	0x131E			read; no entry	
+1:0x3D4C	function	word pairs		y	engine-purge	8:0x61BF	0x2821	Rfa+0x22E	3774	0x1172			read; no entry	
+1:0x3D7C	function	word pairs		y	engine-purge	8:0x61DA	0x2821	Rfa+0x25E	3774	0x0038			read; no entry	
+1:0x3DAC	function	byte pairs x signed		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x5E7B	0x27AE	Rfa+0x28E	6901	0x12CA			read; no entry	
+1:0x3DBC	function			n			0x27BE	Rfa+0x29E	0				gated: no condition read it	8:0x9914
+1:0x3DC8	function			n			0x2821	Rfa+0x2AA	0				gated: no condition read it	8:0x9A2A
+1:0x3DE0	function			n			0x27AE	Rfa+0x2C2	0				gated: no condition read it	8:0x9A47
+1:0x3DE8	function	byte pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel	8:0x970E	0x27BE	Rfa+0x2CA	6305				read; no entry	
+1:0x3DF2	function			n			0x27BE	Rfa+0x2D4	0				gated: no condition read it	8:0x9C3A,8:0x9C5A
+1:0x3E00	function			n			0x2821	Rfa+0x2E2	0				gated: no condition read it	8:0x9B8D
+1:0x3E14	function	word pairs		y	engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x9D0F	0x2821	Rfa+0x2F6	6631				read; no entry	
+1:0x3E30	function	word pairs		y	engine-idle	8:0xAC16	0x2821	Rfa+0x312	105	0x0034			read; no entry	
+1:0x3E50	function	word pairs		y	engine-idle	8:0xAC20	0x2821	Rfa+0x332	105	0x0036,0x136A			read; no entry	
+1:0x3E70	function			n			0x27BE	Rfa+0x352	0				gated: no condition read it	8:0xAA26
+1:0x3E7C	function			n			0x27BE	Rfa+0x35E	0				gated: no condition read it	8:0xAA33
+1:0x3E88	function			n			0x2811	Rfa+0x36A	0				gated: no condition read it	8:0xAA5D
+1:0x3EA0	function			n			0x2821	Rfa+0x382	0				gated: no condition read it	8:0xAA17
+1:0x3EB8	function	word pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0xAD65	0x2821	Rfa+0x39A	6906	0x1358			read; no entry	
+1:0x3ED4	function	word pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0xAD70	0x2821	Rfa+0x3B6	6906	0x135A			read; no entry	
+1:0x3EF0	function	word pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0xAE0A	0x2821	Rfa+0x3D2	6801				read; no entry	
+1:0x3F10	function			n			0x2821	Rfa+0x3F2	0				gated: no condition read it	8:0xAE0C
+1:0x3F30	table	8 cols x >=2 rows seen, byte		y	engine-idle	8:0xAC2E	0x2918	Rfa+0x412	105	0x136A			read; no entry	
+1:0x400E	function			n			0x2821	Rfc+0x9E	0				gated: no condition read it	1:0xA06E
+1:0x42A2	function	word pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0xE010		Rfc+0x332	6906				read; no entry	
+1:0x42CE	function	word pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0xE010		Rfc+0x35E	6906				read; no entry	
+1:0x42FA	function	word pairs x signed y signed		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0xE01A,8:0xE09C		Rfc+0x38A	6906				read; no entry	
+1:0x4312	function	byte pairs y signed		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0xE010,8:0xE030,8:0xE09C		Rfc+0x3A2	6906				read; no entry	
+1:0x431E	table	10 cols x >=5 rows seen, byte		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0xE010		Rfc+0x3AE	6906				read; no entry	
+1:0x4392	function	byte pairs		y	engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0xE09C,8:0xE09D		Rfc+0x422	90				read; no entry	
+1:0x43A2	function	byte pairs		y	engine-wot	8:0xE01A,8:0xE01B		Rfc+0x432	41				read; no entry	
+1:0x43B2	function	word pairs		y	engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0xE010,8:0xE01B		Rfc+0x442	131				read; no entry	
+1:0x43CE	function	word pairs		y	engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0xE01A,8:0xE01B		Rfc+0x45E	131				read; no entry	
+1:0x4406	function	word pairs x signed y signed		y	engine-crank	8:0xE01A		Rfc+0x496	3				read; no entry	
+1:0x4432	function	byte pairs y signed		y	engine-crank,engine-cold	8:0xE010		Rfc+0x4C2	14				read; no entry	
+1:0x4444	function	byte pairs y signed		y	engine-cold	8:0xE010		Rfc+0x4D4	1				read; no entry	
+1:0x4456	function	byte pairs y signed		y	engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0xE010		Rfc+0x4E6	90				read; no entry	
+1:0x4468	table	8 cols x >=4 rows seen, byte		y	engine-cold	8:0xE010		Rfc+0x4F8	5				read; no entry	
+1:0x44A8	function	byte pairs y signed		y	engine-part,engine-purge,engine-wot,engine-decel	8:0xE010		Rfc+0x538	5737				read; no entry	
+1:0x44F4	function	byte pairs		y	engine-crank,engine-cold	8:0xE055,8:0xE05E		Rfc+0x584	11				read; no entry	
+1:0x451C	function	byte pairs		y	engine-crank,engine-purge,engine-cold	8:0xE054,8:0xE05E		Rfc+0x5AC	136				read; no entry	
+1:0x4544	function	word pairs		y	engine-crank,engine-cold	8:0xE010		Rfc+0x5D4	12				read; no entry	
+1:0x4560	function	word pairs x signed		y	engine-crank,engine-cold	8:0xE010		Rfc+0x5F0	12				read; no entry	
+1:0x457C	table	8 cols x >=6 rows seen, byte		y	engine-crank,engine-cold	8:0xE010		Rfc+0x60C	6				read; no entry	
+1:0x45BC	table	8 cols x >=7 rows seen, byte		y	engine-crank,engine-cold	8:0xE010		Rfc+0x64C	6				read; no entry	
+1:0x4624	function	byte pairs y signed		y	engine-crank,engine-cold	8:0xE055,8:0xE05E		Rfc+0x6B4	11				read; no entry	
+1:0x4638	function	word pairs y signed		y	engine-crank,engine-cold	8:0xE011		Rfc+0x6C8	9				read; no entry	
+1:0x4668	function	byte pairs		y	engine-crank,engine-cold	8:0xE094,8:0xE095		Rfc+0x6F8	11				read; no entry	
+1:0x467C	function	byte pairs y signed		y	engine-crank,engine-purge,engine-cold	8:0xE054,8:0xE05E		Rfc+0x70C	136				read; no entry	
+1:0x4690	function	word pairs y signed		y	engine-crank,engine-purge,engine-cold	8:0xE010		Rfc+0x720	134				read; no entry	
+1:0x46C0	function	byte pairs		y	engine-crank,engine-purge,engine-cold	8:0xE094		Rfc+0x750	136				read; no entry	
+1:0x474C	function	word pairs		y	engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0xE010,8:0xE01A,8:0xE030,8:0xE054		Rfc+0x7DC	969				read; no entry	
+1:0x4760	function	word pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0xE010,8:0xE030,8:0xE054		Rfc+0x7F0	6563				read; no entry	
+1:0x47A4	function	byte pairs y signed		y	engine-crank,engine-cold	8:0xE094,8:0xE095		Rfc+0x834	11				read; no entry	
+1:0x47CC	function	byte pairs y signed		y	engine-crank,engine-purge,engine-cold	8:0xE094		Rfc+0x85C	136				read; no entry	
+1:0x47F4	function	byte pairs		y	engine-cold	8:0xE010,8:0xE030		Rfc+0x884	11				read; no entry	
+1:0x4806	function	byte pairs		y	engine-cold	8:0xE010,8:0xE030		Rfc+0x896	11				read; no entry	
+1:0x48E8	table	5 cols x >=6 rows seen, byte		y	engine-crank,engine-cold	8:0xE010		Rfc+0x978	6				read; no entry	
+1:0x4990	function	word pairs x signed		y	engine-idle,engine-part,engine-purge,engine-wot,engine-decel	8:0xE010		Rfc+0xA20	6				read; no entry	
+1:0x49A8	function	byte pairs		y	engine-idle,engine-part,engine-purge,engine-wot,engine-decel	8:0xE054		Rfc+0xA38	6				read; no entry	
+1:0x49E5	table	7 cols x >=1 rows seen, byte		y	engine-idle,engine-part,engine-purge,engine-wot,engine-decel	8:0xE010		Rfc+0xA75	5				read; no entry	
+1:0x4A16	table	7 cols x >=1 rows seen, byte		y	engine-wot	8:0xE010		Rfc+0xAA6	1				read; no entry	
+1:0x4A47	function	byte pairs		y	engine-idle,engine-part,engine-purge,engine-wot,engine-decel	8:0xE09C		Rfc+0xAD7	6				read; no entry	
+1:0x4A54	function	word pairs		y	engine-idle,engine-part,engine-purge,engine-wot,engine-decel	8:0xE010		Rfc+0xAE4	6				read; no entry	
+1:0x4A9C	function	word pairs		y	engine-idle,engine-part,engine-purge,engine-wot,engine-decel	8:0xE01A		Rfc+0xB2C	6				read; no entry	
+1:0x4AC8	function	byte pairs y signed		y	engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0xE011		Rfc+0xB58	96				read; no entry	
+1:0x4ADC	function	byte pairs y signed		y	engine-wot	8:0xE011		Rfc+0xB6C	42				read; no entry	
+1:0x4B04	function	byte pairs y signed		y	engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0xE011		Rfc+0xB94	6441				read; no entry	
+1:0x4B18	function	byte pairs y signed		y	engine-wot	8:0xE011		Rfc+0xBA8	144				read; no entry	
+1:0x4B40	function	byte pairs		y	engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0xE095		Rfc+0xBD0	96				read; no entry	
+1:0x4B54	function	byte pairs		y	engine-wot	8:0xE095		Rfc+0xBE4	42				read; no entry	
+1:0x4BCC	function	byte pairs		y	engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0xE095		Rfc+0xC5C	6441				read; no entry	
+1:0x4BE0	function	byte pairs		y	engine-wot	8:0xE095		Rfc+0xC70	144				read; no entry	
+1:0x4D20	function	byte pairs y signed		y	engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0xE010		Rfc+0xDB0	96				read; no entry	
+1:0x4D34	function	byte pairs y signed		y	engine-wot	8:0xE010		Rfc+0xDC4	42				read; no entry	
+1:0x4D5C	function	byte pairs y signed		y	engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0xE010		Rfc+0xDEC	6441				read; no entry	
+1:0x4D70	function	byte pairs y signed		y	engine-wot	8:0xE010		Rfc+0xE00	144				read; no entry	
+1:0x4D84	function	word pairs		y	engine-idle,engine-part,engine-purge,engine-wot,engine-decel	8:0xE01A		Rfc+0xE14	6				read; no entry	
+1:0x4DB0	function	word pairs x signed y signed		y	engine-idle,engine-part,engine-purge,engine-wot,engine-decel	8:0xE010		Rfc+0xE40	6				read; no entry	
+1:0x4DC8	function	word pairs y signed		y	engine-idle,engine-part,engine-purge,engine-wot,engine-decel	8:0xE01A		Rfc+0xE58	6				read; no entry	
+1:0x4DE0	table	6 cols x >=3 rows seen, byte		y	engine-idle,engine-part,engine-purge,engine-wot,engine-decel	8:0xE010		Rfc+0xE70	6				read; no entry	
+1:0x4E10	function	word pairs x signed		y	engine-crank,engine-cold	8:0xE010		Rfc+0xEA0	10				read; no entry	
+1:0x4E44	function	word pairs x signed		y	engine-crank,engine-cold	8:0xE010		Rfc+0xED4	2				read; no entry	
+1:0x4E7C	function	word pairs x signed		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0xE010,8:0xE011		Rfc+0xF0C	6908				read; no entry	
+1:0x4EC8	function	word pairs x signed		y	engine-crank,engine-cold	8:0xE011		Rfc+0xF58	10				read; no entry	
+1:0x4EF8	function	word pairs x signed		y	engine-crank,engine-cold	8:0xE011		Rfc+0xF88	12				read; no entry	
+1:0x5018	function	byte pairs y signed		y	engine-cold	8:0xE010		Rfc+0x10A8	1				read; no entry	
+1:0x502A	function	byte pairs y signed		y	engine-crank,engine-cold	8:0xE010		Rfc+0x10BA	14				read; no entry	
+1:0x503C	function	byte pairs y signed		y	engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0xE010		Rfc+0x10CC	90				read; no entry	
+1:0x5060	function	byte pairs y signed		y	engine-part,engine-purge,engine-wot,engine-decel	8:0xE010		Rfc+0x10F0	5737				read; no entry	
+1:0x5072	function	word pairs x signed y signed		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0xE010,8:0xE011,8:0xE054		Rfc+0x1102	6906				read; no entry	
+1:0x50C2	table	8 cols x >=4 rows seen, byte		y	engine-cold	8:0xE010		Rfc+0x1152	5				read; no entry	
+1:0x517A	function	byte pairs		y	engine-crank,engine-cold	8:0xE01A		Rfc+0x120A	77				read; no entry	
+1:0x519A	function	word pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0xCE01	0x2821	Rfc+0x122A	20259	0x0028,0x0034,0x1294			read; no entry	
+1:0x51CA	function	byte pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0xCD93	0x27BE	Rfc+0x125A	6908				read; no entry	
+1:0x51D4	function			n			0x27BE	Rfc+0x1264	0				gated: no condition read it	8:0xCD99
+1:0x51DE	function	word pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x4C8E,8:0xCD54	0x2821	Rfc+0x126E	13743				read; no entry	
+1:0x51FA	function	word pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0xC410,8:0xC41A		Rfc+0x128A	6906	0x0057			read; no entry	
+1:0x5216	function	word pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x4C84,8:0xCD4A	0x2821	Rfc+0x12A6	20649				read; no entry	
+1:0x5232	function	byte pairs		y	engine-crank,engine-wot,engine-cold	8:0xC410		Rfc+0x12C2	374	0x0057			read; no entry	
+1:0x524A	function	word pairs x signed y signed		y	engine-crank,engine-wot,engine-cold	8:0xC410		Rfc+0x12DA	374	0x0057			read; no entry	
+1:0x527A	function	word pairs x signed		y	engine-crank,engine-wot,engine-cold	8:0xC494		Rfc+0x130A	374				read; no entry	
+1:0x529A	function	byte pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0xCD5E	0x27BE	Rfc+0x132A	6908				read; no entry	
+1:0x53FE	table	6 cols x >=6 rows seen, byte		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0xCD72	0x2918	Rfc+0x148E	6908				read; no entry	
+1:0x5422	table	6 cols x >=6 rows seen, byte		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0xCD89	0x2918	Rfc+0x14B2	6908				read; no entry	
+1:0x547E	function	word pairs x signed		y	engine-crank,engine-cold	8:0xE010		Rfc+0x150E	2				read; no entry	
+1:0x54EE	table	8 cols x >=4 rows seen, byte		y	engine-cold	8:0xE010		Rfc+0x157E	1				read; no entry	
+1:0x57E2	function	word pairs		y	engine-purge	8:0x61B2	0x2821	Rfe+0x214	3774	0x0026,0x1172			read; no entry	
+1:0x580A	function	word pairs		y	engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold	8:0x4491,8:0x44A2	0x2821	Rfe+0x23C	13808	0x0034,0x00A9,0x00AD			read; no entry	
+1:0x582A	function	word pairs x signed		y	engine-cold	8:0xE054		Rfe+0x25C	462				read; no entry	
+1:0x5842	function			n			0x2821	Rfe+0x274	0				gated: no condition read it	8:0x4AC6
+	table			n			0x2918		0				gated: no condition read it	1:0xA415
+	table			n			0x2918		0				gated: no condition read it	8:0x5A0C
+	table			n			0x2918		0				gated: no condition read it	8:0x5A22

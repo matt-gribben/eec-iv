@@ -1,0 +1,7 @@
+{"cmd":"load","path":"../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd":"set_pip_rpm","rpm":800,"pips_per_rev":3}
+{"cmd":"run","seconds":4}
+{"cmd":"find_value","op":"start","width":"byte"}
+{"cmd":"find_value","op":"equals","value":239}
+{"cmd":"lookup_details","addr":"0x26DA","kind":"function"}
+{"cmd":"lookup_details","addr":"0x34E0","kind":"function"}

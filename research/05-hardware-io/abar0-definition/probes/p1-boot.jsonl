@@ -1,0 +1,6 @@
+{"cmd":"load","path":"../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd":"break_on","illegal":true,"watchdog":true}
+{"cmd":"run","seconds":2}
+{"cmd":"run","seconds":2}
+{"cmd":"coverage"}
+{"cmd":"outputs","last":40}

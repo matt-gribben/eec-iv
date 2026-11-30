@@ -117,6 +117,8 @@ fn catalogue_ledgers_load() {
             // Its stored codes, dashboard and phase profile since R4 (r4-profile.md); its scan
             // requests since scan-tool SC3.
             "ATAFF" => &["definition", "dashboard", "bench", "engine", "phase", "pats", "key_cycle", "obd", "scan", "faults"],
+            // EXIT's profile (research/05-hardware-io/abar0-definition/, 2026-11-30): no phase yet.
+            "ABAR0" => &["definition", "dashboard", "bench", "engine", "pats", "key_cycle", "obd", "scan", "faults"],
             // FTE1's limp-home since V4e.
             "CDAN4-1ade4466" => &["bench", "engine", "hlos", "obd"],
             // and their stored codes since V4f.
@@ -227,7 +229,7 @@ fn catalogue_ledgers_load() {
         let titles: Vec<String> = reg
             .ledgers
             .iter()
-            .filter(|l| l.profile.has(c) && (l.key == common::gufb_key() || l.key == any1.key || is_profiled(l) || DEF_KEYS.contains(&l.key.to_string().as_str()) || l.strategy == "CDAN4-1ade4466" || l.profile.pats.is_some()))
+            .filter(|l| l.profile.has(c) && (l.key == common::gufb_key() || l.key == any1.key || is_profiled(l) || DEF_KEYS.contains(&l.key.to_string().as_str()) || l.strategy == "CDAN4-1ade4466" || l.strategy == "ABAR0" || l.profile.pats.is_some()))
             .map(|l| l.title())
             .collect();
         let want = match titles.split_last() {
@@ -242,7 +244,7 @@ fn catalogue_ledgers_load() {
             assert_eq!(reg.list_with(c), common::gufb_only().list_with(c), "{c}");
         }
     }
-    assert_eq!(reg.list_with(Capability::Definition), "50a1cbf8 (VET1), 58665f2f (ANY1), ATAFF (ATAFF), CZAW0-e708e5b1 (T4J1), GHAJ0 (ANTI) or GUFB (A9L)");
+    assert_eq!(reg.list_with(Capability::Definition), "50a1cbf8 (VET1), 58665f2f (ANY1), ABAR0 (EXIT), ATAFF (ATAFF), CZAW0-e708e5b1 (T4J1), GHAJ0 (ANTI) or GUFB (A9L)");
     // Registry order: the folders in name order (upper case first).
     assert_eq!(reg.list_with(Capability::Dcl), "CBAZA (CBAZA) or b35a6967 (X1L)");
     assert_eq!(common::gufb_only().list_with(Capability::Dcl), "");
@@ -362,11 +364,11 @@ fn stubs_change_no_gate() {
         // RUTH (ATAFF) and FTE1 (CDAN4-1ade4466) declare bench and engine too, so those lists
         // name them.
         let list = if matches!(c, Capability::Engine | Capability::Bench) {
-            "not 50a1cbf8 (VET1), 58665f2f (ANY1), ATAFF (ATAFF), CDAN4-1ade4466 (CDAN4-1ade4466), CZAW0-e708e5b1 (T4J1), GHAJ0 (ANTI) or GUFB (A9L) ("
+            "not 50a1cbf8 (VET1), 58665f2f (ANY1), ABAR0 (EXIT), ATAFF (ATAFF), CDAN4-1ade4466 (CDAN4-1ade4466), CZAW0-e708e5b1 (T4J1), GHAJ0 (ANTI) or GUFB (A9L) ("
         } else if matches!(c, Capability::KeyCycle | Capability::Dashboard) {
             // RUTH keeps its PATS start counter in keep-alive memory (R3), so it declares key_cycle,
-            // and its dashboard since R4.
-            "not 50a1cbf8 (VET1), 58665f2f (ANY1), ATAFF (ATAFF), CZAW0-e708e5b1 (T4J1), GHAJ0 (ANTI) or GUFB (A9L) ("
+            // and its dashboard since R4; EXIT (ABAR0) both since 2026-11-30.
+            "not 50a1cbf8 (VET1), 58665f2f (ANY1), ABAR0 (EXIT), ATAFF (ATAFF), CZAW0-e708e5b1 (T4J1), GHAJ0 (ANTI) or GUFB (A9L) ("
         } else {
             "not 50a1cbf8 (VET1), 58665f2f (ANY1), CZAW0-e708e5b1 (T4J1), GHAJ0 (ANTI) or GUFB (A9L) ("
         };

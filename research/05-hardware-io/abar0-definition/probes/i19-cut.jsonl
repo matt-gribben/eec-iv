@@ -1,0 +1,52 @@
+{"cmd": "load", "path": "../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 2\n", "max_seconds": 30}
+{"cmd": "run", "seconds": 5}
+{"cmd": "engine"}
+{"cmd": "read", "addr": "0x00E1", "len": 1}
+{"cmd": "read", "addr": "0x00EC", "len": 1}
+{"cmd": "read", "addr": "0x00E5", "len": 1}
+{"cmd": "read", "addr": "0x0062", "len": 1}
+{"cmd": "read", "addr": "0x00DF", "len": 1}
+{"cmd": "read", "addr": "0x00E8", "len": 1}
+{"cmd": "read", "addr": "0x1201", "len": 1}
+{"cmd": "engine", "hold": true, "rpm": 1500, "throttle": 8}
+{"cmd": "run", "seconds": 5}
+{"cmd": "engine"}
+{"cmd": "read", "addr": "0x00E1", "len": 1}
+{"cmd": "read", "addr": "0x00EC", "len": 1}
+{"cmd": "read", "addr": "0x00E5", "len": 1}
+{"cmd": "read", "addr": "0x0062", "len": 1}
+{"cmd": "read", "addr": "0x00DF", "len": 1}
+{"cmd": "read", "addr": "0x00E8", "len": 1}
+{"cmd": "read", "addr": "0x1201", "len": 1}
+{"cmd": "engine", "hold": true, "rpm": 2000, "throttle": 20}
+{"cmd": "run", "seconds": 5}
+{"cmd": "engine"}
+{"cmd": "read", "addr": "0x00E1", "len": 1}
+{"cmd": "read", "addr": "0x00EC", "len": 1}
+{"cmd": "read", "addr": "0x00E5", "len": 1}
+{"cmd": "read", "addr": "0x0062", "len": 1}
+{"cmd": "read", "addr": "0x00DF", "len": 1}
+{"cmd": "read", "addr": "0x00E8", "len": 1}
+{"cmd": "read", "addr": "0x1201", "len": 1}
+{"cmd": "engine", "hold": true, "rpm": 2000, "throttle": 45}
+{"cmd": "run", "seconds": 5}
+{"cmd": "engine"}
+{"cmd": "read", "addr": "0x00E1", "len": 1}
+{"cmd": "read", "addr": "0x00EC", "len": 1}
+{"cmd": "read", "addr": "0x00E5", "len": 1}
+{"cmd": "read", "addr": "0x0062", "len": 1}
+{"cmd": "read", "addr": "0x00DF", "len": 1}
+{"cmd": "read", "addr": "0x00E8", "len": 1}
+{"cmd": "read", "addr": "0x1201", "len": 1}
+{"cmd": "engine", "hold": true, "rpm": 2500, "throttle": 45}
+{"cmd": "run", "seconds": 5}
+{"cmd": "engine"}
+{"cmd": "read", "addr": "0x00E1", "len": 1}
+{"cmd": "read", "addr": "0x00EC", "len": 1}
+{"cmd": "read", "addr": "0x00E5", "len": 1}
+{"cmd": "read", "addr": "0x0062", "len": 1}
+{"cmd": "read", "addr": "0x00DF", "len": 1}
+{"cmd": "read", "addr": "0x00E8", "len": 1}
+{"cmd": "read", "addr": "0x1201", "len": 1}

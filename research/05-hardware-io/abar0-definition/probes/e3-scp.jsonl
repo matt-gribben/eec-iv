@@ -1,0 +1,8 @@
+{"cmd":"load","path":"../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd":"run","seconds":3}
+{"cmd":"read","addr":"0x00E0","len":1}
+{"cmd":"read","addr":"0x0008","len":1}
+{"cmd":"read","addr":"0x0068","len":1}
+{"cmd":"read","addr":"0x095A","len":4}
+{"cmd":"scp_frames"}
+{"cmd":"info"}

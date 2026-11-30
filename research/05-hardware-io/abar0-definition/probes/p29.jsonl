@@ -1,0 +1,5 @@
+{"cmd":"load","path":"../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd":"find","code":"j*b   B1,Rcd,*"}
+{"cmd":"find","code":"j*b   B7,Rcd,*"}
+{"cmd":"find","code":"j*b   B0,Rcd,*"}
+{"cmd":"find","code":"*Rcd*"}

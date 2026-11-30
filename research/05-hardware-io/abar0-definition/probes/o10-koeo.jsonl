@@ -1,0 +1,16 @@
+{"cmd":"load","path":"../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd":"plant","plant":"engine"}
+{"cmd":"routine","text":"ambient 20\nengine-temp 88\nwait 1\n","max_seconds":10}
+{"cmd":"scp_request","physical":16,"source":245,"data":[49,129],"wait_s":0.5}
+{"cmd":"run","seconds":5}
+{"cmd":"scp_request","physical":16,"source":245,"data":[51,129],"wait_s":0.5}
+{"cmd":"scp_request","physical":16,"source":245,"data":[49,129],"wait_s":0.5}
+{"cmd":"scp_request","physical":16,"source":245,"data":[51,129],"wait_s":2}
+{"cmd":"scp_request","physical":16,"source":245,"data":[51,129],"wait_s":5}
+{"cmd":"scp_request","physical":16,"source":245,"data":[51,129],"wait_s":10}
+{"cmd":"scp_request","physical":16,"source":245,"data":[51,129],"wait_s":20}
+{"cmd":"scp_request","physical":16,"source":245,"data":[51,129],"wait_s":30}
+{"cmd":"scp_request","physical":16,"source":245,"data":[51],"wait_s":1}
+{"cmd":"scp_request","physical":16,"source":245,"data":[51,129],"wait_s":1}
+{"cmd":"scp_request","physical":16,"source":245,"data":[49,130],"wait_s":1}
+{"cmd":"scp_request","physical":16,"source":245,"data":[50,129],"wait_s":1}

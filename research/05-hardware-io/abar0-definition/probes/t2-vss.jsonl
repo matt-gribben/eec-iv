@@ -1,0 +1,11 @@
+{"cmd":"load","path":"../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd":"set_pip_rpm","rpm":2000,"pips_per_rev":3}
+{"cmd":"set_hsi_wave","pin":5,"hz":133.333}
+{"cmd":"run","seconds":20}
+{"cmd":"read","addr":"0x1300","len":16}
+{"cmd":"set_hsi_wave","pin":5,"hz":66.667}
+{"cmd":"run","seconds":20}
+{"cmd":"read","addr":"0x1300","len":16}
+{"cmd":"set_hsi_wave","pin":5,"hz":22.222}
+{"cmd":"run","seconds":20}
+{"cmd":"read","addr":"0x1300","len":16}

@@ -13,7 +13,7 @@ use eec_emu::session::{Command, Session};
 
 /// The images whose ledgers name a code table, and the codes of each table with no description
 /// found yet (§9 of the research note: the source that would close each is there).
-const TABLES: [(&str, &[&str]); 9] = [
+const TABLES: [(&str, &[&str]); 10] = [
     ("GUFB/roms/A9L.bin", &[]),
     ("50a1cbf8/roms/VET1.BIN", &["194", "195", "228", "229", "231", "234", "235", "236", "237", "315", "316", "344", "345", "413", "414"]),
     ("58665f2f/roms/ANY1.bin", &["194", "195", "228", "229", "231", "234", "235", "236", "237"]),
@@ -23,6 +23,8 @@ const TABLES: [(&str, &[&str]); 9] = [
     ("CDAN4-1ade4466/roms/FTE1.BIN", &["U1256"]),
     ("NGIC9/roms/12AF_NGIC9A5.256k.bin", &[]),
     ("RZAU1/roms/CBR2.bin", &[]),
+    // EXIT: the Ford and SAE families carry no words for these (research/05-hardware-io/abar0-definition/r-obd.md section 7).
+    ("ABAR0/roms/EXIT.bin", &["P0746", "P0760", "P0761", "P0765", "P1364", "P1366", "P1367", "P1368", "P1403"]),
 ];
 
 fn session(rel: &str) -> Option<Session> {

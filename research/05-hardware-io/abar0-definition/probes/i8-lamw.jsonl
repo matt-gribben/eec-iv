@@ -1,0 +1,24 @@
+{"cmd": "load", "path": "../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 2\n", "max_seconds": 600}
+{"cmd": "run", "seconds": 10.0}
+{"cmd": "engine"}
+{"cmd": "read", "addr": "0x1112", "len": 4}
+{"cmd": "read", "addr": "0x00D6", "len": 2}
+{"cmd": "read", "addr": "0x00DD", "len": 1}
+{"cmd": "read", "addr": "0x00DF", "len": 1}
+{"cmd": "read", "addr": "0x00EB", "len": 2}
+{"cmd": "run", "seconds": 10.0}
+{"cmd": "engine"}
+{"cmd": "read", "addr": "0x1112", "len": 4}
+{"cmd": "read", "addr": "0x00D6", "len": 2}
+{"cmd": "read", "addr": "0x00DD", "len": 1}
+{"cmd": "read", "addr": "0x00DF", "len": 1}
+{"cmd": "read", "addr": "0x00EB", "len": 2}
+{"cmd": "run", "seconds": 10.0}
+{"cmd": "engine"}
+{"cmd": "read", "addr": "0x1112", "len": 4}
+{"cmd": "read", "addr": "0x00D6", "len": 2}
+{"cmd": "read", "addr": "0x00DD", "len": 1}
+{"cmd": "read", "addr": "0x00DF", "len": 1}
+{"cmd": "read", "addr": "0x00EB", "len": 2}

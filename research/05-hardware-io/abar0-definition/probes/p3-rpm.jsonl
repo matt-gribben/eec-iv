@@ -1,0 +1,11 @@
+{"cmd":"load","path":"../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd":"set_pip_rpm","rpm":1000,"pips_per_rev":3}
+{"cmd":"run","seconds":2}
+{"cmd":"find_value","op":"start"}
+{"cmd":"set_pip_rpm","rpm":2000,"pips_per_rev":3}
+{"cmd":"run","seconds":2}
+{"cmd":"find_value","op":"ratio","value":2.0,"tolerance":0.03}
+{"cmd":"set_pip_rpm","rpm":1000,"pips_per_rev":3}
+{"cmd":"run","seconds":2}
+{"cmd":"find_value","op":"ratio","value":0.5,"tolerance":0.03}
+{"cmd":"lookups"}

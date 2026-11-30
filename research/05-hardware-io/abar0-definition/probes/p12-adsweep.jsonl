@@ -1,0 +1,213 @@
+{"cmd": "load", "path": "../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd": "set_pip_rpm", "rpm": 800, "pips_per_rev": 3}
+{"cmd": "run", "seconds": 3}
+{"cmd": "find_value", "op": "start"}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "find_value", "op": "unchanged"}
+{"cmd": "set_ad", "channel": 0, "counts": 150}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "find_value", "op": "changed"}
+{"cmd": "find_value", "op": "start", "width": "byte"}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "find_value", "op": "unchanged"}
+{"cmd": "set_ad", "channel": 0, "counts": 850}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "find_value", "op": "changed"}
+{"cmd": "set_ad", "channel": 0, "counts": 512}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "find_value", "op": "start"}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "find_value", "op": "unchanged"}
+{"cmd": "set_ad", "channel": 1, "counts": 150}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "find_value", "op": "changed"}
+{"cmd": "find_value", "op": "start", "width": "byte"}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "find_value", "op": "unchanged"}
+{"cmd": "set_ad", "channel": 1, "counts": 850}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "find_value", "op": "changed"}
+{"cmd": "set_ad", "channel": 1, "counts": 512}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "find_value", "op": "start"}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "find_value", "op": "unchanged"}
+{"cmd": "set_ad", "channel": 2, "counts": 150}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "find_value", "op": "changed"}
+{"cmd": "find_value", "op": "start", "width": "byte"}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "find_value", "op": "unchanged"}
+{"cmd": "set_ad", "channel": 2, "counts": 850}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "find_value", "op": "changed"}
+{"cmd": "set_ad", "channel": 2, "counts": 512}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "find_value", "op": "start"}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "find_value", "op": "unchanged"}
+{"cmd": "set_ad", "channel": 3, "counts": 150}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "find_value", "op": "changed"}
+{"cmd": "find_value", "op": "start", "width": "byte"}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "find_value", "op": "unchanged"}
+{"cmd": "set_ad", "channel": 3, "counts": 850}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "find_value", "op": "changed"}
+{"cmd": "set_ad", "channel": 3, "counts": 512}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "find_value", "op": "start"}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "find_value", "op": "unchanged"}
+{"cmd": "set_ad", "channel": 4, "counts": 150}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "find_value", "op": "changed"}
+{"cmd": "find_value", "op": "start", "width": "byte"}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "find_value", "op": "unchanged"}
+{"cmd": "set_ad", "channel": 4, "counts": 850}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "find_value", "op": "changed"}
+{"cmd": "set_ad", "channel": 4, "counts": 512}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "find_value", "op": "start"}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "find_value", "op": "unchanged"}
+{"cmd": "set_ad", "channel": 5, "counts": 150}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "find_value", "op": "changed"}
+{"cmd": "find_value", "op": "start", "width": "byte"}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "find_value", "op": "unchanged"}
+{"cmd": "set_ad", "channel": 5, "counts": 850}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "find_value", "op": "changed"}
+{"cmd": "set_ad", "channel": 5, "counts": 512}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "find_value", "op": "start"}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "find_value", "op": "unchanged"}
+{"cmd": "set_ad", "channel": 6, "counts": 150}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "find_value", "op": "changed"}
+{"cmd": "find_value", "op": "start", "width": "byte"}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "find_value", "op": "unchanged"}
+{"cmd": "set_ad", "channel": 6, "counts": 850}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "find_value", "op": "changed"}
+{"cmd": "set_ad", "channel": 6, "counts": 512}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "find_value", "op": "start"}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "find_value", "op": "unchanged"}
+{"cmd": "set_ad", "channel": 7, "counts": 150}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "find_value", "op": "changed"}
+{"cmd": "find_value", "op": "start", "width": "byte"}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "find_value", "op": "unchanged"}
+{"cmd": "set_ad", "channel": 7, "counts": 850}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "find_value", "op": "changed"}
+{"cmd": "set_ad", "channel": 7, "counts": 512}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "find_value", "op": "start"}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "find_value", "op": "unchanged"}
+{"cmd": "set_ad", "channel": 8, "counts": 150}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "find_value", "op": "changed"}
+{"cmd": "find_value", "op": "start", "width": "byte"}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "find_value", "op": "unchanged"}
+{"cmd": "set_ad", "channel": 8, "counts": 850}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "find_value", "op": "changed"}
+{"cmd": "set_ad", "channel": 8, "counts": 512}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "find_value", "op": "start"}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "find_value", "op": "unchanged"}
+{"cmd": "set_ad", "channel": 9, "counts": 150}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "find_value", "op": "changed"}
+{"cmd": "find_value", "op": "start", "width": "byte"}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "find_value", "op": "unchanged"}
+{"cmd": "set_ad", "channel": 9, "counts": 850}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "find_value", "op": "changed"}
+{"cmd": "set_ad", "channel": 9, "counts": 512}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "find_value", "op": "start"}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "find_value", "op": "unchanged"}
+{"cmd": "set_ad", "channel": 10, "counts": 150}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "find_value", "op": "changed"}
+{"cmd": "find_value", "op": "start", "width": "byte"}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "find_value", "op": "unchanged"}
+{"cmd": "set_ad", "channel": 10, "counts": 850}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "find_value", "op": "changed"}
+{"cmd": "set_ad", "channel": 10, "counts": 512}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "find_value", "op": "start"}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "find_value", "op": "unchanged"}
+{"cmd": "set_ad", "channel": 11, "counts": 150}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "find_value", "op": "changed"}
+{"cmd": "find_value", "op": "start", "width": "byte"}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "find_value", "op": "unchanged"}
+{"cmd": "set_ad", "channel": 11, "counts": 850}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "find_value", "op": "changed"}
+{"cmd": "set_ad", "channel": 11, "counts": 512}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "find_value", "op": "start"}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "find_value", "op": "unchanged"}
+{"cmd": "set_ad", "channel": 12, "counts": 150}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "find_value", "op": "changed"}
+{"cmd": "find_value", "op": "start", "width": "byte"}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "find_value", "op": "unchanged"}
+{"cmd": "set_ad", "channel": 12, "counts": 850}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "find_value", "op": "changed"}
+{"cmd": "set_ad", "channel": 12, "counts": 512}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "find_value", "op": "start"}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "find_value", "op": "unchanged"}
+{"cmd": "set_ad", "channel": 14, "counts": 150}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "find_value", "op": "changed"}
+{"cmd": "find_value", "op": "start", "width": "byte"}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "find_value", "op": "unchanged"}
+{"cmd": "set_ad", "channel": 14, "counts": 850}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "find_value", "op": "changed"}
+{"cmd": "set_ad", "channel": 14, "counts": 512}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "find_value", "op": "start"}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "find_value", "op": "unchanged"}
+{"cmd": "set_ad", "channel": 15, "counts": 150}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "find_value", "op": "changed"}
+{"cmd": "find_value", "op": "start", "width": "byte"}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "find_value", "op": "unchanged"}
+{"cmd": "set_ad", "channel": 15, "counts": 850}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "find_value", "op": "changed"}
+{"cmd": "set_ad", "channel": 15, "counts": 512}
+{"cmd": "run", "seconds": 1.5}

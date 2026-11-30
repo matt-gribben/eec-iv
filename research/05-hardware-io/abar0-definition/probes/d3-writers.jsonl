@@ -1,0 +1,118 @@
+{"cmd": "load", "path": "../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 20\nengine-temp 88\nstart\nwait 8\nthrottle 10\nwait 2\n", "max_seconds": 30}
+{"cmd": "run", "seconds": 3}
+{"cmd": "watch", "addr": "0x006A", "len": 1, "on": "write"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0x006B", "len": 1, "on": "write"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0x0102", "len": 2, "on": "write"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0x01A4", "len": 2, "on": "write"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0x0837", "len": 1, "on": "write"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0x0069", "len": 1, "on": "write"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0x028A", "len": 2, "on": "write"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0x01A9", "len": 1, "on": "write"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0x01AA", "len": 2, "on": "write"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0x01A8", "len": 2, "on": "write"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0x00B1", "len": 1, "on": "write"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0x0025", "len": 1, "on": "write"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0x027C", "len": 2, "on": "write"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0x0264", "len": 2, "on": "write"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0x0250", "len": 2, "on": "write"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0x01A5", "len": 1, "on": "write"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0x0042", "len": 2, "on": "write"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0x0034", "len": 2, "on": "write"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0x0046", "len": 2, "on": "write"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unwatch"}

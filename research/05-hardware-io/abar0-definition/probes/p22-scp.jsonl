@@ -1,0 +1,6 @@
+{"cmd":"load","path":"../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd":"find","code":"orb   Re0,20"}
+{"cmd":"find","code":"*f01]*"}
+{"cmd":"find","code":"*f03]*"}
+{"cmd":"find","code":"*f02]*"}
+{"cmd":"function","addr":"1:0x8A9D"}

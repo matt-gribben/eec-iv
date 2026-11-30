@@ -1,0 +1,91 @@
+# Proposed ABAR0 (EXIT) ledger entries from the OBD / scan / key-cycle thread
+# (research/05-hardware-io/abar0-definition/r-obd.md). Merge into research/09-calibrations/ABAR0/ledger.toml:
+# the [scalar]/[ram] entries with the other definitions, [self_test], [self_test.link], [scan] and [codes]
+# after [machine.scp], and the [profile] lines into [profile] (capabilities: add "key_cycle", "obd", "scan").
+
+[scalar.code_table]
+name   = "Trouble code table"
+addr   = "1:0x5878"
+width  = "word"
+signed = false
+count  = 166
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/r-obd.md section 1: code = word at 1:5878 + (record - 0x0900) (8:76A2-8:76AB, 8:8142-8:814B); 166 OBD-II words from P0106 (1:5878) to P1121 (1:59C2), the A/D list 1:59C4 after them"
+
+[ram.stored_codes]
+name   = "Trouble code records"
+addr   = "0x0900"
+width  = "word"
+signed = false
+count  = 166
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/r-obd.md section 1: records 0x0900-0x0A4B, one per table word; 0x2800 after the KAM is initialised, 0x28C1 pending, bit 5 stored (runs o1-records, o9-twotrip); inside the KAM (section 4)"
+
+[ram.stored_count]
+name   = "Stored emission codes (count)"
+addr   = "0x0820"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/r-obd.md section 2: [R8a+a0]; mode 03 answers only while it is not 0 (1:7F4E) and PID 01 byte A carries it in bits 0-6 (8:7875-8:787F)"
+
+[ram.mil_codes]
+name   = "Codes holding the lamp on (count)"
+addr   = "0x081A"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "INFERENCE"
+src    = "research/05-hardware-io/abar0-definition/r-obd.md section 3: [R8a+9a]; a non-zero count sets the lamp request R28 bit 7 (8:785A-8:7872), FACT; that it counts the lamp codes is INFERENCE"
+
+[ram.kam_lost]
+name   = "KAM lost"
+addr   = "0x0058"
+width  = "byte"
+bit    = 7
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/r-obd.md section 4: set at 8:2754 when a signature byte (0x0829 = AA, 0x0866 = C6, 0x0A4C = 75) or the word 0x0826 is out of place; the KAM is then initialised (8:2757-8:279A)"
+
+[self_test]
+code_table          = "scalar.code_table"
+stored_codes        = "ram.stored_codes"
+stored_layout       = { v = "records", label = "FACT", src = "research/05-hardware-io/abar0-definition/r-obd.md section 1: one 2-byte record per table word, in table order" }
+stored_record_bytes = { v = 2, label = "FACT", src = "research/05-hardware-io/abar0-definition/r-obd.md section 1" }
+stored_mask         = { v = 32, label = "FACT", src = "research/05-hardware-io/abar0-definition/r-obd.md section 1: byte 0 bit 5 stored (tested at 8:8159 and by the mode 03 walk); run o9-twotrip: P0340's record 0x0938 goes 0x28C1 (pending) in the first key cycle and takes bit 5 in the second" }
+stored_count        = { v = 98, label = "FACT", src = "research/05-hardware-io/abar0-definition/r-obd.md section 2: mode 03 walks records 0x0900 up to 0x09C4 (1:7F5A-1:7F66), the first 98 table words; the records after them (P1000 and the Ford codes from P0230) take the stored bit too (run o1-records: 0x00A0) but no generic request lists them; physical mode 0x13 lists every record with a state" }
+code_format         = { v = "obd2", label = "FACT", src = "research/05-hardware-io/abar0-definition/r-obd.md section 1: the table words are OBD-II codes (0x0117 = P0117, 0xD451 = U1451)" }
+
+[self_test.link]
+koeo       = { v = [49, 129], label = "FACT", src = "research/05-hardware-io/abar0-definition/r-obd.md section 6: physical 31 81 with the engine stopped, from about 2 s after key-on, answered 7F 31 81 00 00 00 and the results came 18-20 s later (runs o10-koeo, o11-selftest); refused 22 in the first second and with the engine running (o7-modes). That it is the engine-off self-test is INFERENCE (RUTH's request and answer shapes)" }
+koer       = { v = [49, 130], label = "FACT", src = "research/05-hardware-io/abar0-definition/r-obd.md section 6: physical 31 82 at warm idle answered 7F 31 82 00 00 00 and its results were ready at the first read 2 s later (run o11-selftest); refused 22 with the engine stopped (o10-koeo). Why it ends so soon (RUTH's takes 80 s) is UNKNOWN" }
+results    = { v = [51], label = "FACT", src = "research/05-hardware-io/abar0-definition/r-obd.md section 6: 33 with the routine (33 81, 33 82) answers 73 and the on-demand codes, three a frame, once ready; before, and on a second read, 7F 33 .. 22 (runs o10-koeo, o11-selftest)" }
+started    = { v = 0, label = "FACT", src = "research/05-hardware-io/abar0-definition/r-obd.md section 6: the accepted start ends 00, a refusal 22 (runs o7-modes, o10-koeo, o11-selftest)" }
+deadline_s = { v = 120, label = "INFERENCE", src = "research/05-hardware-io/abar0-definition/r-obd.md section 6: the engine-off test's results came 18-20 s after the start, the engine-running test's within 2 s (run o11-selftest); 120 s covers both with room, until the test's own limit is traced" }
+
+[scan]
+bus      = "scp"
+protocol = { v = "j1979-pwm", label = "FACT", src = "research/05-hardware-io/abar0-definition/r-obd.md section 5: EXIT takes functional requests 61 6A F1 (its filter 0x10 = 6A, 1:7AA6) and answers 41 6B 10 (runs o6-scan, o7-modes)" }
+pid_file = { v = "j1979-pids", label = "INFERENCE", src = "research/05-hardware-io/abar0-definition/r-obd.md section 5: the mode 01 table 1:5E06 answers J1979 PIDs 01, 03-09, 0C-15, 18, 19 with their J1979 sizes, and the values decode to the plant's (PID 05 88 C, PID 0C the engine speed, PID 10 the air flow; run o7-modes); PID 00 answers four zero bytes, so no PID is announced (FACT)" }
+modes    = { v = [1, 2, 4], label = "FACT", src = "research/05-hardware-io/abar0-definition/r-obd.md section 5: the functional dispatch 1:7F16 has modes 01, 02, 03, 04 and 05; 01, 02 and 04 answered in run o7-modes; 03 answers only with a stored emission code (1:7F4E, run o9-twotrip); 05 not run; 06-09 have no branch and are not answered (run o7-modes)" }
+physical = { v = [19, 20, 34, 35, 49, 51, 63], label = "FACT", src = "research/05-hardware-io/abar0-definition/r-obd.md section 5: physical modes answered in run o7-modes and o6-scan: 13 (53 and three codes a frame), 14 (54), 22 (62 for PID 1100), 23 (63), 31 and 33 (7F .. 22 refusals running; section 6), 3F (7F 3F 00 00 00 00); 10-12, 15-21, 24, 26, 28, 29, 2B, 2D-2F, 35, 38-3E, B0 and B2 answer 7F .. 11 (not supported)" }
+
+[codes]
+families = { v = ["ford-obd2", "sae-obd2-generic"], label = "INFERENCE", src = "research/06-diagnostics/code-descriptions.md sections 3 and 4: the code table holds OBD-II words; Ford's DTC definitions (a US book) for a European 1994 module are INFERENCE, as the families' own sources are" }
+
+# [signals] line to add (an expander output bit; see r-obd.md section 3: the ledger has no pin kind for
+# LSO A, so the lamp is not mapped yet):
+# mil = { pin = "<expander LSO A bit 1>", display = "MIL", label = "FACT", src = "r-obd.md section 3" }
+
+# [signals] fuel pump line (not this thread's, for the engine/bench thread):
+# fp = { pin = "lso:3", display = "FP", label = "FACT", src = "r-obd.md section 3: R60 bit 3 to the LSO port 0x02 (1:6419-1:6420), set and cleared at 8:8D78-8:8D7D with P0230/P0231/P0232 (records 0x09C6-0x09CA) beside it; on at key-on and off 1.2 s later with no engine (prime), on while it runs (runs p1-boot, e1-start)" }
+
+# [profile] lines:
+# capabilities: add "key_cycle", "obd", "scan"
+kam = { v = ["0x0715..0x071D", "0x0737..0x073F", "0x0744..0x0BFF"], label = "INFERENCE", src = "research/05-hardware-io/abar0-definition/r-obd.md section 4: the boot clears 0x0034-0x0363, 0x0366-0x06FF, 0x0700-0x0714, 0x071E-0x0736, 0x0740-0x0743 and 0x1000-0x17FF (8:20CC-8:2107, 8:232B) and nothing else below 0x0C00; the signature bytes 0x0829, 0x0866 and 0x0A4C guard it (8:2724-8:2754). That the board keeps exactly these is a hardware fact; run o9-twotrip: a key cycle keeps the signatures and the pending P0340 record" }

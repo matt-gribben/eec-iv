@@ -1,0 +1,15 @@
+{"cmd":"load","path":"../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd":"set_pip_rpm","rpm":1000,"pips_per_rev":3}
+{"cmd":"run","seconds":2}
+{"cmd":"read_word","addr":"0x0276"}
+{"cmd":"read_word","addr":"0x0278"}
+{"cmd":"read_word","addr":"0x115A"}
+{"cmd":"watch","addr":"0x0276","len":2,"on":"write"}
+{"cmd":"run","seconds":0.1}
+{"cmd":"stack"}
+{"cmd":"unwatch"}
+{"cmd":"watch","addr":"0x115A","len":2,"on":"write"}
+{"cmd":"run","seconds":0.1}
+{"cmd":"unwatch"}
+{"cmd":"watch","addr":"0x0278","len":2,"on":"write"}
+{"cmd":"run","seconds":0.1}

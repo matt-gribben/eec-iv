@@ -1,0 +1,35 @@
+{"cmd": "load", "path": "../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "plant_files", "engine": "zz-exp-bob"}
+{"cmd": "run", "seconds": 1}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 2\n", "max_seconds": 600}
+{"cmd": "run", "seconds": 10.0}
+{"cmd": "engine"}
+{"cmd": "read", "addr": "0x0280", "len": 1}
+{"cmd": "read", "addr": "0x0298", "len": 2}
+{"cmd": "read", "addr": "0x12BB", "len": 1}
+{"cmd": "run", "seconds": 10.0}
+{"cmd": "engine"}
+{"cmd": "read", "addr": "0x0280", "len": 1}
+{"cmd": "read", "addr": "0x0298", "len": 2}
+{"cmd": "read", "addr": "0x12BB", "len": 1}
+{"cmd": "run", "seconds": 10.0}
+{"cmd": "engine"}
+{"cmd": "read", "addr": "0x0280", "len": 1}
+{"cmd": "read", "addr": "0x0298", "len": 2}
+{"cmd": "read", "addr": "0x12BB", "len": 1}
+{"cmd": "run", "seconds": 10.0}
+{"cmd": "engine"}
+{"cmd": "read", "addr": "0x0280", "len": 1}
+{"cmd": "read", "addr": "0x0298", "len": 2}
+{"cmd": "read", "addr": "0x12BB", "len": 1}
+{"cmd": "run", "seconds": 10.0}
+{"cmd": "engine"}
+{"cmd": "read", "addr": "0x0280", "len": 1}
+{"cmd": "read", "addr": "0x0298", "len": 2}
+{"cmd": "read", "addr": "0x12BB", "len": 1}
+{"cmd": "run", "seconds": 10.0}
+{"cmd": "engine"}
+{"cmd": "read", "addr": "0x0280", "len": 1}
+{"cmd": "read", "addr": "0x0298", "len": 2}
+{"cmd": "read", "addr": "0x12BB", "len": 1}

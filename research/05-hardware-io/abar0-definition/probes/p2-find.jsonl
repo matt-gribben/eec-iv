@@ -1,0 +1,8 @@
+{"cmd":"load","path":"../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd":"find","bytes":"01 04 02 05 03 06"}
+{"cmd":"find","bytes":"00 04 01 04 02 05"}
+{"cmd":"find","text":"ABAR0"}
+{"cmd":"find","code":"ldzbw *,6"}
+{"cmd":"find","code":"divw *"}
+{"cmd":"find","code":"*f81*"}
+{"cmd":"find","code":"*f00]*"}

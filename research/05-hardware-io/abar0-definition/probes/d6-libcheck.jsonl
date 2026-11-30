@@ -1,0 +1,6 @@
+{"cmd":"ledgers","dir":"/private/tmp/claude-501/-Users-matthew-Development-Personal-eec-iv/9eef4ac9-8f5e-4fcf-9294-4bc03a72c9f9/scratchpad/lib"}
+{"cmd":"load","path":"/private/tmp/claude-501/-Users-matthew-Development-Personal-eec-iv/9eef4ac9-8f5e-4fcf-9294-4bc03a72c9f9/scratchpad/lib/ABAR0/roms/EXIT.bin"}
+{"cmd":"plant","plant":"engine"}
+{"cmd":"routine","text":"ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 10\nthrottle 25\nwait 10\nthrottle 0\nwait 5\n","max_seconds":60}
+{"cmd":"undefined"}
+{"cmd":"reverify","logs":false}

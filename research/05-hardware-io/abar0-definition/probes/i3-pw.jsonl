@@ -1,0 +1,16 @@
+{"cmd":"load","path":"../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd":"plant","plant":"engine"}
+{"cmd":"routine","text":"ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 2\n","max_seconds":30}
+{"cmd":"engine","hold":true,"rpm":1500,"throttle":5}
+{"cmd":"run","seconds":15}
+{"cmd":"outputs","last":400}
+{"cmd":"find_value","op":"start"}
+{"cmd":"run","seconds":1}
+{"cmd":"find_value","op":"between","range":[300,900]}
+{"cmd":"engine","hold":true,"rpm":1500,"throttle":12}
+{"cmd":"run","seconds":6}
+{"cmd":"outputs","last":400}
+{"cmd":"find_value","op":"increased"}
+{"cmd":"engine","hold":true,"rpm":1500,"throttle":5}
+{"cmd":"run","seconds":6}
+{"cmd":"find_value","op":"decreased"}

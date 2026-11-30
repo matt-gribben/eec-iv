@@ -1,0 +1,65 @@
+# Proposed ABAR0 (EXIT) entries for the automatic gearbox (research/05-hardware-io/abar0-definition/
+# r-transmission.md). Not merged: the parent ledger takes what it wants. Each line carries its trace.
+# The shift solenoids A-C (the expander's LSO A bits 5-7) have no pin kind yet (r-transmission.md §6),
+# so they are not signals here; nor is the vehicle file linked (no traced or sourced truth table).
+
+# ---- sources (merge into [sources])
+# S-FSCO-24V = "fordscorpio.co.uk: 24V looms (A40 transmission unit, B120 range sensor, PCM pins 1, 53, 54 or 72, 80 with PATS; TOT 37, TSS 84, TR 64, VSS 58; fetched 2026-11-30): https://fordscorpio.co.uk/24vlooms.htm"
+
+# ---- RAM (merge with the other [ram.*] entries)
+
+[ram.range_code]
+name   = "Transmission range code"
+addr   = "0x1269"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/r-transmission.md section 2: A/D 10 (word 0x01C0) against six windows at 1:3F76 (8:3595-8:35E4); 0E P, 0C R, 0A N, 08 D (OD), 04 manual 2, 02 manual 1, 00 out of range (run t5-range: 902, 737, 599, 428, 280, 139 and 30 counts). The position names are INFERENCE (Ford's MLPS ladder volts fall one in each window)"
+
+[ram.tot]
+name   = "Transmission oil temperature"
+addr   = "0x1434"
+width  = "word"
+signed = true
+scale  = 0.125
+unit   = "°F"
+label  = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src    = "research/05-hardware-io/abar0-definition/r-transmission.md section 3: A/D 0 (word 0x0196, the alternate pass of 8:2D45-8:2D56) through the thermistor curve 1:2110 (inline B0 00 96 01 after 8:281C at 8:3870), stored as the curve gives it (1/8 °F, no asr: 8:3877) into 0x1434; run t8-parked: 732 with A/D 0 at 512 counts, 91 °F; range records 0x09D4 / 0x09D6 (P0712 / P0713, 8:38A3, 8:38C1); filtered into 0x1218 (8:38F7-8:391A). 1/8 °F as function.thermistor (INFERENCE)"
+
+[ram.tss_period]
+name   = "Transmission speed sensor period"
+addr   = "0x129A"
+width  = "word"
+signed = false
+scale  = 1
+unit   = "ticks"
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/r-transmission.md section 4: the HSI3 handler 1:65B3 times one edge a cycle (the handler returns while HSI3 reads high, 1:65B3) into 0x129A, saturating at 0xFA00 (1:65B9-1:660A); run t2-vss: 937 at 200 Hz, 469 at 400 Hz (5.33 us ticks). Its speed is 60 x 187500 / (period x 1:3FCA = 8) at 1:6B59-1:6B72 (pulses a revolution: INFERENCE)"
+
+[ram.shift_solenoids]
+name   = "Shift solenoid commands (bit 4 D, bits 5-7 A-C)"
+addr   = "0x005A"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/r-transmission.md section 5: bit 5 A (P0750, 8:C00B), 6 B (P0755, 8:C07A), 7 C (P0760, 8:C0E9), 4 D (P0765, 8:C15D); bits 3, 2 and 1 are set when A, B or C fail their monitor (8:C067, 8:C0D6), which turns the solenoid off"
+
+# ---- signals (merge into [signals])
+# range: A/D 10. tft: A/D 0. vss: HSI5. tss: HSI3. ss4: HSO6. tcc: DCO3.
+range = { connector = { pin = 64, label = "INFERENCE", src = "S-FSCO-24V: the transmission range sensor (B120) to PCM pin 64; r-transmission.md section 2" }, pin = "ad:10", display = "TR", label = "FACT", src = "research/05-hardware-io/abar0-definition/r-transmission.md section 2: A/D 10 into 0x01C0 (list 1:59C4), six windows 1:3F76 into the range code 0x1269 (8:3595-8:35E4), records P0705/P0707/P0708 (8:35F8, 8:36AF, 8:36C8)" }
+tft   = { connector = { pin = 37, label = "INFERENCE", src = "S-FSCO-24V: the transmission oil temperature sensor to PCM pin 37" }, pin = "ad:0", display = "TOT", label = "FACT", src = "research/05-hardware-io/abar0-definition/r-transmission.md section 3: A/D 0 through 1:2110 into 0x1434, records P0712/P0713" }
+vss   = { connector = { pin = 58, label = "INFERENCE", src = "S-FSCO-24V: the vehicle speed sensor to PCM pin 58" }, pin = "hsi:5", display = "VSS", label = "INFERENCE", src = "research/05-hardware-io/abar0-definition/r-transmission.md section 4: HSI5 is captured on its rising edges only (0x1A = 0x20, 8:22E9); the handler stamps 0x1304/0x1306 and counts edges (1:616E-1:61A2); the speed task 8:3CAD-8:3E79 divides by 1:56F4 = 8000 (pulses a mile, INFERENCE) and sets P0500 (record 0x0918, 8:3F20) when the edges stop with the engine loaded. The road-speed scale is not settled (section 4)" }
+tss   = { connector = { pin = 84, label = "INFERENCE", src = "S-FSCO-24V: the transmission speed sensor (TSS) to PCM pin 84" }, pin = "hsi:3", display = "TSS", label = "FACT", src = "research/05-hardware-io/abar0-definition/r-transmission.md section 4: HSI3's period into 0x129A (run t2-vss); P0715 (record 0x0920, 8:39F2) when its edges stop. Not drivable by the plant yet: the gearbox drives speed sensors on cap: pins only" }
+ss4   = { pin = "hso:6", display = "SSD", label = "FACT", src = "research/05-hardware-io/abar0-definition/r-transmission.md section 5: 0x005A bit 4 (its P0765 test 8:C15D) is written to HSO6 as a level, 0x26 on and 0x06 off (8:BFE7-8:C006 through 8:279E); its monitor is LSI D bit 0 (Ra8 bit 0, 8:C194-8:C1A9), clear while on" }
+tcc   = { pin = "dco:3", display = "TCC", label = "FACT", src = "research/05-hardware-io/abar0-definition/r-transmission.md section 5: the duty word 0x1264 is written in the converter clutch code 8:D946-8:D9A2 (record 0x0922 = P0743 at 8:D95F, 8:D974, 8:D9CD) and sent to DCO3 by 8:E8BF (index 6, 8:E556); S-FSCO-24V names a modulated lock-up solenoid" }
+
+# ---- plant: a parked car (merge into [plant] driven_ad and [plant.inputs]); optional
+# driven_ad gains "range"; [plant.inputs] held gains the range sensor in P while no transmission
+# file is linked. This is a stand-in for a car standing in Park, not a law; drop it once the
+# vehicle names a transmission whose [sensors.range] the plant drives.
+# held = { v = [["range", 902]], label = "INFERENCE", src = "r-transmission.md section 2: Ford's MLPS ladder reads 4.41 V (902 counts) in P (FACT (search) research/05-hardware-io/ford-automatics.md section 2.1), inside EXIT's P window 876-970 counts (1:3F76, FACT); a car standing in Park" }
