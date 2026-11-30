@@ -33,7 +33,7 @@ pub const ROLES: [&str; 16] = ["ss1", "ss2", "ss3", "ss4", "ccs", "tcc", "epc", 
 pub enum Line {
     /// A solenoid's drive: unplugged, no load.
     Output(Pin),
-    /// An analogue input: unplugged, its open-wire level, or `None` with the reason the level is
+    /// An analogue input: unplugged, its open-wire level and its label, or the reason the level is
     /// not known.
     Analog { input: AnalogIn, open: Result<(u16, Label), String> },
     /// A speed sensor: unplugged, no pulses.
@@ -92,6 +92,7 @@ impl GearboxConnector {
     /// The connector of a strategy under ledger `l`, on a car with `transmission` (none on a
     /// manual car).
     pub fn of(l: &StrategyLedger, transmission: Option<&TransmissionDef>) -> GearboxConnector {
+        // Gate: CONSUMERS[engine] "EngineSim::for_ledger" (built only for the engine plant).
         let listed = l.profile.engine.as_ref().and_then(|e| e.transmission.connector.clone());
         let names: Vec<String> = match &listed {
             Some(v) => v.clone(),

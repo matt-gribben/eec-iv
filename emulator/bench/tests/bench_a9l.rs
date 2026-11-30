@@ -357,7 +357,7 @@ fn every_command_round_trips_through_json() {
         json!({"cmd":"engine","lever":"OD","hold_speed":true}),
         json!({"cmd":"engine","mode":"off","hold":false}),
         json!({"cmd":"engine","ignition":"edis-6","spark_out_open":true,"coil_open":5}),
-        json!({"cmd":"engine","ignition":"auto","spark_out_open":false,"wastegate_shut":true,"map_open":false,"cam_open":false}),
+        json!({"cmd":"engine","ignition":"auto","spark_out_open":false,"wastegate_shut":true,"map_open":false,"cam_open":false,"gearbox_unplugged":false}),
         json!({"cmd":"engine","temperature":20,"coolant":90,"intake_air":35.5,"signature_pip":false}),
         json!({"cmd":"read","addr":"0x00A0","len":32}),
         json!({"cmd":"read","addr":38260}),
