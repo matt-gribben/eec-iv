@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>eec-iv · An EEC-IV on your desk</title>
-<meta name="description" content="An emulator, debugger and decompiler for Ford's EEC-IV (Intel 8061) and EEC-V (Intel 8065) engine computers. Runs genuine ROM dumps on a simulated engine and car.">
+<meta name="description" content="An emulator, debugger, disassembler and assembler for Ford's EEC-IV (Intel 8061) and EEC-V (Intel 8065) engine computers. Runs genuine ROM dumps on a simulated engine and car.">
 <meta name="theme-color" content="#ffffff">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://api.fontshare.com">
@@ -38,7 +38,7 @@
 <section class="hero">
   <div class="hero-copy">
     <h1 class="reveal">An EEC-IV on your desk</h1>
-    <p class="sub reveal" style="--i:1">An emulator, debugger and decompiler for Ford's EEC-IV and EEC-V engine computers. It runs genuine ROM dumps on a simulated engine and car, so you can see what the code does and write it down.</p>
+    <p class="sub reveal" style="--i:1">An emulator, debugger, disassembler and assembler for Ford's EEC-IV and EEC-V engine computers. It runs genuine ROM dumps on a simulated engine and car, so you can see what the code does and write it down.</p>
     <div class="actions reveal" style="--i:2">
       <a class="btn" href="docs/getting-started.html">Install and run</a>
       <a class="link-arrow" href="docs/ai-ledger.html">Have an AI agent map a ROM</a>
@@ -90,6 +90,7 @@
   <div class="col">
     <p class="reveal">For a generation of Ford engines, the EEC-IV was the brain: an Intel 8061 in a sealed box, its strategy and calibration in ROM. EEC-V followed on the 8065.</p>
     <p class="reveal" style="--i:1">This project emulates both processors closely enough to run the real code: <strong>the CPU, interrupts, timers, HSI and HSO, the A/D converter, the watchdog and the diagnostic links.</strong> Around the module sits a plant: crank signal, sensors, an engine with its own torque balance, a gearbox, a car and a dyno.</p>
+    <p class="reveal" style="--i:2">Its disassembler prints source that its assembler turns back into the same bytes. Write a program of your own for either CPU and run it like any ROM.</p>
     <p class="reveal" style="--i:2">Nothing in it is assumed. Each behaviour traces to a source, the ROM or a run, or it carries the label INFERENCE or UNKNOWN until it does.</p>
     <p class="reveal" style="--i:3">It is a workbench for people who tune, restore or study these modules, and for the AI agents that help them. <a href="docs/getting-started.html">Start with the guide</a>.</p>
   </div>
@@ -311,7 +312,7 @@ cargo run --release -p eec-ui</code></pre></div>
 
 <footer class="tiles">
   <div class="tile statement">
-    <p>An emulator, debugger and decompiler for Ford EEC-IV and EEC-V engine computers.</p>
+    <p>An emulator, debugger, disassembler and assembler for Ford EEC-IV and EEC-V engine computers.</p>
     <p class="muted">ROM images are Ford copyright and are not published on this site. Ford, EEC-IV, EEC-V and the vehicle names belong to their owners; this project is not affiliated with Ford.</p>
   </div>
   <nav class="tile nav" aria-label="Guides">

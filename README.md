@@ -1,6 +1,6 @@
 # eec-iv
 
-An emulator, debugger and decompiler for Ford's EEC-IV and EEC-V engine computers, the modules
+An emulator, debugger, disassembler and assembler for Ford's EEC-IV and EEC-V engine computers, the modules
 built around the Intel 8061 and 8065. It runs genuine ROM dumps on a simulated engine and car, so
 you can watch what the code does and write down what you find.
 
@@ -19,8 +19,11 @@ you can watch what the code does and write down what you find.
   from the module's own output line, plus a scan tool on the DCL and SCP links.
 - **Debugs.** Breakpoints, watchpoints, step over and out, the call stack, expressions in the
   ledger's names, and the last writer of any byte.
-- **Analyses the code.** A program database built from the code alone, a hex workspace with read
-  heat, a disassembler and an assembler that round-trips.
+- **Analyses the code.** A program database built from the code alone and a hex workspace with
+  read heat.
+- **Disassembles and assembles.** `eec-dis --asm` prints source that `eec-asm` assembles back to
+  the same bytes, for the 8061 and the 8065. Write your own program and run it like any ROM.
+  Decompilation to pseudo-C is planned ([analysis-workbench.md](emulator/docs/plans/analysis-workbench.md)).
 - **Maps strategies.** A census of every table the code reads, probes and sweeps to measure scales,
   and a ledger draft that records each finding with its evidence.
 
@@ -39,6 +42,10 @@ cargo build --release
 
 # Drive it with JSON lines (for scripts and AI agents)
 echo '{"cmd":"run","seconds":2}' | ./target/release/eec-bench ../research/09-calibrations/GUFB/roms/A9L.bin
+
+# Disassemble to source and assemble it back
+./target/release/eec-dis ../research/09-calibrations/GUFB/roms/A9L.bin 2000 100000 --asm > a9l.s
+./target/release/eec-asm a9l.s -o a9l.img --list a9l.lst
 
 # The desktop app
 cargo run --release -p eec-ui
