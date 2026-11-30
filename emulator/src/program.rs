@@ -197,6 +197,10 @@ pub struct Function {
     pub lookup: Option<LookupRole>,
 }
 
+/// Call-graph edges at a function ([`Program::neighbours`]): (the other function's entry or the
+/// target, the call site).
+pub type Edges = Vec<(Loc, Loc)>;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CallSite {
     pub site: Loc,
@@ -1221,7 +1225,7 @@ impl Program {
     /// call site), a site in several functions' extent once for each; and the reached routines it
     /// calls, as (target, call site). Both by site; across banks on an 8065 (a `rombank n; call`
     /// is a call site in its own bank with its target in bank `n`).
-    pub fn neighbours(&self, f: &Function) -> (Vec<(Loc, Loc)>, Vec<(Loc, Loc)>) {
+    pub fn neighbours(&self, f: &Function) -> (Edges, Edges) {
         let mut callers: Vec<(Loc, Loc)> = Vec::new();
         for c in f.callers.iter().map(|&i| &self.calls[i as usize]) {
             callers.extend(self.functions_at(c.site).iter().map(|g| (g.entry, c.site)));

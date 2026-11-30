@@ -146,8 +146,7 @@ pub fn slice(prog: &Program, bus: &Bus, target: u16, len: u8, max_steps: usize) 
         for &bi in &f.blocks {
             let b = &prog.blocks[bi as usize];
             let lo = prog.locs.partition_point(|&l| l < b.start);
-            for i in lo..prog.locs.len() {
-                let l = prog.locs[i];
+            for (i, &l) in prog.locs.iter().enumerate().skip(lo) {
                 if l >= b.end {
                     break;
                 }
@@ -208,10 +207,8 @@ pub fn slice(prog: &Program, bus: &Bus, target: u16, len: u8, max_steps: usize) 
                     }
                 } else if is_ram(x) {
                     queue.push_back((Item::Mem { addr: addr_of(x) }, depth + 1));
-                } else if bank_of(x) != 0 || addr_of(x) >= rom_start {
-                    if k == 0 {
-                        cal(out, a, Via::Read, pc, depth + 1);
-                    }
+                } else if (bank_of(x) != 0 || addr_of(x) >= rom_start) && k == 0 {
+                    cal(out, a, Via::Read, pc, depth + 1);
                 }
             }
         }

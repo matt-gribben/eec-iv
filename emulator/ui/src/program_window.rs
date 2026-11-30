@@ -604,7 +604,7 @@ impl Render for ProgramWindow {
                     .child(div().w(px(entry_w)).flex_none().child(name))
                     .child(div().flex_1().min_w_0().whitespace_nowrap().overflow_hidden().text_ellipsis().child(r.what.clone()))
                     .child(div().w(px(40.)).flex_none().text_right().child(r.instructions.to_string()))
-                    .child(div().w(px(70.)).flex_none().text_right().text_color(theme::row_text(&t, c.muted, selected)).child(if r.hits > 0 { r.hits.to_string() } else { String::new() }))
+                    .child(div().w(px(70.)).flex_none().text_right().text_color(theme::row_text(t, c.muted, selected)).child(if r.hits > 0 { r.hits.to_string() } else { String::new() }))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         this.select(entry, cx);
                         cx.notify();
