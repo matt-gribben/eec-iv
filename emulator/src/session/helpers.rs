@@ -21,6 +21,30 @@ pub(super) fn write_rom(cpu: &mut Cpu, at: Addr, bytes: &[u8]) {
     }
 }
 
+/// The group number the next action's edits take (one more than the newest edit's).
+pub(super) fn next_group(edits: &[CalEdit]) -> u32 {
+    edits.last().map_or(0, |e| e.group + 1)
+}
+
+/// How many actions (groups) the edit record holds; a group's edits are adjacent.
+pub(super) fn edit_groups(edits: &[CalEdit]) -> usize {
+    edits.windows(2).filter(|w| w[0].group != w[1].group).count() + usize::from(!edits.is_empty())
+}
+
+/// Writes `bytes` at `at` as an edit of `group` and records it; returns the bytes it replaced.
+pub(super) fn record_edit(st: &mut State, at: Addr, bytes: Vec<u8>, group: u32) -> Vec<u8> {
+    let old: Vec<u8> = (0..bytes.len()).map(|i| st.cpu.bus.rom_at(at.offset(i as u16))).collect();
+    write_rom(&mut st.cpu, at, &bytes);
+    st.edits.push(CalEdit { addr: at, old: old.clone(), new: bytes, group });
+    old
+}
+
+/// An address with the 8065 boot bank written as no bank, so the two spellings of one byte
+/// compare equal (the host patches and the export name the boot bank so).
+pub(super) fn byte_key(at: Addr) -> (Option<u8>, u16) {
+    (at.bank.filter(|&b| b != crate::image::BOOT_BANK), at.addr)
+}
+
 /// A `key` command's release fields as a [`Release`]. START needs exactly one (none is left to
 /// [`power::apply_key`], whose refusal every host shares); the other positions take none.
 pub(super) fn key_release(position: KeyPosition, hold_s: Option<f64>, hold: bool, release: bool, until: bool, max_s: Option<f64>) -> Result<Release, String> {

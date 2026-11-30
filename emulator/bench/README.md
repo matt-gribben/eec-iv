@@ -704,6 +704,54 @@ The strategy's own ROM checksum test will see the change.
 {"ok":true,"cmd":"poke_cal","addr":"0x9574","old":[112,112],"new":[64,65],"edits":1}
 ```
 
+### set_cal
+
+Calibration edits in the strategy's own terms, or raw, as one action: every edit is checked
+first, then all are written together and undo as one step (`undo_edits`). A refusal of any edit
+writes nothing. The value is typed in the target's units and stored as `round(value / scale)`
+(half away from zero); the response gives the value read back, which is what is stored. A value
+the field cannot hold is refused, never clamped. Code is not editable: a byte the program
+database claims (an instruction, an inline argument, a jump cell, a vector, the header) or a
+scalar the ledger places inside an instruction is refused. Ledger targets need a verified ledger.
+
+Each edit is an object with `target` and exactly one of `value` (in the target's units), `raw`
+(the stored number) or `bytes`:
+
+| `target` | Its fields |
+|---|---|
+| `scalar.<id>` | `index`: optional, for a scalar with `count` > 1 |
+| `flag.<id>` | (a value of 0 or 1 sets its one bit) |
+| `table.<id>` | `row`, `col` (row-major from the table's address) |
+| `function.<id>` (or `curve.<id>`) | `point` (0 is the first pair stored, the largest X), `axis` `"x"` or `"y"`. An X must keep the stored order (X descending), the last pair's X ends the curve and is not edited, and no other X may take that end value |
+| `raw` | `addr`, `width` `"byte"` or `"word"`, `signed` (default false), `scale` (default 1) |
+| `bytes` | `addr`, and `bytes` (1-4096) |
+
+| Response field | Meaning |
+|---|---|
+| `written` | edits that changed bytes (one that changes nothing is reported but not recorded) |
+| `group` | the action's undo group, when anything was written |
+| `edits` | per edit: the target, `addr`, `old`, `new` bytes, `was` and `value` (read back), `changed` |
+| `groups` | the number of actions now recorded |
+
+```json
+{"cmd":"set_cal","edits":[{"target":"scalar.pats_enable","raw":0},{"target":"table.spark_base","row":2,"col":3,"value":28.5}]}
+{"ok":true,"cmd":"set_cal","written":2,"group":0,"edits":[{"target":"scalar.pats_enable","addr":"1:0x2067","old":[1],"new":[0],"was":1,"value":0,"changed":true},{"target":"table.spark_base","row":2,"col":3,"addr":"0x9616","old":[54],"new":[57],"was":27,"value":28.5,"changed":true}],"groups":1}
+```
+
+### revert_cal
+
+Writes the image's bytes as loaded back over each target (the same target forms as `set_cal`,
+with no value; a `bytes` target takes `len`), as one action.
+
+| Field | |
+|---|---|
+| `targets` | 1-4096 targets |
+
+```json
+{"cmd":"revert_cal","targets":[{"target":"scalar.pats_enable"}]}
+{"ok":true,"cmd":"revert_cal","written":1,"group":1,"edits":[{"target":"scalar.pats_enable","addr":"1:0x2067","old":[0],"new":[1],"was":0,"value":1,"changed":true}],"groups":2}
+```
+
 ### remap
 
 Puts a multi-bank image's banks in a new file order: the export (the UI's Save, a front end's
@@ -736,21 +784,32 @@ session does not choose it. It must be an even word inside a summed range. Recor
 
 ### edits
 
-Lists the calibration edits in the order they were made.
+Lists the calibration edits in the order they were made, each with its undo `group` (one action:
+a `poke_cal`, or a whole `set_cal`), and the net change against the image as loaded: every byte
+that differs, in runs, each named by what owns it (`kind`; a ledger `entry` and its `name`), with
+a ledger entry's changed `values` as loaded (`was`) and now (`value`). A byte edited and then
+edited back is not in `net`.
+
+| Response field | Meaning |
+|---|---|
+| `count`, `groups` | edits and actions recorded |
+| `edits` | each edit: `addr`, `old`, `new`, `group` |
+| `net` | each run: `addr`, `len`, `old`, `new`, `kind`, and for a ledger entry `entry`, `name`, `values` |
 
 ```json
 {"cmd":"edits"}
-{"ok":true,"cmd":"edits","count":1,"edits":[{"addr":"0x9574","old":[112,112],"new":[64,65]}]}
+{"ok":true,"cmd":"edits","count":1,"groups":1,"edits":[{"addr":"0x9574","old":[112,112],"new":[64,65],"group":0}],"net":[{"addr":"0x9574","len":2,"old":[112,112],"new":[64,65],"kind":"data"}]}
 ```
 
 ### undo_edits
 
-Undoes edits, newest first: all of them, or the last `last`. After undoing them all, the ROM is
+Undoes actions, newest first: all of them, or the last `last`. One action is one `poke_cal`, or a
+whole `set_cal` or `revert_cal`, however many bytes it wrote. After undoing them all, the ROM is
 byte-for-byte the loaded image.
 
 | Field | |
 |---|---|
-| `last` | optional: how many to undo |
+| `last` | optional: how many actions to undo |
 
 ```json
 {"cmd":"undo_edits"}

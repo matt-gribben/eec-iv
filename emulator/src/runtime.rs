@@ -218,11 +218,13 @@ pub fn push_bounded<T>(q: &mut VecDeque<T>, v: T) {
 }
 
 /// One calibration edit: the bytes at `addr` (in its bank, EEC-V T1) were `old` and became `new`.
+/// Edits with the same `group` were one action (a `set_cal` of many cells) and undo together.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CalEdit {
     pub addr: crate::addr::Addr,
     pub old: Vec<u8>,
     pub new: Vec<u8>,
+    pub group: u32,
 }
 
 /// The STO line's edges, moved out of the core's LSO or HSO log after every run.

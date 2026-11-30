@@ -20,6 +20,7 @@ pub mod asm;
 pub mod bounded;
 pub mod bus;
 pub mod bus65;
+pub mod caledit;
 pub mod cart;
 pub mod companion;
 pub mod connector;

@@ -204,6 +204,8 @@ fn every_command_round_trips_through_json() {
             C::ReadWord { .. } => "read_word",
             C::WriteRam { .. } => "write_ram",
             C::PokeCal { .. } => "poke_cal",
+            C::SetCal { .. } => "set_cal",
+            C::RevertCal { .. } => "revert_cal",
             C::Remap { .. } => "remap",
             C::FixChecksum { .. } => "fix_checksum",
             C::Edits => "edits",
@@ -361,6 +363,21 @@ fn every_command_round_trips_through_json() {
         json!({"cmd":"read_word","addr":"0xAE"}),
         json!({"cmd":"write_ram","addr":"0x300","bytes":"01 02 ff"}),
         json!({"cmd":"poke_cal","addr":"0x9574","bytes":[64,"0x41"]}),
+        json!({"cmd":"set_cal","edits":[
+            {"target":"scalar.stoich","value":14.7},
+            {"target":"scalar.knock_tab","index":3,"raw":-2},
+            {"target":"flag.ac_fitted","raw":1},
+            {"target":"table.spark_base","row":2,"col":3,"value":28.5},
+            {"target":"function.maf_transfer","point":4,"axis":"y","value":12.25},
+            {"target":"curve.ect_scale","point":1,"axis":"x","raw":100},
+            {"target":"raw","addr":"1:0x2067","width":"word","signed":true,"scale":0.25,"value":-3.5},
+            {"target":"bytes","addr":"0x9574","bytes":[1,2,3]}
+        ]}),
+        json!({"cmd":"revert_cal","targets":[
+            {"target":"scalar.stoich"},
+            {"target":"table.spark_base","row":0,"col":0},
+            {"target":"bytes","addr":"0x9574","len":3}
+        ]}),
         json!({"cmd":"edits"}),
         json!({"cmd":"undo_edits"}),
         json!({"cmd":"undo_edits","last":2}),
@@ -482,7 +499,7 @@ fn every_command_round_trips_through_json() {
         // Canonical: writing it again gives the same JSON.
         assert_eq!(command_json(&c2), back);
     }
-    assert_eq!(seen.len(), 116, "a sample for every command variant: {seen:?}");
+    assert_eq!(seen.len(), 118, "a sample for every command variant: {seen:?}");
     // Every command in the table has a sample, and the samples use every field it lists.
     for spec in COMMANDS.iter().filter(|c| c.name != "help") {
         for f in spec.fields {
@@ -598,6 +615,47 @@ fn a_replayed_log_gives_the_same_machine() {
     let differ = got.0.iter().zip(&want.0).filter(|(a, b)| a != b).count();
     assert!(differ > 0, "a different edit must give different RAM");
     assert!(got.2 != want.2);
+}
+
+/// The calibration editor's log (constants-editor.md CE0): `set_cal` by ledger name (a block of
+/// spark cells as one action, a scaled scalar), a `revert_cal` and an `undo_edits` while the engine
+/// runs, saved as a log and replayed into a fresh session, give the same ROM, RAM, registers and
+/// edit record.
+#[test]
+fn a_set_cal_log_replays_to_the_same_machine() {
+    let Some(rom) = a9l() else { return };
+    let path = serde_json::to_string(rom.to_str().unwrap()).unwrap();
+    let script = format!(
+        r#"{{"cmd":"load","path":{path}}}
+{{"cmd":"plant","plant":"engine"}}
+{{"cmd":"engine","hold":true,"temperature":88,"rpm":2000,"throttle":15}}
+{{"cmd":"engine","mode":"crank"}}
+{{"cmd":"run","seconds":2}}
+{{"cmd":"set_cal","edits":[{{"target":"table.spark_base","row":5,"col":4,"value":30}},{{"target":"table.spark_base","row":5,"col":5,"value":30.5}},{{"target":"table.spark_base","row":6,"col":4,"raw":61}}]}}
+{{"cmd":"run","seconds":0.5}}
+{{"cmd":"set_cal","edits":[{{"target":"scalar.ct_spark_add","value":-3.6}}]}}
+{{"cmd":"run","seconds":0.5}}
+{{"cmd":"revert_cal","targets":[{{"target":"table.spark_base","row":6,"col":4}}]}}
+{{"cmd":"undo_edits","last":1}}
+{{"cmd":"run","seconds":0.5}}
+"#
+    );
+    let mut original = session();
+    let mut out = Vec::new();
+    let served = serve(&mut original, script.as_bytes(), &mut out, Path::new(".")).unwrap();
+    assert_eq!(served.errors, 0, "{}", String::from_utf8_lossy(&out));
+    let log_line = handle_line(&mut original, "{\"cmd\":\"log\"}", Path::new(".")).unwrap().to_string();
+    let want = machine_state(&mut original);
+    let edits = handle_line(&mut original, "{\"cmd\":\"edits\"}", Path::new(".")).unwrap();
+    assert_eq!((edits["count"].as_i64(), edits["groups"].as_i64()), (Some(4), Some(2)), "the spark block and the scalar; the revert was undone");
+    let mut fresh = session();
+    let r = replay(&mut fresh, log_line.as_bytes(), &mut Vec::new(), Path::new(".")).unwrap();
+    assert_eq!(r.errors, 0);
+    let got = machine_state(&mut fresh);
+    assert!(got.2 == want.2, "ROM differs after replay");
+    assert!(got.0 == want.0, "RAM differs after replay");
+    assert_eq!(got.1, want.1, "registers");
+    assert_eq!(got.3, want.3, "session view (edits, outputs, engine) differs after replay");
 }
 
 /// The same with the EDIS plant: A9L's EDIS path switched on by a calibration poke (Hphidres

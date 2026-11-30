@@ -157,6 +157,10 @@ bytes.
 
 ### 2. Where it lives in the UI
 
+> **Superseded (owner, 2026-11-30):** the editor's views are top-level tabs of the main window
+> (Constants, Edits, Tables, Curves), not Instruments tabs; see D1 and `workspace-tabs.md`. The
+> layouts below still describe each view.
+
 **Recommendation: a Constants tab in Instruments, beside Tables and Curves, plus an Edits tab.**
 Tables and Curves become editable in place. The Hex window gets raw editing. One window per job
 is kept: Instruments is "the calibration in units", Hex is "the bytes".
@@ -473,7 +477,7 @@ CE0 to CE2 answer the owner's question end to end. CE3 to CE5 complete requireme
 
 | # | Decision | Decided |
 |---|---|---|
-| D1 | Where it lives | Separate tabs in Instruments, Constants and Edits beside Tables and Curves, all editable; groups shared across them. Not one Binary-Editor tree: the editor edits tables and curves as well as constants, each in its own view |
+| D1 | Where it lives | **Changed 2026-11-30:** not in Instruments, which stays as it is. The main window gets a tab strip above its toolbar: Emulator, Instruments, Tables, Curves, Constants, Edits, Hex, Authoring, each of which can be dragged out into a window of its own (`workspace-tabs.md`). Tables and Curves become tabs of their own, editable; Constants and Edits are new tabs. §2's Instruments placement is replaced by this |
 | D2 | The tab's name | "Constants" (it lists the ledger's scalars and flags) |
 | D3 | A value outside the storage range | Refuse and show the limit |
 | D4 | Edits while running | Apply at once; show read-since-edit; never reset automatically |
@@ -506,7 +510,23 @@ CE0 to CE2 answer the owner's question end to end. CE3 to CE5 complete requireme
 - **Q8 (owner, answered):** a scalar with `region = "code"` is shown read-only; code is not
   editable in the application (D9).
 
+## Status
+
+**CE0 built (2026-11-30, branch `ce0-cal-edit`).**
+- **Core:** `src/caledit.rs` turns targets into fields and fields into bytes: rounding, storage range, flag bits, curve order and end, and the request form the log and `eec-bench` share. `regions::program_kind` is the code test. It ignores ledger entries, so a ledger can never open code.
+- **Session** (`src/session/caledit.rs`): `set_cal` and `revert_cal` run as one action each, all or none. `edits` gains `groups` and `net`, a net view against the bytes as loaded, by owning entry with each element's value before and after. `undo_edits` counts actions.
+- **eec-bench:** the `set_cal` and `revert_cal` commands, documented in the README.
+- **Views for front ends** (typed, so the UI computes nothing): `Session::constants()` lists every ledger scalar element and flag with its value now, as loaded and in the reference member, its label, a host-patch mark and why it is locked; `Session::net_changes()` is the net view as `NetChange` records with each run's revert targets.
+- **Deviations from §1:**
+  - Curves are named `function.<id>` (the ledger's and the region map's term); `curve.<id>` is taken too.
+  - `Named` values wait for CE3's `values`; `Rebase` waits for CE2.
+  - A lookup-found table with no ledger entry is edited raw until CE4.
+- **Proof:**
+  - Unit tests on fields: rounding at x0.25, every width and sign, flags, byte runs, curve order and end.
+  - Session tests on a synthetic image: one undo step, all or none, code and outside the image refused, revert and the net view.
+  - `tests/caledit_ledgers.rs`: A9L by name (a scaled word, an array element, a flag, a code scalar refused, a spark cell, a curve's order) and RUTH's banked `pats_enable` under its PATS host patch.
+  - `eec-bench`: a `set_cal` log replays to the same machine.
+
 ## Next step
 
-CE0, on a branch: the typed edit layer with its unit tests and the `eec-bench` commands. No UI
-work until its net view and code refusal are proved, since every later phase stands on them.
+The workspace tabs first (`workspace-tabs.md`), since CE1's views go into them; then CE1, the Constants and Edits tabs on the CE0 commands; then CE2, Save.
