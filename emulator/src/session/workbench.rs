@@ -16,6 +16,8 @@ use crate::program::{addr_of, loc_of, Loc};
 impl Session {
     /// Where the strategy's ledger wires the census's bench inputs (`[signals]`): A/D channels
     /// and HSI pins only, as the bench drives them.
+    // Gate: CONSUMERS[engine] "session census wiring" (PIP pulses per revolution; without an
+    // engine profile the request's wiring or 4).
     fn ledger_wiring(&self) -> census::Wiring {
         let Some(l) = self.img().ledger.clone() else { return census::Wiring::default() };
         let pin = |names: &[&str], hsi: bool| {
@@ -120,6 +122,8 @@ impl Session {
     }
 
     /// The census response, and with `heat` the read heat summed over its conditions.
+    // Gate: CONSUMERS[engine] "session census on the engine" (the engine conditions need the
+    // engine profile; refused without it).
     pub(super) fn census(&self, wiring: census::Wiring, names: &[String], plant: CensusPlant, heat: bool) -> Result<(Value, Option<Vec<u32>>), String> {
         let banked = self.st().cpu.bus.x65.is_some();
         let mut conds = Vec::new();
