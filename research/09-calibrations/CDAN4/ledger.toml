@@ -121,7 +121,7 @@ pats = { v = "PATS by SCP query to a separate PATS module (message 0x28, header 
 
 [catalogue]
 family = "EEC-V"
-row = 56
+row = 58
 section = "eecv"
 strategy_name = { v = "CDAN4 (VID text CDAN4xx.HEX in all 23)", label = "FACT", src = "S-EA, S-ROM, S-MS, S-MX" }
 catch_codes = { v = "BBS4, CCA1, DDX3, DDX4, FTE1, GGL4, GLS0, HDD0, HPP4, HYY1, JJT0, JPA1, JZP4, KFF4, KZA1, LJC1, LLX4, NNC1, NYC0, PCL4, RCX5, SPP5, ZXA4 (file names; the DDX3 file's own VID reads CDAN4C5 / F6ZFME, DDX4's calibration: see the per-catch-code table)", label = "FACT", src = "S-EA, S-MC, S-ROM" }

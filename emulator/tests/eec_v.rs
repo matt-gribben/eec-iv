@@ -1,9 +1,9 @@
 //! EEC-V (8065) phase V1 proofs on the public images (`docs/plans/eec-v.md` §5, V1 row):
-//! - proof 2: the loader maps all 76 public EEC-V images and P3M; the code-derived checksum sums
-//!   to 0 for 76 of 76 (39 at the proof, 2026-11-20; 11 pcmhacking images and RUTH, padded to 256 KB, added 2026-11-23;
+//! - proof 2: the loader maps all 77 public EEC-V images and P3M; the code-derived checksum sums
+//!   to 0 for 77 of 77 (39 at the proof, 2026-11-20; 11 pcmhacking images and RUTH, padded to 256 KB, added 2026-11-23;
 //!   PYAF2's 2L2AAC_PYAF246, a [1, 8, 0, 9] 4 x 56 KB dump padded to 256 KB as [0, 1, 8, 9], added 2026-11-25;
 //!   24 eecanalyzer images, 216 and 224 KB [0, 1, 9, 8] dumps padded to 256 KB as [0, 1, 8, 9], added 2026-11-25
-//!   in EEC-V V3e);
+//!   in EEC-V V3e; EXIT (ABAR0), a 112 KB [1, 8] image as supplied, added 2026-11-30);
 //!   XDT2 (file order [8, 1]) and A4X2 (sjmp reset stub) are detected;
 //! - proof 3: BBS4, XDT2, NGIC9A5 and CBR2 run from reset through banking to the I/O-expander
 //!   poll, with no illegal opcode and no fetch outside code;
@@ -63,13 +63,13 @@ fn run_to(cpu: &mut Cpu, bank: u8, pc: u16, limit: u64) -> u64 {
 // ------------------------------------------------------------------------------------ proof 2
 
 #[test]
-fn all_76_eec_v_images_map_and_their_code_checksum_sums_to_zero() {
+fn all_77_eec_v_images_map_and_their_code_checksum_sums_to_zero() {
     let paths = eec_v_catalog();
     if paths.is_empty() {
         eprintln!("corpus catalog missing; skipped");
         return;
     }
-    assert_eq!(paths.len(), 76, "the catalog lists 76 EEC-V images");
+    assert_eq!(paths.len(), 77, "the catalog lists 77 EEC-V images");
     let mut summary = Vec::new();
     for p in &paths {
         let rom = common::rom(p).unwrap_or_else(|| panic!("{p} missing"));
@@ -117,7 +117,7 @@ fn a_wrong_bank_map_fails_the_code_checksum_on_every_112k_image() {
         n += 1;
     }
     if n > 0 {
-        assert_eq!(n, 27, "27 of the 76 images are 112 KB");
+        assert_eq!(n, 28, "28 of the 77 images are 112 KB");
     }
 }
 

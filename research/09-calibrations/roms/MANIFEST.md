@@ -42,6 +42,18 @@ Table of dumps stored under this directory. Compute `sha256` when adding a file 
 | TunerPro definitions | No Ford truck or 4.0 SOHC definition. |
 | Moates EEC Editor installer (https://www.moates.net/zips/setup_eec_editor.zip) | Free download (HTTP 200); unpacked with 7z, not run: an InstallShield setup whose Data1.cab holds 31 files, among them eec_editorv2.exe and tuner.dll. Whether it bundles the .def files listed above was not confirmed; Moates sells strategy use, so their licence is an open question. Nothing from it was imported. |
 
+**2026-11-30 update — owner-supplied Scorpio/Granada Cosworth 2.9 24V images (BOA and BOB):**
+- 3 images given by the owner, each file named by its catch code. No download URL. Stored as supplied, byte for byte.
+  - `../GTAS4/roms/1GAA.bin`: 57,344 B, sha256 `0d8e941a9eda54717b6ae7dfb910efe07548090cfcf64a6d7b887e8bf06fbc3d`. BOA, EEC-IV 8061. The checksum table at 0x37E0 sums 2000-DFFE to zero. Key v3-dc30578a665ed111. Ledger `../GTAS4/ledger.toml`; the strategy name GTAS4 is sailorbob's (CALR, 1GAA notes).
+  - `../7af4e252/roms/BABY.bin`: 57,344 B, sha256 `cfb89ae1e9e89752058615c34c1a7a40ae7e5d0309b7b7d5bd3f1bc6c54b2b5a`. BOA, EEC-IV 8061. The checksum table at 0x38B6 sums 2000-DFFE to zero. Key v3-7af4e252a55a96f0, a revision of 1GAA's program: about 94% of the first 24 KB matches, in order. Ledger `../7af4e252/ledger.toml`.
+  - `../ABAR0/roms/EXIT.bin`: 114,688 B, sha256 `b72cc8cb3325fae5ed4b30a83650fe8e4134fe1c86d159b03d779a69c6ed3cd1`. BOB, EEC-V 8065: two 56 KB slots holding banks 1 and 8. The code checksum sums to zero. Key v4-7e0aa9cc7544d2ae. The VID at 1:FF06 reads `ABAR0G6.HEX` and `95GBHC` (95GB-12A650-HC = EXIT, parts list ATP). Ledger `../ABAR0/ledger.toml`.
+- **Health check:** both BOA images pass, and their rows are in `emulator/testdata/eec-iv-regression.tsv` and `emulator/tests/data/identity-golden.tsv`.
+- **Nearest relatives:**
+  - 1GAA's reset path and checksum-table address are C1A1/D1L1's (b5616035, '92-93 Mustang 2.3).
+  - 1GAA's code is about 92% like ANY1's (58665f2f, the full EDIS-6 ledger).
+  - EXIT has no close relative among the EEC-V ledgers (best: CCAQA, about 28% of a 12 KB probe of bank 8).
+- These are the first BOA and BOB images in the corpus. 1GAB is still wanted ([wanted-scorpio-24v.md](./wanted-scorpio-24v.md)).
+
 **2026-11-23 update — images moved beside their ledgers:** every image a strategy ledger or EEC-V group file lists now sits in `../<strategy folder>/roms/`. The rows above and below keep the paths of their day; [`MOVED.tsv`](./MOVED.tsv) maps each to its place now (see [`README.md`](./README.md)).
 
 | id | filename | size_bytes | sha256 | source | notes |

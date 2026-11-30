@@ -2,7 +2,7 @@
 
 **Catch code:** 1GAA  
 **Family:** Ford EEC-IV Cosworth BOA 24V (EMA-100)  
-**Dump status:** **Not obtained** (no public direct URL found 2026-08-03; hunted again 2026-11-25, still none: see [`../roms/wanted-scorpio-24v.md`](../roms/wanted-scorpio-24v.md))
+**Dump status:** **Obtained 2026-11-30** (owner-supplied): [`../GTAS4/roms/1GAA.bin`](../GTAS4/roms/1GAA.bin), ledger [`../GTAS4/ledger.toml`](../GTAS4/ledger.toml); see [`../roms/MANIFEST.md`](../roms/MANIFEST.md)
 
 ## Purpose
 

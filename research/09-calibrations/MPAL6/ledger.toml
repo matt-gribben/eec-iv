@@ -66,7 +66,7 @@ pats = { v = "a PATS fault code, no traced PATS design. P1260 is in the bank-1 D
 
 [catalogue]
 family = "EEC-V"
-row = 67
+row = 69
 section = "eecv"
 strategy_name = { v = "MPAL6 (VID text MPAL6D2.HEX; CoreTuning row 'Truck,5.4L,2001,MPAL6D2,HIA0,MPAL6'; Moates chart row 'MPAL6 | HIA0')", label = "FACT", src = "S-ROM, S-CT, S-MC" }
 catch_codes = { v = "HIA0, matched on two keys: the VID text MPAL6D2 is the CoreTuning file name for HIA0, and the VID hardware-id field YU7ABHA is the FS1/obdtester part YU7A-12A650-BHA, catch code HIA0. 'Roger_Stock' is the uploader's file name", label = "FACT", src = "S-ROM, S-CT, S-FS1, S-OBDT, S-MC" }

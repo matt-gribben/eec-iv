@@ -1,0 +1,78 @@
+schema = "ledger/1"
+
+# Strategy ledger for ABAR0 (8065 code): a Scorpio Cosworth 2.9 24V (BOB, EEC-V) image, EXIT.
+# Added 2026-11-30 from an owner-supplied image (roms/MANIFEST.md). Written first by eec-emu's
+# base-ledger writer (ledger-format.md section 14.12), then given the sourced application facts.
+# Its definitions and profile are being traced (research/09-calibrations/ABAR0/). Edit this file,
+# then regenerate the catalogue with tools/strategy-catalog/gen.py.
+
+[identity]
+key        = "v4-7e0aa9cc7544d2ae"
+strategy   = "ABAR0"
+short_name = "EXIT"
+signature  = "code.sig"
+reference  = "owner-exit"
+label      = "FACT"
+src        = "the image's key: the 8065 walk by banks (computed by eec-emu); the name from the VID text 'ABAR0G6.HEX' at 1:FF06 (S-ROM)"
+
+[members.owner-exit]
+catch              = "EXIT"
+image              = "roms/EXIT.bin"
+size               = 114688
+sha256             = "b72cc8cb3325fae5ed4b30a83650fe8e4134fe1c86d159b03d779a69c6ed3cd1"
+calibration        = "c552c8d9d5a7dbd1"
+fingerprint        = "ck@none-reset9ceb78403162dfc0"
+definition_checked = false
+label              = "FACT"
+src                = "computed from the image file by eec-emu; roms/public/catalog.tsv (size, sha256); catch code as the owner named the file (S-OWN30), and the VID part '95GBHC' at 1:FF12 is EXIT's part 95GB-12A650-HC (S-ATP)"
+
+[sources]
+S-CAT = "ROM catalogue: research/09-calibrations/roms/public/catalog.tsv"
+S-EV = "EEC-V plan: emulator/docs/plans/eec-v.md"
+S-EVT = "EEC-V targets report: emulator/docs/plans/evidence/eec-v/eec-v-targets-report.md"
+S-ROM = "Image bytes read directly: research/09-calibrations/<strategy folder>/roms/"
+S-OWN30 = "Owner-supplied Scorpio 24V images (2026-11-30): research/09-calibrations/roms/MANIFEST.md"
+S-ATP = "ATP Electronics: Ford Scorpio petrol ECU list (Wayback): https://web.archive.org/web/20210417060306/https://www.atpelectronics.co.uk/c/ford-scorpio-petrol-ecu"
+S-ET20345 = "eectuning t=20345: 'Problem reading bin from ECU': https://eectuning.org/forums/viewtopic.php?t=20345 (and &start=30)"
+S-ET20343 = "eectuning t=20343 and t=20334 (Dave2302, 2012): https://eectuning.org/forums/viewtopic.php?t=20343 https://eectuning.org/forums/viewtopic.php?t=20334"
+S-FSOBD = "fordscorpio forum: 'Clicking noise behind dash on 1995 Cosworth' (2015): https://www.fordscorpio.co.uk/cgi-bin/yabb/YaBB.pl?board=Problems;action=display;num=1428749017"
+S-FOC-S = "obdtester FoCOM: Scorpio control units: http://www.obdtester.com/focom-eculist/ford/scorpio"
+S-FSF = "fordscorpio forum: BOB wiring, PATS bypass: https://www.fordscorpio.co.uk/cgi-bin/yabb/YaBB.pl?board=Advice;action=display;num=1311583536"
+S-GK = "General knowledge: no fetched source"
+
+[application.all]
+summary = "1995 Scorpio Cosworth 2.9 24V (BOB), automatic, EXIT"
+vehicle = { v = "Ford Scorpio Cosworth 2.9 24V", label = "FACT", src = "S-ATP, S-EVT" }
+years = { v = "1994-95 [ATP]; a 1995 car [ET20343]", label = "FACT", src = "S-ATP, S-ET20343" }
+market = { v = "Europe", label = "INFERENCE", src = "S-ATP" }
+engine_code = { v = "BOB", label = "FACT", src = "S-EVT" }
+displacement = { v = "2.9", label = "FACT", src = "S-ATP, S-EVT" }
+valves = { v = "24", label = "FACT", src = "S-ATP, S-EVT" }
+aspiration = { v = "naturally aspirated", label = "INFERENCE", src = "S-GK" }
+transmission = { v = "automatic: 'Scorpio Cosworth Automatic V6 24v' [ATP]; 'the V6 Cosworth's own EXIT ECU is Auto Trans only' [ET20343]", label = "FACT", src = "S-ATP, S-ET20343" }
+
+[features]
+processor = { v = "8065", label = "FACT", src = "S-EV, S-CAT" }
+banks = { v = "2 (112 KB, file slots hold banks [1, 8])", label = "FACT", src = "S-ROM, S-ET20345" }
+checksum = { v = "the code checksum sums to zero over 8:2000-FFFF and 1:2000-FEFF", label = "FACT", src = "S-ROM" }
+box_code = { v = "95GB-12A650-HC (VID '95GBHC'), module MLE-221", label = "FACT", src = "S-ROM, S-ATP, S-FOC-S" }
+cylinders = { v = "6 (a 2.9 V6)", label = "FACT", src = "S-ATP, S-EVT" }
+ignition = { label = "UNKNOWN", src = "S-EVT", note = "UNKNOWN in the ROM: not traced yet; the targets report quotes an external EDIS module [EVT]" }
+fuel_metering = { v = "sequential multipoint injection", label = "FACT", src = "S-EVT" }
+dcl = { label = "UNKNOWN", src = "S-EV", note = "UNKNOWN: not traced yet (added 2026-11-30)" }
+duce = { label = "UNKNOWN", src = "S-EV", note = "UNKNOWN: not traced yet (added 2026-11-30)" }
+pats = { v = "an external PATS module: 'Both ECU's are external PATS' [ET20343]; 'unless it is a really late one it will have a separate PATS Module' [FSF]. Not traced in the image yet", label = "FACT", src = "S-ET20343, S-FSF" }
+
+[catalogue]
+family = "EEC-V"
+row = 81
+section = "eecv"
+strategy_name = { v = "ABAR0 (VID 'ABAR0G6.HEX')", label = "FACT", src = "S-ROM, S-ET20345, S-FSOBD" }
+catch_codes = { v = "EXIT", label = "FACT", src = "S-OWN30, S-ATP" }
+emulator_support = { v = "load and run: the walk by banks reaches the code, the code checksum holds; definitions and profile being traced", label = "FACT", src = "S-ROM" }
+notes = [
+  "Added 2026-11-30 from an owner-supplied image [OWN30]; the first public-corpus BOB image.",
+]
+
+[profile]
+capabilities = []

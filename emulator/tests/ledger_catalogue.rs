@@ -87,7 +87,7 @@ fn profile_side(l: &StrategyLedger) -> String {
     )
 }
 
-/// E5: the research directory loads; it holds a ledger for each of the 55 EEC-IV keys of the
+/// E5: the research directory loads; it holds a ledger for each of the 57 EEC-IV keys of the
 /// golden file, with exactly its images as members, and the 24 EEC-V ledgers the 15 groups
 /// became (EEC-V V3c: one per key, each a stub with a signature and its group's id as alias); GUFB's capabilities
 /// and every part of its ledger that a consumer reads equal the built-in ledger's; ANY1 declares
@@ -100,11 +100,11 @@ fn catalogue_ledgers_load() {
     let reg = catalogue();
     let gold = golden();
     let keys: BTreeSet<String> = gold.iter().map(|g| g.1.clone()).collect();
-    assert_eq!(keys.len(), 55);
+    assert_eq!(keys.len(), 57);
     let is_eecv = |l: &StrategyLedger| !keys.contains(&l.key.to_string());
     assert_eq!(reg.ledgers.iter().filter(|l| !is_eecv(l)).map(|l| l.key.to_string()).collect::<BTreeSet<_>>(), keys);
     // 24 EEC-V ledgers from V3c, and 8 from the eecanalyzer import (EEC-V V3e).
-    assert_eq!(reg.ledgers.len(), 55 + 32, "one ledger per key");
+    assert_eq!(reg.ledgers.len(), 57 + 33, "one ledger per key");
     assert!(reg.groups.is_empty(), "every group file became a ledger (EEC-V V3c)");
     let all_eecv: Vec<&StrategyLedger> = reg.ledgers.iter().filter(|l| is_eecv(l)).map(|l| &**l).collect();
     for l in &all_eecv {
@@ -125,10 +125,10 @@ fn catalogue_ledgers_load() {
         };
         assert_eq!(caps, want, "{}", l.source);
     }
-    // The 8 ledgers of the eecanalyzer import (EEC-V V3e) were never groups: no alias, and a
-    // catalogue row each.
+    // The 8 ledgers of the eecanalyzer import (EEC-V V3e) and ABAR0 (EXIT, owner-supplied
+    // 2026-11-30) were never groups: no alias, and a catalogue row each.
     let (imported, eecv): (Vec<&StrategyLedger>, Vec<&StrategyLedger>) = all_eecv.into_iter().partition(|l| l.aliases.is_empty());
-    assert_eq!(imported.len(), 8);
+    assert_eq!(imported.len(), 9);
     assert!(imported.iter().all(|l| l.description.catalogue.is_some()));
     for l in &eecv {
         assert!(l.aliases.len() == 1 && l.aliases[0].starts_with("eecv-"), "{}: {:?}", l.source, l.aliases);
@@ -405,7 +405,7 @@ fn exists_exactly(rel: &str) -> bool {
 /// Each member image sits beside the ledger or group file that lists it, as
 /// `<folder>/roms/<file>`, spelled as the member names it, with the member's size and sha256;
 /// every `roms/MOVED.tsv` row's new path holds that sha256; and no image is left under the old
-/// `roms/public/eec-iv` or `roms/public/eec-v` folders (191 members: 115 EEC-IV, 76 EEC-V; the
+/// `roms/public/eec-iv` or `roms/public/eec-v` folders (194 members: 117 EEC-IV, 77 EEC-V; the
 /// EEC-V ledgers are the ones whose key is not in the golden file).
 #[test]
 fn images_live_beside_their_ledgers() {
@@ -423,7 +423,7 @@ fn images_live_beside_their_ledgers() {
         }
     }
     let eec_iv = ledgers.iter().filter(|l| golden_keys.contains(&l.key.to_string())).map(|l| l.members.len()).sum::<usize>();
-    assert_eq!((eec_iv, members.len() - eec_iv), (115, 76));
+    assert_eq!((eec_iv, members.len() - eec_iv), (117, 77));
     for (rel, size, sha) in &members {
         assert!(rel.split('/').nth(1) == Some("roms") && rel.split('/').count() == 3, "{rel} is not <folder>/roms/<file>");
         assert!(exists_exactly(rel), "{rel} is missing (or spelled otherwise on disk)");
@@ -444,7 +444,7 @@ fn images_live_beside_their_ledgers() {
         rows += 1;
     }
     // Images added to the library after the move have no MOVED.tsv row; every other member has one.
-    const ADDED: &[&str] = &["PYAF2/roms/2L2AAC_PYAF246.256k.bin", "da984b60/roms/8BAB.bin", "fa2e505b/roms/8BAC.bin"];
+    const ADDED: &[&str] = &["PYAF2/roms/2L2AAC_PYAF246.256k.bin", "da984b60/roms/8BAB.bin", "fa2e505b/roms/8BAC.bin", "GTAS4/roms/1GAA.bin", "7af4e252/roms/BABY.bin", "ABAR0/roms/EXIT.bin"];
     let added_after_move: Vec<&str> = ADDED.iter().chain(EECANALYZER_2026_11_25).copied().collect();
     for added in &added_after_move {
         assert!(members.iter().any(|m| m.0 == **added), "{added} is no member");

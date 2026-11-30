@@ -1,6 +1,6 @@
 # EEC-IV regression baseline, generated on commit 703f850 (before 8065 support) by
 # EEC_REGRESSION_PRINT=1 cargo test --release --test eec_iv_regression -- --nocapture
-# The last two rows (da984b60/8BAB, fa2e505b/8BAC) were added on 2026-11-25 with the same command.
+# Rows da984b60/8BAB and fa2e505b/8BAC were added on 2026-11-25, and GTAS4/1GAA and 7af4e252/BABY on 2026-11-30, with the same command.
 # path (under research/09-calibrations), verdict over 2M instructions, trace hash (first 100k), final-state hash
 c50e18b9/roms/0DDB.56k.bin	OK	70e15941f00274db	596baed4e1394efd
 GUFB/roms/dantob-a9l.BIN	OK	e3ba2494056c060a	c74c0e00dc3ffc1c
@@ -117,3 +117,5 @@ ecd7f4b6/roms/8SD.bin	OK	b0071b7139310938	75d2356bbe8ca089
 b35a6967/roms/X1L.bin	OK	153c0eeee6cdee99	198abf6941f38eda
 da984b60/roms/8BAB.bin	OK	421806fc8410eb2c	6031dc6d2b1016fe
 fa2e505b/roms/8BAC.bin	FAIL:illegal-opcode,watchdog-reset	c25f427e50e8d934	f0814328c7d96649
+GTAS4/roms/1GAA.bin	OK	659de7fc8c908443	b223138332073937
+7af4e252/roms/BABY.bin	OK	d50d4dcd9705a0b2	4703373a4f7e0b11
