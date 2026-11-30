@@ -2716,7 +2716,7 @@ Census grouping (FACT, [EVC][ROM]): 6676 instructions: bank 0 43, bank 1 41, ban
 | DCL / CART | UNKNOWN: not traced yet (added 2026-11-30) | UNKNOWN | EV |
 | DUCE | DUCE window 0x0F40-0x0F6E used: DCO0-7 periods from 8:E83A and widths from 0x119C (1:64A3-1:64F1), the HLOS keys and count (1:64F6-1:6503) | FACT | ROM |
 | PATS | a query to a separate PATS module on the SCP bus (43 97, answer 7F authorises; 1:2080 = 01 enables it), the CDAN design; route (d) proved on the plant | FACT | ROM, ET20343, FSF |
-| Emulator support | runs on the engine plant (BOB engine file): starts, idles in closed loop, PATS on the bus, definition, dashboard, key cycle, stored codes and the scan link; no phase profile; the gearbox outputs need pin kinds the emulator lacks | FACT | ROM |
+| Emulator support | runs on the engine plant (BOB engine file): starts, idles in closed loop, PATS on the bus, definition, dashboard, key cycle, stored codes and the scan link, and drives its A4LDE automatic (range, shifts 2nd-4th, converter lock-up, solenoid and EPC monitors); no phase profile | FACT | ROM |
 
 - Added 2026-11-30 from an owner-supplied image [OWN30]; the first public-corpus BOB image.
 
