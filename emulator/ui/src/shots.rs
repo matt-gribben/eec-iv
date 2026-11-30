@@ -2337,7 +2337,8 @@ fn edis_engine(kind: ThemeKind, out: &mut Out) {
     });
     let shown = |label: &str| own.iter().find(|r| r.0 == label).map(|r| r.1.clone()).unwrap_or_default();
     assert!(running, "83: running");
-    assert_eq!(&switches[1..], ["SAW disconnected", "Coil A open", "Coil B open", "Coil C open"], "83");
+    // ANY1 names the converter clutch (tcc, its automatic members'), so the gearbox switch is there.
+    assert_eq!(&switches[1..], ["Gearbox unplugged", "SAW disconnected", "Coil A open", "Coil B open", "Coil C open"], "83");
     assert_eq!(shown("Ignition"), "EDIS-6", "83");
     assert!(shown("Spark output").starts_with("SAW ") && shown("Spark output").contains(" µs"), "83: {}", shown("Spark output"));
     assert_eq!(shown("Coil firings").split(' ').map(|c| &c[..2]).collect::<Vec<_>>(), ["A:", "B:", "C:"], "83");
