@@ -145,6 +145,11 @@ struct Walker<'a> {
     /// The wide walk's computed-jump sites already scanned, and what each scan found.
     tables_done: BTreeSet<(u8, u16)>,
     table_sites: Vec<TableSite65>,
+    /// The wide walk only ([`walk_wide`]): a branch to the instruction just past a ROMBANK prefix
+    /// (the same load or store without the prefix, so in the data bank) is a second entry to code
+    /// already reached, not a branch into data. The key's walk keeps refusing it, so keys do not
+    /// change.
+    prefix_tails: bool,
 }
 
 /// Successors of `ins` in `bank`, and whether it falls through (with how far past its end).
@@ -174,11 +179,17 @@ impl<'a> Walker<'a> {
             x.expand = true;
             x.bank_select = (x.bank_select & 0xF0) | (db & 0x0F);
         }
-        Walker { bus, template, banks, owner: HashMap::new(), starts: BTreeMap::new(), args: HashMap::new(), sites: BTreeMap::new(), illegal: 0, pushed: BTreeSet::new(), abandon_sites: BTreeSet::new(), pushed_kept: Vec::new(), tables_done: BTreeSet::new(), table_sites: Vec::new() }
+        Walker { bus, template, banks, owner: HashMap::new(), starts: BTreeMap::new(), args: HashMap::new(), sites: BTreeMap::new(), illegal: 0, pushed: BTreeSet::new(), abandon_sites: BTreeSet::new(), pushed_kept: Vec::new(), tables_done: BTreeSet::new(), table_sites: Vec::new(), prefix_tails: false }
     }
 
     fn in_code_range(&self, bank: u8, a: u16) -> bool {
         a >= 0x2000 && self.banks.contains(&bank)
+    }
+
+    /// Whether (bank, a) is the instruction just past the ROMBANK prefix of the instruction
+    /// starting at `start` (two bytes before it): the same instruction without the prefix.
+    fn is_prefix_tail(&self, bank: u8, start: u16, a: u16) -> bool {
+        self.prefix_tails && start.wrapping_add(2) == a && decode_at(self.bus, bank, start).rombank.is_some()
     }
 
     /// How the callee at `callee` comes back when entered through the call at `site` in `bank`.
@@ -229,9 +240,11 @@ impl<'a> Walker<'a> {
             if !self.in_code_range(b, a) || self.starts.contains_key(&(b, a)) || new.contains_key(&(b, a)) {
                 continue;
             }
-            if self.owner.contains_key(&(b, a)) || own.contains_key(&(b, a)) {
+            if let Some(&start) = self.owner.get(&(b, a)).or_else(|| own.get(&(b, a))) {
                 // Inside a reached instruction: a branch into the middle (data, or a shared tail).
-                if trial {
+                // Past a ROMBANK prefix it is the same instruction reading the data bank, whose
+                // flow the prefixed one already gives (the wide walk only).
+                if trial && !self.is_prefix_tail(b, start, a) {
                     return None;
                 }
                 continue;
@@ -249,7 +262,11 @@ impl<'a> Walker<'a> {
                 self.starts.contains_key(&k) || new.contains_key(&k) || self.owner.contains_key(&k) || own.contains_key(&k)
             });
             if overlaps {
-                if trial {
+                // A prefixed instruction whose unprefixed tail was reached first (a branch to
+                // it): the tail stands for both (the wide walk only).
+                let tail = a.wrapping_add(2);
+                let tail_reached = self.starts.contains_key(&(b, tail)) || new.contains_key(&(b, tail));
+                if trial && !(tail_reached && self.is_prefix_tail(b, a, tail)) {
                     return None;
                 }
                 continue;
@@ -513,6 +530,7 @@ impl<'a> Walker<'a> {
 /// entry is INFERENCE (a word in a table that walks as code), as the 8061 walk's are.
 pub fn walk_wide(bus: &Bus, data_bank: Option<u8>) -> Walk65 {
     let mut w = Walker::new(bus, data_bank);
+    w.prefix_tails = true;
     let (mut kept, mut refused) = w.run();
     loop {
         let before = w.starts.len();
