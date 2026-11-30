@@ -195,6 +195,8 @@ struct TestView {
     passed: usize,
     failed: usize,
     aborted: Option<String>,
+    /// Each check that failed, as the routine logged it (what it wanted and what it got).
+    failures: Vec<String>,
 }
 
 /// The names of the built-in self-test routines (`koeo.routine`, `koer.routine`).
@@ -211,12 +213,15 @@ pub(crate) fn self_test_names() -> &'static [String] {
 
 /// The app's routine as a [`TestView`] when it is one of the self-test routines.
 fn test_view(run: Option<&eec_emu::routine::RoutineRun>, now_s: f64) -> Option<TestView> {
-    use eec_emu::routine::RunStatus;
+    use eec_emu::routine::{LogKind, RunStatus};
     let run = run.filter(|r| self_test_names().contains(&r.routine.name))?;
+    let running = run.is_running();
+    // While it runs, the time since it started; after, how long it took (its last log line's).
+    let elapsed_s = if running { run.started_s().map_or(0.0, |t0| (now_s - t0).max(0.0)) } else { run.log.last().map_or(0.0, |l| l.t) };
     Some(TestView {
         name: run.routine.name.clone(),
-        running: run.is_running(),
-        elapsed_s: run.started_s().map_or(0.0, |t0| (now_s - t0).max(0.0)),
+        running,
+        elapsed_s,
         step: run.log.last().map(|l| l.text.clone()).unwrap_or_default(),
         passed: run.passed,
         failed: run.failed,
@@ -224,6 +229,8 @@ fn test_view(run: Option<&eec_emu::routine::RoutineRun>, now_s: f64) -> Option<T
             RunStatus::Aborted(why) => Some(why.clone()),
             _ => None,
         },
+        // The closing summary is logged on line 0; the checks are on their own lines.
+        failures: run.log.iter().filter(|l| l.kind == LogKind::Fail && l.line != 0).map(|l| l.text.clone()).collect(),
     })
 }
 
@@ -1616,7 +1623,11 @@ fn test_line(t: &TestView, id: &'static str, cx: &mut Context<Instruments>) -> D
             (None, 0) => format!("{} finished in {:.0} s: {} checks passed", t.name, t.elapsed_s, t.passed),
             (None, n) => format!("{} finished in {:.0} s: {} checks passed, {n} failed", t.name, t.elapsed_s, t.passed),
         };
-        h_flex().child(div().text_color(theme::muted()).child(outcome))
+        let warn: Hsla = tok.c.error.into();
+        v_flex()
+            .gap_1()
+            .child(div().text_color(if t.failed > 0 || t.aborted.is_some() { warn } else { theme::muted() }).child(outcome))
+            .children(t.failures.iter().map(|f| div().pl_3().text_color(warn).child(format!("Failed: {f}"))))
     }
 }
 
