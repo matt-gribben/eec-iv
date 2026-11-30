@@ -200,6 +200,7 @@ pub const TERMS: &[(&str, &str)] = &[
     ("menu.Coverage", "Coverage\nA strip beside the disassembly: how often each instruction ran since the load."),
     ("prog.Functions", "Functions\nEvery routine the code reaches: entered from reset, a vector or a call."),
     ("prog.Runs", "Runs\nHow often each function's blocks started since the image was loaded."),
+    ("prog.Find function", "Find function\nAn address (8:271D on an image with banks); Enter selects the function it is in."),
     ("prog.Ran only", "Ran only\nShows only the functions that ran since the image was loaded."),
     ("prog.Call graph", "Call graph\nWho calls this function (left) and what it calls (right); click one to go to it."),
     ("prog.Called from", "Called from\nThe functions that call this one, and where."),

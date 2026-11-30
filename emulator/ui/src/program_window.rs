@@ -16,7 +16,7 @@ use eec_emu::program::{Function, Loc, Program, addr_of, bank_of};
 use eec_emu::session::{Command, Value, ValueOp};
 use gpui_kit::component::button::Button;
 use gpui_kit::component::checkbox::Checkbox;
-use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -96,14 +96,19 @@ pub struct ProgramWindow {
     ran_only: bool,
     list_scroll: ScrollHandle,
     side_scroll: ScrollHandle,
+    /// A location typed to find its function (`8:271D`, `2A4C`).
+    find_input: Entity<InputState>,
+    find_error: Option<String>,
     slice_input: Entity<InputState>,
     slice: Option<Result<Value, String>>,
+    slice_scroll: ScrollHandle,
     value_input: Entity<InputState>,
     scan: Option<Result<Value, String>>,
     scan_word: bool,
     /// The image the selection and results belong to (a load starts afresh).
     generation: u64,
     _refresh: Task<()>,
+    _subs: Vec<Subscription>,
 }
 
 impl ProgramWindow {
@@ -119,6 +124,23 @@ impl ProgramWindow {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         let generation = app.upgrade().map_or(0, |a| a.read(cx).machine.generation());
+        let find_input = cx.new(|cx| InputState::new(window, cx).placeholder("Find function"));
+        let slice_input = cx.new(|cx| InputState::new(window, cx).placeholder("Address"));
+        // Enter finds the function, or runs the slice.
+        let subs = vec![
+            cx.subscribe_in(&find_input, window, |this: &mut ProgramWindow, _, ev: &InputEvent, _, cx| {
+                if matches!(ev, InputEvent::PressEnter { .. }) {
+                    this.find_function(cx);
+                    cx.notify();
+                }
+            }),
+            cx.subscribe_in(&slice_input, window, |this: &mut ProgramWindow, _, ev: &InputEvent, _, cx| {
+                if matches!(ev, InputEvent::PressEnter { .. }) {
+                    this.run_slice(cx);
+                    cx.notify();
+                }
+            }),
+        ];
         ProgramWindow {
             app,
             focus,
@@ -126,13 +148,45 @@ impl ProgramWindow {
             ran_only: false,
             list_scroll: ScrollHandle::new(),
             side_scroll: ScrollHandle::new(),
-            slice_input: cx.new(|cx| InputState::new(window, cx).placeholder("Address")),
+            find_input,
+            find_error: None,
+            slice_input,
             slice: None,
+            slice_scroll: ScrollHandle::new(),
             value_input: cx.new(|cx| InputState::new(window, cx).placeholder("Value")),
             scan: None,
             scan_word: true,
             generation,
             _refresh: refresh,
+            _subs: subs,
+        }
+    }
+
+    /// Selects the function whose entry is the typed location, or the one whose code holds it,
+    /// and scrolls the list to it.
+    fn find_function(&mut self, cx: &mut Context<Self>) {
+        let text = self.find_input.read(cx).value().trim().to_string();
+        let Some(a) = self.app.upgrade() else { return };
+        let found = {
+            let m = &a.read(cx).machine;
+            let Some(p) = m.program() else { return };
+            Addr::parse_loose(&text).map_err(|_| format!("Not an address: {text}")).and_then(|addr| {
+                let l = p.loc(addr)?;
+                let entry = p.function(l).map(|f| f.entry).or_else(|| p.functions_at(l).first().map(|f| f.entry)).ok_or_else(|| format!("{text} is in no function"))?;
+                let row = p.functions.iter().position(|f| f.entry == entry);
+                Ok((entry, row))
+            })
+        };
+        match found {
+            Ok((entry, row)) => {
+                self.find_error = None;
+                self.ran_only = false;
+                if let Some(r) = row {
+                    self.list_scroll.scroll_to_item(r);
+                }
+                self.select(entry, cx);
+            }
+            Err(e) => self.find_error = Some(e),
         }
     }
 
@@ -288,10 +342,11 @@ impl ProgramWindow {
         let node_w = theme::mono_w(22, t.t_note) + 12.0;
         let gap = 60.0;
         let col = [0.0, node_w + gap, 2.0 * (node_w + gap)];
-        let rows = callers.len().max(callees.len()).max(1) + usize::from(more_l > 0 || more_r > 0);
-        let h = rows as f32 * row + 4.0;
-        let mid_y = (h - row) / 2.0;
-        let y = move |i: usize, n: usize| (h - n as f32 * row) / 2.0 + i as f32 * row;
+        let nodes_h = callers.len().max(callees.len()).max(1) as f32 * row;
+        // The "more" nodes sit in a row of their own under the columns.
+        let h = nodes_h + if more_l > 0 || more_r > 0 { row } else { 0.0 } + 4.0;
+        let mid_y = (nodes_h - row) / 2.0;
+        let y = move |i: usize, n: usize| (nodes_h - n as f32 * row) / 2.0 + i as f32 * row;
         let (nl, nr) = (callers.len(), callees.len());
         let line: Hsla = c.border_strong.into();
         let edges = canvas(
@@ -359,10 +414,10 @@ impl ProgramWindow {
             g = g.child(node(("prog-g-callee", i), col[2], y(i, nr), format!("{} {role}", name(a)), Some(*a), false, cx));
         }
         if more_l > 0 {
-            g = g.child(node(("prog-g-more-l", 0), col[0], h - row, format!("{more_l} more"), None, false, cx));
+            g = g.child(node(("prog-g-more-l", 0), col[0], nodes_h, format!("{more_l} more"), None, false, cx));
         }
         if more_r > 0 {
-            g = g.child(node(("prog-g-more-r", 0), col[2], h - row, format!("{more_r} more"), None, false, cx));
+            g = g.child(node(("prog-g-more-r", 0), col[2], nodes_h, format!("{more_r} more"), None, false, cx));
         }
         if nl == 0 {
             g = g.child(div().absolute().left(px(col[0])).top(px(mid_y)).text_color(c.muted).child("No callers"));
@@ -410,7 +465,17 @@ impl ProgramWindow {
                     if unresolved > 0 { format!(", {unresolved} lookup calls with the address in a register") } else { String::new() },
                     if v.get("truncated").and_then(Value::as_bool) == Some(true) { ", cut short" } else { "" }
                 )));
-                tools = tools.child(div().font_family(theme::mono()).text_size(px(t.t_note)).text_color(muted).child(looked.join("  ")));
+                tools = tools.child(
+                    div()
+                        .id("prog-slice-list")
+                        .max_h(px(5.0 * t.row))
+                        .overflow_y_scroll()
+                        .track_scroll(&self.slice_scroll)
+                        .font_family(theme::mono())
+                        .text_size(px(t.t_note))
+                        .text_color(muted)
+                        .child(looked.join("  ")),
+                );
             }
             Some(Err(e)) => tools = tools.child(div().text_color(c.error).child(e.clone())),
             None => {}
@@ -555,6 +620,8 @@ impl Render for ProgramWindow {
             .border_color(theme::border())
             .child(div().id("prog-count").font_family(theme::mono()).text_color(c.text_2).child(format!("{} functions", rows.len())).tooltip(theme::gloss("prog.Functions")))
             .child(div().id("prog-cols").text_color(c.muted).child("Entry, entered from, instructions, runs").tooltip(theme::gloss("prog.Runs")))
+            .child(theme::tipped("prog-find-tip", div().w(px(130.)).child(Input::new(&self.find_input).xsmall().font_family(t.mono)), theme::gloss("prog.Find function")))
+            .when_some(self.find_error.clone(), |d, e| d.child(div().text_color(c.error).child(e)))
             .child(theme::tipped(
                 "prog-ran-tip",
                 Checkbox::new("prog-ran").xsmall().tab_stop(false).label("Ran only").checked(self.ran_only).on_click(cx.listener(|this, v: &bool, _, cx| {
