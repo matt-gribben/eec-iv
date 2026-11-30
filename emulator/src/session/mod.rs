@@ -71,6 +71,7 @@ use crate::tables::{self, Definition, DefinitionMatch, TableCursor, Width};
 use std::path::{Path, PathBuf};
 
 mod inspect;
+mod caledit;
 mod debugging;
 mod data;
 pub use data::{ChecksumRule, ImageChecksum};
@@ -707,6 +708,8 @@ impl Session {
             }
             Command::WriteRam { addr, bytes } => self.write_ram(addr, bytes),
             Command::PokeCal { addr, bytes } => self.patches_lifted(|s| s.poke_cal(addr, bytes)).map_err(String::from),
+            Command::SetCal { edits } => self.patches_lifted(|s| s.set_cal(edits)).map_err(String::from),
+            Command::RevertCal { targets } => self.patches_lifted(|s| s.revert_cal(targets)).map_err(String::from),
             Command::Edits => Ok(self.edits()),
             Command::UndoEdits { last } => self.patches_lifted(|s| s.undo_edits(last)),
             Command::Snapshot { name } => self.snapshot(name),

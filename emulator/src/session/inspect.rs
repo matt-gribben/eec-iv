@@ -45,11 +45,9 @@ impl Session {
             return Err(SessionError::NotInImage { what: "poke_cal edits the loaded image only", at, ranges: img.ranges() });
         }
         let st = self.st_mut();
-        let old: Vec<u8> = (0..n).map(|i| st.cpu.bus.rom_at(at.offset(i as u16))).collect();
-        write_rom(&mut st.cpu, at, &bytes);
-        let v = map([("addr", at.to_string().into()), ("old", old.clone().into()), ("new", bytes.clone().into()), ("edits", (st.edits.len() + 1).into())]);
-        st.edits.push(CalEdit { addr: at, old, new: bytes });
-        Ok(v)
+        let group = next_group(&st.edits);
+        let old = record_edit(st, at, bytes.clone(), group);
+        Ok(map([("addr", at.to_string().into()), ("old", old.into()), ("new", bytes.into()), ("edits", st.edits.len().into())]))
     }
 
     /// The image's banks in a new file order; the machine and the edits are unchanged.
@@ -93,25 +91,34 @@ impl Session {
         Ok(map([("at", at.to_string().into()), ("sum_before", hex(sum)), ("old", hex(old)), ("new", hex(new)), ("edits", r.get("edits").cloned().unwrap_or(Value::Null))]))
     }
 
+    /// The edits as made (`edits`, oldest first, each with its group) and the net change against
+    /// the image as loaded (`net`, [`Session::net_edits`]).
     pub(super) fn edits(&self) -> Value {
         let list: Vec<Value> = self
             .st()
             .edits
             .iter()
-            .map(|e| map([("addr", e.addr.to_string().into()), ("old", e.old.clone().into()), ("new", e.new.clone().into())]))
+            .map(|e| map([("addr", e.addr.to_string().into()), ("old", e.old.clone().into()), ("new", e.new.clone().into()), ("group", e.group.into())]))
             .collect();
-        map([("count", list.len().into()), ("edits", Value::List(list))])
+        let groups = edit_groups(&self.st().edits);
+        map([("count", list.len().into()), ("groups", groups.into()), ("edits", Value::List(list)), ("net", self.net_edits())])
     }
 
+    /// Undoes the last `last` groups of edits (one action each: a `poke_cal`, or a `set_cal` of
+    /// many targets), or all of them.
     pub(super) fn undo_edits(&mut self, last: Option<usize>) -> Response {
         let st = self.st_mut();
-        let n = last.unwrap_or(st.edits.len());
-        check(n <= st.edits.len(), || format!("there are only {} edits", st.edits.len()))?;
+        let groups = edit_groups(&st.edits);
+        let n = last.unwrap_or(groups);
+        check(n <= groups, || format!("there are only {groups} edits to undo"))?;
         for _ in 0..n {
-            let e = st.edits.pop().expect("counted");
-            write_rom(&mut st.cpu, e.addr, &e.old);
+            let g = st.edits.last().expect("counted").group;
+            while st.edits.last().is_some_and(|e| e.group == g) {
+                let e = st.edits.pop().expect("checked");
+                write_rom(&mut st.cpu, e.addr, &e.old);
+            }
         }
-        Ok(map([("undone", n.into()), ("remaining", st.edits.len().into())]))
+        Ok(map([("undone", n.into()), ("remaining", edit_groups(&st.edits).into())]))
     }
 
     // -------------------------------------------------------------------------- snapshots

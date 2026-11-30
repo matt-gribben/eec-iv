@@ -274,3 +274,96 @@ fn values_map_non_finite_numbers_to_null() {
     assert_eq!(Value::from(Some(1.5)), Value::Num(1.5));
     assert_eq!(Value::from(None::<u8>), Value::Null);
 }
+
+// ------------------------------------------------------------ calibration editor (CE0)
+
+use crate::caledit::{CalTarget, CalValue};
+
+/// A synthetic 32K image whose only code is `sjmp` to itself at the reset address, so the program
+/// database claims 0x2000-0x2001 (and the header and vectors) and nothing else.
+fn editable() -> Session {
+    let mut image = vec![0xFF; 0x8000];
+    image[..2].copy_from_slice(&[0x27, 0xFE]);
+    let mut s = Session::new();
+    s.execute(Command::Load { path: "editable".into(), image, layout: None }).unwrap();
+    s
+}
+
+fn raw_word(addr: u16, signed: bool, scale: f64) -> CalTarget {
+    CalTarget::Raw { at: Addr::from(addr), width: Width::Word, signed, scale }
+}
+
+fn rom(s: &Session, addr: u16, n: usize) -> Vec<u8> {
+    (0..n).map(|i| s.st().cpu.bus.rom_at(Addr::from(addr + i as u16))).collect()
+}
+
+#[test]
+fn set_cal_stores_the_rounded_value_and_reads_it_back() {
+    let mut s = editable();
+    let r = s.execute(Command::SetCal { edits: vec![(raw_word(0x3000, true, 0.25), CalValue::Eng(14.7))] }).unwrap();
+    let e = &r.get("edits").and_then(Value::as_list).unwrap()[0];
+    assert_eq!((e.get("value").and_then(Value::as_f64), e.get("was").and_then(Value::as_f64)), (Some(14.75), Some(-0.25)));
+    assert_eq!(rom(&s, 0x3000, 2), vec![59, 0]);
+    let refused = s.execute(Command::SetCal { edits: vec![(raw_word(0x3000, true, 0.25), CalValue::Eng(8192.0))] }).unwrap_err();
+    assert!(refused.contains("stores -8192 to 8191.75"), "{refused}");
+}
+
+/// One set_cal is one action: its edits undo together, and a refused edit among them writes
+/// nothing at all.
+#[test]
+fn a_set_cal_is_one_undo_step_and_all_or_nothing() {
+    let mut s = editable();
+    let byte = |a: u16| CalTarget::Raw { at: Addr::from(a), width: Width::Byte, signed: false, scale: 1.0 };
+    let cells: Vec<(CalTarget, CalValue)> = (0..30u16).map(|i| (byte(0x4000 + i), CalValue::Raw(i as i64))).collect();
+    s.execute(Command::SetCal { edits: cells }).unwrap();
+    s.execute(Command::PokeCal { addr: Addr::from(0x5000), bytes: vec![1] }).unwrap();
+    let edits = s.execute(Command::Edits).unwrap();
+    assert_eq!((edits.get("count"), edits.get("groups")), (Some(&Value::Int(31)), Some(&Value::Int(2))));
+    s.execute(Command::UndoEdits { last: Some(1) }).unwrap();
+    assert_eq!(rom(&s, 0x5000, 1), vec![0xFF], "the poke undone first");
+    s.execute(Command::UndoEdits { last: Some(1) }).unwrap();
+    assert_eq!(rom(&s, 0x4000, 30), vec![0xFF; 30], "the 30 cells as one step");
+    let bad = vec![(byte(0x4000), CalValue::Raw(1)), (byte(0x4001), CalValue::Raw(256))];
+    assert!(s.execute(Command::SetCal { edits: bad }).is_err());
+    assert_eq!((rom(&s, 0x4000, 1), s.st().edits.len()), (vec![0xFF], 0), "nothing written");
+}
+
+/// Code is never editable (D9): an instruction, the header, a vector, or a run reaching any of
+/// them; outside the image is refused too. Plain data next to it is fine.
+#[test]
+fn code_and_bytes_outside_the_image_are_refused() {
+    let mut s = editable();
+    let bytes = |a: u16, b: Vec<u8>| (CalTarget::Bytes { at: Addr::from(a), len: b.len() }, CalValue::Bytes(b));
+    for (a, n, why) in [(0x2000, 1, "is code"), (0x2004, 2, "is header"), (0x2012, 1, "is vector"), (0x1FFF, 2, "not in the loaded image"), (0x9FFF, 2, "not in the loaded image")] {
+        let e = s.execute(Command::SetCal { edits: vec![bytes(a, vec![0; n])] }).unwrap_err();
+        assert!(e.contains(why), "{a:04x}: {e}");
+    }
+    assert!(s.execute(Command::SetCal { edits: vec![bytes(0x2020, vec![1, 2])] }).is_ok());
+    assert!(s.execute(Command::SetCal { edits: vec![(CalTarget::Scalar { id: "x".into(), index: 0 }, CalValue::Raw(1))] }).unwrap_err().contains("no ledger"));
+}
+
+/// revert_cal writes back the bytes as loaded (not the previous edit's), as an action of its own;
+/// the net view shows only bytes that still differ.
+#[test]
+fn revert_restores_the_image_and_the_net_view_follows() {
+    let mut s = editable();
+    let t = raw_word(0x3000, false, 1.0);
+    s.execute(Command::SetCal { edits: vec![(t.clone(), CalValue::Raw(0x1234))] }).unwrap();
+    s.execute(Command::SetCal { edits: vec![(t.clone(), CalValue::Raw(0x5678))] }).unwrap();
+    s.execute(Command::PokeCal { addr: Addr::from(0x3010), bytes: vec![7] }).unwrap();
+    let net = s.execute(Command::Edits).unwrap().get("net").cloned().unwrap();
+    let net = net.as_list().unwrap();
+    assert_eq!(net.len(), 2);
+    assert_eq!((net[0].get("addr").and_then(Value::as_str), net[0].get("old"), net[0].get("new")), (Some("0x3000"), Some(&Value::from(vec![0xFFu8, 0xFF])), Some(&Value::from(vec![0x78u8, 0x56]))));
+    assert_eq!(net[0].get("kind").and_then(Value::as_str), Some("data"));
+    s.execute(Command::RevertCal { targets: vec![t] }).unwrap();
+    assert_eq!(rom(&s, 0x3000, 2), vec![0xFF, 0xFF]);
+    let after = s.execute(Command::Edits).unwrap();
+    assert_eq!(after.get("net").and_then(Value::as_list).map(<[Value]>::len), Some(1), "only the poke still differs");
+    assert_eq!(after.get("groups"), Some(&Value::Int(4)));
+    s.execute(Command::UndoEdits { last: Some(1) }).unwrap();
+    assert_eq!(rom(&s, 0x3000, 2), vec![0x78, 0x56], "undoing the revert brings the edit back");
+    // A revert of bytes already as loaded writes nothing and records nothing.
+    let r = s.execute(Command::RevertCal { targets: vec![CalTarget::Bytes { at: Addr::from(0x6000), len: 4 }] }).unwrap();
+    assert_eq!((r.get("written"), r.get("group")), (Some(&Value::Int(0)), None));
+}

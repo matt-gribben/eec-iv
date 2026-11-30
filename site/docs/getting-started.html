@@ -39,7 +39,7 @@
   <main id="main" class="doc">
 <div class="doc-head">
       <h1>Install and run</h1>
-      <p class="lead">From a clone to a running engine: build the tools, check that an image boots, run its self-test, then open it in the desktop app.</p>
+      <p class="lead">From a clone to a running engine: build the tools, check that an image boots, run its self-test, read and assemble code, then open it in the desktop app.</p>
     </div>
 
     <h2 id="need">What you need</h2>
@@ -87,11 +87,52 @@ cargo test                     # decode oracle, CPU semantics, the A9L checks</c
     <div class="code"><pre><code>./target/release/eec-run A9L.bin --koeo --prerun 3 --seconds 57
 # A9L on a clean bench: 11 10 11  (pass, separator, pass)</code></pre></div>
 
-    <h3>Its code</h3>
+    <h2 id="asm">Disassemble and assemble</h2>
+    <p><code>eec-dis</code> lists an image's code. With <code>--asm</code> it prints source that <code>eec-asm</code> assembles back to the same bytes.</p>
     <div class="code"><pre><code>./target/release/eec-dis A9L.bin 2000 40                 # 40 instructions from 0x2000
 ./target/release/eec-dis A9L.bin 2000 100000 --asm &gt; a9l.s
 ./target/release/eec-asm a9l.s -o a9l.img --list a9l.lst # the same bytes back</code></pre></div>
     <p>On an 8065 image, addresses carry their bank: <code>eec-dis rom.bin 1:2132 40</code>.</p>
+
+    <h3>Write your own program</h3>
+    <p><code>eec-asm</code> assembles 8061 and 8065 source into an image that <code>eec-run</code>, <code>eec-bench</code> and the desktop app load like any ROM. Use it for test programs, patches to study, or code of your own. This program, from the project's tests, stores the first 20 Fibonacci numbers in RAM:</p>
+    <div class="code"><pre><code>        .cpu 8061
+        .org 0x2000
+        nop
+        di
+        sjmp start
+        .org 0x2010
+        .word irq, irq, irq, irq, irq, irq, irq, irq   ; the 8061's eight vectors
+        .org 0x2020
+irq:    reti
+start:  ldw  R10,#0x00F0        ; stack pointer
+        ldw  R3a,#0x0080        ; results
+        clrw R30                ; a
+        ldw  R32,#1             ; b
+        ldb  R34,#20
+loop:   incb R5                 ; watchdog
+        scall step
+        djnz R34,loop
+        ldb  R44,#0xA5          ; done
+done:   incb R5
+        sjmp done
+step:   stw  R30,[R3a++]        ; store a; (a, b) = (b, a + b)
+        ad3w R36,R30,R32
+        ldw  R30,R32
+        ldw  R32,R36
+        ret</code></pre></div>
+    <div class="code"><pre><code>./target/release/eec-asm fib.s -o fib.bin --list fib.lst
+printf '%s\n' '{"cmd":"run","seconds":0.01}' '{"cmd":"read","addr":"0x0080","len":16}' \
+  | ./target/release/eec-bench fib.bin --no-ledgers
+<span class="r">{"ok":true,"cmd":"read","addr":"0x0080","bytes":[0,0,1,0,1,0,2,0,3,0,5,0,8,0,13,0]}</span></code></pre></div>
+    <p>The words at 0x80 are 0, 1, 1, 2, 3, 5, 8, 13: the program ran. <code>eec-run</code> would report <code>no-interrupts</code> for it, because it never enables them.</p>
+    <dl class="pairs">
+      <dt>Syntax</dt><dd>The syntax <code>eec-dis --asm</code> prints: SAD mnemonics with the destination first (<code>ad3w Rd,Rb,A</code>). <code>;</code> starts a comment. Numbers as <code>123</code>, <code>0x7B</code>, <code>$7B</code>, <code>0b0111_1011</code> or <code>'A'</code>; registers as <code>R30</code>.</dd>
+      <dt>Directives</dt><dd><code>.cpu 8061|8065</code>, <code>.org</code>, <code>.byte</code>, <code>.word</code>, <code>.ascii</code>, <code>.asciz</code>, <code>.fill</code>, <code>.align</code>, <code>.equ</code>, <code>.reg</code> (a register alias), <code>.include</code>, <code>.incbin</code> (raw bytes, for tables).</dd>
+      <dt>Output</dt><dd><code>--format image</code> (the default) writes a 56 KB image of 0x2000–0xFFFF with gaps of 0xFF; <code>--format bin</code> writes the bytes emitted. <code>--list</code> writes a listing.</dd>
+      <dt>Checked by</dt><dd>Every opcode of both CPUs decoded, printed, reassembled and compared byte for byte; small 8061 and 8065 programs assembled, loaded and run to a result in RAM.</dd>
+      <dt>Not yet</dt><dd>Ford's own source syntax, multi-bank 8065 images, local labels and macros.</dd>
+    </dl>
 
     <h2 id="bench">Talk to it with eec-bench</h2>
     <p><code>eec-bench</code> loads an image and then reads one JSON request per line on stdin, answering each with one line on stdout:</p>
@@ -116,7 +157,7 @@ cargo test                     # decode oracle, CPU semantics, the A9L checks</c
 
 <footer class="tiles doc-foot">
   <div class="tile statement">
-    <p>An emulator, debugger and decompiler for Ford EEC-IV and EEC-V engine computers.</p>
+    <p>An emulator, debugger, disassembler and assembler for Ford EEC-IV and EEC-V engine computers.</p>
     <p class="muted">ROM images are Ford copyright and are not published on this site. Ford, EEC-IV, EEC-V and the vehicle names belong to their owners; this project is not affiliated with Ford.</p>
   </div>
   <nav class="tile nav" aria-label="Guides">

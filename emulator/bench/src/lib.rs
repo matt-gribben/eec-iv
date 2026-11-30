@@ -316,6 +316,16 @@ pub const COMMANDS: &[CommandSpec] = &[
         fields: &[f("addr", BANK_ADDR, Required, "start"), f("bytes", BYTES, Required, "1-4096 bytes")],
     },
     CommandSpec {
+        name: "set_cal",
+        about: "Calibration edits in the strategy's terms (scalar, flag, table cell, curve point) or raw, as one action: all checked, then written as one undo step. Code is refused.",
+        fields: &[f("edits", "list of edits: {target, value | raw | bytes, and the target's fields}", Required, "1-4096 edits")],
+    },
+    CommandSpec {
+        name: "revert_cal",
+        about: "Writes the image's bytes as loaded back over each target, as one action.",
+        fields: &[f("targets", "list of targets: {target, and the target's fields}", Required, "1-4096 targets")],
+    },
+    CommandSpec {
         name: "remap",
         about: "Puts a multi-bank image's banks in a new file order for the export; the machine and the edits are unchanged.",
         fields: &[f("order", BANKS, Required, "each bank of the image once, in the new file order")],
@@ -1059,6 +1069,16 @@ fn string(v: &Json) -> Result<String, String> {
 }
 
 /// Bytes from an array of numbers (`[64, "0x41"]`) or a hex string (`"40 41 42"`, `"404142"`).
+/// A list of calibration edits or targets, each read by the core's own form
+/// (`eec_emu::caledit`), so the command log and this parser agree.
+fn cal_list<T>(v: &Json, each: impl Fn(&Value) -> Result<T, String>) -> Result<Vec<T>, String> {
+    let Json::Array(items) = v else { return Err("must be a list of objects".into()) };
+    if items.is_empty() || items.len() > eec_emu::caledit::MAX_BYTES {
+        return Err(format!("must hold 1-{} items", eec_emu::caledit::MAX_BYTES));
+    }
+    items.iter().enumerate().map(|(i, it)| each(&from_json(it)).map_err(|e| format!("item {i}: {e}"))).collect()
+}
+
 fn bytes(v: &Json) -> Result<Vec<u8>, String> {
     match v {
         Json::Array(a) => a.iter().map(byte).collect(),
@@ -1370,6 +1390,8 @@ pub fn parse_command(request: &Json, base: &Path) -> Result<Command, String> {
         "read_word" => Command::ReadWord { addr: a.req("addr", addr)? },
         "write_ram" => Command::WriteRam { addr: a.req("addr", addr)?, bytes: a.req("bytes", bytes)? },
         "poke_cal" => Command::PokeCal { addr: a.req("addr", bank_addr)?, bytes: a.req("bytes", bytes)? },
+        "set_cal" => Command::SetCal { edits: a.req("edits", |v| cal_list(v, eec_emu::caledit::edit_from_value))? },
+        "revert_cal" => Command::RevertCal { targets: a.req("targets", |v| cal_list(v, eec_emu::caledit::target_from_value))? },
         "remap" => Command::Remap { order: a.req("order", banks)? },
         "fix_checksum" => Command::FixChecksum { at: a.req("at", bank_addr)? },
         "edits" => Command::Edits,

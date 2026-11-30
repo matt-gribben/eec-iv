@@ -247,6 +247,12 @@ pub enum Command {
     /// Change ROM bytes (a calibration edit), recorded with the old bytes; `addr` may name an
     /// 8065 bank.
     PokeCal { addr: Addr, bytes: Vec<u8> },
+    /// Calibration edits in the strategy's terms (a ledger scalar, flag, table cell or curve point)
+    /// or raw, as one action: all are checked, then written together as one undo step
+    /// (`crate::caledit`; constants-editor.md CE0). Code is refused.
+    SetCal { edits: Vec<(crate::caledit::CalTarget, crate::caledit::CalValue)> },
+    /// Writes the image's bytes as loaded back over each target, as one action.
+    RevertCal { targets: Vec<crate::caledit::CalTarget> },
     /// Put a multi-bank image's banks in a new file order (`order`, each bank once): the
     /// export (`Session::current_image`) writes them so. The machine is unchanged.
     Remap { order: Vec<u8> },
@@ -769,6 +775,8 @@ impl Command {
                 put("addr", addr.to_string().into());
                 put("bytes", byte_list(bytes));
             }
+            Command::SetCal { edits } => put("edits", Value::List(edits.iter().map(|(t, v)| crate::caledit::edit_value(t, v)).collect())),
+            Command::RevertCal { targets } => put("targets", Value::List(targets.iter().map(|t| Value::Map(crate::caledit::target_fields(t))).collect())),
             Command::UndoEdits { last } => {
                 if let Some(n) = last {
                     put("last", (*n).into());
@@ -1136,6 +1144,8 @@ impl Command {
             | Command::PlantFiles { .. }
             | Command::WriteRam { .. }
             | Command::PokeCal { .. }
+            | Command::SetCal { .. }
+            | Command::RevertCal { .. }
             | Command::Remap { .. }
             | Command::FixChecksum { .. }
             | Command::UndoEdits { .. }
@@ -1218,6 +1228,8 @@ impl Command {
             Command::ReadWord { .. } => "read_word",
             Command::WriteRam { .. } => "write_ram",
             Command::PokeCal { .. } => "poke_cal",
+            Command::SetCal { .. } => "set_cal",
+            Command::RevertCal { .. } => "revert_cal",
             Command::Remap { .. } => "remap",
             Command::FixChecksum { .. } => "fix_checksum",
             Command::Edits => "edits",

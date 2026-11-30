@@ -208,6 +208,37 @@ pub struct RegionMap {
     index: Vec<u32>,
 }
 
+/// What the program database makes of the byte at `at`, whatever a ledger says of it: an
+/// instruction's byte, a call's inline argument, a jump-table cell, an interrupt vector or the
+/// image header (0x2000-0x200F of each ROM space), the program kinds of [`RegionMap::build`];
+/// `None` for anything else. The calibration editor refuses these bytes (constants-editor.md
+/// D9), so a ledger entry over code cannot make it editable.
+pub fn program_kind(prog: &Program, at: Loc) -> Option<RegionKind> {
+    let a = addr_of(at);
+    let rom = if prog.banked { a >= 0x2000 } else { a >= prog.rom_start };
+    if !rom {
+        return None;
+    }
+    // The instruction starting at or before `at`, if it reaches it.
+    let i = prog.locs.partition_point(|&l| l <= at);
+    if i > 0 && at < prog.locs[i - 1] + prog.instrs[i - 1].len as Loc {
+        return Some(RegionKind::Code);
+    }
+    if prog.calls.iter().any(|c| c.args > 0 && at >= c.site + c.len as Loc && at < c.return_to()) {
+        return Some(RegionKind::Args);
+    }
+    let j = prog.jump_cells.partition_point(|&c| c <= at);
+    if j > 0 && at <= prog.jump_cells[j - 1] + 1 {
+        return Some(RegionKind::JumpCell);
+    }
+    let vector_end: u16 = if prog.banked { 0x205F } else { 0x201F };
+    match a {
+        0x2010.. if a <= vector_end => Some(RegionKind::Vector),
+        0x2000..=0x200F => Some(RegionKind::Header),
+        _ => None,
+    }
+}
+
 /// The location of a data address `addr` named with `bank`: unbanked below 0x2000 and on an 8061;
 /// on an 8065 at 0x2000 or above in `bank` (the boot bank when it names none).
 pub fn data_loc(banked: bool, bank: Option<u8>, addr: u16) -> Loc {
