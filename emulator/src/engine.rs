@@ -1823,9 +1823,9 @@ struct TransPins {
     lockup: Option<Pin>,
     range: Option<AnalogIn>,
     tft: Option<AnalogIn>,
-    /// Output and turbine speed captures (`cap:` pins).
-    oss: Option<u16>,
-    tss: Option<u16>,
+    /// Output and turbine speed sensors: a device capture (`cap:`) or an HSI pin.
+    oss: Option<SpeedIn>,
+    tss: Option<SpeedIn>,
     /// The variable-force solenoid's monitor input (`<role>_monitor`), its command pin and its
     /// coil's resistance.
     pressure: Option<(AnalogIn, Pin, f64)>,
@@ -1853,11 +1853,20 @@ fn orifice_share(pr: f64) -> f64 {
     if pr <= CHOKED_RATIO { 1.0 } else { ((1.0 - pr) / (1.0 - CHOKED_RATIO)).sqrt() }
 }
 
+/// Where a gearbox speed sensor's pulses go: a device capture the plant sets a frequency on, or
+/// an HSI pin it drives a square wave on (with the half period it last set, in machine states).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SpeedIn {
+    Cap(u16),
+    Hsi { pin: u8, half: u64 },
+}
+
 impl TransPins {
     fn resolve(l: &StrategyLedger, def: &crate::defs::TransmissionDef) -> TransPins {
         let pin = |name: &str| l.signal(name).map(|s| s.pin);
         let cap = |name: &str| match pin(name) {
-            Some(Pin::Cap { addr }) => Some(addr),
+            Some(Pin::Cap { addr }) => Some(SpeedIn::Cap(addr)),
+            Some(Pin::Hsi(n)) => Some(SpeedIn::Hsi { pin: n, half: 0 }),
             _ => None,
         };
         TransPins {
@@ -1941,10 +1950,16 @@ impl EngineSim {
             ctl: EngineControls::default(),
             out: EngineOutputs { inj_pw_ms: vec![0.0; injectors], ..EngineOutputs::default() },
             // The ignition model owns IDM, so the bench's heartbeat is off; its rest-low lines
-            // stay low under the engine too (F12).
+            // stay low under the engine too (F12), except the speed sensors the engine drives.
             bench: {
                 let mut b = BenchPlant::from_profile(cfg.ledger.bench());
                 b.idm = false;
+                let l = cfg.ledger.ledger();
+                let speed = ["vss", "tss", "oss"].iter().filter_map(|n| match l.signal(n).map(|s| s.pin) {
+                    Some(Pin::Hsi(h)) => Some(1u8 << h),
+                    _ => None,
+                });
+                b.release_hsi(speed.fold(0, |m, b| m | b));
                 b
             },
             last_state: 0,
@@ -2265,6 +2280,13 @@ impl EngineSim {
     /// Take over the pins: stop any generator on PIP and IDM, start BP, and line the
     /// bookkeeping up with the CPU's current counters.
     fn attach(&mut self, cpu: &mut Cpu) {
+        // The gearbox's speed sensors on HSI pins stop until the plant drives them again.
+        for sensor in [&mut self.trans_pins.oss, &mut self.trans_pins.tss].into_iter().flatten() {
+            if let SpeedIn::Hsi { pin, half } = sensor {
+                cpu.bus.periph.set_hsi_square_wave(*pin, 0);
+                *half = 0;
+            }
+        }
         let (prof, bench) = (self.profile(), self.cfg.ledger.bench());
         let p = &mut cpu.bus.periph;
         let now = p.states;
@@ -2272,6 +2294,12 @@ impl EngineSim {
             p.set_hsi_square_wave(pin, 0);
         }
         p.clear_hsi_schedule(prof.driven_hsi);
+        // A pulsed road speed sensor rests low while the car stands.
+        if let (Some(pin), Some(_)) = (prof.vss_hsi, prof.vss_pulse_us) {
+            if p.hsi_pins() >> pin & 1 == 1 {
+                p.schedule_hsi_edge(now, pin, false);
+            }
+        }
         // A frequency MAP sensor (F2) starts at the manifold's pressure through the strategy's own
         // curve (baro with the engine stopped: the key-on BP sample reads it); its pin is
         // otherwise the bench's BP wave.
@@ -3349,6 +3377,17 @@ impl EngineSim {
         self.purge.flow
     }
 
+    /// Whether the load on the module's output `role` (its signal name) is connected: a solenoid
+    /// role of the automatics' vocabulary ([`crate::gearbox::SOLENOID_ROLES`]) or of the car's
+    /// transmission file only while that gearbox, with that solenoid, is fitted; any other
+    /// output's load always.
+    fn load_present(&self, role: &str) -> bool {
+        match &self.gearbox {
+            Some(gb) if gb.def.solenoid(role).is_some() => true,
+            _ => !crate::gearbox::SOLENOID_ROLES.contains(&role),
+        }
+    }
+
     /// The automatic's solenoids as the module drives them now: all off without module power or
     /// with the key off (the valve body's failsafe).
     fn read_gearbox(&mut self, cpu: &Cpu) {
@@ -3576,6 +3615,21 @@ impl EngineSim {
                 _ => {}
             }
         }
+        // Output drivers' monitor lines (`[plant.inputs] monitors`): the driver's state, through
+        // its load where the load is fitted.
+        for m in &inp.monitors {
+            let on = pin_duty(m.output, &cpu.bus) >= 0.5;
+            let level = m.level(on, self.load_present(&m.output_name));
+            match m.input {
+                Pin::LsiX { reg, bit } => {
+                    if let Some(x) = cpu.bus.x65.as_deref_mut() {
+                        x.drive_lsi(usize::from(reg), bit, Some(level));
+                    }
+                }
+                Pin::PortIn { addr, bit } => cpu.bus.set_input_bit(addr, bit, level),
+                _ => {}
+            }
+        }
 
         // Manifold pressure, on a frequency MAP sensor's pin where the profile has one (F2),
         // retuned without a restart so no short period; stopped while the sensor is unplugged.
@@ -3587,12 +3641,24 @@ impl EngineSim {
             }
         }
 
-        // Speed sensors on device captures: the output shaft's and turbine's from the gearbox,
-        // road speed from the vehicle's pulses per mile.
+        // Speed sensors on device captures or HSI pins: the output shaft's and turbine's from the
+        // gearbox, road speed from the vehicle's pulses per mile.
         if let Some(gb) = &self.gearbox {
-            for (base, rpm, ppr) in [(self.trans_pins.oss, gb.output_rpm, gb.def.oss_pulses_per_rev), (self.trans_pins.tss, gb.turbine_rpm, gb.def.tss_pulses_per_rev)] {
-                if let (Some(base), Some(ppr)) = (base, ppr) {
-                    cpu.bus.set_capture_freq(base, rpm.max(0.0) * f64::from(ppr) / 60.0);
+            let pins = &mut self.trans_pins;
+            for (sensor, rpm, ppr) in [(&mut pins.oss, gb.output_rpm, gb.def.oss_pulses_per_rev), (&mut pins.tss, gb.turbine_rpm, gb.def.tss_pulses_per_rev)] {
+                let (Some(sensor), Some(ppr)) = (sensor.as_mut(), ppr) else { continue };
+                let hz = rpm.max(0.0) * f64::from(ppr) / 60.0;
+                match sensor {
+                    SpeedIn::Cap(base) => {
+                        cpu.bus.set_capture_freq(*base, hz);
+                    }
+                    SpeedIn::Hsi { pin, half } => {
+                        let h = if hz > 0.5 { (sps / (2.0 * hz)).round() as u64 } else { 0 };
+                        if h != *half {
+                            cpu.bus.periph.retune_hsi_square_wave(*pin, h);
+                            *half = h;
+                        }
+                    }
                 }
             }
         }
@@ -3600,12 +3666,28 @@ impl EngineSim {
             cpu.bus.set_capture_freq(base, s.mph.max(0.0) * ppm / 3600.0);
         }
         // Road speed, on its HSI pin where the profile has one and the vehicle gives the sensor's
-        // pulses per mile (none driven otherwise).
-        let hz = c.vehicle.as_ref().and_then(|v| v.vss_mph_per_hz()).map_or(0.0, |k| s.mph.max(0.0) / k);
+        // pulses per mile (none driven otherwise): a square wave, or (`[plant] vss_pulse_us`) a
+        // short pulse once a cycle that rests low.
+        let c = &self.cfg;
+        let hz = c.vehicle.as_ref().and_then(|v| v.vss_mph_per_hz()).map_or(0.0, |k| self.state.mph.max(0.0) / k);
         let half = if hz > 0.5 { (sps / (2.0 * hz)).round() as u64 } else { 0 };
         if let Some(pin) = vss {
             if half != self.vss_half {
-                cpu.bus.periph.retune_hsi_square_wave(pin, half);
+                match prof.vss_pulse_us {
+                    Some(us) => {
+                        let high = ((us * 1e-6 * sps).round() as u64).clamp(1, half.max(1));
+                        let p = &mut cpu.bus.periph;
+                        if half == 0 {
+                            p.set_hsi_square_wave(pin, 0);
+                            if p.hsi_pins() >> pin & 1 == 1 {
+                                p.schedule_hsi_edge(p.states, pin, false);
+                            }
+                        } else {
+                            p.retune_hsi_pulse_wave(pin, high, (2 * half).saturating_sub(high).max(1));
+                        }
+                    }
+                    None => cpu.bus.periph.retune_hsi_square_wave(pin, half),
+                }
                 self.vss_half = half;
             }
         }

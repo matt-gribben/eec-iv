@@ -928,6 +928,10 @@ pub struct Ext65 {
     pub lso_exp: [u8; 4],
     /// LSI A-D as the last expander refresh shifted them in ([`EXPANDER_REFRESH_STATES`]).
     pub lsi_in: [u8; 4],
+    /// Input lines of LSI A-D the host drives itself, outside the input model ([`Ext65::drive_lsi`]):
+    /// a mask per byte, and the levels of those bits.
+    lsi_driven: [u8; 4],
+    lsi_levels: [u8; 4],
     /// What the external converter behind the expander reports per channel (Hx-AD), as the
     /// word LSI C:B carries: set by the host (the engine plant's `ext:` inputs); 0 with none.
     pub converter: [u16; CONVERTER_CHANNELS],
@@ -1034,6 +1038,8 @@ impl Ext65 {
             expander: ExpanderDevices::default(),
             lso_exp: [0; 4],
             lsi_in: lsi.inputs([0; 4], &[0; CONVERTER_CHANNELS]),
+            lsi_driven: [0; 4],
+            lsi_levels: [0; 4],
             converter: [0; CONVERTER_CHANNELS],
             ext_faults: crate::faults::Forces::default(),
             fault_states: 0,
@@ -1129,10 +1135,28 @@ impl Ext65 {
             }
             self.lsi.inputs(self.lso_exp, &seen)
         };
-        if self.lsi == LsiModel::Loopback && !self.expander.spec.is_empty() {
-            self.expander.inputs(self.lso_exp, base)
-        } else {
-            base
+        let mut v = if self.lsi == LsiModel::Loopback && !self.expander.spec.is_empty() { self.expander.inputs(self.lso_exp, base) } else { base };
+        for (i, b) in v.iter_mut().enumerate() {
+            *b = *b & !self.lsi_driven[i] | self.lsi_levels[i] & self.lsi_driven[i];
+        }
+        v
+    }
+
+    /// Drives input line `bit` of LSI byte `reg` (0 = A to 3 = D) at `level`, or (`None`) leaves
+    /// it to the input model again: a line wired to something outside the expander, such as an
+    /// output driver's monitor. The module sees it at the next refresh, as any input.
+    pub fn drive_lsi(&mut self, reg: usize, bit: u8, level: Option<bool>) {
+        let (Some(mask), Some(lv)) = (self.lsi_driven.get_mut(reg), self.lsi_levels.get_mut(reg)) else { return };
+        let m = 1u8 << (bit & 7);
+        match level {
+            Some(on) => {
+                *mask |= m;
+                *lv = *lv & !m | if on { m } else { 0 };
+            }
+            None => {
+                *mask &= !m;
+                *lv &= !m;
+            }
         }
     }
 
@@ -1831,6 +1855,28 @@ fn lsi_index(a: u8) -> usize {
 #[cfg(test)]
 mod expander_tests {
     use super::*;
+
+    /// A line the host drives (a driver's monitor) overrides the input model's bit at the next
+    /// refresh, under the loopback rule and the others, and is handed back with `None`.
+    #[test]
+    fn a_driven_input_line_overrides_the_model() {
+        let mut x = Ext65::new(&[]);
+        x.lso_exp = [0xE0, 0, 0, 0];
+        assert_eq!(x.expander_inputs()[0], 0xE0);
+        x.drive_lsi(0, 4, Some(true));
+        x.drive_lsi(0, 6, Some(false));
+        x.drive_lsi(3, 0, Some(true));
+        assert_eq!(x.expander_inputs(), [0xB0, 0, 0, 1]);
+        x.set_lsi_model(LsiModel::Fixed([0; 4]));
+        assert_eq!(x.expander_inputs(), [0x10, 0, 0, 1]);
+        x.drive_lsi(0, 4, None);
+        x.drive_lsi(0, 6, None);
+        x.drive_lsi(3, 0, None);
+        assert_eq!(x.expander_inputs(), [0, 0, 0, 0]);
+        // Past D is ignored.
+        x.drive_lsi(4, 0, Some(true));
+        assert_eq!(x.expander_inputs(), [0, 0, 0, 0]);
+    }
 
     fn spec() -> ExpanderSpec {
         ExpanderSpec::parse(&["registers 0x6F 0x6D", "inputs 0xE4", "soak_timer 0xE5 rate 43 unit_s 60"]).unwrap()

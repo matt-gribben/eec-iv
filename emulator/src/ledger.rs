@@ -208,6 +208,15 @@ pub enum Pin {
     /// A byte register the module writes below 0x2000 (`reg:0xHHHH`), read as a level 0-255 (a
     /// pressure control's command; automatics plan §3).
     Reg { addr: u16 },
+    /// One bit of an 8065's I/O expander output register (`lso_x:<A-D>.<bit>`; LSO A-D at 0x15,
+    /// 0x17, 0x19, 0x1D): the level of that bit in the byte the module last wrote there (a read
+    /// of those addresses gives the expander's inputs, so a `port_out` cannot name it). `reg` is
+    /// 0 for A to 3 for D.
+    LsoX { reg: u8, bit: u8 },
+    /// One bit of an 8065's I/O expander input register (`lsi_x:<A-D>.<bit>`; LSI A-D at the same
+    /// addresses): a line the plant may drive outside the expander's loopback, such as a driver's
+    /// monitor (`[plant.inputs] monitors`).
+    LsiX { reg: u8, bit: u8 },
 }
 
 /// An analogue input the plant drives: an A/D channel (`ad:<n>`) or a channel of the external
@@ -322,6 +331,26 @@ impl Pin {
                     (false, _) => return Err(format!("pin {s:?}: a register is in 0x0024-0x1FFF, with no bank")),
                 }
             }
+            "lso_x" | "lsi_x" => {
+                let bad = || format!("pin {s:?}: an expander pin is {space}:<A-D>.<bit 0-7>");
+                let (r, b) = n.split_once('.').ok_or_else(bad)?;
+                let reg = match r {
+                    "A" => 0,
+                    "B" => 1,
+                    "C" => 2,
+                    "D" => 3,
+                    _ => return Err(bad()),
+                };
+                let bit = match b.parse::<u8>() {
+                    Ok(v) if v <= 7 && b == v.to_string() => v,
+                    _ => return Err(bad()),
+                };
+                if space == "lso_x" {
+                    Pin::LsoX { reg, bit }
+                } else {
+                    Pin::LsiX { reg, bit }
+                }
+            }
             "port_in" => {
                 let (addr, bit) = port()?;
                 Pin::PortIn { addr, bit }
@@ -331,7 +360,7 @@ impl Pin {
                 Pin::PortOut { addr, bit }
             }
             "rail" => return Err(format!("pin {s:?}: rail pins are reserved for faults")),
-            _ => return Err(format!("pin {s:?}: unknown space {space:?} (ad, hsi, hso, lso, bidi, dco, ext, dev, cap, reg, port_in, port_out)")),
+            _ => return Err(format!("pin {s:?}: unknown space {space:?} (ad, hsi, hso, lso, bidi, dco, ext, dev, cap, reg, lso_x, lsi_x, port_in, port_out)")),
         })
     }
 
@@ -347,6 +376,8 @@ impl Pin {
             Pin::Dev { .. } | Pin::DevBit { .. } => "dev",
             Pin::Cap { .. } => "cap",
             Pin::Reg { .. } => "reg",
+            Pin::LsoX { .. } => "lso_x",
+            Pin::LsiX { .. } => "lsi_x",
             Pin::PortIn { .. } => "port_in",
             Pin::PortOut { .. } => "port_out",
         }
@@ -356,7 +387,7 @@ impl Pin {
     pub fn number(self) -> u8 {
         match self {
             Pin::Ad(n) | Pin::Hsi(n) | Pin::Hso(n) | Pin::Lso(n) | Pin::Bidi(n) | Pin::Dco(n) | Pin::Ext(n) => n,
-            Pin::PortIn { bit, .. } | Pin::PortOut { bit, .. } | Pin::DevBit { bit, .. } => bit,
+            Pin::PortIn { bit, .. } | Pin::PortOut { bit, .. } | Pin::DevBit { bit, .. } | Pin::LsoX { bit, .. } | Pin::LsiX { bit, .. } => bit,
             Pin::Dev { ch, .. } => ch,
             // A capture or register pin has no channel or bit: its address names it.
             Pin::Cap { .. } | Pin::Reg { .. } => 0,
@@ -364,9 +395,16 @@ impl Pin {
     }
 
     /// Whether the module drives the pin: an LSO, bidirectional or HSO line, an output port bit,
-    /// a DUCE or device channel or bit, or a register it writes.
+    /// a DUCE or device channel or bit, a register it writes, or an expander output bit.
     pub fn is_output(self) -> bool {
-        matches!(self, Pin::Lso(_) | Pin::Bidi(_) | Pin::Hso(_) | Pin::PortOut { .. } | Pin::Dco(_) | Pin::Dev { .. } | Pin::DevBit { .. } | Pin::Reg { .. })
+        matches!(self, Pin::Lso(_) | Pin::Bidi(_) | Pin::Hso(_) | Pin::PortOut { .. } | Pin::Dco(_) | Pin::Dev { .. } | Pin::DevBit { .. } | Pin::Reg { .. } | Pin::LsoX { .. })
+    }
+
+    /// The level of bit `bit` of expander register `reg` (0 = A to 3 = D): in the byte the module
+    /// last wrote to that output register (`out`), or in the input byte the expander's last
+    /// refresh shifted in; false on an 8061.
+    pub fn expander_bit(bus: &Bus, reg: u8, bit: u8, out: bool) -> bool {
+        bus.x65.as_deref().and_then(|x| if out { x.lso_exp.get(reg as usize) } else { x.lsi_in.get(reg as usize) }).is_some_and(|b| b >> bit & 1 == 1)
     }
 
     /// Whether the pin is on when the module's outputs (and external port `ext`) are as given.
@@ -379,6 +417,7 @@ impl Pin {
             Pin::Dev { addr, ch } => Pin::device_duty(bus, addr, ch) > 0.0,
             Pin::DevBit { addr, ch, bit } => Pin::device_byte(bus, addr, ch) >> bit & 1 == 1,
             Pin::Reg { addr } => Pin::register_byte(bus, addr) != 0,
+            Pin::LsoX { reg, bit } => Pin::expander_bit(bus, reg, bit, true),
             // The HSO output pins 0-9, as the commands drive them (`Periph::hso_fire`).
             Pin::Hso(n) => n <= 9 && bus.periph.hso_pins >> n & 1 == 1,
             _ => false,
@@ -407,6 +446,8 @@ impl Pin {
             Pin::DevBit { addr, ch, bit } => PinReading::Level(Pin::device_byte(bus, addr, ch) >> bit & 1 == 1),
             Pin::Cap { addr } => PinReading::Hz(bus.x65.as_deref().and_then(|x| x.captures.iter().find(|c| c.spec.base == addr)).map_or(0.0, |c| c.freq_hz)),
             Pin::Reg { addr } => PinReading::Counts(u16::from(Pin::register_byte(bus, addr))),
+            Pin::LsoX { reg, bit } => PinReading::Level(Pin::expander_bit(bus, reg, bit, true)),
+            Pin::LsiX { reg, bit } => PinReading::Level(Pin::expander_bit(bus, reg, bit, false)),
         }
     }
 
@@ -450,6 +491,7 @@ impl fmt::Display for Pin {
             Pin::DevBit { addr, ch, bit } => write!(f, "dev:0x{addr:04X}.{ch}.{bit}"),
             Pin::Cap { addr } => write!(f, "cap:0x{addr:04X}"),
             Pin::Reg { addr } => write!(f, "reg:0x{addr:04X}"),
+            Pin::LsoX { reg, bit } | Pin::LsiX { reg, bit } => write!(f, "{}:{}.{bit}", self.space(), char::from(b'A' + reg)),
             p => write!(f, "{}:{}", p.space(), p.number()),
         }
     }
@@ -1275,6 +1317,39 @@ pub struct PlantInputs {
     /// The module's cooling-fan outputs and each one's on level (`fans`): a fan running puts air
     /// through the A/C condenser.
     pub fans: Vec<(Pin, bool)>,
+    /// Digital inputs that read the state of one of the module's output drivers (`monitors`): a
+    /// low-side driver's line, which reads one level with the driver on and the other with it off
+    /// and its load connected, or the line's open-circuit level with no load.
+    pub monitors: Vec<Monitor>,
+}
+
+/// A digital input that monitors one of the module's output drivers (`[plant.inputs] monitors`).
+///
+/// With the driver on the line reads `on_level`, load or no load (an on driver holds its side of
+/// the load). With it off the load pulls the line to the other level; with no load fitted (a
+/// connector unplugged, a part the car lacks) the line rests at `open_level`, the module's own
+/// bias.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Monitor {
+    /// The input: a bit of an 8065's expander inputs (`lsi_x`) or an input port bit (`port_in`).
+    pub input: Pin,
+    /// The output it watches, and the output's signal name (whose load the plant fits or not:
+    /// a transmission solenoid's role is fitted with the car's gearbox).
+    pub output: Pin,
+    pub output_name: String,
+    pub on_level: bool,
+    pub open_level: bool,
+}
+
+impl Monitor {
+    /// The level the input reads with its driver `on` and its load `loaded`.
+    pub fn level(&self, on: bool, loaded: bool) -> bool {
+        match (on, loaded) {
+            (true, _) => self.on_level,
+            (false, true) => !self.on_level,
+            (false, false) => self.open_level,
+        }
+    }
 }
 
 /// A state of the car a two-level analogue input reads (`[plant.inputs] states`).
@@ -1486,6 +1561,9 @@ pub struct EngineProfile {
     /// Road speed on a device capture (`signal.vss` on a `cap:` pin, automatics T4); `None`
     /// otherwise.
     pub vss_cap: Option<u16>,
+    /// `[plant] vss_pulse_us`: the road speed sensor's signal on its HSI pin is a pulse this
+    /// long (µs) once a cycle, resting low; `None` for a square wave.
+    pub vss_pulse_us: Option<f64>,
     pub bp_hsi: Option<u8>,
     pub spark_hso: u8,
     /// HSO channel of each injector from 1, and the fuel-side bank it feeds.
@@ -6160,7 +6238,7 @@ impl<'t> Walker<'t> {
 
         // [plant], [plant.inputs], [plant.ignition]
         let (plt, plline) = self.section("plant").unwrap_or((&EMPTY_TABLE, 1));
-        self.keys("plant", plt, &["injector_banks", "injector_cylinders", "isc_flow", "driven_hsi", "driven_ad", "pips_per_rev", "inputs", "ignition", "boost_solenoid", "map_input", "pats_switch", "pats_off", "pats_balance", "transmission"], false);
+        self.keys("plant", plt, &["injector_banks", "injector_cylinders", "isc_flow", "driven_hsi", "driven_ad", "pips_per_rev", "inputs", "ignition", "boost_solenoid", "map_input", "pats_switch", "pats_off", "pats_balance", "transmission", "vss_pulse_us"], false);
         // The immobiliser moved to [profile.pats] (EEC-V V4d): the old keys are refused with where they went.
         for k in ["pats_switch", "pats_off", "pats_balance"] {
             if plt.get(k).is_some() {
@@ -6177,6 +6255,19 @@ impl<'t> Walker<'t> {
                     None
                 }
             },
+        };
+        // The road speed sensor's pulse on an HSI pin (optional): its width, µs; absent, a square
+        // wave.
+        let pl_vss_pulse = if plt.get("vss_pulse_us").is_some() {
+            match self.field("plant", plt, plline, "vss_pulse_us", true).and_then(|f| f.v).as_ref().and_then(Value::as_f64) {
+                Some(v) if (1.0..=10_000.0).contains(&v) => Some(v),
+                _ => {
+                    self.add("plant.vss_pulse_us", line_of(plt, "vss_pulse_us").unwrap_or(plline), "v is a pulse width, 1-10000 us");
+                    None
+                }
+            }
+        } else {
+            None
         };
         // Format F1 (boost plan B2): the signal that drives the boost solenoid, optional.
         let pl_boost_solenoid = match self.field("plant", plt, plline, "boost_solenoid", false) {
@@ -6243,7 +6334,7 @@ impl<'t> Walker<'t> {
             Some(Value::Table(t)) if !t.is_inline() => (t, line_of(plt, "inputs").unwrap_or(plline)),
             _ => (&EMPTY_TABLE, plline),
         };
-        self.keys("plant.inputs", pit, &["tar_counts", "vcal_counts", "vpwr_volts_per_count", "sccs_counts", "nds_neutral_counts", "nds_in_gear_counts", "maf_vcal_ratio", "ego_inverted", "maf_zero_flow_counts", "ego_zero_counts", "ego_counts_per_volt", "ego_word_step", "held", "held_running", "ego_post_tau_s", "follows", "follows_supply", "switches", "states", "runner", "ac_clutch", "fans"], false);
+        self.keys("plant.inputs", pit, &["tar_counts", "vcal_counts", "vpwr_volts_per_count", "sccs_counts", "nds_neutral_counts", "nds_in_gear_counts", "maf_vcal_ratio", "ego_inverted", "maf_zero_flow_counts", "ego_zero_counts", "ego_counts_per_volt", "ego_word_step", "held", "held_running", "ego_post_tau_s", "follows", "follows_supply", "switches", "states", "runner", "ac_clutch", "fans", "monitors"], false);
         // Rows of `follows` ([input, output, off, on]), `follows_supply` ([input, output, ratio])
         // and `switches` ([input, control]): names first, numbers after, checked when resolved.
         let rows = |w: &mut Walker, key: &str, names: usize, numbers: usize, shape: &str| -> Option<Vec<InputRow>> {
@@ -6275,6 +6366,7 @@ impl<'t> Walker<'t> {
         let i_runner = rows(self, "runner", 2, 1, "[feedback input signal, output signal, open-line counts]");
         let i_ac_clutch = rows(self, "ac_clutch", 1, 1, "[output signal, engaged level 0 or 1]");
         let i_fans = rows(self, "fans", 1, 1, "[output signal, on level 0 or 1]");
+        let i_monitors = rows(self, "monitors", 2, 2, "[input signal, output signal, level with the driver on 0 or 1, open-circuit level 0 or 1]");
         // Held inputs (V4g): `v` an array of [signal, value] pairs, resolved with the engine.
         let held_pairs = |w: &mut Walker, key: &str| -> Option<Vec<(String, i64, usize)>> {
             let f = w.field("plant.inputs", pit, piline, key, false)?;
@@ -6722,7 +6814,7 @@ impl<'t> Walker<'t> {
             // port bits (a DUCE channel is on with a non-zero high time, an HSO pin while high).
             // An output a monitor can follow: any pin `Pin::output_on` reads (a device channel or a
             // register, EEC-V, as well as the 8061 kinds).
-            let output = |n: &String| sig(n).map(|s| s.pin).filter(|p| matches!(p, Pin::Lso(_) | Pin::Bidi(_) | Pin::Dco(_) | Pin::PortOut { .. } | Pin::PortIn { .. } | Pin::Dev { .. } | Pin::DevBit { .. } | Pin::Reg { .. }));
+            let output = |n: &String| sig(n).map(|s| s.pin).filter(|p| matches!(p, Pin::Lso(_) | Pin::Bidi(_) | Pin::Dco(_) | Pin::PortOut { .. } | Pin::PortIn { .. } | Pin::Dev { .. } | Pin::DevBit { .. } | Pin::Reg { .. } | Pin::LsoX { .. }));
             let occ_output = |n: &String| sig(n).map(|s| s.pin).filter(|p| matches!(p, Pin::Lso(_) | Pin::Bidi(_) | Pin::Dco(_) | Pin::Hso(_) | Pin::PortOut { .. } | Pin::PortIn { .. }));
             // OCC is optional, its four keys together (a module with no output current check).
             let occ: Option<Option<BenchOcc>> = match (b_occ.is_some(), b_occ_outputs.is_some(), b_base, b_step) {
@@ -6985,7 +7077,7 @@ impl<'t> Walker<'t> {
                     let (n, o) = (&names[0], &names[1]);
                     let input = sig(n).map(|s| s.pin).filter(|p| matches!(p, Pin::Ad(_) | Pin::Ext(_)) && pl_dad.as_ref().is_some_and(|d| d.contains(n)));
                     let taken = MODELLED.contains(&n.as_str()) || fpm_sig.as_deref() == Some(n.as_str()) || seen_held.contains(n);
-                    let output = sig(o).map(|s| s.pin).filter(|p| matches!(p, Pin::Lso(_) | Pin::Bidi(_) | Pin::Hso(_) | Pin::Dco(_) | Pin::PortOut { .. } | Pin::Dev { .. } | Pin::DevBit { .. } | Pin::Reg { .. }));
+                    let output = sig(o).map(|s| s.pin).filter(|p| matches!(p, Pin::Lso(_) | Pin::Bidi(_) | Pin::Hso(_) | Pin::Dco(_) | Pin::PortOut { .. } | Pin::Dev { .. } | Pin::DevBit { .. } | Pin::Reg { .. } | Pin::LsoX { .. }));
                     let law = match (key, nums.as_slice()) {
                         ("follows", [off, on]) if [off, on].iter().all(|v| v.fract() == 0.0 && (0.0..=1023.0).contains(*v)) => Some(FollowLaw::Counts { off: *off as u16, on: *on as u16 }),
                         ("follows_supply", [ratio]) if *ratio > 0.0 && *ratio <= 1.0 => Some(FollowLaw::Supply { ratio: *ratio }),
@@ -7006,7 +7098,7 @@ impl<'t> Walker<'t> {
             }
             // An analogue input the plant may drive: on an ad or ext pin, in driven_ad, not taken.
             let free_input = |n: &String, seen: &[String]| sig(n).map(|s| s.pin).filter(|p| matches!(p, Pin::Ad(_) | Pin::Ext(_)) && pl_dad.as_ref().is_some_and(|d| d.contains(n)) && !MODELLED.contains(&n.as_str()) && fpm_sig.as_deref() != Some(n.as_str()) && !seen.contains(n));
-            let out_pin = |n: &String| sig(n).map(|s| s.pin).filter(|p| matches!(p, Pin::Lso(_) | Pin::Bidi(_) | Pin::Hso(_) | Pin::Dco(_) | Pin::PortOut { .. } | Pin::Dev { .. } | Pin::DevBit { .. } | Pin::Reg { .. }));
+            let out_pin = |n: &String| sig(n).map(|s| s.pin).filter(|p| matches!(p, Pin::Lso(_) | Pin::Bidi(_) | Pin::Hso(_) | Pin::Dco(_) | Pin::PortOut { .. } | Pin::Dev { .. } | Pin::DevBit { .. } | Pin::Reg { .. } | Pin::LsoX { .. }));
             let counts = |v: f64| (v.fract() == 0.0 && (0.0..=1023.0).contains(&v)).then_some(v as u16);
             let level = |v: f64| if v == 0.0 { Some(false) } else if v == 1.0 { Some(true) } else { None };
             let mut states: Vec<(Pin, PlantState, u16, u16)> = Vec::new();
@@ -7061,6 +7153,24 @@ impl<'t> Walker<'t> {
                         switches.push((pin, control));
                     }
                     _ => self.add("plant.inputs.switches", *at, format!("{n}: a port_in signal the plant does not drive already (at 0x0017 with a [machine] expander inputs entry), worked by one of {}", DriverControl::NAMES.join(", "))),
+                }
+            }
+            // Monitors: an expander input bit (lsi_x) or an input port bit, watching an output signal.
+            let mut monitors: Vec<Monitor> = Vec::new();
+            for (names, nums, at) in i_monitors.iter().flatten() {
+                let (n, o) = (&names[0], &names[1]);
+                let input = sig(n).map(|s| s.pin).filter(|p| match *p {
+                    Pin::LsiX { .. } => true,
+                    Pin::PortIn { addr, .. } => !crate::bus65::DUCE_HLOS_WINDOW.contains(&addr) && addr != crate::bus65::LSI_B,
+                    _ => false,
+                });
+                let taken = fpm_sig.as_deref() == Some(n.as_str()) || seen_held.contains(n);
+                match (input, out_pin(o), level(nums[0]), level(nums[1])) {
+                    (Some(input), Some(output), Some(on_level), Some(open_level)) if !taken => {
+                        seen_held.push(n.clone());
+                        monitors.push(Monitor { input, output, output_name: o.clone(), on_level, open_level });
+                    }
+                    _ => self.add("plant.inputs.monitors", *at, format!("{n}: an lsi_x or port_in signal the plant does not drive already, watching {o}, an output signal, with its levels 0 or 1 (driver on, line open)")),
                 }
             }
             need(self, c, g_output.is_some(), "plant.ignition.output".into());
@@ -7126,6 +7236,7 @@ impl<'t> Walker<'t> {
                     idm_hsi: idm?,
                     vss_hsi: vss?,
                     vss_cap,
+                    vss_pulse_us: pl_vss_pulse,
                     bp_hsi: bp?,
                     spark_hso: spark?,
                     inj_hso: inj_hso?,
@@ -7182,6 +7293,7 @@ impl<'t> Walker<'t> {
                         runner,
                         ac_clutch,
                         fans: fans.clone(),
+                        monitors: monitors.clone(),
                     },
                     ignition: IgnitionProfile { output: g_output.clone()?, selector, edis_from: g_edis_from, pips_per_cycle: ppc?, idm_inverted: g_idm_inverted, saw_restart: g_saw_restart, msd_max_rpm: g_msd_max_rpm, stage_in_ecu: g_stage_in_ecu },
                     maf: maf?,
@@ -8479,7 +8591,7 @@ static EMPTY_TABLE: Table = Table::new();
 
 #[cfg(test)]
 mod map_input_tests {
-    use super::{MapInput, PlantCurve};
+    use super::{MapInput, Monitor, Pin, PlantCurve};
     use crate::defs::Width;
 
     /// A made-up frequency MAP curve: X raw x 0.1 = Hz, Y in kPa (SI factor 1000), falling pairs
@@ -8504,5 +8616,17 @@ mod map_input_tests {
         // Higher pressure, higher frequency, shorter half period, all the way up.
         let halves: Vec<u64> = (100..=500).step_by(10).map(|k| m.half_period(k as f64, sps)).collect();
         assert!(halves.windows(2).all(|w| w[1] <= w[0]), "{halves:?}");
+    }
+
+    /// A low-side driver's monitor: low with the driver on, load or none; high with it off and
+    /// its coil fitted; the line's own bias with no coil.
+    #[test]
+    fn a_monitor_reads_the_driver_through_its_load() {
+        let m = Monitor { input: Pin::LsiX { reg: 0, bit: 4 }, output: Pin::LsoX { reg: 0, bit: 5 }, output_name: "ss1".into(), on_level: false, open_level: false };
+        assert_eq!([m.level(true, true), m.level(false, true), m.level(true, false), m.level(false, false)], [false, true, false, false]);
+        let biased_high = Monitor { open_level: true, ..m.clone() };
+        assert!(biased_high.level(false, false) && !biased_high.level(true, false));
+        let high_side = Monitor { on_level: true, ..m };
+        assert_eq!([high_side.level(true, true), high_side.level(false, true), high_side.level(false, false)], [true, false, false]);
     }
 }

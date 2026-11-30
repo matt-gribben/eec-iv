@@ -119,7 +119,7 @@ pub fn device_rows(map: &TargetMap) -> Vec<DeviceRow> {
         .map(|(name, pin)| {
             let (order, why) = match pin {
                 Pin::Hsi(_) | Pin::Cap { .. } => (0, "Pulse input: missing pulses and stuck faults come with faults step F3."),
-                Pin::PortIn { .. } => (1, "Switch input: stuck faults come with faults step F3."),
+                Pin::PortIn { .. } | Pin::LsiX { .. } => (1, "Switch input: stuck faults come with faults step F3."),
                 _ => (2, "Output: open-load and stuck faults come with the engine-fault step (FE)."),
             };
             (order, DeviceRow { name: name.clone(), pin: pin.to_string(), why })
