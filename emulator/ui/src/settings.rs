@@ -1,8 +1,9 @@
-//! The UI settings remembered across launches (the theme, the units, the bottom panel's height,
+//! The UI settings remembered across launches (the theme, the cluster look, the units, the bottom panel's height,
 //! the library folders of ledgers), in a small `key = value` file:
 //! `EEC_UI_SETTINGS` if set, else `ui-settings` in the app's folder beside the routines
 //! (`~/Library/Application Support/eec-emu` on macOS, `$XDG_DATA_HOME/eec-emu` elsewhere).
 
+use crate::cluster::ClusterKind;
 use crate::theme::ThemeKind;
 use crate::units::UnitSystem;
 use std::ffi::OsString;
@@ -11,6 +12,8 @@ use std::path::{Path, PathBuf};
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
     pub theme: ThemeKind,
+    /// The Dashboard's cluster look (View > Cluster).
+    pub cluster: ClusterKind,
     /// The display units (View > Units).
     pub units: UnitSystem,
     /// The bottom panel's height, px (clamped to the window when it is laid out).
@@ -26,7 +29,7 @@ pub const BOTTOM_DEFAULT: f32 = 300.0 + crate::panels::engine::PHASE_ROW_H;
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { theme: ThemeKind::default(), units: UnitSystem::default(), bottom: BOTTOM_DEFAULT, library: Vec::new() }
+        Settings { theme: ThemeKind::default(), cluster: ClusterKind::default(), units: UnitSystem::default(), bottom: BOTTOM_DEFAULT, library: Vec::new() }
     }
 }
 
@@ -76,6 +79,7 @@ pub fn parse(text: &str) -> Settings {
         let Some((k, v)) = line.split_once('=') else { continue };
         match k.trim() {
             "theme" => s.theme = ThemeKind::from_key(v.trim()).unwrap_or_default(),
+            "cluster" => s.cluster = ClusterKind::from_key(v.trim()).unwrap_or_default(),
             "units" => s.units = UnitSystem::from_key(v.trim()).unwrap_or_default(),
             "bottom" => {
                 if let Some(h) = v.trim().parse::<f32>().ok().filter(|h| h.is_finite() && *h > 0.0) {
@@ -95,7 +99,7 @@ pub fn parse(text: &str) -> Settings {
 }
 
 pub fn format(s: &Settings) -> String {
-    let mut out = format!("theme = {}\nunits = {}\nbottom = {}\n", s.theme.key(), s.units.key(), s.bottom.round());
+    let mut out = format!("theme = {}\ncluster = {}\nunits = {}\nbottom = {}\n", s.theme.key(), s.cluster.key(), s.units.key(), s.bottom.round());
     for p in &s.library {
         out += &format!("library = {}\n", p.display());
     }
@@ -118,6 +122,18 @@ mod tests {
         assert_eq!(parse("  theme=retro  \nother = 1\n").theme, ThemeKind::Retro);
         assert_eq!(parse("theme = beige\n").theme, ThemeKind::Modern);
         assert_eq!(parse("").theme, ThemeKind::Modern);
+    }
+
+    /// The cluster look round-trips, and an older file or an unknown word gives Standard.
+    #[test]
+    fn cluster_round_trips_and_unknown_values_fall_back() {
+        use crate::cluster::ClusterKind;
+        for cluster in ClusterKind::ALL {
+            assert_eq!(parse(&format(&Settings { cluster, ..Settings::default() })).cluster, cluster);
+        }
+        assert_eq!(parse("theme = retro\n").cluster, ClusterKind::Standard);
+        assert_eq!(parse("cluster = beige\n").cluster, ClusterKind::Standard);
+        assert_eq!(parse("cluster = classic\n").cluster, ClusterKind::Classic);
     }
 
     /// The units round-trip, and an older file or an unknown word gives Imperial.

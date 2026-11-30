@@ -154,6 +154,14 @@ impl EecApp {
         cx.refresh_windows();
     }
 
+    /// Makes `kind` the Dashboard's cluster look and remembers it.
+    pub(crate) fn set_cluster(&mut self, kind: crate::cluster::ClusterKind, cx: &mut App) {
+        crate::cluster::set(kind);
+        self.settings.cluster = kind;
+        settings::save(&self.settings);
+        cx.refresh_windows();
+    }
+
     /// Makes `u` the display units of both windows and remembers it.
     pub(crate) fn set_units(&mut self, u: crate::units::UnitSystem, cx: &mut App) {
         crate::units::set(u);
@@ -186,6 +194,7 @@ impl EecApp {
             trace: self.machine.trace_on,
             coverage: self.coverage_on,
             theme: theme::kind(),
+            cluster: crate::cluster::kind(),
             library: self.settings.library.iter().map(|p| p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into_owned())).collect(),
             units: crate::units::system(),
         }

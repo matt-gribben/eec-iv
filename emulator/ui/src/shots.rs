@@ -695,6 +695,7 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
     natural_boost(kind, rom, out);
     anti_boost(kind, out);
     faults_tab(kind, rom, out);
+    clusters(kind, rom, out);
 }
 
 /// The Faults tab (faults plan F2) on the main ROM, the engine idling hot.
@@ -975,6 +976,65 @@ fn phases(kind: ThemeKind, rom: &Path, out: &mut Out) {
     s.tab(BottomTab::Vehicle);
     let b = s.draw(s.main);
     assert!(b.contains_key("veh-phase") && b.contains_key("status-phase"), "the Vehicle tab's strip and the status bar's phase");
+}
+
+/// The cluster looks (154-165, View > Cluster): the engine started and run at 10x to closed loop,
+/// then the Dashboard in Standard, Sport, Digital and Classic at idle, on the dyno and in the red
+/// zone. Every look keeps the dashboard's panels where they are (Digital's strip tachometer
+/// paints over the centre column's top, which its gear row leaves empty).
+fn clusters(kind: ThemeKind, rom: &Path, out: &mut Out) {
+    use crate::cluster::{self, ClusterKind};
+    let mut s = Session::launch(kind, rom);
+    s.app(|a, _, cx| {
+        a.set_inputs(|i| i.plant = Plant::Engine);
+        a.start_engine();
+        a.speed = Speed::X10;
+        a.rebase_clock();
+        a.start_run();
+        cx.notify();
+    });
+    run_until(&mut s, 60.0, "closed loop", |a| a.machine.readings().is_some_and(|r| r.closed_loop));
+    s.run(1.0);
+    s.app(|a, _, _| a.pause());
+    let (win, ins) = s.instruments();
+    s.show(win, &ins, 0, Pick::Default, Pick::Default, false);
+    let mut first: Option<Panels> = None;
+    for (n, k) in (154..).zip(ClusterKind::ALL) {
+        s.app(|a, _, cx| a.set_cluster(k, cx));
+        let mut b = s.draw(win);
+        b.retain(|name, _| !name.starts_with('@'));
+        match &first {
+            None => first = Some(b),
+            Some(f) => assert_eq!(f, &b, "{}: the same layout as Standard", k.key()),
+        }
+        s.shot(out, &format!("{n}-cluster-{}", k.key()), win);
+    }
+    // On the dyno (a test cell holding the engine speed, the rollers turning): at 4500 rpm and
+    // 60 mph every look with its sweeps lit (158-161), then at 6300 rpm and 95 mph in the red
+    // zone (162-165). Each look's draw is timed over 20 frames.
+    for (first_shot, rpm, mph) in [(158, 4500.0, 60.0), (162, 6300.0, 95.0)] {
+        s.app(|a, window, cx| {
+            a.engine_sliders.rpm.update(cx, |st, cx| st.set_value(rpm, window, cx));
+            a.engine_sliders.throttle.update(cx, |st, cx| st.set_value(45.0, window, cx));
+            a.engine_sliders.mph.update(cx, |st, cx| st.set_value(mph, window, cx));
+            a.set_inputs(|_| {});
+            a.engine_ui(EngineSettings { hold: Some(true), mph: Some(mph as f64), gear: Some(4), ..EngineSettings::default() });
+            cx.notify();
+        });
+        run_paused(&mut s, 4.0);
+        s.show(win, &ins, 0, Pick::Default, Pick::Default, false);
+        for (n, k) in (first_shot..).zip(ClusterKind::ALL) {
+            s.app(|a, _, cx| a.set_cluster(k, cx));
+            let t0 = std::time::Instant::now();
+            for _ in 0..20 {
+                s.draw(win);
+            }
+            println!("{}: {:.1} ms a frame", k.key(), t0.elapsed().as_secs_f64() * 1000.0 / 20.0);
+            s.shot(out, &format!("{n}-cluster-{}-{rpm:.0}", k.key()), win);
+        }
+    }
+    s.app(|a, _, cx| a.set_cluster(ClusterKind::Standard, cx));
+    assert_eq!(cluster::kind(), ClusterKind::Standard);
 }
 
 /// The ignition key (47, 48): the toolbar's key and the Vehicle header's rotary, by clicks, a
@@ -2565,3 +2625,27 @@ fn read_entries(text: &str) -> BTreeMap<String, String> {
 fn indent(text: &str) -> String {
     text.lines().map(|l| format!("    {l}\n")).collect()
 }
+
+#[::core::prelude::v1::test]
+#[ignore = "writes the cluster look shots; run with the variables shoot.sh sets"]
+fn cluster_shots() {
+    // The cluster looks alone (154-157), in the themes `EEC_SHOTS_THEMES` names, under
+    // `EEC_SHOTS_OUT`: the same variables as `shots`.
+    for var in ["EEC_ROUTINES_DIR", "EEC_UI_SETTINGS", "EEC_LEDGER_INDEX", "EEC_SHOTS_ROM"] {
+        assert!(env_path(var).is_some(), "set {var} to a scratch path, so the user's own files are never read or written");
+    }
+    let rom = env_path("EEC_SHOTS_ROM").expect("checked above");
+    let base = env_path("EEC_SHOTS_OUT").unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/plans/evidence"));
+    let themes = std::env::var("EEC_SHOTS_THEMES").unwrap_or_else(|_| "modern retro".into());
+    theme::probe_on();
+    for kind in ThemeKind::ALL.into_iter().filter(|k| themes.split_whitespace().any(|t| t == k.key())) {
+        let dir = match kind {
+            ThemeKind::Modern => base.join("ui-after"),
+            ThemeKind::Retro => base.join("ui-retro/shots"),
+        };
+        let mut out = Out { dir, keep: None, bounds: BTreeMap::new(), machine: BTreeMap::new() };
+        clusters(kind, &rom, &mut out);
+    }
+}
+
+

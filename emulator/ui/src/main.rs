@@ -19,6 +19,7 @@
 //! GPUI-free and unit-tested.
 
 mod app;
+mod cluster;
 mod authoring;
 mod authoring_window;
 mod controls;

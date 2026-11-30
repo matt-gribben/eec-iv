@@ -40,7 +40,7 @@ actions!(eec_ui, [ListPrev, ListNext, ListFirst, ListLast]);
 actions!(eec_ui, [
     CloseWindow, Minimize, Zoom, SpeedX1, SpeedX10, SpeedMax, BreakOnBreakpoints, BreakOnWatchpoints, BreakOnIllegal, BreakOnWatchdog, ToggleTrace,
     ShowMemory, ShowHsoLog, ShowTrace, ShowVehicle, ShowRoutines, ShowState, ShowInputs, ShowCodes, GoToAddress, ThemeModern,
-    ThemeRetro, UnitsImperial, UnitsMetric, UnitsUk, Blur, ToggleCoverage,
+    ThemeRetro, ClusterStandard, ClusterSport, ClusterDigital, ClusterClassic, UnitsImperial, UnitsMetric, UnitsUk, Blur, ToggleCoverage,
 ]);
 
 // File > Add Library Folder… and File > Library Folders.
@@ -188,6 +188,10 @@ pub fn forward_app_actions(el: Stateful<Div>, app: &WeakEntity<EecApp>) -> State
         .on_action(on::<ToggleCoverage>(app, |a, _| a.coverage_on ^= true))
         .on_action(on::<ThemeModern>(app, |a, cx| a.set_theme(theme::ThemeKind::Modern, cx)))
         .on_action(on::<ThemeRetro>(app, |a, cx| a.set_theme(theme::ThemeKind::Retro, cx)))
+        .on_action(on::<ClusterStandard>(app, |a, cx| a.set_cluster(crate::cluster::ClusterKind::Standard, cx)))
+        .on_action(on::<ClusterSport>(app, |a, cx| a.set_cluster(crate::cluster::ClusterKind::Sport, cx)))
+        .on_action(on::<ClusterDigital>(app, |a, cx| a.set_cluster(crate::cluster::ClusterKind::Digital, cx)))
+        .on_action(on::<ClusterClassic>(app, |a, cx| a.set_cluster(crate::cluster::ClusterKind::Classic, cx)))
         .on_action(on::<UnitsImperial>(app, |a, cx| a.set_units(crate::units::UnitSystem::Imperial, cx)))
         .on_action(on::<UnitsMetric>(app, |a, cx| a.set_units(crate::units::UnitSystem::Metric, cx)))
         .on_action(on::<UnitsUk>(app, |a, cx| a.set_units(crate::units::UnitSystem::Uk, cx)))

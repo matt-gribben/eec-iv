@@ -3,6 +3,7 @@
 //! again whenever a check mark or an enabled state in it changes ([`MenuState`]).
 
 use crate::app::*;
+use crate::cluster::ClusterKind;
 use crate::machine::BreakOn;
 use crate::run_loop::Speed;
 use crate::theme::ThemeKind;
@@ -26,6 +27,8 @@ pub struct MenuState {
     /// View > Coverage: the disassembly shows how often each instruction ran.
     pub coverage: bool,
     pub theme: ThemeKind,
+    /// The Dashboard's cluster look.
+    pub cluster: ClusterKind,
     pub units: UnitSystem,
     /// The library folders' names, in order (File > Library Folders: one item each, which
     /// removes it).
@@ -98,6 +101,12 @@ pub fn menus(s: &MenuState) -> Vec<Menu> {
                 item("Modern", ThemeModern).checked(s.theme == ThemeKind::Modern),
                 item("Retro", ThemeRetro).checked(s.theme == ThemeKind::Retro),
             ])),
+            MenuItem::submenu(Menu::new("Cluster").items([
+                item("Standard", ClusterStandard).checked(s.cluster == ClusterKind::Standard),
+                item("Sport", ClusterSport).checked(s.cluster == ClusterKind::Sport),
+                item("Digital", ClusterDigital).checked(s.cluster == ClusterKind::Digital),
+                item("Classic", ClusterClassic).checked(s.cluster == ClusterKind::Classic),
+            ])),
             MenuItem::submenu(Menu::new("Units").items([
                 item("Imperial", UnitsImperial).checked(s.units == UnitSystem::Imperial),
                 item("Metric", UnitsMetric).checked(s.units == UnitSystem::Metric),
@@ -130,7 +139,7 @@ mod tests {
     }
 
     fn state() -> MenuState {
-        MenuState { has_rom: true, can_key_cycle: true, can_key_off: true, can_key_on: true, can_crank: true, speed: Speed::X10, break_on: BreakOn { breakpoints: true, illegal: false, watchdog: true, ..BreakOn::default() }, trace: true, coverage: false, theme: ThemeKind::Retro, units: UnitSystem::Uk, library: vec!["ledgers".into(), "mine".into()] }
+        MenuState { has_rom: true, can_key_cycle: true, can_key_off: true, can_key_on: true, can_crank: true, speed: Speed::X10, break_on: BreakOn { breakpoints: true, illegal: false, watchdog: true, ..BreakOn::default() }, trace: true, coverage: false, theme: ThemeKind::Retro, cluster: crate::cluster::ClusterKind::Digital, units: UnitSystem::Uk, library: vec!["ledgers".into(), "mine".into()] }
     }
 
     /// L10: the menus as the spec lists them, each item with the binding the spec gives it. macOS
@@ -180,6 +189,10 @@ mod tests {
             ("View > Coverage", None),
             ("View > Theme > Modern", None),
             ("View > Theme > Retro", None),
+            ("View > Cluster > Standard", None),
+            ("View > Cluster > Sport", None),
+            ("View > Cluster > Digital", None),
+            ("View > Cluster > Classic", None),
             ("View > Units > Imperial", None),
             ("View > Units > Metric", None),
             ("View > Units > UK", None),
@@ -259,6 +272,8 @@ mod tests {
         assert_eq!(find(&on, "Run > Record trace"), (true, false));
         assert_eq!(find(&on, "View > Theme > Retro"), (true, false));
         assert_eq!(find(&on, "View > Theme > Modern"), (false, false));
+        assert_eq!(find(&on, "View > Cluster > Digital"), (true, false));
+        assert_eq!(find(&on, "View > Cluster > Standard"), (false, false));
         assert_eq!(find(&on, "View > Units > UK"), (true, false));
         assert_eq!(find(&on, "View > Units > Imperial"), (false, false));
         let off = marks(&MenuState { library: Vec::new(), has_rom: false, can_key_cycle: false, can_key_off: false, can_key_on: false, can_crank: false, speed: Speed::Max, trace: false, theme: ThemeKind::Modern, units: UnitSystem::Metric, ..state() });

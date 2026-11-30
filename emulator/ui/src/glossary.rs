@@ -1000,7 +1000,7 @@ pub const TERMS: &[(&str, &str)] = &[
     // 05-hardware-io/engine-sim-a9l.md §6.4
     ("dial.Battery V", "Battery voltage"),
     // 09-calibrations/GUFB/ledger.toml (table.ol_lambda: A/F = 14.64 x λ)
-    ("dial.AFR", "Air-fuel ratio\nThe engine's, by mass."),
+    ("dial.AFR", "Air-fuel ratio\nThe engine's, by mass. Blue rich, green within 3 % of stoichiometric, red lean."),
     // 09-calibrations/GUFB/ledger.toml (ram.saftot)
     ("dial.Spark °BTDC", "Spark advance\nDegrees before top dead centre: the ECU's, then the one fired."),
     // 09-calibrations/GUFB/ledger.toml (ram.load)
@@ -1876,7 +1876,7 @@ mod tests {
         add("ign", &mut eec_emu::engine::IgnitionChoice::ALL.iter().map(|&c| crate::controls::ignition_label(c)));
         let (a, b) = readouts(None, None);
         add("readout", &mut a.iter().chain(&b).map(|r| r.label.to_string()));
-        let v = crate::instruments::DashValues { rpm: None, mph: None, ect: None, vbat: None, afr: None, spark: None, red_rpm: None, map_kpa: None, charged: false, spark_readout: String::new(), load: None, isc: None };
+        let v = crate::instruments::DashValues { rpm: None, mph: None, ect: None, vbat: None, afr: None, spark: None, red_rpm: None, map_kpa: None, charged: false, stoich: None, spark_readout: String::new(), load: None, isc: None };
         let (tach, speedo, small) = crate::instruments::dash_gauges(&v, 200.0, 120.0);
         add("dial", &mut [tach.label, speedo.label].into_iter().chain(small.iter().map(|g| g.label)).map(String::from));
         for l in &crate::test_library::library().ledgers {
