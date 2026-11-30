@@ -13,9 +13,12 @@ pub(super) fn function_confirmed(f: &tables::FuncDef, h: &tables::FuncHit) -> bo
 }
 
 /// Writes ROM bytes directly, in `at`'s bank (the bus ignores the strategy's ROM writes; the
-/// tool may edit).
+/// tool may edit). Every caller writes bytes it checked against the image (an edit, its undo, a
+/// host patch over image bytes), so a refusal is a bug in the caller.
 pub(super) fn write_rom(cpu: &mut Cpu, at: Addr, bytes: &[u8]) {
-    cpu.bus.write_rom_at(at, bytes);
+    if let Err(e) = cpu.bus.write_rom_at(at, bytes) {
+        panic!("a ROM write the image was checked to hold: {e}");
+    }
 }
 
 /// A `key` command's release fields as a [`Release`]. START needs exactly one (none is left to

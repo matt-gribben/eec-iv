@@ -193,7 +193,7 @@ CONFLICT C4 (preferred: yes).
 
 | Step | 8061 | 8065 (auto-load mode) | Source |
 |---|---|---|---|
-| Check room | I/O status bit 0 = 0 (buffer empty and stack not full). On 40-pin design level "D" parts bit 0 shows the buffer only | IOS bit 7 = 0 (buffer empty); bit 0 = CAM or buffer full; used slot count 0x1B b4-b0 = free unreserved slots | FACT: HWREF 5-3.8.2 (PDF 84), Table 5-14 (PDF 124); Table 6-21 (PDF 215), 6-5.9.2.2 (PDF 174) |
+| Check room | I/O status bit 0 = 0 (buffer empty and stack not full). On 40-pin design level "D" parts bit 0 shows the buffer only | IOS bit 7 = 0 (buffer empty); bit 0 = CAM or buffer full; used slot count 0x1B b4-b0 = slots #0-#29 empty and not reserved | FACT: HWREF 5-3.8.2 (PDF 84), Table 5-14 (PDF 124); Table 6-21 (PDF 215, I/O status 0x0A), Table 6-14 (p.6-39, PDF 171, 0x1B), 6-5.9.2.2 (PDF 174); see `08-emulator-notes/audit-2026-11-30-traces.md` §1 |
 | Order | time word to 0x0E first, then command byte to 0x0D; the command write starts the transfer | same; the command write starts the transfer even if the time register was not rewritten (so one time can be reused for several commands) | FACT: same |
 | Interrupt safety | an ISR that writes in the other order pairs its command with the main program's time; Ford says write time first everywhere or bracket with DI/EI | Ford says bracket every auto-load with DI/EI | FACT: HWREF 5-3.8.2; 6-5.9.2.2 (PDF 175) |
 | Buffer to store | SM: "within the next machine state time if the stack is not full" | up to 32 states, into the next empty unreserved slot the carousel pointer reaches | FACT: SM 5-18 (PDF 250); HWREF 6-5.9.2.2 (PDF 174) |

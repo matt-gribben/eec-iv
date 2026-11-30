@@ -2617,7 +2617,7 @@ fn instruments_on_a_banked_image() {
     let mut m = crate::test_library::machine();
     m.load(Rom::from_path(path).unwrap()).unwrap();
     assert!(m.banked());
-    m.cpu_mut().unwrap().bus.write_rom_at(eec_emu::addr::Addr::banked(1, 0x20C3), &[0]);
+    m.cpu_mut().unwrap().bus.write_rom_at(eec_emu::addr::Addr::banked(1, 0x20C3), &[0]).unwrap();
     m.set_inputs(|i| {
         i.plant = Plant::None;
         i.pip_rpm = 1500.0;
