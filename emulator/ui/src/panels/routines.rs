@@ -18,6 +18,8 @@ impl EecApp {
         let text = self.routine_editor.read(cx).value().to_string();
         let parsed = routine::parse(&text);
         let dirty = self.routine_sel.and_then(|i| self.library.entries.get(i)).is_none_or(|e| e.text != text);
+        // The library scrolls when it is longer than the panel; the bar says there is more.
+        let list = div().relative().w(px(190.)).flex_none().h_full().child(self.render_routine_list(cx)).vertical_scrollbar(&self.routine_list_scroll);
         h_flex()
             .flex_1()
             .min_h_0()
@@ -26,7 +28,7 @@ impl EecApp {
             .gap_3()
             .px_2()
             .py_1()
-            .child(self.render_routine_list(cx))
+            .child(list)
             .child(self.render_routine_editor(&parsed, dirty, window, cx))
             .child(self.render_routine_log(cx))
             .into_any_element()
@@ -46,17 +48,17 @@ impl EecApp {
             .on_action(cx.listener(|this, _: &crate::app::ListNext, window, cx| this.routine_nav(Nav::Next, window, cx)))
             .on_action(cx.listener(|this, _: &crate::app::ListFirst, window, cx| this.routine_nav(Nav::First, window, cx)))
             .on_action(cx.listener(|this, _: &crate::app::ListLast, window, cx| this.routine_nav(Nav::Last, window, cx)))
-            .w(px(190.))
-            .flex_none()
-            .h_full()
+            .size_full()
             .overflow_y_scroll();
         let builtins = self.library.entries.iter().filter(|e| e.builtin()).count();
-        list = list.child(theme::section_tip("Built-in", "routines-builtin", crate::glossary::text("routine.Built-in")));
+        // Every child keeps its height (`flex_none`): a library longer than the panel scrolls, where
+        // flex's default shrink would squeeze each row and clip its name.
+        list = list.child(theme::section_tip("Built-in", "routines-builtin", crate::glossary::text("routine.Built-in")).flex_none());
         let mut n = 1usize;
         let mut sel_child = None;
         for (i, e) in self.library.entries.iter().enumerate() {
             if i == builtins {
-                list = list.child(theme::section_tip("Saved", "routines-saved", crate::glossary::text("routine.Saved")));
+                list = list.child(theme::section_tip("Saved", "routines-saved", crate::glossary::text("routine.Saved")).flex_none());
                 n += 1;
             }
             let selected = self.routine_sel == Some(i);
@@ -66,6 +68,7 @@ impl EecApp {
             list = list.child(
                 div()
                     .id(("routine", i))
+                    .flex_none()
                     .px_1()
                     .h(px(theme::tok().row_ctrl))
                     .rounded(px(t.r))
@@ -87,8 +90,8 @@ impl EecApp {
             n += 1;
         }
         if builtins == self.library.entries.len() {
-            list = list.child(theme::section_tip("Saved", "routines-saved", crate::glossary::text("routine.Saved"))).child(
-                div().text_size(px(theme::tok().t_note)).text_color(theme::muted()).child("None"),
+            list = list.child(theme::section_tip("Saved", "routines-saved", crate::glossary::text("routine.Saved")).flex_none()).child(
+                div().flex_none().text_size(px(theme::tok().t_note)).text_color(theme::muted()).child("None"),
             );
         }
         if let Some(ix) = sel_child.filter(|_| self.routine_reveal) {
