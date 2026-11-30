@@ -1,0 +1,12 @@
+# BABY (ported from 1GAA's run by xlate.py): Raw bench as baby/ego_pairing (no plant), 6400 rpm at 3 PIPs per revolution for 4 s: R2F, then 0.4 s of HSO commands (HSO 6 and 7 sets: 0x16, 0x17)
+{"cmd": "set_hsi", "pins": 239}
+{"cmd": "set_ad", "channel": 8, "counts": 140}
+{"cmd": "set_ad", "channel": 9, "counts": 140}
+{"cmd": "set_ad", "channel": 6, "counts": 256}
+{"cmd": "set_ad", "channel": 7, "counts": 176}
+{"cmd": "set_pip_rpm", "rpm": 6400, "pips_per_rev": 3}
+{"cmd": "run", "seconds": 4}
+{"cmd": "read", "addr": "0x002F", "len": 1}
+{"cmd": "outputs", "last": 0}
+{"cmd": "run", "seconds": 0.4}
+{"cmd": "outputs", "last": 5000}

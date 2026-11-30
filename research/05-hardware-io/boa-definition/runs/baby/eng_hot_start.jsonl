@@ -1,0 +1,13 @@
+# BABY (ported from 1GAA's run by xlate.py): The engine plant on the BOA engine and the Scorpio: hot (88 degC) start on the dyno at 700 rpm, the key to Start until the engine runs, 3 s, then free; the engine, readings and phase at 13.6 s and after 60 s more of free idle in neutral, then the stored codes
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nhold 700\nstart\nwait 3\nhold off\nwait 10\n", "max_seconds": 60}
+{"cmd": "engine"}
+{"cmd": "readings"}
+{"cmd": "phase"}
+{"cmd": "run", "seconds": 60}
+{"cmd": "engine"}
+{"cmd": "readings"}
+{"cmd": "phase"}
+{"cmd": "read", "addr": "0x0724", "len": 10}
+{"cmd": "read", "addr": "0x0176", "len": 1}
+{"cmd": "codes"}

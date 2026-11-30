@@ -1,0 +1,6 @@
+{"cmd":"plant","plant":"engine"}
+{"cmd":"engine","hold":true,"rpm":2500.0,"throttle":20.0,"ambient":20.0,"temperature":88.0}
+{"cmd":"run","seconds":0.5}
+{"cmd":"engine","mode":"crank"}
+{"cmd":"run","seconds":30.0}
+{"cmd":"probe","change":[{"cmd":"poke_cal","addr":"0xD1D6","bytes":[60,70,80,84,90,88,86,80,74,74,50,52,58,54,64,68,68,66,70,74,42,46,54,54,58,62,64,62,56,66,30,38,42,44,52,56,56,58,58,60,13,28,32,40,46,50,54,52,52,57,13,13,19,27,35,42,44,28,28,44,13,13,19,27,35,42,44,28,28,44,13,13,19,27,35,42,44,28,28,44]}],"watch":["ram.saftot","ram.lugtmr","byte[0x02FB]","ram.load"],"seconds":1.0}

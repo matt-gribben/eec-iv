@@ -268,14 +268,35 @@ Prime, KeyOn, Crank, AfterStart, ClosedLoop after a hot key start.
   24V body, converted to an MT-75 manual) is linked as a stand-in (INFERENCE): the right car and
   axle (3.64, the automatic 2.9 Cosworth's), the wrong gearbox. The plant's automatic model
   (`definitions/transmissions/a4ld.toml`, `[plant.transmission]`) is not wired for 1GAA: that needs
-  a 1991-93 Scorpio automatic vehicle file naming `a4ld`, and the solenoid roles mapped (§14).
+  a 1991-93 Scorpio automatic vehicle file naming `a4ld`, and the solenoid roles mapped (§15).
 - **Runs on the BOA** (run eng_hot_start, `ledger_gtas4.rs`): a hot start catches on the first
   crank, after-start in open loop (lambda 0.88), then closed loop with lambda within 1 % of 1 at
   720 rpm (Dsdrpm 45: Nubase [0xCC58] = 91 in rpm / 8, halved), the idle valve at 35 %, no
   stored code. MAP reads 21 kPa at that idle: the plant's breathing on the file's placeholder
   idle valve and leak, not traced here.
 
-## 14. Open items
+## 14. ANY1-vs-BOA.md against the image
+
+[`../edis-native/ANY1-vs-BOA.md`](../edis-native/ANY1-vs-BOA.md) was written before any BOA image
+existed. Its rows, now answered by 1GAA (and BABY, BABY.md):
+
+| Axis | ANY1-vs-BOA.md said | 1GAA shows | Label |
+|---|---|---|---|
+| module and CPU | 8061 INFERENCE, size UNKNOWN | 8061, one 56 KB bank, checksum 0x2000-0xDFFE at 0x37E0 | FACT |
+| strategy family | UNKNOWN (ANY1's or the European ANTI/VET1 layout) | ANY1's: 93 % of the walked code aligns in order (§1) | FACT |
+| cylinders and PIPs | six, EDIS-6 | PIPsC 6, 3 PIPs a revolution | FACT |
+| ignition selection, SAW | selector UNKNOWN; SAW encoding INFERENCE | ANY1's type byte (>= 4), SAW on HSO 5, ANY1's encoding | FACT |
+| IDM | UNKNOWN | ANY1's handler and table; the KOEO heartbeat 27 ticks (65 us, ANY1 130 us), timed on the low part; the diagnostic gates off | FACT |
+| air metering, barometer | MAF INFERENCE; BP UNKNOWN | MAF on ad6 (its own curve); Bp inferred at WOT | FACT |
+| injection | UNKNOWN; CONFLICT between ANY1 (bank fire) and CZAW0/T4J1 (sequential) | bank fire, two channels once per revolution, as ANY1: the CONFLICT goes to ANY1, and the hardware file's "sequential" (INFERENCE from BOB) does not hold for BOA's EEC-IV | FACT |
+| gearbox | automatic only (WP-V6) | automatic: ANY1's automatic members' switch value and outputs | FACT (code); A4LD INFERENCE |
+| exhaust oxygen | UNKNOWN | two HEGOs, ANY1's channels | FACT |
+| EGR | "EGR likely" (one forum post) | on, with pressure feedback (§7) | FACT |
+| thermactor | UNKNOWN | no test, as ANY1 | FACT |
+| self-test | 2- or 3-digit UNKNOWN | ANY1's 3-digit codes, CM table and fast-block order | FACT |
+| PATS | none (field report) | no PATS code identified | INFERENCE |
+
+## 15. Open items
 
 - UNKNOWN: which driver switch port 0x0930 bit 3 is (§6), and the words of codes 576 and 577.
 - PLACEHOLDER: the PFE rest level and its fall (§7); the BOA engine file's thermostat, TP counts,

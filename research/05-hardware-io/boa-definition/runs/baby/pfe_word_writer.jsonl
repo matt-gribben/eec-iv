@@ -1,0 +1,14 @@
+# BABY (ported from 1GAA's run by xlate.py): Who writes the PFE word 0x01E6 on the engine plant: a hot start as baby/pfe_326_writer, then a watchpoint on 0x01E6 writes; the writer, the stack and the A/D word 0x0114
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "engine", "ambient": 20, "temperature": 88, "hold": true, "rpm": 700}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "engine", "mode": "crank"}
+{"cmd": "run", "seconds": 3}
+{"cmd": "engine", "hold": false}
+{"cmd": "run", "seconds": 5}
+{"cmd": "watch", "addr": "0x01E6", "len": 2, "on": "write"}
+{"cmd": "run", "seconds": 5}
+{"cmd": "stack"}
+{"cmd": "read_word", "addr": "0x0114"}
+{"cmd": "read_word", "addr": "0x01E6"}
+{"cmd": "disassemble", "addr": "0x4086", "count": 1}

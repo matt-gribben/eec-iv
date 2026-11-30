@@ -24,9 +24,10 @@ const ANY1_KEY: &str = "v3-58665f2f230dd1ef";
 /// static census, since EEC-V V3; the native EDIS ones have engine profiles since ANTI's).
 const DEF_KEYS: [&str; 1] = ["v4-66746242c7de2640"];
 /// VET1 (50a1cbf8), T4J1 (CZAW0-e708e5b1) and ANTI (GHAJ0): their definitions from S1b and, since
-/// their engine profiles, every capability ANY1 has; GTAS4 (1GAA), ported from ANY1 (their exact
-/// lists are pinned in `engine_vet1.rs`, `engine_t4j1.rs`, `engine_anti.rs` and `ledger_gtas4.rs`).
-const PROFILE_KEYS: [(&str, &str); 4] = [("VET1", "v3-50a1cbf89b0f2180"), ("T4J1", "v3-e708e5b1cf7b8d36"), ("ANTI", "v3-39262206ff495d80"), ("1GAA", "v3-dc30578a665ed111")];
+/// their engine profiles, every capability ANY1 has; GTAS4 (1GAA), ported from ANY1, and 7af4e252
+/// (BABY), ported from GTAS4 (their exact lists are pinned in `engine_vet1.rs`, `engine_t4j1.rs`,
+/// `engine_anti.rs`, `ledger_gtas4.rs` and `ledger_baby.rs`).
+const PROFILE_KEYS: [(&str, &str); 5] = [("VET1", "v3-50a1cbf89b0f2180"), ("T4J1", "v3-e708e5b1cf7b8d36"), ("ANTI", "v3-39262206ff495d80"), ("1GAA", "v3-dc30578a665ed111"), ("BABY", "v3-7af4e252a55a96f0")];
 /// The capabilities EDIS E4 may give ANY1.
 const E4_CAPS: [Capability; 9] = [
     Capability::Definition,
@@ -176,7 +177,7 @@ fn catalogue_ledgers_load() {
         assert_eq!(has, p.has(c), "ANY1 {c}");
     }
 
-    // VET1, T4J1, ANTI and GTAS4: likewise verified ledgers whose profile parts follow their lists.
+    // VET1, T4J1, ANTI, GTAS4 and 7af4e252: likewise verified ledgers whose profile parts follow their lists.
     let profiled: Vec<&StrategyLedger> = PROFILE_KEYS.iter().map(|(n, k)| &**reg.by_key(k.parse().unwrap()).unwrap_or_else(|| panic!("the {n} ledger"))).collect();
     for (l, (name, _)) in profiled.iter().zip(PROFILE_KEYS) {
         let p = &l.profile;
@@ -220,7 +221,8 @@ fn catalogue_ledgers_load() {
         assert!(l.description.catalogue.is_some() && !l.description.applications.is_empty(), "{}", l.source);
     }
     // Each capability's list: the ledgers that declare it, in registry order (folder byte order,
-    // so 50a1cbf8 and 58665f2f before CZAW0-e708e5b1, GHAJ0, GTAS4 and GUFB): VET1, ANY1, T4J1, ANTI and GTAS4
+    // so 50a1cbf8, 58665f2f and 7af4e252 before CZAW0-e708e5b1, GHAJ0, GTAS4 and GUFB): VET1, ANY1,
+    // BABY, T4J1, ANTI and GTAS4
     // where they declare the capability, and GUFB; the PATS profiles of NGIC9 and RZAU1 (V4d).
     // The stubs add none.
     for c in Capability::ALL.into_iter().filter(|c| *c != Capability::Dcl) {
@@ -242,11 +244,11 @@ fn catalogue_ledgers_load() {
             assert_eq!(reg.list_with(c), common::gufb_only().list_with(c), "{c}");
         }
     }
-    assert_eq!(reg.list_with(Capability::Definition), "50a1cbf8 (VET1), 58665f2f (ANY1), ATAFF (ATAFF), CZAW0-e708e5b1 (T4J1), GHAJ0 (ANTI), GTAS4 (1GAA) or GUFB (A9L)");
+    assert_eq!(reg.list_with(Capability::Definition), "50a1cbf8 (VET1), 58665f2f (ANY1), 7af4e252 (BABY), ATAFF (ATAFF), CZAW0-e708e5b1 (T4J1), GHAJ0 (ANTI), GTAS4 (1GAA) or GUFB (A9L)");
     // Registry order: the folders in name order (upper case first).
     assert_eq!(reg.list_with(Capability::Dcl), "CBAZA (CBAZA) or b35a6967 (X1L)");
     assert_eq!(common::gufb_only().list_with(Capability::Dcl), "");
-    assert_eq!(reg.cal_ledgers().len(), 6, "GUFB, ANY1, VET1, T4J1, ANTI and GTAS4");
+    assert_eq!(reg.cal_ledgers().len(), 7, "GUFB, ANY1, VET1, T4J1, ANTI, GTAS4 and 7af4e252");
 
     // Members: exactly the golden rows of the key, with their calibration and fingerprint; size
     // and sha256 checked against the image when the corpus is present. An EEC-V ledger's members
@@ -348,7 +350,7 @@ fn stubs_change_no_gate() {
     assert_eq!(m.get("kind").and_then(Value::as_str), Some("related"));
     assert_eq!(m.get("nearest").and_then(Value::as_str), Some("GUFB"));
     assert!(dir.execute(Command::KeyCycle).unwrap_err().contains(&format!("not {} (nearest verified: GUFB", reg.list_with(Capability::KeyCycle))));
-    // The library's own refusals name VET1, ANY1, T4J1, ANTI and GTAS4 for exactly the capabilities they
+    // The library's own refusals name VET1, ANY1, BABY, T4J1, ANTI and GTAS4 for exactly the capabilities they
     // declare (the same list).
     let any1 = reg.by_key(ANY1_KEY.parse().unwrap()).unwrap();
     for (c, cmd) in [
@@ -362,13 +364,13 @@ fn stubs_change_no_gate() {
         // RUTH (ATAFF) and FTE1 (CDAN4-1ade4466) declare bench and engine too, so those lists
         // name them.
         let list = if matches!(c, Capability::Engine | Capability::Bench) {
-            "not 50a1cbf8 (VET1), 58665f2f (ANY1), ATAFF (ATAFF), CDAN4-1ade4466 (CDAN4-1ade4466), CZAW0-e708e5b1 (T4J1), GHAJ0 (ANTI), GTAS4 (1GAA) or GUFB (A9L) ("
+            "not 50a1cbf8 (VET1), 58665f2f (ANY1), 7af4e252 (BABY), ATAFF (ATAFF), CDAN4-1ade4466 (CDAN4-1ade4466), CZAW0-e708e5b1 (T4J1), GHAJ0 (ANTI), GTAS4 (1GAA) or GUFB (A9L) ("
         } else if matches!(c, Capability::KeyCycle | Capability::Dashboard) {
             // RUTH keeps its PATS start counter in keep-alive memory (R3), so it declares key_cycle,
             // and its dashboard since R4.
-            "not 50a1cbf8 (VET1), 58665f2f (ANY1), ATAFF (ATAFF), CZAW0-e708e5b1 (T4J1), GHAJ0 (ANTI), GTAS4 (1GAA) or GUFB (A9L) ("
+            "not 50a1cbf8 (VET1), 58665f2f (ANY1), 7af4e252 (BABY), ATAFF (ATAFF), CZAW0-e708e5b1 (T4J1), GHAJ0 (ANTI), GTAS4 (1GAA) or GUFB (A9L) ("
         } else {
-            "not 50a1cbf8 (VET1), 58665f2f (ANY1), CZAW0-e708e5b1 (T4J1), GHAJ0 (ANTI), GTAS4 (1GAA) or GUFB (A9L) ("
+            "not 50a1cbf8 (VET1), 58665f2f (ANY1), 7af4e252 (BABY), CZAW0-e708e5b1 (T4J1), GHAJ0 (ANTI), GTAS4 (1GAA) or GUFB (A9L) ("
         };
         assert_eq!(why.contains(list), any1.profile.has(c), "{c}: {why}");
     }

@@ -1,0 +1,21 @@
+{"ok":true,"cmd":"load","name":"BABY.bin","size":57344,"rom_start":"0x2000","rom_end":"0xFFFF","image_first":"0x2000","image_last":"0xFFFF","bank_map":[],"hooks":{"table":"0x635F","byte_function":"0x623D","word_function":"0x62B3"},"definition":"7af4e252 (BABY)","definition_match":{"kind":"verified","definition":"7af4e252 (BABY)","text":"verified: 7af4e252 (BABY)"},"a9l_features":true,"ledger":"v3-7af4e252a55a96f0","ledger_source":"/Users/matthew/Development/Personal/eec-iv/.claude/worktrees/agent-abc9cd3f8e653e979/research/05-hardware-io/boa-definition/../../09-calibrations/7af4e252/ledger.toml","ledger_state":"beside","capabilities":["definition","cal","labels","key_cycle","self_test","dashboard","bench","engine","phase"],"identity":{"strategy":"v3-7af4e252a55a96f0","calibration":"807a368083cfb4fd","fingerprint":"ck@38b6-reseta3a1aa8df9111f63","verdict":"ok"},"dcl":null,"plant":"none","time_s":0.0,"states":0,"instructions":0,"pc":"0x2000","edits":0,"pats":{"route":null,"ledger_route":null,"transponder":"valid","patches":[],"held":0},"snapshots":[]}
+{"ok":true,"cmd":"set_hsi","requested":239,"pins":239,"driven_elsewhere":0}
+{"ok":true,"cmd":"set_ad","channel":8,"counts":140,"applied":true,"note":null}
+{"ok":true,"cmd":"set_ad","channel":9,"counts":140,"applied":true,"note":null}
+{"ok":true,"cmd":"set_ad","channel":6,"counts":256,"applied":true,"note":null}
+{"ok":true,"cmd":"set_ad","channel":7,"counts":176,"applied":true,"note":null}
+{"ok":true,"cmd":"set_pip_rpm","rpm":1500.0,"pips_per_rev":3,"hz":75.0,"half_period_states":33333}
+{"ok":true,"cmd":"run","instructions":40924228,"seconds":60.000002,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":60.000002,"pc":"0x6363"}
+{"ok":true,"cmd":"read_word","addr":"0x0360","value":40960,"signed":-24576}
+{"ok":true,"cmd":"read_word","addr":"0x0362","value":40960,"signed":-24576}
+{"ok":true,"cmd":"read_word","addr":"0x035C","value":241,"signed":241}
+{"ok":true,"cmd":"read_word","addr":"0x035E","value":241,"signed":241}
+{"ok":true,"cmd":"read","addr":"0x0098","bytes":[17]}
+{"ok":true,"cmd":"set_ad","channel":11,"counts":896,"applied":true,"note":null}
+{"ok":true,"cmd":"set_ad","channel":4,"counts":64,"applied":true,"note":null}
+{"ok":true,"cmd":"run","instructions":2731059,"seconds":3.9999994,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":64.0000014,"pc":"0x635C"}
+{"ok":true,"cmd":"read_word","addr":"0x0360","value":32257,"signed":32257}
+{"ok":true,"cmd":"read_word","addr":"0x0362","value":40960,"signed":-24576}
+{"ok":true,"cmd":"read_word","addr":"0x035C","value":318,"signed":318}
+{"ok":true,"cmd":"read_word","addr":"0x035E","value":238,"signed":238}
+{"ok":true,"cmd":"read","addr":"0x0098","bytes":[17]}

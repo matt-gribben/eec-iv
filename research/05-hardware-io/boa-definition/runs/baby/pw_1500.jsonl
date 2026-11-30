@@ -1,0 +1,12 @@
+# BABY (ported from 1GAA's run by xlate.py): Injection pattern and pulse width at 1500 rpm, 3 PIPs per revolution, STI open and A/C (HSI 4) low, A/D 0x200 everywhere but ECT and ACT 0x8C (hot): HSO 6 and 7 commands, 0x035C, 0x035E, 0x030E
+{"cmd": "set_hsi", "pins": 239}
+{"cmd": "set_ad", "channel": 8, "counts": 140}
+{"cmd": "set_ad", "channel": 9, "counts": 140}
+{"cmd": "set_pip_rpm", "rpm": 1500, "pips_per_rev": 3}
+{"cmd": "run", "seconds": 9}
+{"cmd": "read_word", "addr": "0x035C"}
+{"cmd": "read_word", "addr": "0x035E"}
+{"cmd": "read_word", "addr": "0x030E"}
+{"cmd": "outputs", "last": 0}
+{"cmd": "run", "seconds": 0.2}
+{"cmd": "outputs", "last": 5000}
