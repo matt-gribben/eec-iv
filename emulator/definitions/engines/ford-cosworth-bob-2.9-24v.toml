@@ -47,6 +47,17 @@ volumetric_efficiency  = { v = 0.88, label = "INFERENCE", src = "INFERENCE from 
 exhaust_backpressure   = { v = 10, unit = "kPa", label = "INFERENCE", src = "not measured: the middle of the 5-15 kPa a stock exhaust gives at wide open (emulator/docs/plans/engine-physics.md 4.2, INFERENCE), at exhaust_reference_flow; quadratic in flow" }
 exhaust_reference_flow = { v = 0.1590, unit = "kg/s", label = "INFERENCE", src = "the air of the peak-power speed, as filter_coefficient" }
 
+volumetric_efficiency_reference = { v = "standard-air", label = "INFERENCE", src = "the curve below is written as a share of a cylinder of standard air (1.2255 kg/m3), the frame the plant's torque map keys on; the plant converts it on this intake" }
+
+[induction.volumetric_efficiency_curve]
+origin = "part"
+label  = "INFERENCE"
+src    = "From 1000 rpm: the full-throttle air the plant needs, through its own torque model (the closed-cycle torque map, this file's friction, best-torque spark and the mixture RUTH delivers, lambda 0.85-0.88, within 0.1 % of the burn's best), to make Ford's own torque curve for the BOB (ratings.curve, S-FS-BROCH94, FACT as graph readings). Fitted 2026-11-29 on a dyno hold at 100 % throttle, warm (engine-temp 88), 25 degC ambient, RUTH on the switched file (its spark there is within 1-2.6 % of best torque below 3500 rpm and within 0.7 % above; the fit divides RUTH's spark loss out, so the curve is the engine's, not RUTH's): within 0.12 % of each brochure point. INFERENCE: a fit to published torque through the plant's own model, not a measured airflow, so a torque test against the brochure is a regression guard. It carries every placeholder the fit runs on: this file's friction (a 0.50 bar prototype, not fitted; at the Duratec's fitted 0.66 the curve would be about 1.5 % higher), burn and valve figures. The intake's two states are in the curve as Ford's own change-over above 3200 rpm made them (the dip at 3500 rpm); the plant does not breathe by runner state, so a module that switches elsewhere (RUTH at about 3275 rpm) breathes this curve all the same. Peak 1.004 at 4300 rpm against the Duratec's 0.954: the BOB's 12.0 bar brake mean effective pressure at its peak against the Duratec's 11.1. Cross-check, not fitted: Ford's 3.0 Duratec of the same layout and size (2967 cm3, Mondeo ST220) is rated 280 N m (S-TG-ST220), 11.9 bar"
+x_unit = "rpm"
+y_unit = "1"
+x      = [1000, 1500, 2000, 3000, 3500, 4000, 4300, 4550, 5000, 5500, 6000, 6250]
+y      = [0.750, 0.781, 0.800, 0.932, 0.913, 0.984, 1.004, 0.996, 0.952, 0.928, 0.922, 0.882]
+
 [ratings]
 standard        = { v = "DIN, flywheel (PS)", label = "INFERENCE" }
 peak_power      = { v = 154.5, unit = "kW", rpm = 6000, label = "FACT", src = "S-WSM-BOB, S-FS-ENG24 210 PS DIN (154.5 kW) at 6000 rpm (151.4 kW EEC). CONFLICT: S-ADAC-BOB 152 kW, S-FS24V 206 bhp at 6000 rpm" }
@@ -56,7 +67,13 @@ max_rpm         = { v = 6250, unit = "rpm", label = "INFERENCE", src = "S-WSM-BO
 idle_rpm        = { v = 730, unit = "rpm", label = "FACT", src = "S-WSM-BOB 730 rpm in N, 650 in D (the automatic car); the target is the strategy's" }
 
 [ratings.curve]
-label = "UNKNOWN"
+origin = "part"
+label  = "FACT"
+src    = "S-FS-BROCH94: Ford's torque graph from the December 1994 Scorpio brochure (the 2.9i 24V, the BOB, on sale from January 1995), reproduced by fordscorpio.co.uk as images/pow24v.jpg; read off the graph's vertices 2026-11-29 to about 1-2 N m and 20 rpm (FACT, graph reading). The power trace agrees: 241.5 N m at 6000 rpm is 151.7 kW, the trace's peak about 152 kW (151.4 kW EEC, S-FS-ENG24). The dip at 3500 rpm is the variable intake's change-over above 3200 rpm (S-FS-VIS; the same S-FS-BROCH94 page: 'there is a drop in torque which is caused by changes in the inlet manifold ... This lasts for only about 500 rpm'). The standard the brochure rates to is not stated (the 281 N m EEC figure matches its peak; INFERENCE)"
+x_unit = "rpm"
+y_unit = "N*m"
+x      = [1000, 1500, 2000, 3000, 3500, 4000, 4300, 4550, 5000, 5500, 6000, 6250]
+y      = [198, 212, 219.7, 261.5, 253, 275, 280, 276, 258.5, 247, 241.5, 226]
 
 [fuel]
 octane_required = { v = 95, unit = "RON", label = "FACT", src = "S-FS-ENG24 'Super 95 RON unleaded'" }
@@ -75,6 +92,20 @@ wiebe_a        = { v = 5.0, label = "INFERENCE", src = "textbook default" }
 wiebe_m        = { v = 2.0, label = "INFERENCE", src = "textbook default" }
 heat_mult      = { v = 0.6, label = "INFERENCE", src = "prototype value from the 5.0" }
 knock_tau_mult = { v = 1.0, label = "INFERENCE", src = "global 1.85 applies" }
+
+[oil]
+# How the rubbing friction rises in a cold engine (emulator/docs/plans/evidence/cold-start/friction-sources.md):
+# the [friction] coefficients hold at reference_temp; below it the plant scales them by
+# (nu(T) / nu(T_ref))^n on the oil's Walther viscosity, and for the first minute after the engine
+# begins to turn by the start factor. The same figures in every engine file: no engine's own is known.
+grade              = { v = "SAE 10W-30", label = "INFERENCE", src = "PLACEHOLDER: the oil this engine was filled with is not sourced; 10W-30 is the grade the viscosity exponent was measured on (S-DAR), and a 1990s multigrade" }
+walther_w1         = { v = 19.0638, label = "FACT", src = "S-MOR Table 3.11 p. 162, SAE 10W-30 (nu = exp(exp(W1 + W2 ln T)) - 0.6, T in K, nu in mm2/s, MOR Eq. 3.73): 10.3 mm2/s at 100 degC" }
+walther_w2         = { v = -3.0724, label = "FACT", src = "S-MOR Table 3.11 p. 162, SAE 10W-30" }
+viscosity_exponent = { v = 0.19, label = "FACT", src = "S-DAR p. 63, Fig. 6.6: n = 0.19 for 10W-30 on a Ford 2 L DOHC petrol engine, fired warm-ups from -10 and +20 degC at 1000-2800 rpm (0.16 with 20W-50); INFERENCE that it holds for this engine and at a 600-800 rpm idle, which no source measured" }
+reference_temp     = { v = 90, unit = "degC", label = "INFERENCE", src = "S-DAR, S-MOR reference the friction to 90 degC oil; this file's [friction] holds for a warm engine (the plant's stand-in line where a is UNKNOWN)" }
+start_gain         = { v = 0.55, label = "INFERENCE", src = "S-MOR Eq. 3.21-3.22 after S-BUR Fig. 8.4: start factor 1 + 0.55 exp(-T_start / 35) fading over 50 s; fitted mostly on Ford diesels, with two Ford petrol engines at 1000 rpm pooled. Petrol check: S-DAR's 2 L read 2.46 x the warm friction about 5 s after a 20 degC start, against 2.04 from this form" }
+start_temp_scale   = { v = 35, unit = "degC", label = "INFERENCE", src = "as start_gain" }
+start_decay        = { v = 50, unit = "s", label = "INFERENCE", src = "as start_gain" }
 
 [thermal]
 # What the coolant sensor has to warm, one lump as the plant's coolant model is: the coolant on the
@@ -135,6 +166,11 @@ x = [-15, 1, 16, 31, 49, 69, 86, 90]
 y = [0.36, 0.22, 0.13, 0.067, 0.052, 0.035, 0.019, 0.0]
 
 [sources]
+S-TG-ST220     = "Top Gear, Ford Mondeo 3.0 V6 ST220 4dr specification (search summary 2026-11-29): 226 bhp, 280 Nm: https://www.topgear.com/car-reviews/ford/30-v6-st220-4dr/spec-0"
+S-FS-BROCH94   = "fordscorpio.co.uk, Flat spot page, the 2.9i 24V torque and power graphs 'reproduced from December 1994 Scorpio brochure - Ford Copyright' (fetched 2026-11-29): https://www.fordscorpio.co.uk/flatspot.htm, image https://www.fordscorpio.co.uk/images/pow24v.jpg"
+S-DAR          = "N. J. Darnton, Fuel consumption and pollutant emissions of spark ignition engines during cold-started drive cycles, PhD thesis, Univ. of Nottingham, 1997: https://repository.nottingham.ac.uk/server/api/core/bitstreams/d3679b27-dffb-4a58-813a-f13123580fed/content"
+S-MOR          = "T. J. Morgan, The modelling of internal combustion engine thermal systems and behaviour, PhD thesis, Univ. of Nottingham, 2003: https://repository.nottingham.ac.uk/server/api/core/bitstreams/e84e6a01-0a2d-4692-b4fb-001a1aadbd6a/content"
+S-BUR          = "J. A. Burrows, An investigation into the cold start performance of automotive diesel engines, PhD thesis, Univ. of Nottingham, 1998: https://repository.nottingham.ac.uk/server/api/core/bitstreams/c8d341a0-6871-4733-89e9-ec632f3b1b80/content"
 S-FS-RAIL      = "https://www.fordscorpio.co.uk/fuelrail.htm (Scorpio Fuel Rail, EricR 2004: 'The Cosworth fuel rail is mounted directly on top of the inlet ports'; fetched 2026-11-29)"
 S-WSM95-IDX    = "https://workshop-manuals.com/ford/scorpio_1995_10.1994-06.1998/ (Scorpio 1995 workshop manual index: Regulator - Variable Inlet System Vacuum; fetched 2026-11-28)"
 S-FS-VIS       = "https://fordscorpio.co.uk/vis.htm (VIS - how it works, 08/03/2005; fetched 2026-11-28)"

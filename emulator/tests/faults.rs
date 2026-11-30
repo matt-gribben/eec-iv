@@ -177,14 +177,18 @@ fn ruth_wire_faults_are_pending_codes() {
 }
 
 /// A fault still there in the next key cycle confirms its code (RUTH's two-trip rule, R13 §5):
-/// the key off and on with the battery connected, a second start, and P0118 is stored.
+/// the key off and on with the battery connected, a second start, and P0118 is stored. With the
+/// ECT wire open the module reads the warm engine as very cold and fuels the hot restart for a
+/// cold crank, which floods it (run 2026-11-29: λ 0.26 at 233 rpm; a failed-open coolant sensor's
+/// hard hot start, INFERENCE); the driver clears the flood as Ford provides, cranking with the
+/// pedal floored (RUTH cuts the fuel, 1:3E48), then starts it.
 #[test]
 fn ruth_ect_open_is_stored_on_the_second_trip() {
     let Some(mut s) = ruth() else { return };
     start_warm(&mut s);
     fault(&mut s, "ect open").unwrap();
     run(&mut s, 12.0);
-    routine(&mut s, "stop\nwait 3\nkey off\nwait 3\nkey on\nwait 3\nstart\nwait 20\n");
+    routine(&mut s, "stop\nwait 3\nkey off\nwait 3\nkey on\nwait 3\nstart\nwait 2\nthrottle 100\nkey start for 3\nthrottle 0\nwait 1\nstart\nwait 20\n");
     s.scan_start(ScanRequest::Connect(LinkKind::Scp)).unwrap();
     finish(&mut s);
     let stored = codes(&mut s, CodeClass::Stored);

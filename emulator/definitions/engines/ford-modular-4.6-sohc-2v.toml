@@ -46,6 +46,20 @@ label = "UNKNOWN"
 model   = { v = "chen-flynn", label = "INFERENCE", src = "the plant's friction model, as the other engine files" }
 inertia = { v = 0.25, unit = "kg*m2", label = "INFERENCE", src = "placeholder, no source: the 5.0's (ford-302-ho-1989.toml)" }
 
+[oil]
+# How the rubbing friction rises in a cold engine (emulator/docs/plans/evidence/cold-start/friction-sources.md):
+# the [friction] coefficients hold at reference_temp; below it the plant scales them by
+# (nu(T) / nu(T_ref))^n on the oil's Walther viscosity, and for the first minute after the engine
+# begins to turn by the start factor. The same figures in every engine file: no engine's own is known.
+grade              = { v = "SAE 10W-30", label = "INFERENCE", src = "PLACEHOLDER: the oil this engine was filled with is not sourced; 10W-30 is the grade the viscosity exponent was measured on (S-DAR), and a 1990s multigrade" }
+walther_w1         = { v = 19.0638, label = "FACT", src = "S-MOR Table 3.11 p. 162, SAE 10W-30 (nu = exp(exp(W1 + W2 ln T)) - 0.6, T in K, nu in mm2/s, MOR Eq. 3.73): 10.3 mm2/s at 100 degC" }
+walther_w2         = { v = -3.0724, label = "FACT", src = "S-MOR Table 3.11 p. 162, SAE 10W-30" }
+viscosity_exponent = { v = 0.19, label = "FACT", src = "S-DAR p. 63, Fig. 6.6: n = 0.19 for 10W-30 on a Ford 2 L DOHC petrol engine, fired warm-ups from -10 and +20 degC at 1000-2800 rpm (0.16 with 20W-50); INFERENCE that it holds for this engine and at a 600-800 rpm idle, which no source measured" }
+reference_temp     = { v = 90, unit = "degC", label = "INFERENCE", src = "S-DAR, S-MOR reference the friction to 90 degC oil; this file's [friction] holds for a warm engine (the plant's stand-in line where a is UNKNOWN)" }
+start_gain         = { v = 0.55, label = "INFERENCE", src = "S-MOR Eq. 3.21-3.22 after S-BUR Fig. 8.4: start factor 1 + 0.55 exp(-T_start / 35) fading over 50 s; fitted mostly on Ford diesels, with two Ford petrol engines at 1000 rpm pooled. Petrol check: S-DAR's 2 L read 2.46 x the warm friction about 5 s after a 20 degC start, against 2.04 from this form" }
+start_temp_scale   = { v = 35, unit = "degC", label = "INFERENCE", src = "as start_gain" }
+start_decay        = { v = 50, unit = "s", label = "INFERENCE", src = "as start_gain" }
+
 [thermal]
 # What the coolant sensor has to warm, one lump as the plant's coolant model is: the coolant on the
 # engine's side of a shut thermostat, the oil and the engine's metal (S-HV11).
@@ -104,6 +118,9 @@ x = [-15, 1, 16, 31, 49, 69, 86, 90]
 y = [0.36, 0.22, 0.13, 0.067, 0.052, 0.035, 0.019, 0.0]
 
 [sources]
+S-DAR          = "N. J. Darnton, Fuel consumption and pollutant emissions of spark ignition engines during cold-started drive cycles, PhD thesis, Univ. of Nottingham, 1997: https://repository.nottingham.ac.uk/server/api/core/bitstreams/d3679b27-dffb-4a58-813a-f13123580fed/content"
+S-MOR          = "T. J. Morgan, The modelling of internal combustion engine thermal systems and behaviour, PhD thesis, Univ. of Nottingham, 2003: https://repository.nottingham.ac.uk/server/api/core/bitstreams/e84e6a01-0a2d-4692-b4fb-001a1aadbd6a/content"
+S-BUR          = "J. A. Burrows, An investigation into the cold start performance of automotive diesel engines, PhD thesis, Univ. of Nottingham, 1998: https://repository.nottingham.ac.uk/server/api/core/bitstreams/c8d341a0-6871-4733-89e9-ec632f3b1b80/content"
 S-HV11       = "A. Haury and J. Volkering, Modelisation of the engine coolant warming-up behavior, master's thesis 2011:13, Chalmers University of Technology (fetched 2026-11-28): section 3.8 and figure 3.15, a production five-cylinder engine lumped as block, coolant and oil, 'Total heat capacity: 125kJ/K', block metal 77 %, coolant 13 %, oil 10 %, 'the main part of the heat capacity is due to cast iron parts, 62%': https://publications.lib.chalmers.se/records/fulltext/152895.pdf"
 S-ENGWT      = "D. Williams' engine weights table (pounds), as quoted at https://forums.hybridz.org/topic/32264-complete-engine-weights-table/page/3 (fetched 2026-11-28); a community compilation, each row with its own reference number"
 S-ROM = "research/09-calibrations/CDAN4-1ade4466/roms/FTE1.BIN, read directly (bank:address; bank 1 at file offset 0); research/05-hardware-io/boards/eec-v/rom-evidence-v4r.md section 7"

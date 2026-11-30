@@ -45,6 +45,22 @@ volumetric_efficiency  = { v = 0.82, label = "INFERENCE", src = "the mean of the
 exhaust_backpressure   = { v = 8, unit = "kPa", label = "INFERENCE", src = "not measured: the prototype's 108 kPa absolute at wide open, as definitions/hardware/mustang-50-sefi-maf-1989.toml exhaust.backpressure_wot; a stock exhaust gives 5-15 kPa (emulator/docs/plans/engine-physics.md 4.2, INFERENCE), at exhaust_reference_flow; quadratic in flow" }
 exhaust_reference_flow = { v = 0.1708, unit = "kg/s", label = "INFERENCE", src = "the air of the peak-power speed, as filter_coefficient" }
 
+volumetric_efficiency_reference = { v = "standard-air", label = "INFERENCE", src = "N1's conversion of A9L's load (na-breathing-sources.md section 3): load is air per intake as a share of a cylinder of standard air, 1.225 kg/m3; the curve below is written that way and the plant converts it on this intake" }
+
+# Efficiency against engine speed (na-breathing.md section 8 item 1, na-breathing-sources.md
+# section 4): the A9L module's own wide-open load, as it is written, a share of a cylinder of
+# standard air. The plant converts it on this file's intake (filter, throttle, exhaust) to its own
+# reference when it builds the engine, so the intake's drop is counted once. Over the scalar
+# above, which stays for files that read only it.
+[induction.volumetric_efficiency_curve]
+origin = "part"
+label  = "INFERENCE"
+src    = "A9L's Peak_load fn9C90 (ROM FACT, step N1): 0.675, 0.725, 0.855, 0.79 at 1000, 2000, 3500, 5000 rpm. That it is the engine's wide-open air is INFERENCE (its use as the module's wide-open load); checked against the ratings (na-breathing-sources.md section 3): the air it gives lies inside the ratings' band at 3200 and 4200 rpm. The calibration's own ambient is UNKNOWN; standard air is N1's reading"
+x_unit = "rpm"
+y_unit = "1"
+x      = [1000, 2000, 3500, 5000]
+y      = [0.675, 0.725, 0.855, 0.79]
+
 [ratings]
 standard         = { v = "SAE net, flywheel", label = "INFERENCE" }
 peak_power       = { v = 225, unit = "hp", rpm = 4200, label = "FACT", src = "S-STEEDA 1987-91; rpm from search snippet; one table says 220 hp for 1989 (CONFLICT)" }
@@ -63,7 +79,7 @@ octane_required = { v = 87, unit = "AKI", label = "INFERENCE", src = "S-FORD94-W
 
 [friction]
 model   = { v = "chen-flynn", label = "INFERENCE" }
-a       = { v = 0.81, unit = "bar", label = "INFERENCE", src = "prototype: warm idle balance, ROM 0.75 lb/min at 672 rpm, idle VE 0.8; provisional, refit in EP3 (expected 0.88-0.94)" }
+a       = { v = 0.92, unit = "bar", label = "INFERENCE", src = "warm idle balance in the plant's own terms (run 2026-11-29, A9L, 120 s warm idle on the plant with the closed-cycle torque map and this file's converted efficiency curve): to idle on the module's own idle air (ROM 0.75 lb/min at 672 rpm, FACT; 1.012 g a cycle) at its 20.8 deg idle spark, the gross torque 72.7 N m less the plant's pumping (1 - MAP) 26.9 N m and the b, c, d terms 9.6 N m leaves 36.2 N m, a = 0.92 bar (friction and accessories together). Was 0.81, the prototype's balance on its closed-cycle idle at an assumed idle VE of 0.8. b, c, d as given" }
 b       = { v = 0.006, label = "INFERENCE", src = "S-XENG example value" }
 c       = { v = 0.05, unit = "bar*s/m", label = "INFERENCE", src = "S-XENG example value" }
 d       = { v = 0.001, unit = "bar*s2/m2", label = "INFERENCE", src = "prototype value; S-XENG gives 8.5e-4" }
@@ -78,6 +94,20 @@ knock_tau_mult  = { v = 1.0, label = "INFERENCE", src = "global 1.85 applies; pe
 residual_idle   = { v = 0.15, label = "INFERENCE", src = "prototype value" }
 residual_wot    = { v = 0.05, label = "INFERENCE", src = "prototype value" }
 ve_peak_rpm     = { v = 3500, unit = "rpm", label = "INFERENCE", src = "A9L Peak_load fn9C90 peaks at 3500 (0.855)" }
+
+[oil]
+# How the rubbing friction rises in a cold engine (emulator/docs/plans/evidence/cold-start/friction-sources.md):
+# the [friction] coefficients hold at reference_temp; below it the plant scales them by
+# (nu(T) / nu(T_ref))^n on the oil's Walther viscosity, and for the first minute after the engine
+# begins to turn by the start factor. The same figures in every engine file: no engine's own is known.
+grade              = { v = "SAE 10W-30", label = "INFERENCE", src = "PLACEHOLDER: the oil this engine was filled with is not sourced; 10W-30 is the grade the viscosity exponent was measured on (S-DAR), and a 1990s multigrade" }
+walther_w1         = { v = 19.0638, label = "FACT", src = "S-MOR Table 3.11 p. 162, SAE 10W-30 (nu = exp(exp(W1 + W2 ln T)) - 0.6, T in K, nu in mm2/s, MOR Eq. 3.73): 10.3 mm2/s at 100 degC" }
+walther_w2         = { v = -3.0724, label = "FACT", src = "S-MOR Table 3.11 p. 162, SAE 10W-30" }
+viscosity_exponent = { v = 0.19, label = "FACT", src = "S-DAR p. 63, Fig. 6.6: n = 0.19 for 10W-30 on a Ford 2 L DOHC petrol engine, fired warm-ups from -10 and +20 degC at 1000-2800 rpm (0.16 with 20W-50); INFERENCE that it holds for this engine and at a 600-800 rpm idle, which no source measured" }
+reference_temp     = { v = 88, unit = "degC", label = "INFERENCE", src = "the temperature this file's [friction] a was fitted at: a warm idle run from engine-temp 88 (S-DAR and S-MOR reference their friction to 90 degC oil; 88 against 90 is 1 % of friction)" }
+start_gain         = { v = 0.55, label = "INFERENCE", src = "S-MOR Eq. 3.21-3.22 after S-BUR Fig. 8.4: start factor 1 + 0.55 exp(-T_start / 35) fading over 50 s; fitted mostly on Ford diesels, with two Ford petrol engines at 1000 rpm pooled. Petrol check: S-DAR's 2 L read 2.46 x the warm friction about 5 s after a 20 degC start, against 2.04 from this form" }
+start_temp_scale   = { v = 35, unit = "degC", label = "INFERENCE", src = "as start_gain" }
+start_decay        = { v = 50, unit = "s", label = "INFERENCE", src = "as start_gain" }
 
 [thermal]
 # What the coolant sensor has to warm, one lump as the plant's coolant model is: the coolant on the
@@ -136,6 +166,9 @@ x = [-15, 1, 16, 31, 49, 69, 86, 90]
 y = [0.36, 0.22, 0.13, 0.067, 0.052, 0.035, 0.019, 0.0]
 
 [sources]
+S-DAR          = "N. J. Darnton, Fuel consumption and pollutant emissions of spark ignition engines during cold-started drive cycles, PhD thesis, Univ. of Nottingham, 1997: https://repository.nottingham.ac.uk/server/api/core/bitstreams/d3679b27-dffb-4a58-813a-f13123580fed/content"
+S-MOR          = "T. J. Morgan, The modelling of internal combustion engine thermal systems and behaviour, PhD thesis, Univ. of Nottingham, 2003: https://repository.nottingham.ac.uk/server/api/core/bitstreams/e84e6a01-0a2d-4692-b4fb-001a1aadbd6a/content"
+S-BUR          = "J. A. Burrows, An investigation into the cold start performance of automotive diesel engines, PhD thesis, Univ. of Nottingham, 1998: https://repository.nottingham.ac.uk/server/api/core/bitstreams/c8d341a0-6871-4733-89e9-ec632f3b1b80/content"
 S-HV11       = "A. Haury and J. Volkering, Modelisation of the engine coolant warming-up behavior, master's thesis 2011:13, Chalmers University of Technology (fetched 2026-11-28): section 3.8 and figure 3.15, a production five-cylinder engine lumped as block, coolant and oil, 'Total heat capacity: 125kJ/K', block metal 77 %, coolant 13 %, oil 10 %, 'the main part of the heat capacity is due to cast iron parts, 62%': https://publications.lib.chalmers.se/records/fulltext/152895.pdf"
 S-ENGWT      = "D. Williams' engine weights table (pounds), as quoted at https://forums.hybridz.org/topic/32264-complete-engine-weights-table/page/3 (fetched 2026-11-28); a community compilation, each row with its own reference number"
 S-F150HUB    = "https://www.f150hub.com/specs/302.html"

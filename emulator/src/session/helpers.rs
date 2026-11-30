@@ -329,6 +329,7 @@ pub(super) fn engine_status(e: &EngineSim, commanded: Option<f64>) -> Value {
         ("ac", e.ctl.ac.into()),
         ("steer", e.ctl.steer.into()),
         ("launch_rpm", e.ctl.launch_rpm.map_or(Value::Null, Value::from)),
+        ("torque_model", e.cfg.torque_stand_in.clone().map_or_else(|| "closed-cycle model".into(), |why| format!("stand-in: {why}").into())),
         ("ac_clutch", s.ac_clutch.into()),
         ("ac_high_pressure", s.ac_high_pressure.into()),
         ("ac_head_kpa", (s.ac_head_pa / 1e3).into()),

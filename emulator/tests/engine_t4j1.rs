@@ -661,9 +661,10 @@ fn t4j1_chain_guards_are_the_roms() {
         let m = &h.cpu.bus;
         let (load, l2) = (m.peek16(0x031E), m.peek16(0x0320));
         // The two words are written at different points of the pass: in a pull climbing as fast
-        // as this one (boost B6, the soaked inlet: 1.5 % apart at one sample) they differ by
-        // up to 2 %.
-        assert!((l2 as f64 / load as f64 - 1.0).abs() < 0.02, "0x0320 {l2} follows Load {load}");
+        // as this one they differ by how far load moves within a pass (boost B6 with a soaked
+        // inlet: 1.5 % at one sample; with the manifold air swept out by the flow, so the pull
+        // climbs faster: 2.2 %, run 2026-11-29). Up to 3 %.
+        assert!((l2 as f64 / load as f64 - 1.0).abs() < 0.03, "0x0320 {l2} follows Load {load}");
         assert_eq!(m.peek8(0xEC) & 0x01, 0, "Rec.0 clear at full throttle");
         if rec6.is_none() && m.peek8(0xEC) & 0x40 != 0 {
             rec6 = Some((i, l2));

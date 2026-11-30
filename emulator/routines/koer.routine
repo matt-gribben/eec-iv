@@ -15,8 +15,8 @@ wait 2
 brake 0
 wait 52
 log dynamic response: a brief wide throttle
-throttle 60
-wait 1
+throttle 100  # Ford's goose: "momentarily place throttle in wide open position, then quickly allow throttle to return to idle position" (1990 Mustang 5.0 Quick Test, KOER); the test wants over 3/4 throttle and over 2000 rpm (Pinpoint M)
+wait 0.3
 throttle 0
 wait 35
 expect codes pass

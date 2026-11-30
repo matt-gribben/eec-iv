@@ -575,15 +575,17 @@ fn ruth_sums(s: &Session) -> (i16, i16, i16) {
 
 /// V5.3 P1: RUTH fires the spark it commands, within 0.4 degree after the decode offset (RUTH's
 /// SAW is 1540 - 6.4 us a count, the stage reads 1536: r2-spark.md section 2.2, plan delta 85),
-/// across its own idle (in the multi-spark band below 1250 rpm, where its SAW carries 2048 us more
-/// and the stage takes it as multi-spark, `[plant.ignition] msd_max_rpm` 1250) and a dyno sweep
-/// from light load, where the base sum wins, to wide open, where the borderline sum does.
+/// across its own idle and a dyno sweep from light load, where the base sum wins, to wide open,
+/// where the borderline sum does. At idle it no longer codes multi-spark: RUTH's multi-spark is
+/// set while cranking or below 550 rpm and cleared at 1250 (0:30B7-30DB), and a warm start
+/// flares past 1250 (about 1370 rpm on the plant), so it ends with the start (INFERENCE: a start
+/// aid, as its hysteresis reads).
 #[test]
 fn ruth_fires_the_spark_it_commands() {
     let mut winners = std::collections::BTreeSet::new();
     let Some(mut s) = ruth_on_the_dyno(None, 0.0, 10.0) else { return };
     let (cmd, fired, msd) = ruth_spark(&mut s);
-    assert!(msd, "its idle is in the multi-spark band: {:?}", s.execute(Command::Engine(Default::default())));
+    assert!(!msd, "multi-spark ended with the start's flare: {:?}", s.execute(Command::Engine(Default::default())));
     assert!((fired - (cmd - DECODE_OFFSET)).abs() <= 0.4, "idle: commanded {cmd}, fired {fired}");
     for (rpm, throttle) in [(1500.0, 4.0), (2500.0, 6.0), (3000.0, 8.0), (2000.0, 20.0), (3000.0, 40.0), (2500.0, 60.0), (4000.0, 30.0), (2500.0, 100.0)] {
         let Some(mut s) = ruth_on_the_dyno(Some(rpm), throttle, 10.0) else { return };

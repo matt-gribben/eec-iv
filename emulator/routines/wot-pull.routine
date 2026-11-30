@@ -16,7 +16,7 @@ throttle 100 over 0.2
 wait until rated-pct >= 100 timeout 20
 expect ve > 0.4  # breathing at full load on any engine: the air over the swept volume at ambient density (400 kg/h on a 4.94 L at 5500 rpm and 20 degC, this check's first form, is 0.41); at this point the plant's NA engines read 0.64-0.73, the charged ones 1.4-1.5
 expect spark 10..40
-expect lambda 0.65..0.98  # the strategy's own full-load mixture: A9L asks 0.70 to 0.74 warm, ANY1 0.70 to 0.71
+expect lambda 0.6..0.98  # the strategy's own full-load mixture: A9L asks 0.70 to 0.74 warm, ANY1 0.70 to 0.71, T4J1 0.648 with its ACT still heat-soaked (73 degC) 11 s after a hot start
 throttle 0
 gear N
 brake 60

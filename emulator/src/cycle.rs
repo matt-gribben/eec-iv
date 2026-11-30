@@ -503,6 +503,155 @@ pub fn cycle(pre: &EnginePre, inp: &CycleIn) -> CycleOut {
     }
 }
 
+/// The engine plant's torque map from this model: one event's gross indicated torque per gram
+/// of the air it traps, N·m/g, against engine speed, load (the air trapped as a share of a
+/// cylinder of standard air, 1.225 kg/m3, as the modules write load) and the spark advance, at
+/// λ 0.9 (where the plant's mixture efficiency is 1). The plant reads its best spark (MBT) and its
+/// torque at any advance from it, in place of a fixed MBT and one figure per gram. Each grid
+/// point: that charge; the residual from `residual` (idle, wide open) linear in load between
+/// 0.15 and 0.85, at 900 K to 1000 K; the charge at 330 K, the walls at 450 K and an octane high
+/// enough not to knock (tests/cycle_calibrated.rs's conditions). INFERENCE: this repository's
+/// closed-cycle model, not measured.
+#[derive(Clone, PartialEq)]
+pub struct TorqueMap {
+    /// Torque per gram, [rpm][load][spark].
+    tpg: Vec<f64>,
+    /// MBT at each [rpm][load], degrees.
+    mbt: Vec<f64>,
+}
+
+impl std::fmt::Debug for TorqueMap {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "TorqueMap {{ {} rpm x {} load x {} spark points }}", TorqueMap::RPM.len(), TorqueMap::LOAD.len(), TorqueMap::SPARK_N)
+    }
+}
+
+impl TorqueMap {
+    pub const RPM: [f64; 8] = [600.0, 1000.0, 1500.0, 2000.0, 3000.0, 4000.0, 5000.0, 6500.0];
+    pub const LOAD: [f64; 7] = [0.1, 0.17, 0.25, 0.4, 0.6, 0.8, 1.0];
+    /// Standard air, kg/m3: a load of 1 is a cylinder of it.
+    pub const RHO_STD: f64 = 1.225;
+    /// Spark sweep: from `SPARK_0` degrees BTDC (after TDC when negative) in 1 degree steps.
+    pub const SPARK_0: f64 = -20.0;
+    pub const SPARK_N: usize = 81;
+
+    /// The map of `eng` with residual fractions `residual` = (idle, wide open), built once per
+    /// set of parameters and shared.
+    pub fn of(eng: &CycleEngine, residual: (f64, f64)) -> Arc<TorqueMap> {
+        use std::collections::HashMap;
+        use std::sync::{Mutex, OnceLock};
+        static CACHE: OnceLock<Mutex<HashMap<String, Arc<TorqueMap>>>> = OnceLock::new();
+        let key = format!("{eng:?} {residual:?}");
+        let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+        if let Some(m) = cache.lock().ok().and_then(|c| c.get(&key).cloned()) {
+            return m;
+        }
+        let m = Arc::new(TorqueMap::new(eng, residual));
+        if let Ok(mut c) = cache.lock() {
+            c.insert(key, m.clone());
+        }
+        m
+    }
+
+    /// The map of `eng` with residual fractions `residual` = (idle, wide open).
+    pub fn new(eng: &CycleEngine, residual: (f64, f64)) -> TorqueMap {
+        let pre = EnginePre::new(eng, 0.5);
+        let (nr, nm, ns) = (TorqueMap::RPM.len(), TorqueMap::LOAD.len(), TorqueMap::SPARK_N);
+        let mut tpg = vec![0.0; nr * nm * ns];
+        let mut mbt = vec![25.0; nr * nm];
+        for (i, &rpm) in TorqueMap::RPM.iter().enumerate() {
+            for (j, &load) in TorqueMap::LOAD.iter().enumerate() {
+                let k = ((load - 0.15) / 0.7).clamp(0.0, 1.0);
+                let m_air = load * TorqueMap::RHO_STD * pre.vd();
+                let inp = CycleIn {
+                    rpm,
+                    m_air,
+                    lambda: 0.9,
+                    xr: residual.0 + (residual.1 - residual.0) * k,
+                    t_fresh: 330.0,
+                    t_res: 900.0 + 100.0 * k,
+                    spark_btdc: 0.0,
+                    octane: 120.0,
+                    t_wall: 450.0,
+                    fuel: FuelProps::gasoline(),
+                };
+                let mut best = (f64::MIN, 25.0);
+                for n in 0..ns {
+                    let spark = TorqueMap::SPARK_0 + n as f64;
+                    let o = cycle(&pre, &CycleIn { spark_btdc: spark, ..inp });
+                    let t = (o.torque_nm() / (m_air * 1e3)).max(0.0);
+                    tpg[(i * nm + j) * ns + n] = t;
+                    if t > best.0 {
+                        best = (t, spark);
+                    }
+                }
+                mbt[i * nm + j] = best.1;
+            }
+            // Where the model's burn fails (slower than 150 degrees: high speed, a thin charge and
+            // much residual), its best torque falls well under the speed's full-load best; a real
+            // engine burns there. Such a point takes the sweep of the nearest denser charge at the
+            // same speed (a model limit, PLACEHOLDER: no burn data for it). The idle-speed light
+            // loads keep their own (they burn, slowly).
+            let best_at = |tpg: &[f64], j: usize| (0..ns).map(|n| tpg[(i * nm + j) * ns + n]).fold(0.0, f64::max);
+            let wide_open = best_at(&tpg, nm - 1);
+            for j in (0..nm - 1).rev() {
+                if best_at(&tpg, j) < 0.85 * wide_open {
+                    for n in 0..ns {
+                        tpg[(i * nm + j) * ns + n] = tpg[(i * nm + j + 1) * ns + n];
+                    }
+                    mbt[i * nm + j] = mbt[i * nm + j + 1];
+                }
+            }
+        }
+        TorqueMap { tpg, mbt }
+    }
+
+    /// Bilinear weights of `rpm` and `load` on the grid: (i0, i1, wi, j0, j1, wj).
+    fn at(rpm: f64, map: f64) -> (usize, usize, f64, usize, usize, f64) {
+        fn axis(x: f64, a: &[f64]) -> (usize, usize, f64) {
+            if x <= a[0] {
+                return (0, 0, 0.0);
+            }
+            for k in 1..a.len() {
+                if x <= a[k] {
+                    return (k - 1, k, (x - a[k - 1]) / (a[k] - a[k - 1]));
+                }
+            }
+            (a.len() - 1, a.len() - 1, 0.0)
+        }
+        let (i0, i1, wi) = axis(rpm, &TorqueMap::RPM);
+        let (j0, j1, wj) = axis(map, &TorqueMap::LOAD);
+        (i0, i1, wi, j0, j1, wj)
+    }
+
+    fn blend(&self, rpm: f64, map: f64, f: impl Fn(usize, usize) -> f64) -> f64 {
+        let (i0, i1, wi, j0, j1, wj) = TorqueMap::at(rpm, map);
+        let a = f(i0, j0) * (1.0 - wj) + f(i0, j1) * wj;
+        let b = f(i1, j0) * (1.0 - wj) + f(i1, j1) * wj;
+        a * (1.0 - wi) + b * wi
+    }
+
+    /// Best-torque spark at `rpm` and `load` (a share of a cylinder of standard air), degrees
+    /// BTDC.
+    pub fn mbt(&self, rpm: f64, map: f64) -> f64 {
+        let nm = TorqueMap::LOAD.len();
+        self.blend(rpm, map, |i, j| self.mbt[i * nm + j])
+    }
+
+    /// Gross torque per gram of air at `rpm`, `load` and a firing at `adv` degrees BTDC, N·m/g:
+    /// the sweep's own value, linear between its degrees and held at its ends.
+    pub fn torque_per_gram(&self, rpm: f64, map: f64, adv: f64) -> f64 {
+        let (nm, ns) = (TorqueMap::LOAD.len(), TorqueMap::SPARK_N);
+        let x = ((adv - TorqueMap::SPARK_0).max(0.0)).min((ns - 1) as f64);
+        let (s0, w) = (x.floor() as usize, x - x.floor());
+        let s1 = (s0 + 1).min(ns - 1);
+        self.blend(rpm, map, |i, j| {
+            let base = (i * nm + j) * ns;
+            self.tpg[base + s0] * (1.0 - w) + self.tpg[base + s1] * w
+        })
+    }
+}
+
 /// Spark of best gross IMEP over the sweep 0..=60° in 0.5° steps (first maximum wins), and that
 /// event. Returns spark 0 with a default output when nothing burns (as the prototype printed).
 pub fn mbt(pre: &EnginePre, inp: &CycleIn) -> (f64, CycleOut) {

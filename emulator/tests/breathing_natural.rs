@@ -14,10 +14,7 @@
 //! - **Warm idle.** Ford's service check (1994 Mustang workshop manual, section 03-00) takes a
 //!   normal engine's idle vacuum as 15 to 22 inHg depending on the engine and altitude; MOTOR
 //!   magazine and the ASE guide give 17 to 21 inHg at sea level. At 101.3 kPa that is 26.8 to
-//!   50.5 kPa absolute (30 to 44 for the narrower band). **Known gap** ([`IDLE_DEEP_GAP_INHG`]):
-//!   the plant idles 21 to 22.7 inHg deep, at and up to 0.7 inHg past the deep end of Ford's
-//!   band, because its volumetric efficiency does not fall at idle speed as a real engine's does
-//!   (na-breathing.md, open item 1).
+//!   50.5 kPa absolute (30 to 44 for the narrower band).
 mod common;
 
 use eec_emu::defs::{Doc, IntakeDef, PlantDef};
@@ -27,12 +24,6 @@ use eec_emu::session::{Command, PlantKind, RoutineSource, Session, Value};
 
 const P_AMB: f64 = 101.3e3;
 const INHG: f64 = 3386.39;
-/// PLACEHOLDER allowance past the deep end of Ford's 15 to 22 inHg, not a real-engine figure: the
-/// plant's idle vacuum reads up to 0.7 inHg deeper than that band (RUTH 22.7, A9L 22.1; the others
-/// 21.0 to 21.9). Cause, traced: one volumetric efficiency for every speed, so the cylinders fill
-/// too well at idle (na-breathing.md, open item 1). It goes to 0 when the efficiency follows
-/// engine speed.
-const IDLE_DEEP_GAP_INHG: f64 = 1.0;
 
 /// The naturally aspirated engine files, each with the speed of its peak power (`[ratings]`).
 const ENGINES: [&str; 5] = ["ford-302-ho-1989", "ford-cologne-4.0-ohv-1993", "ford-duratec-2.5-24v-v6", "ford-modular-4.6-sohc-2v", "ford-cosworth-boa-2.9-24v"];
@@ -133,11 +124,12 @@ fn wide_open_manifold_pressure_is_near_ambient() {
                 assert!(P_AMB - p[1] < 5e3, "{id} at {rpm} rpm: manifold {:.1} kPa", p[1] / 1e3);
             }
             // The cylinders take what the throttle passes, and the charge is the file's
-            // efficiency of a cylinder of manifold air, less the back-pressure's share.
+            // efficiency at this speed of a cylinder of manifold air, less the back-pressure's share.
             assert!((f.throttle - f.cylinders).abs() < 1e-3 * f.cylinders, "{id} {rpm}: steady");
             let full = parts.vd * rpm / 120.0 * p[1] / (287.0 * c.t_amb);
             let ve = f.cylinders / full;
-            assert!(ve <= parts.ve0 && ve > 0.95 * parts.ve0, "{id} {rpm}: VE {ve:.3} of {}", parts.ve0);
+            let file_ve = parts.ve(rpm);
+            assert!(ve <= file_ve && ve > 0.95 * file_ve, "{id} {rpm}: VE {ve:.3} of {file_ve}");
             rpm += 500.0;
         }
         eprintln!("{id}: WOT manifold kPa by rpm (peak power at {rated:.0}):{row}");
@@ -195,7 +187,7 @@ fn strategies_idle_at_a_real_vacuum_and_breathe_at_wide_open() {
         let vacuum = (P_AMB - map * 1e3) / INHG;
         eprintln!("{rel}: warm idle {rpm:.0} rpm, manifold {map:.1} kPa ({vacuum:.1} inHg vacuum), air {air:.1} kg/h");
         assert!((500.0..1100.0).contains(&rpm), "{rel}: idles at {rpm:.0} rpm");
-        assert!((15.0..=22.0 + IDLE_DEEP_GAP_INHG).contains(&vacuum), "{rel}: idle vacuum {vacuum:.1} inHg ({map:.1} kPa)");
+        assert!((15.0..=22.0).contains(&vacuum), "{rel}: idle vacuum {vacuum:.1} inHg ({map:.1} kPa)");
         // The floor physics gives: the idle air cannot fill the cylinders better than the engine
         // file's reference efficiency, so the manifold cannot be lower than that air needs.
         let e = s.engine().expect("the engine plant");
@@ -211,6 +203,68 @@ fn strategies_idle_at_a_real_vacuum_and_breathe_at_wide_open() {
             let map = st("map_kpa");
             eprintln!("{rel}: wide open at {speed:.0} rpm: manifold {map:.1} kPa, air {:.0} kg/h", st("airflow_kgh"));
             assert!(map < 101.3 && 101.3 - map < within, "{rel}: wide open at {speed:.0} rpm the manifold is at {map:.1} kPa");
+        }
+    }
+}
+
+/// An efficiency curve written as a share of standard air (A9L's wide-open load Peak_load fn9C90;
+/// the Duratec's fit to its published torque) is converted on the file's own intake: at full
+/// throttle in standard air (101.325 kPa, 288.15 K) the intake's cylinders take that share of a
+/// cylinder of standard air at each of the module's points, within 0.5 %, and the converted
+/// efficiency is above the share by the intake's own drop (counted once).
+#[test]
+fn a_standard_air_curve_is_the_modules_own_air_on_the_intake() {
+    for (id, points) in [
+        ("ford-302-ho-1989", vec![(1000.0, 0.675), (2000.0, 0.725), (3500.0, 0.855), (5000.0, 0.79)]),
+        ("ford-duratec-2.5-24v-v6", vec![(1000.0, 0.69), (1500.0, 0.896), (4250.0, 0.954), (5200.0, 0.940), (6250.0, 0.907)]),
+    ] {
+        let (parts, _, _) = intake(id);
+        for (rpm, share) in points {
+            let c = Conditions { p_amb: 101_325.0, t_amb: 288.15, t_cool: 288.15, throttle: 1.0, idle: 0.0, rpm };
+            let f = parts.flows(&c, &settle(&parts, &c));
+            let want = share * 101_325.0 / (287.0 * 288.15) * parts.vd * rpm / 120.0;
+            assert!((f.cylinders / want - 1.0).abs() < 0.005, "{id} {rpm}: {:.5} kg/s against the module's {want:.5}", f.cylinders);
+            assert!(parts.ve(rpm) > share, "{id} {rpm}: converted {:.3} against the share {share}", parts.ve(rpm));
+        }
+    }
+}
+
+/// The manifold's air is swept out by the flow: on a dyno hold at full throttle, 3 s after a hot
+/// start (`engine-temp 88`), A9L's 5.0 draws air near ambient (20 degC) though its coolant, and
+/// the ACT sensor's lagging reading, are still hot.
+#[test]
+fn wide_open_air_is_swept_out_of_a_hot_manifold() {
+    use eec_emu::session::{EngineSettings, RunLength};
+    let Some(rom) = common::a9l_image() else { return };
+    let mut s = common::session();
+    s.execute(Command::Load { path: "A9L.bin".into(), image: rom, layout: None }).unwrap();
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    s.execute(Command::Routine { source: RoutineSource::Text("ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 5\n".into()), max_seconds: Some(60.0) }).unwrap();
+    s.execute(Command::Engine(EngineSettings { hold: Some(true), rpm: Some(3500.0), throttle: Some(100.0), ..Default::default() })).unwrap();
+    s.execute(Command::Run(RunLength::Seconds(3.0))).unwrap();
+    let st = &s.engine().unwrap().state;
+    assert!(st.intake_c < 32.0 && st.act_c > 60.0 && st.ect_c > 80.0, "manifold air {:.1}, ACT {:.1}, coolant {:.1} degC", st.intake_c, st.act_c, st.ect_c);
+}
+
+/// Regression guard, not evidence: the Duratec's efficiency curve is fitted (from 1500 rpm) to its
+/// published torque through the plant's own model (the engine file's src), so on a dyno hold at
+/// full throttle, warm, at 25 degC, RUTH makes it back: within 2 % of 209 N m at 1500 and 5200
+/// rpm, 220 at 4250 and 191 at 6250, and inside 5 % of 220 between 1500 and 5200 rpm.
+#[test]
+fn the_duratec_makes_its_published_torque_on_ruth() {
+    use eec_emu::session::{EngineSettings, RunLength};
+    let Some(rom) = common::required("ATAFF/roms/RUTH.bin") else { return };
+    let mut s = common::session();
+    s.execute(Command::Load { path: "RUTH.bin".into(), image: rom, layout: None }).unwrap();
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    s.execute(Command::Routine { source: RoutineSource::Text("ambient 25\nwarmup 1\nengine-temp 88\nstart\nwait 30\n".into()), max_seconds: Some(60.0) }).unwrap();
+    for (rpm, want) in [(1500.0, Some(209.0)), (2000.0, None), (3000.0, None), (4250.0, Some(220.0)), (5200.0, Some(209.0)), (6250.0, Some(191.0))] {
+        s.execute(Command::Engine(EngineSettings { hold: Some(true), rpm: Some(rpm), throttle: Some(100.0), ..Default::default() })).unwrap();
+        s.execute(Command::Run(RunLength::Seconds(3.0))).unwrap();
+        let t = s.engine().unwrap().state.torque_nm;
+        match want {
+            Some(w) => assert!((t / w - 1.0).abs() < 0.02, "{rpm} rpm: {t:.1} N m against {w}"),
+            None => assert!(t >= 0.95 * 220.0 && t <= 220.0 * 1.02, "{rpm} rpm: {t:.1} N m, outside 5 % of 220"),
         }
     }
 }

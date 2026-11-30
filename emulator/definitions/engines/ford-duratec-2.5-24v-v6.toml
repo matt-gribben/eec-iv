@@ -53,6 +53,21 @@ runner_travel          = { v = 0.5, unit = "s", label = "INFERENCE", src = "PLAC
 runner_feedback_rest   = { v = 3.3, unit = "V", label = "INFERENCE", src = "PLACEHOLDER level, FACT window: with its runner output off RUTH wants the position line at 1.60 V or more (1:2374-1:2376, 8:EFEF); the middle of that window (research/05-hardware-io/ataff-definition/r9-inputs.md section 1). That the actuator reports its position on a line is from the ROM reading one" }
 runner_feedback_moved  = { v = 0.8, unit = "V", label = "INFERENCE", src = "PLACEHOLDER level, FACT window: with its runner output on RUTH wants the line at 1.59 V or less (1:2378-1:237A); the middle of that window" }
 
+volumetric_efficiency_reference = { v = "standard-air", label = "INFERENCE", src = "RUTH's load is air per intake as a share of a cylinder of standard air (1:3004 = 4803 counts of 2^-22 lb = 519.4 mg, a 0.4238 L cylinder at 1.2255 kg/m3, FACT by calc); the curve below is written that way and the plant converts it on this intake" }
+
+# Efficiency against engine speed (na-breathing.md section 8 item 1), as a share of a cylinder
+# of standard air; the plant converts it on this intake. From 1500 rpm a fit to the published
+# torque (see src); at 1000 rpm and below RUTH's own idle-range figure. Over the scalar above,
+# which stays for files that read only it.
+[induction.volumetric_efficiency_curve]
+origin = "part"
+label  = "INFERENCE"
+src    = "From 1500 rpm: the full-throttle air the plant needs, through its own torque model (the closed-cycle torque map, this file's friction, RUTH's own spark and mixture at wide-open throttle), to make the published torque: 220 N m at 4250 rpm (S-WM97-25SPEC, FACT) and 125 kW at 6250 rpm = 191 N m (FACT), and at least 95 % of 220, 209 N m, at 1500 and 5200 rpm from 'the Duratec's torque varied by no more than five per cent from 1500rpm right up to 5200rpm' (Ford's V6 programme head, 1994, as reported by the Prestige and Performance Car AJ-V6 guide; secondary). Fitted 2026-11-29 on a dyno hold at 100 % throttle, warm, 25 degC ambient (the usual rating temperature; which standard Ford's figure is to is UNKNOWN, and the plant's 101.3 kPa is about 2 % denser than ISO 1585's 99 kPa dry air): 0.896, 0.954, 0.940, 0.907 at 1500, 4250, 5200, 6250. Between them the plant then gives 213 N m at 2000, 218 at 3000 and 219 at 3500 rpm, inside the 5 % band and above 'ninety per cent of peak at just 2000rpm' (GoAuto, Cougar review 2001), which were not fitted. The 4250 figure matches the ratings method of na-breathing-sources.md section 3 (0.955). INFERENCE: a fit to published torque through the plant's own model, not a measured airflow; a torque test against these figures is a regression guard. At 1000 rpm: RUTH's reference air S-ROM 1:2ACC (0.69; its live use is the idle-air code's load normaliser, 8:6DA3-8:6DBF), kept for the idle range the fit does not reach. RUTH's other wide-open air figures are its backup models and are not used: 1:2ACC above idle and its runners-open throttle-air table 1:41CA read 0.83-0.88 at 4000-5500 rpm, its runners-closed table 1:249A 0.85-0.92 (research/05-hardware-io/ataff-definition/r15-imrc-air.md)"
+x_unit = "rpm"
+y_unit = "1"
+x      = [1000, 1500, 4250, 5200, 6250]
+y      = [0.690, 0.896, 0.954, 0.940, 0.907]
+
 [ratings]
 standard        = { v = "ISO, flywheel", label = "INFERENCE", src = "S-WM97-25SPEC 'Engine power output (ISO)', 'Torque (ISO)'; 'flywheel' is the inferred part" }
 peak_power      = { v = 125, unit = "kW", rpm = 6250, label = "FACT", src = "S-WM97-25SPEC 'Engine power output (ISO) (kW) 125' at '6250'; S-WM97-25DESC 'develops 125 kW at 6250 rev/min'; S-UKC '125 kW / 170 PS @ 6250 rpm'" }
@@ -69,7 +84,7 @@ octane_required = { v = 95, unit = "RON", label = "INFERENCE", src = "S-WM97-ZSP
 
 [friction]
 model   = { v = "chen-flynn", label = "INFERENCE", src = "the plant's friction model, as the other engine files" }
-a       = { v = 0.45, unit = "bar", label = "INFERENCE", src = "prototype value: docs/plans/evidence/engine-physics/proto.rs:452 gives the Duratec cf (0.45, 0.006, 0.05, 0.0010), as ford-cosworth-boa-2.9-24v.toml takes its 0.50 from proto.rs:451; not fitted to an idle balance. The calibrated Duratec rows (tests/cycle_calibrated.rs:176-177) ran the 5.0's fitted 0.810 instead" }
+a       = { v = 0.66, unit = "bar", label = "INFERENCE", src = "warm idle balance in the plant's own terms, as the 5.0's (run 2026-11-29: RUTH, 200 s warm idle on the plant with the closed-cycle torque map): RUTH's base idle-air request with no learned correction is 2 x 0x109E = 1658 counts (0x109E settled at 829; 0x0272 = 2 x 0x109E + 0x026E + the learned 0x1300, trace-1 D7), 11.0 kg/h in 1/4096 lb/min (units INFERENCE, as GUFB and VET1; checked: the plant idled on 9.7 kg/h at a request of 1488 counts = 9.9 kg/h). To idle on it at 739 rpm and RUTH's 5 deg idle spark, the gross torque 32.9 N m less pumping 14.2 and the b, c, d terms 5.3 leaves 13.4 N m, a = 0.66 bar (friction and accessories). Was 0.45, the prototype value (proto.rs:452), not fitted" }
 b       = { v = 0.006, label = "INFERENCE", src = "S-XENG example value; proto.rs:452" }
 c       = { v = 0.05, unit = "bar*s/m", label = "INFERENCE", src = "S-XENG example value; proto.rs:452" }
 d       = { v = 0.001, unit = "bar*s2/m2", label = "INFERENCE", src = "prototype value (proto.rs:452); S-XENG gives 8.5e-4" }
@@ -81,6 +96,20 @@ wiebe_a        = { v = 5.0, label = "INFERENCE", src = "textbook default (as the
 wiebe_m        = { v = 2.0, label = "INFERENCE", src = "textbook default (as the other engine files)" }
 heat_mult      = { v = 0.6, label = "INFERENCE", src = "prototype value from the 5.0 (as the other engine files); not fitted to this engine" }
 knock_tau_mult = { v = 1.0, label = "INFERENCE", src = "global 1.85 applies; per-engine 1.0 until a knock point is measured" }
+
+[oil]
+# How the rubbing friction rises in a cold engine (emulator/docs/plans/evidence/cold-start/friction-sources.md):
+# the [friction] coefficients hold at reference_temp; below it the plant scales them by
+# (nu(T) / nu(T_ref))^n on the oil's Walther viscosity, and for the first minute after the engine
+# begins to turn by the start factor. The same figures in every engine file: no engine's own is known.
+grade              = { v = "SAE 10W-30", label = "INFERENCE", src = "PLACEHOLDER: the oil this engine was filled with is not sourced; 10W-30 is the grade the viscosity exponent was measured on (S-DAR), and a 1990s multigrade" }
+walther_w1         = { v = 19.0638, label = "FACT", src = "S-MOR Table 3.11 p. 162, SAE 10W-30 (nu = exp(exp(W1 + W2 ln T)) - 0.6, T in K, nu in mm2/s, MOR Eq. 3.73): 10.3 mm2/s at 100 degC" }
+walther_w2         = { v = -3.0724, label = "FACT", src = "S-MOR Table 3.11 p. 162, SAE 10W-30" }
+viscosity_exponent = { v = 0.19, label = "FACT", src = "S-DAR p. 63, Fig. 6.6: n = 0.19 for 10W-30 on a Ford 2 L DOHC petrol engine, fired warm-ups from -10 and +20 degC at 1000-2800 rpm (0.16 with 20W-50); INFERENCE that it holds for this engine and at a 600-800 rpm idle, which no source measured" }
+reference_temp     = { v = 88, unit = "degC", label = "INFERENCE", src = "the temperature this file's [friction] a was fitted at: a warm idle run from engine-temp 88 (S-DAR and S-MOR reference their friction to 90 degC oil; 88 against 90 is 1 % of friction)" }
+start_gain         = { v = 0.55, label = "INFERENCE", src = "S-MOR Eq. 3.21-3.22 after S-BUR Fig. 8.4: start factor 1 + 0.55 exp(-T_start / 35) fading over 50 s; fitted mostly on Ford diesels, with two Ford petrol engines at 1000 rpm pooled. Petrol check: S-DAR's 2 L read 2.46 x the warm friction about 5 s after a 20 degC start, against 2.04 from this form" }
+start_temp_scale   = { v = 35, unit = "degC", label = "INFERENCE", src = "as start_gain" }
+start_decay        = { v = 50, unit = "s", label = "INFERENCE", src = "as start_gain" }
 
 [thermal]
 # What the coolant sensor has to warm, one lump as the plant's coolant model is: the coolant on the
@@ -142,6 +171,9 @@ x = [-15, 1, 16, 31, 49, 69, 86, 90]
 y = [0.36, 0.22, 0.13, 0.067, 0.052, 0.035, 0.019, 0.0]
 
 [sources]
+S-DAR          = "N. J. Darnton, Fuel consumption and pollutant emissions of spark ignition engines during cold-started drive cycles, PhD thesis, Univ. of Nottingham, 1997: https://repository.nottingham.ac.uk/server/api/core/bitstreams/d3679b27-dffb-4a58-813a-f13123580fed/content"
+S-MOR          = "T. J. Morgan, The modelling of internal combustion engine thermal systems and behaviour, PhD thesis, Univ. of Nottingham, 2003: https://repository.nottingham.ac.uk/server/api/core/bitstreams/e84e6a01-0a2d-4692-b4fb-001a1aadbd6a/content"
+S-BUR          = "J. A. Burrows, An investigation into the cold start performance of automotive diesel engines, PhD thesis, Univ. of Nottingham, 1998: https://repository.nottingham.ac.uk/server/api/core/bitstreams/c8d341a0-6871-4733-89e9-ec632f3b1b80/content"
 S-HV11       = "A. Haury and J. Volkering, Modelisation of the engine coolant warming-up behavior, master's thesis 2011:13, Chalmers University of Technology (fetched 2026-11-28): section 3.8 and figure 3.15, a production five-cylinder engine lumped as block, coolant and oil, 'Total heat capacity: 125kJ/K', block metal 77 %, coolant 13 %, oil 10 %, 'the main part of the heat capacity is due to cast iron parts, 62%': https://publications.lib.chalmers.se/records/fulltext/152895.pdf"
 S-ENGWT      = "D. Williams' engine weights table (pounds), as quoted at https://forums.hybridz.org/topic/32264-complete-engine-weights-table/page/3 (fetched 2026-11-28); a community compilation, each row with its own reference number"
 S-MEGA-EDIS = "http://www.megamanual.com/ms2/EDIS.htm (megamanual.com, EDIS Ignition Control with MegaSquirt-II: the missing tooth six teeth, 60 degrees, before the sensor at TDC for EDIS-6; fetched 2026-11-28)"

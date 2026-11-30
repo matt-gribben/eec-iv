@@ -166,6 +166,53 @@ pub fn solve<const N: usize>(mut a: [[f64; N]; N], mut b: [f64; N]) -> [f64; N] 
     x
 }
 
+/// Volumetric efficiency against engine speed (`[induction.volumetric_efficiency_curve]`): up
+/// to [`VeCurve::MAX`] points, rpm ascending, linear between them and held past the ends.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct VeCurve {
+    n: usize,
+    rpm: [f64; VeCurve::MAX],
+    ve: [f64; VeCurve::MAX],
+}
+
+impl VeCurve {
+    pub const MAX: usize = 16;
+
+    /// The curve through `points` (rpm, VE); `None` with fewer than 2 or more than [`VeCurve::MAX`]
+    /// points, or rpm not strictly ascending.
+    pub fn new(points: &[(f64, f64)]) -> Option<VeCurve> {
+        if points.len() < 2 || points.len() > VeCurve::MAX || !points.windows(2).all(|w| w[1].0 > w[0].0) {
+            return None;
+        }
+        let mut c = VeCurve { n: points.len(), rpm: [0.0; VeCurve::MAX], ve: [0.0; VeCurve::MAX] };
+        for (i, &(r, v)) in points.iter().enumerate() {
+            c.rpm[i] = r;
+            c.ve[i] = v;
+        }
+        Some(c)
+    }
+
+    /// The points, (rpm, efficiency).
+    pub fn points(&self) -> impl Iterator<Item = (f64, f64)> + '_ {
+        (0..self.n).map(|i| (self.rpm[i], self.ve[i]))
+    }
+
+    /// The efficiency at `rpm`.
+    pub fn at(&self, rpm: f64) -> f64 {
+        let (x, y) = (&self.rpm[..self.n], &self.ve[..self.n]);
+        if rpm <= x[0] {
+            return y[0];
+        }
+        for i in 1..self.n {
+            if rpm <= x[i] {
+                let k = (rpm - x[i - 1]) / (x[i] - x[i - 1]);
+                return y[i - 1] + k * (y[i] - y[i - 1]);
+            }
+        }
+        y[self.n - 1]
+    }
+}
+
 /// The intake with no compressor: air filter, the filter-box volume (where the MAF sits), the
 /// throttle and idle valve, the manifold volume, the cylinders and an exhaust restriction. A
 /// naturally aspirated engine's breathing (`[induction]`), and the charged engines' with the
@@ -187,6 +234,9 @@ pub struct Passthrough {
     /// Swept volume m³, reference volumetric efficiency, compression ratio.
     pub vd: f64,
     pub ve0: f64,
+    /// The efficiency against engine speed, where the engine file gives it; `ve0` at every
+    /// speed without.
+    pub ve_curve: Option<VeCurve>,
     pub rc: f64,
     /// Exhaust back-pressure above ambient at `m_exh_ref` kg/s (quadratic in flow), Pa.
     pub dp_exh_ref: f64,
@@ -220,6 +270,47 @@ pub struct PassFlows {
 }
 
 impl Passthrough {
+    /// The volumetric efficiency at `rpm`: the curve's, else `ve0`.
+    pub fn ve(&self, rpm: f64) -> f64 {
+        self.ve_curve.map_or(self.ve0, |c| c.at(rpm))
+    }
+
+    /// The steady pressures (filter box, manifold) at `c`, Pa: 2 s of 1 ms steps from ambient.
+    pub fn steady(&self, c: &Conditions) -> [f64; 2] {
+        let mut p = [c.p_amb, c.p_amb];
+        for _ in 0..2000 {
+            p = self.step(c, p, 1e-3);
+        }
+        p
+    }
+
+    /// The curve on this intake's own reference (manifold air, the pressure-ratio term) whose
+    /// wide-open air, breathing standard air (101.325 kPa, 288.15 K), is at each point `share`
+    /// of a cylinder of that air (1.225 kg/m3): the form a module's wide-open load takes (A9L's
+    /// Peak_load, RUTH's reference air). Solved point by point on this intake (its filter,
+    /// throttle and exhaust), so the intake's drop is counted once.
+    pub fn from_standard_air(&self, share: &VeCurve) -> Option<VeCurve> {
+        const P_STD: f64 = 101_325.0;
+        const T_STD: f64 = 288.15;
+        let points: Vec<(f64, f64)> = share
+            .points()
+            .map(|(rpm, y)| {
+                let target = y * P_STD / (gas::R * T_STD) * self.vd * rpm / 120.0;
+                let c = Conditions { p_amb: P_STD, t_amb: T_STD, t_cool: T_STD, throttle: 1.0, idle: 0.0, rpm };
+                let mut ve = y;
+                for _ in 0..6 {
+                    let parts = Passthrough { ve0: ve, ve_curve: None, ..*self };
+                    let flow = parts.flows(&c, &parts.steady(&c)).cylinders;
+                    if flow > 0.0 {
+                        ve *= target / flow;
+                    }
+                }
+                (rpm, ve)
+            })
+            .collect();
+        VeCurve::new(&points)
+    }
+
     /// The throttle's effective area at `throttle` 0-1 (the plate opening as the legacy plant
     /// shapes it, `throttle^1.5`; INFERENCE), plus leakage and the idle valve.
     pub fn inlet_area(&self, c: &Conditions) -> f64 {
@@ -237,9 +328,9 @@ impl Passthrough {
         let throttle = orifice(self.inlet_area(c), p_af, c.t_amb, p_im, self.pi_li);
         // p_em from an estimate of the cylinder flow at the reference VE, then the flow with the
         // pressure-ratio term (as the prototype; no previous-step value).
-        let m_est = self.ve0 * self.vd * c.rpm / 120.0 * p_im / (gas::R * c.t_amb);
+        let m_est = self.ve(c.rpm) * self.vd * c.rpm / 120.0 * p_im / (gas::R * c.t_amb);
         let p_em = self.p_em(c, m_est);
-        let cylinders = if c.rpm > 0.0 { cylinder_flow(self.ve0, self.rc, self.vd, c.rpm, p_im, c.t_amb, p_em) } else { 0.0 };
+        let cylinders = if c.rpm > 0.0 { cylinder_flow(self.ve(c.rpm), self.rc, self.vd, c.rpm, p_im, c.t_amb, p_em) } else { 0.0 };
         PassFlows { filter, throttle, cylinders, p_em }
     }
 
@@ -384,9 +475,9 @@ impl Roots {
         let bypass = orifice(self.a_bypass * st.x_bp, p_b, t_bo, p_bi, i.pi_li);
         let core = restriction_incompressible(self.c_ic, p_b, t_bo, p_im, 1000.0);
         let t_im = t_bo - self.ic_eff * (t_bo - c.t_cool);
-        let m_est = i.ve0 * i.vd * c.rpm / 120.0 * p_im / (gas::R * t_im);
+        let m_est = i.ve(c.rpm) * i.vd * c.rpm / 120.0 * p_im / (gas::R * t_im);
         let p_em = i.p_em(c, m_est);
-        let cylinders = if c.rpm > 0.0 { cylinder_flow(i.ve0, i.rc, i.vd, c.rpm, p_im, t_im, p_em) } else { 0.0 };
+        let cylinders = if c.rpm > 0.0 { cylinder_flow(i.ve(c.rpm), i.rc, i.vd, c.rpm, p_im, t_im, p_em) } else { 0.0 };
         // The blower heats everything its rotors carry: the net flow and the leakage it
         // re-compresses, i.e. the geometric flow (model.md 5.10: m_b + m_leak).
         let power = geometric.max(0.0) * gas::CP * (t_b - st.t_bi);
@@ -645,7 +736,7 @@ impl Turbo {
         let core = restriction_incompressible(self.c_ic, p_c, t_c, p_ic, 1000.0);
         let t_ic = t_c - self.ic_eff * (t_c - c.t_cool);
         let throttle = orifice(i.inlet_area(c), p_ic, t_ic, p_im, i.pi_li);
-        let cylinders = if c.rpm > 0.0 { cylinder_flow(i.ve0, i.rc, i.vd, c.rpm, p_im, t_ic, p_em) } else { 0.0 };
+        let cylinders = if c.rpm > 0.0 { cylinder_flow(i.ve(c.rpm), i.rc, i.vd, c.rpm, p_im, t_ic, p_em) } else { 0.0 };
         let t_fired = self.t_em_idle + (self.t_em_full - self.t_em_idle) * (1.0 - (-cylinders.max(0.0) / self.m_t_ref).exp());
         let heat = if self.tau_heat.is_some() { st.heat.clamp(0.0, 1.0) } else { 1.0 };
         let t_motored = self.t_em_motored.unwrap_or(t_ic).min(t_fired);
@@ -753,6 +844,20 @@ impl Turbo {
 
 #[cfg(test)]
 mod tests {
+    /// The efficiency curve: linear between its points, held past its ends; refused unless it
+    /// has 2 to 16 points with rpm ascending.
+    #[test]
+    fn ve_curve_interpolates_and_holds_its_ends() {
+        let c = VeCurve::new(&[(1000.0, 0.7), (3000.0, 0.9), (5000.0, 0.8)]).unwrap();
+        for (rpm, want) in [(500.0, 0.7), (1000.0, 0.7), (2000.0, 0.8), (4000.0, 0.85), (9000.0, 0.8)] {
+            assert!((c.at(rpm) - want).abs() < 1e-12, "{rpm}: {}", c.at(rpm));
+        }
+        assert!(VeCurve::new(&[(1000.0, 0.7)]).is_none());
+        assert!(VeCurve::new(&[(2000.0, 0.7), (1000.0, 0.8)]).is_none());
+        let p = Passthrough { ve_curve: Some(c), ..sample() };
+        assert_eq!((p.ve(3000.0), Passthrough { ve_curve: None, ..sample() }.ve(3000.0)), (0.9, 0.85));
+    }
+
     use super::*;
 
     fn sample() -> Passthrough {
@@ -765,6 +870,7 @@ mod tests {
             a_idle: 2.0e-4,
             vd: 4.94e-3,
             ve0: 0.85,
+            ve_curve: None,
             rc: 9.0,
             dp_exh_ref: 15e3,
             m_exh_ref: 0.25,

@@ -330,6 +330,9 @@ pub struct EngineConfig {
     /// file gives none, and the plant breathes through the PLACEHOLDER divider on `ve` and
     /// `manifold_l` below.
     pub intake: Option<crate::induction::Passthrough>,
+    /// The intake duct's cross-section where the ACT sensor sits, m2: the throttle bore's area
+    /// (INFERENCE, a duct of the throttle's size); `None` without an `[induction]`.
+    pub act_duct_m2: Option<f64>,
     /// PLACEHOLDER (the legacy divider only): volumetric efficiency at full manifold pressure.
     pub ve: f64,
     /// PLACEHOLDER (the legacy divider only): intake manifold volume, litres.
@@ -384,11 +387,21 @@ pub struct EngineConfig {
     /// Combustion torque per gram of air per engine cycle at best spark and λ 0.9, N·m.
     /// INFERENCE: fuel energy (43 MJ/kg at 14.7:1) at 38 % indicated efficiency over 4π rad.
     pub torque_per_gram: f64,
+    /// The engine's torque per gram against speed, load and spark, from the closed-cycle model
+    /// ([`crate::cycle::TorqueMap`]); `None`: the stand-ins, `torque_per_gram` at the
+    /// [`mbt_deg`] line.
+    pub torque_map: Option<std::sync::Arc<crate::cycle::TorqueMap>>,
+    /// Why there is no torque map, where there is none (the stand-ins are in use).
+    pub torque_stand_in: Option<String>,
     /// The engine's rubbing friction from its file's Chen-Flynn coefficients (`[friction] a, b,
     /// c, d` with `geometry.stroke` and `geometry.compression`); `None` where the file leaves
     /// any of them UNKNOWN, and the plant then runs on `fmep_bar`. Pumping adds (1 − MAP/baro)
     /// bar either way.
     pub friction: Option<crate::defs::PlantFriction>,
+    /// How the rubbing friction rises as the oil cools (the file's `[oil]`), applied to the
+    /// engine's own Chen-Flynn friction only (not to the stand-in line, which holds pumping and
+    /// the accessories); `None`: no temperature term.
+    pub oil: Option<crate::defs::OilFriction>,
     /// The engine's switched intake runners (`[induction] runner_*`); `None`: fixed runners.
     pub runner: Option<crate::defs::RunnerDef>,
     /// PLACEHOLDER (an engine with no Chen-Flynn data only): friction mean effective pressure
@@ -570,6 +583,7 @@ impl EngineConfig {
             starter: k.starter,
             cid_rise_deg: k.cid_rise_deg.unwrap_or(CID_RISE_ATDC),
             intake: k.intake.as_ref().map(|d| ChargedParts::intake(d, k.displacement_l)),
+            act_duct_m2: k.intake.as_ref().map(|d| std::f64::consts::PI / 4.0 * d.throttle_bore_m * d.throttle_bore_m),
             ve: 0.8,
             manifold_l: 4.0,
             maf_kgh_per_unit: p.maf.y_scale,
@@ -590,8 +604,11 @@ impl EngineConfig {
             air_injection: 0.35,
             ego_warmup_s: 15.0,
             fuel_film: k.fuel_film.clone(),
-            torque_per_gram: 88.0,
+            torque_per_gram: TORQUE_PER_GRAM_STAND_IN,
+            torque_map: k.torque_model.as_ref().ok().cloned(),
+            torque_stand_in: k.torque_model.as_ref().err().cloned(),
             friction: k.friction,
+            oil: k.oil,
             runner: k.runner.clone(),
             fmep_bar: (0.97, 0.15),
             inertia: k.inertia_kgm2.unwrap_or(INERTIA_STAND_IN_KGM2),
@@ -780,7 +797,12 @@ impl Default for EngineControls {
 pub struct EngineState {
     pub rpm: f64,
     pub ect_c: f64,
+    /// What the ACT sensor reads, °C: the intake's air ([`EngineState::intake_c`]) through the
+    /// sensor's lag.
     pub act_c: f64,
+    /// The air in the intake manifold, the air the cylinders draw, °C: ambient warmed by heat
+    /// soak ([`soaked_air_c`]), replaced as fast as the flow sweeps the manifold out.
+    pub intake_c: f64,
     /// Manifold pressure / barometric pressure.
     pub map_ratio: f64,
     /// Air through the MAF meter, kg/h. Leads the cylinders' air while the manifold fills or
@@ -796,6 +818,11 @@ pub struct EngineState {
     /// (Crank to Run by `auto_start`), and by [`EngineSim::key_off`]; other changes keep it, so a
     /// direct Off to Run gets no starter help.
     pub mode_s: f64,
+    /// Seconds since the crank last began to turn (0 while it stands), and the lump temperature
+    /// it began to turn at, degC: what the oil's start factor fades over
+    /// ([`crate::defs::OilFriction::start_factor`]).
+    pub turning_s: f64,
+    pub turning_start_c: f64,
     /// Thermostat opening, 0-1.
     pub thermostat: f64,
     /// Air/fuel ratio relative to stoichiometric in each bank's cylinders (on the V8,
@@ -855,7 +882,7 @@ fn breathe_natural(cfg: &EngineConfig, throttle: f64, valve: f64, s: &mut Engine
     // pump the manifold's volume (about 0.2 s at idle, 0.03 s at 5000 RPM). The cylinders get
     // air at manifold pressure; the MAF meter also sees the air that fills the manifold.
     let area = 0.01 + 0.10 * valve + 2.0 * throttle.clamp(0.0, 1.0).powf(1.5);
-    let rho = cfg.baro_kpa * 1000.0 / (287.05 * (s.act_c + 273.15));
+    let rho = cfg.baro_kpa * 1000.0 / (287.05 * (s.intake_c + 273.15));
     let map_was = s.map_ratio;
     if running {
         let target = area / (area + 1.6e-4 * s.rpm);
@@ -915,6 +942,23 @@ fn breathe_roots(cfg: &EngineConfig, throttle: f64, valve: f64, parts: &crate::i
         charge_c: f.t_im - 273.15,
         drive_torque_nm: if w_e > 1.0 { f.power / (belt * w_e) } else { 0.0 },
     }
+}
+
+/// The ACT sensor's time constant, s, with `air_kg_s` through the intake at `air_c` and
+/// `baro_kpa`: a Bosch NTC air-temperature probe's τ63 is about 20 s at 6 m/s (Race Technology's
+/// sensor page, "Ca. 20s" at 20 degC, 1000 mbar, 6 m/s); a probe in cross-flow takes its heat
+/// as about the square root of the air speed (forced convection over a cylinder), so τ scales
+/// as √(6 m/s / v), v the air speed through a duct of `duct_m2`. Held to 5..60 s (60 s still or
+/// without a duct). INFERENCE: not Ford's ACT sensor, whose own figure is UNKNOWN; the duct is
+/// the throttle bore's size.
+fn act_tau_s(air_kg_s: f64, air_c: f64, baro_kpa: f64, duct_m2: Option<f64>) -> f64 {
+    let Some(a) = duct_m2.filter(|a| *a > 0.0) else { return 60.0 };
+    let rho = baro_kpa * 1e3 / (287.05 * (air_c + 273.15));
+    let v = air_kg_s / (rho * a);
+    if v <= 0.0 {
+        return 60.0;
+    }
+    (20.0 * (6.0 / v).sqrt()).clamp(5.0, 60.0)
 }
 
 /// The air the intake draws, °C: ambient plus heat soak from the coolant's heat, less with more
@@ -1055,7 +1099,7 @@ impl ChargedParts {
     /// The intake an `[induction]` describes on an engine of `displacement_l` litres: no
     /// compressor ([`ChargedParts::Pass`]).
     pub fn intake(d: &crate::defs::IntakeDef, displacement_l: f64) -> crate::induction::Passthrough {
-        crate::induction::Passthrough {
+        let parts = crate::induction::Passthrough {
             v_af: d.filter_box_volume_m3,
             v_im: d.manifold_volume_m3,
             c_af: d.filter_coefficient,
@@ -1064,10 +1108,16 @@ impl ChargedParts {
             a_idle: d.idle_valve_area_m2,
             vd: displacement_l * 1e-3,
             ve0: d.volumetric_efficiency,
+            ve_curve: d.volumetric_efficiency_curve,
             rc: d.compression,
             dp_exh_ref: d.exhaust_backpressure_pa,
             m_exh_ref: d.exhaust_reference_flow_kg_s,
             pi_li: 0.99,
+        };
+        // A curve written as a share of standard air: converted on this intake (its own drop).
+        match (d.volumetric_efficiency_reference, d.volumetric_efficiency_curve) {
+            (crate::defs::VeReference::StandardAir, Some(c)) => crate::induction::Passthrough { ve_curve: parts.from_standard_air(&c).or(Some(c)), ..parts },
+            _ => parts,
         }
     }
 
@@ -1082,6 +1132,7 @@ impl ChargedParts {
             a_idle: d.idle_valve_area_m2,
             vd: displacement_l * 1e-3,
             ve0: d.volumetric_efficiency,
+            ve_curve: None,
             rc: d.compression,
             dp_exh_ref: d.exhaust_backpressure_pa,
             m_exh_ref: d.exhaust_reference_flow_kg_s,
@@ -1120,6 +1171,7 @@ impl ChargedParts {
             a_idle: d.idle_valve_area_m2,
             vd: displacement_l * 1e-3,
             ve0: d.volumetric_efficiency,
+            ve_curve: None,
             rc: d.compression,
             // The turbine and exhaust system set the exhaust pressure; the pass-through's own
             // exhaust term is not used.
@@ -1436,6 +1488,12 @@ fn mixture_efficiency(lam: f64) -> f64 {
         0.0
     }
 }
+
+/// The torque per gram of air per engine cycle the plant takes for an engine whose file the
+/// closed-cycle model cannot read ([`crate::defs::PlantDef::torque_model`]), N·m/g: the value
+/// every engine ran on before (a PLACEHOLDER; the model gives 89-91 at full load for the 5.0 and
+/// 92-95 for the Duratec).
+pub const TORQUE_PER_GRAM_STAND_IN: f64 = 88.0;
 
 /// The heat capacity the plant warms for an engine whose file gives no `[thermal]`, J/K. It is
 /// not an engine's figure (PLACEHOLDER): every engine ran on it until the plant read the file's
@@ -1815,12 +1873,15 @@ impl EngineSim {
                 rpm: 0.0,
                 ect_c: ambient,
                 act_c: ambient,
+                intake_c: ambient,
                 map_ratio: 1.0,
                 airflow_kgh: 0.0,
                 cyl_air_kgh: 0.0,
                 vbat: cfg.vbat_rest,
                 mode: EngineMode::Off,
                 mode_s: 0.0,
+                turning_s: 0.0,
+                turning_start_c: ambient,
                 thermostat: 0.0,
                 lambda: PerBank::new(banks),
                 lambda_exh: PerBank::new(banks),
@@ -1997,6 +2058,7 @@ impl EngineSim {
     pub fn set_temperature(&mut self, c: f64) {
         self.state.ect_c = c;
         self.state.act_c = c;
+        self.state.intake_c = c;
         // An automatic's fluid soaks to the same temperature (a cold start, or a hot restart).
         if let Some(gb) = self.gearbox.as_mut() {
             gb.tft_c = c;
@@ -2431,16 +2493,26 @@ impl EngineSim {
         }
         // What each firing burns, for the sound: the charge waiting in its cylinder (port p feeds
         // cylinder p + 1, as [`charge_deg`] takes them), scored as the torque model scores it.
-        let mbt = mbt_deg(self.is_charged(), self.state.map_ratio);
+        let (rpm_now, map_now) = (self.state.rpm, self.state.map_ratio);
+        let load_now = if rpm_now > 0.0 { self.state.cyl_air_kgh / 3.6 / (rpm_now / 120.0) / (crate::cycle::TorqueMap::RHO_STD * self.cfg.geometry.displacement_l) } else { 0.0 };
+        let tmap = self.cfg.torque_map.clone();
+        let mbt = tmap.as_deref().map_or_else(|| mbt_deg(self.is_charged(), map_now), |m| m.mbt(rpm_now, load_now));
+        let spark_eff = |a: f64| match tmap.as_deref() {
+            Some(m) => {
+                let best = m.torque_per_gram(rpm_now, load_now, mbt);
+                if best > 0.0 { (m.torque_per_gram(rpm_now, load_now, a) / best).clamp(0.0, 1.0) } else { 0.0 }
+            }
+            None => spark_efficiency(a, mbt),
+        };
         let lit = fires(self.state.mode, &self.ctl);
-        let rho = self.cfg.baro_kpa * 1000.0 / (crate::cycle::R_GAS * (self.state.act_c + 273.15));
+        let rho = self.cfg.baro_kpa * 1000.0 / (crate::cycle::R_GAS * (self.state.intake_c + 273.15));
         let swept_g = rho * self.cfg.geometry.displacement_l / self.cfg.geometry.cylinders().max(1) as f64;
         for s in &self.ign_out.sparks {
             let port = self.ports.get(s.cyl as usize - 1);
             let (fill, burn) = port.map_or((0.0, 0.0), |p| {
                 let fill = if swept_g > 0.0 { p.charge_air / swept_g } else { 0.0 };
                 let burn = if lit && p.charge_vapour > 0.0 && p.charge_air > 0.0 {
-                    mixture_efficiency(p.charge_air / (p.charge_vapour * self.cfg.stoich)) * spark_efficiency(s.adv_deg, mbt)
+                    mixture_efficiency(p.charge_air / (p.charge_vapour * self.cfg.stoich)) * spark_eff(s.adv_deg)
                 } else {
                     0.0
                 };
@@ -2767,6 +2839,13 @@ impl EngineSim {
         // profile's `[plant] isc_flow`; in proportion to the duty without it).
         let valve = self.profile().isc_flow_share(self.out.isc_duty);
         let charged = self.is_charged();
+        // The intake manifold's volume, which the flow sweeps out ([`EngineState::intake_c`]):
+        // the `[induction]`'s, else the swept volume (INFERENCE, a manifold of about the engine's
+        // size).
+        let manifold_m3 = match &self.charged {
+            Some(ChargedParts::Pass(p)) => p.v_im,
+            _ => self.cfg.geometry.displacement_l * 1e-3,
+        };
         let cfg = &self.cfg;
         let ctl = &self.ctl;
         let s = &mut self.state;
@@ -2777,7 +2856,8 @@ impl EngineSim {
         let vented = self.out.boost_duty.is_some_and(|d| d > 0.5);
         match (&self.charged, &mut s.induction) {
             (Some(ChargedParts::Pass(parts)), InductionState::Charged(c)) => {
-                let a = AirOut { map_ratio: &mut s.map_ratio, cyl_air_kgh: &mut s.cyl_air_kgh, airflow_kgh: &mut s.airflow_kgh, act_c: s.act_c, rpm: s.rpm };
+                // The cylinders draw the manifold's air, not the ACT sensor's lagging reading.
+                let a = AirOut { map_ratio: &mut s.map_ratio, cyl_air_kgh: &mut s.cyl_air_kgh, airflow_kgh: &mut s.airflow_kgh, act_c: s.intake_c, rpm: s.rpm };
                 breathe_charged(cfg, ctl.throttle, valve, parts, c, a, dt, running)
             }
             (Some(ChargedParts::Roots { parts, belt_efficiency }), InductionState::Roots(st)) => {
@@ -2879,8 +2959,11 @@ impl EngineSim {
         // cylinders that have not yet drawn fuel, or whose fuel is cut, give nothing.
         let now = self.step_state;
         let air_g_cycle = s.cyl_air_kgh / 3.6 * 120.0 / s.rpm.max(50.0);
-        // Spark: MBT about 25° at full load, 40° at high vacuum; efficiency falls off either side.
-        // Each firing counts at its own advance: the efficiency is the mean over the latest
+        // Spark: the engine's torque map where its file gives one (the closed-cycle model's best
+        // spark and torque per gram at this speed and manifold pressure, and the share of that a
+        // firing at any advance gives: [`crate::cycle::TorqueMap`]); else the stand-ins, MBT
+        // about 25° at full load and 40° at high vacuum with the efficiency falling off either
+        // side. Each firing counts at its own advance: the efficiency is the mean over the latest
         // firings (a quarter of the cylinders, at least one), times the share of cylinders that
         // fired in the last one and a half engine cycles (an open coil or a missed spark loses its
         // cylinders). Nothing burns once no cylinder has fired for 0.1 s or one and a half
@@ -2888,7 +2971,17 @@ impl EngineSim {
         // the mean-value figure for that advance.
         // D11: above 1 bar the charged engines' MBT falls 3° per bar (INFERENCE stopgap until
         // EP4); a naturally aspirated engine keeps the legacy line.
-        let mbt = mbt_deg(charged, s.map_ratio);
+        // The map keys on load: the air the cylinders trap as a share of a cylinder of standard
+        // air ([`crate::cycle::TorqueMap`]).
+        let (rpm_now, map_now) = (s.rpm, s.map_ratio);
+        let load_now = if s.rpm > 0.0 { s.cyl_air_kgh / 3.6 / (s.rpm / 120.0) / (crate::cycle::TorqueMap::RHO_STD * cfg.geometry.displacement_l) } else { 0.0 };
+        let tmap = cfg.torque_map.as_deref();
+        let mbt = tmap.map_or_else(|| mbt_deg(charged, map_now), |m| m.mbt(rpm_now, load_now));
+        let tpg_best = tmap.map_or(cfg.torque_per_gram, |m| m.torque_per_gram(rpm_now, load_now, mbt));
+        let spark_eff = |a: f64| match tmap {
+            Some(m) if tpg_best > 0.0 => (m.torque_per_gram(rpm_now, load_now, a) / tpg_best).clamp(0.0, 1.0),
+            _ => spark_efficiency(a, mbt),
+        };
         let n_cyl = self.cyl_spark.len().max(1);
         let cycle_states = if running { 120.0 / s.rpm * sps } else { 0.0 };
         let fresh = (1.5 * cycle_states).max(0.1 * sps) as u64;
@@ -2903,7 +2996,7 @@ impl EngineSim {
                 let mut late = 0.0;
                 let mut count = 0usize;
                 for &(_, a) in self.recent_sparks.iter().rev().take(m) {
-                    sum += spark_efficiency(a, mbt);
+                    sum += spark_eff(a);
                     late += (mbt - a).max(0.0);
                     count += 1;
                 }
@@ -2915,12 +3008,25 @@ impl EngineSim {
         // The burning (vapour) mixture, from the first firing, charge by charge.
         let f_lambda = self.charge_burn;
         let firing = fires(s.mode, ctl);
-        let combustion = if firing { cfg.torque_per_gram * air_g_cycle * f_spark * f_lambda } else { 0.0 };
+        let combustion = if firing { tpg_best * air_g_cycle * f_spark * f_lambda } else { 0.0 };
         // The running loss: the engine's rubbing friction, from its file's Chen-Flynn
         // coefficients where it gives them ([`crate::defs::PlantFriction`]) and the stand-in line
         // otherwise, plus the pumping loss across the throttle, (1 - MAP/baro) bar.
+        // A cold engine rubs harder, its oil thicker ([`crate::defs::OilFriction`]), the more so
+        // in the first minute after it begins to turn.
+        if s.rpm > 0.0 {
+            s.turning_s += dt;
+        } else {
+            (s.turning_s, s.turning_start_c) = (0.0, s.ect_c);
+        }
+        // The oil scales rubbing friction only (friction-sources.md section 5): the engine's own
+        // coefficients. The stand-in line is a total motored friction that already holds pumping
+        // and the accessories in shares no source splits, so it keeps no temperature term.
         let rub_bar = match &cfg.friction {
-            Some(f) => f.fmep_pa(s.rpm * std::f64::consts::PI / 30.0, f.peak_pressure_pa(s.map_ratio * cfg.baro_kpa * 1e3, if firing { f_spark * f_lambda } else { 0.0 })) / 1e5,
+            Some(f) => {
+                let warm = f.fmep_pa(s.rpm * std::f64::consts::PI / 30.0, f.peak_pressure_pa(s.map_ratio * cfg.baro_kpa * 1e3, if firing { f_spark * f_lambda } else { 0.0 })) / 1e5;
+                warm * cfg.oil.map_or(1.0, |o| o.ratio(s.ect_c) * o.start_factor(s.turning_start_c, s.turning_s))
+            }
             None => cfg.fmep_bar.0 + cfg.fmep_bar.1 * s.rpm / 1000.0,
         };
         let loss_bar = rub_bar + (1.0 - s.map_ratio);
@@ -3115,7 +3221,7 @@ impl EngineSim {
                 air_gps,
                 displacement_l: cfg.geometry.displacement_l,
                 retard_deg: retard,
-                intake_c: s.act_c,
+                intake_c: s.intake_c,
                 wall_c: s.ect_c,
                 indicated_w: combustion * w_e,
                 brake_w: s.torque_nm * w_e,
@@ -3130,9 +3236,20 @@ impl EngineSim {
 
         s.ect_c += (heat_in - heat_out) / cfg.heat_capacity * tdt;
 
-        // Intake air: ambient plus heat soak, less with more airflow.
-        let act_target = soaked_air_c(amb, s.ect_c, s.cyl_air_kgh, running);
-        s.act_c += (act_target - s.act_c) * (tdt / 60.0).min(1.0);
+        // Intake air: the manifold's air moves to the air the intake draws (ambient plus heat
+        // soak, less with more airflow) as fast as the flow replaces the manifold's gas: its mass
+        // over the mass flow, about 1 s at idle and 50 ms at full load on a 5.0 (INFERENCE: a
+        // well-mixed volume; the wall's own heating is in the soak). Stopped, or with no flow, it
+        // soaks over 60 s, as the plant's intake did before (INFERENCE, unsourced). The flow is
+        // real time, not the warm-up's scaled time; the soak is the warm-up's.
+        let soak_target = soaked_air_c(amb, s.ect_c, s.cyl_air_kgh, running);
+        let air_kg_s = s.cyl_air_kgh / 3600.0;
+        let gas_kg = s.map_ratio * cfg.baro_kpa * 1e3 * manifold_m3 / (287.05 * (s.intake_c + 273.15));
+        let k = if running && air_kg_s > 1e-6 { (dt / (gas_kg / air_kg_s).max(1e-3)).max(tdt / 60.0) } else { tdt / 60.0 };
+        s.intake_c += (soak_target - s.intake_c) * k.min(1.0);
+        // The ACT sensor follows that air over its own lag, [`act_tau_s`].
+        let tau = act_tau_s(air_kg_s, s.intake_c, cfg.baro_kpa, cfg.act_duct_m2);
+        s.act_c += (s.intake_c - s.act_c) * (dt / tau).min(1.0);
 
         s.starter_overrun = ctl.supply.key.starter() && s.mode == EngineMode::Run && s.mode_s > 1.0;
 
@@ -3748,7 +3865,7 @@ mod tests {
     fn charged_state_resets_with_the_key() {
         let parts = crate::induction::Passthrough {
             v_af: 3e-3, v_im: 4e-3, c_af: 3e7, a_throttle: 2.6e-3, a_leak: 2e-5, a_idle: 2e-4,
-            vd: 4.94e-3, ve0: 0.85, rc: 9.0, dp_exh_ref: 15e3, m_exh_ref: 0.25, pi_li: 0.99,
+            vd: 4.94e-3, ve0: 0.85, ve_curve: None, rc: 9.0, dp_exh_ref: 15e3, m_exh_ref: 0.25, pi_li: 0.99,
         };
         let gufb = LedgerRef::new(crate::library::tests::gufb().clone()).unwrap();
         let mut e = EngineSim::new(EngineConfig::for_ledger(gufb).unwrap()).with_induction(parts);
@@ -4342,7 +4459,7 @@ mod tests {
         let ratio = |e: &EngineSim| e.state.lambda_exh[0] / e.state.lambda[0];
         cpu.bus.periph.lso = 0x01;
         cpu.bus.mem[0x092F] = 0x10;
-        run_with(&mut cpu, &mut e, 1.0, &fuel);
+        run_with(&mut cpu, &mut e, 3.0, &fuel);
         assert!(e.am_on && e.state.lambda[0] > 0.0);
         assert!((ratio(&e) - (1.0 + e.cfg.air_injection)).abs() < 1e-3, "{}", ratio(&e));
         cpu.bus.mem[0x092F] = 0x00;
