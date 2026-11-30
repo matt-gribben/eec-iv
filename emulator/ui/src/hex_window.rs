@@ -70,6 +70,9 @@ struct Frame {
     view: Option<ViewData>,
 }
 
+/// The View tab's last column guess: (selection and sign, when, (count, where from)).
+type ViewGuess = ((Loc, Loc, bool), Instant, (Option<u16>, eec_emu::visual::From));
+
 /// What the View tab shows of the selection.
 struct ViewData {
     /// The selection's first location, and its bytes (at most [`VIEW_MAX`]).
@@ -139,7 +142,7 @@ pub struct HexWindow {
     view_word: bool,
     view_cols: Option<u16>,
     /// The last column guess: (selection and sign, when, the guess).
-    view_guess: Option<((Loc, Loc, bool), Instant, (Option<u16>, eec_emu::visual::From))>,
+    view_guess: Option<ViewGuess>,
     _refresh: Task<()>,
 }
 

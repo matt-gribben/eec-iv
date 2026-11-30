@@ -45,7 +45,7 @@ pub struct ByteGuess {
 /// Candidate widths 2-32 that give at least two rows; those that divide `len` when any does.
 fn widths(len: usize) -> Vec<u16> {
     let all: Vec<u16> = (2..=32u16).filter(|&c| len / c as usize >= 2).collect();
-    let exact: Vec<u16> = all.iter().copied().filter(|&c| len % c as usize == 0).collect();
+    let exact: Vec<u16> = all.iter().copied().filter(|&c| len.is_multiple_of(c as usize)).collect();
     if exact.is_empty() { all } else { exact }
 }
 
