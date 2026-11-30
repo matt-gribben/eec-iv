@@ -78,6 +78,9 @@ struct DataView {
 pub struct HexWindow {
     app: WeakEntity<EecApp>,
     focus: FocusHandle,
+    /// Another window's "Show in Hex", revealed again on the next frame: the first reveal can
+    /// change the rows' width, and the list scrolls right once it has rows of that width.
+    revealed: Option<(Loc, Loc)>,
     scroll: UniformListScrollHandle,
     side_scroll: ScrollHandle,
     sel: Selection,
@@ -145,6 +148,7 @@ impl HexWindow {
         HexWindow {
             app,
             focus,
+            revealed: None,
             scroll: UniformListScrollHandle::new(),
             side_scroll: ScrollHandle::new(),
             sel: Selection::at(0x2000),
@@ -882,8 +886,12 @@ impl Render for HexWindow {
         let c = t.c;
         let has = self.read(cx).is_some();
         // Another window asked to show a range here ("Show in Hex"), once the map is read.
+        if let Some((lo, hi)) = self.revealed.take() {
+            self.reveal(lo, hi);
+        }
         if has && let Some((lo, hi)) = self.app.upgrade().and_then(|a| a.update(cx, |a, _| a.hex_reveal.take())) {
             self.reveal(lo, hi);
+            self.revealed = Some((lo, hi));
         }
         let decode = self.decode;
         let segs = Decode::ALL.iter().map(|d| theme::Segment::new(d.label()).about(glossary::text(&format!("hex.{}", d.label())))).collect();
