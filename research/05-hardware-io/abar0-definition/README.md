@@ -107,7 +107,7 @@ so `Rd` as a word is 0x010C, `R9b` 0x019A, `Rb7` 0x01B6 and so on.
   volts x 1023 (1023 = 5 V). 0x0392 (A/D 11) or 0x0396 (A/D 14, when R57 bit 7 is set) against 1:24F4 = 0x01CD
   sets Rd6 bit 7 above it (8:5175-8:519A); 0x039A / 0x039E against the same limits set Rd7 bit 7 (8:51C7-8:51EC).
   0x01CD = 461 is 0.45 V: rich above, an upright network.
-- INFERENCE: A/D 11 and 14 are the upstream sensors of banks 1 and 2, A/D 4 and 15 the downstream ones.
+- FACT: bank 1's closed loop reads Rd6 (8:4E67) and bank 2's Rd7 (8:4E95). With R57 bit 7 clear, as it runs, Rd6 comes from A/D 11 (0x0392) and Rd7 from A/D 4 (0x039A); with it set, from A/D 14 and 15. INFERENCE: A/D 11 and 4 are the upstream sensors of banks 1 and 2, A/D 14 and 15 the downstream pair (not driven by the plant). The first profile had bank 2 on A/D 14, and bank 2 never trimmed.
 
 ## 8. PATS and the bus controller
 
