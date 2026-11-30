@@ -23,7 +23,7 @@ pub(super) const NO_DRAFT: &str = "no draft is open (draft_open first)";
 
 /// Commands that build or change a draft: an evidence log leaves them out, since the replaying
 /// session has no draft (and its image is loaded already).
-const NOT_REPLAYED: [&str; 10] = ["load", "ledgers", "draft_open", "define", "define_lookup", "set_label", "attach_evidence", "drop_entry", "draft_discard", "draft_write"];
+const NOT_REPLAYED: [&str; 12] = ["load", "ledgers", "draft_open", "define", "define_lookup", "set_label", "attach_evidence", "drop_entry", "draft_discard", "draft_write", "draft_text", "draft_preview"];
 
 impl Session {
     pub(super) fn draft_ref(&self) -> Result<&Draft, String> {
@@ -67,6 +67,8 @@ impl Session {
                 let n = d.changes().len();
                 map([("discarded", d.source.clone().into()), ("changes", n.into())])
             }),
+            Command::DraftText { text } => self.draft_text(text),
+            Command::DraftPreview { on } => self.draft_preview(*on),
             _ => return None,
         })
     }

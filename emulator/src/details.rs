@@ -764,6 +764,12 @@ fn arg_regs(s: &Scope, kind: LookupKind, word: bool) -> Vec<(&'static str, Strin
     }
 }
 
+/// The arguments a lookup call at `pc` passes (the table address, the column count, the row and
+/// column, or a function's address and input) and where each comes from, in the scope's bank.
+pub fn call_arguments(s: &Scope, kind: LookupKind, word: bool, pc: u16) -> Vec<Arg> {
+    arguments(s, kind, word, pc)
+}
+
 fn arguments(s: &Scope, kind: LookupKind, word: bool, pc: u16) -> Vec<Arg> {
     arg_regs(s, kind, word)
         .into_iter()

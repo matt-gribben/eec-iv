@@ -16,7 +16,7 @@ impl Session {
     pub fn region_map(&self) -> Result<RegionMap, String> {
         let prog = self.program()?;
         let (img, st) = (self.img(), self.st());
-        Ok(RegionMap::build(&st.cpu.bus, prog, img.ledger.as_deref(), Some(&st.cursor), img.identity.checksum_end))
+        Ok(RegionMap::build(&st.cpu.bus, prog, self.naming_ledger(), Some(&st.cursor), img.identity.checksum_end))
     }
 
     /// The loaded image's strategy key (`v3-...`), empty with no image.

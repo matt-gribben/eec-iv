@@ -3155,6 +3155,21 @@ impl StrategyLedger {
         }
     }
 
+    /// Every table and curve the ledger defines, as a definition, whether or not it declares the
+    /// `definition` capability: what a draft looks like while it is written (the session's
+    /// `draft_preview`, the Authoring window's preview). Never used to name an image the ledger
+    /// is not verified for.
+    pub fn preview_definition(&self) -> Definition {
+        Definition {
+            name: self.name.clone().unwrap_or_else(|| self.short_name.clone()),
+            source: self.source.clone(),
+            tables: self.tables.iter().map(|t| t.def.clone()).collect(),
+            functions: self.functions.iter().filter(|f| f.definition).map(|f| f.def.clone()).collect(),
+            strategies: vec![self.key],
+            references: self.signature.clone().into_iter().collect(),
+        }
+    }
+
     pub fn member(&self, id: &str) -> Option<&Member> {
         self.members.iter().find(|m| m.id == id)
     }
@@ -3188,7 +3203,14 @@ impl StrategyLedger {
     /// member's sha256 without the mark and is found first. The session's `load` and the UI's
     /// open both ask here, so the image is served no definition by either.
     pub fn withholds_definition(&self, file: &[u8], calibration: &str) -> bool {
-        if self.definition.is_none() || !self.members.iter().any(|m| m.definition_differs) {
+        self.definition.is_some() && self.marks_definition_differs(file, calibration)
+    }
+
+    /// Whether a member marked `definition_differs` is the image `file` (as
+    /// [`StrategyLedger::withholds_definition`] finds it, whether or not the ledger declares a
+    /// definition): a draft's preview does not name such an image either.
+    pub fn marks_definition_differs(&self, file: &[u8], calibration: &str) -> bool {
+        if !self.members.iter().any(|m| m.definition_differs) {
             return false;
         }
         let digest = crate::sha256::hex(file);

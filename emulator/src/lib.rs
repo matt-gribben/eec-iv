@@ -68,6 +68,7 @@ pub mod sound;
 pub mod sto;
 pub mod tables;
 pub mod toml;
+pub mod visual;
 
 pub use bus::Bus;
 pub use cpu::{Cpu, CpuKind, Event};

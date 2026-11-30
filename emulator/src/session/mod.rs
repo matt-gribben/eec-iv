@@ -92,6 +92,8 @@ mod faults;
 mod workbench;
 mod authoring;
 mod analysis;
+mod view;
+pub use view::{ColumnGuess, Preview, ViewKind, MAX_VIEW_BYTES};
 pub use scan::*;
 
 // ------------------------------------------------------------------------------ limits
@@ -412,6 +414,8 @@ pub struct Session {
     /// The ledger draft being written (`draft_open` .. `draft_write`, analysis-workbench LW2):
     /// tool state over a ledger file, kept across loads.
     draft: Option<Box<crate::draft::Draft>>,
+    /// `draft_preview` (HX3): whether the draft names the image, and the draft as it last loaded.
+    preview: view::PreviewState,
     /// The last probe, sweep or axis run since the load: its request and response, for
     /// `attach_evidence` with `measured`.
     last_measure: Option<(Value, Value)>,
@@ -622,6 +626,8 @@ impl Session {
         let is_load = matches!(cmd, Command::Load { .. });
         let rebuilds = matches!(cmd, Command::Load { .. } | Command::Reset | Command::KeyCycle | Command::Restore { .. });
         let r = self.dispatch(cmd);
+        // A draft edit (any of the draft commands) shows in the preview at once.
+        self.sync_preview();
         if rebuilds && r.is_ok() {
             self.debug.machine_changed();
         }
@@ -773,10 +779,13 @@ impl Session {
             | Command::DropEntry { .. }
             | Command::DraftDiff
             | Command::DraftWrite { .. }
-            | Command::DraftDiscard => unreachable!("draft commands are handled before the image check"),
+            | Command::DraftDiscard
+            | Command::DraftText { .. }
+            | Command::DraftPreview { .. } => unreachable!("draft commands are handled before the image check"),
             Command::DataInfo { lo, hi, window } => self.data_info(lo, hi, window),
             Command::Find { what, lo, hi, limit } => self.find(&what, lo, hi, limit),
             Command::Checksum { lo, hi } => self.checksum(lo, hi),
+            Command::ViewAs { lo, hi, view, cols, signed, word, y_signed } => self.view_as(lo, hi, view, cols, signed, word, y_signed),
             Command::Slice { addr, len } => self.slice_cmd(addr, len),
             Command::FindValue { op, width, signed } => self.find_value(op, width, signed),
             Command::CallGraph { addr, depth } => self.callgraph(addr, depth),

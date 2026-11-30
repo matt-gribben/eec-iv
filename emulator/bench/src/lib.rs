@@ -659,6 +659,29 @@ pub const COMMANDS: &[CommandSpec] = &[
         fields: &[f("path", "string", Optional, "default: the file the draft was opened from")],
     },
     CommandSpec { name: "draft_discard", about: "Closes the draft without writing it.", fields: &[] },
+    CommandSpec {
+        name: "draft_text",
+        about: "Makes the draft this whole ledger text (the live editor): sections whose keys differ are changed, missing ones dropped, new ones added; unchanged sections keep their bytes. A syntax error leaves the draft as it was. Gives the problems with their lines.",
+        fields: &[f("text", "string", Required, "the whole ledger.toml")],
+    },
+    CommandSpec {
+        name: "draft_preview",
+        about: "While on, the draft (as it last loaded) names the image's tables, curves and regions in place of the verified ledger: regions, lookups, undefined, definition, lookup_details and what the region map feeds. Only for an image of the draft's strategy; gating stays with the verified ledger.",
+        fields: &[f("on", "true or false", Required, "")],
+    },
+    CommandSpec {
+        name: "view_as",
+        about: "Bytes seen as a table (the column count guessed from the run's lookup record, the code's lookup calls, or the bytes, unless cols is given), a curve of byte or word pairs, or words.",
+        fields: &[
+            f("lo", BANK_ADDR, Required, "first byte"),
+            f("hi", BANK_ADDR, Required, "last byte, in the same bank (at most 4096 bytes)"),
+            f("as", "\"table\", \"curve\" or \"words\"", Required, ""),
+            f("cols", "integer 1-255", Optional, "a table's column count (default: the guess)"),
+            f("signed", "bool", Optional, "cells, X or words signed (default false)"),
+            f("width", "\"byte\" or \"word\"", Optional, "a curve's pairs (default byte)"),
+            f("y_signed", "bool", Optional, "a curve's Y signed (default false)"),
+        ],
+    },
     CommandSpec { name: "readings", about: "The strategy's own view of the engine, from its RAM (needs a dashboard profile). Also accepted as `a9l_readings`.", fields: &[] },
     CommandSpec { name: "codes", about: "Trouble codes decoded from the STO line (needs a self-test profile).", fields: &[] },
     CommandSpec {
@@ -1589,6 +1612,25 @@ pub fn parse_command(request: &Json, base: &Path) -> Result<Command, String> {
         "draft_diff" => Command::DraftDiff,
         "draft_write" => Command::DraftWrite { path: a.opt("path", string)?.map(|p| near(base, &p)) },
         "draft_discard" => Command::DraftDiscard,
+        "draft_text" => Command::DraftText { text: a.req("text", string)? },
+        "draft_preview" => Command::DraftPreview { on: a.req("on", boolean)? },
+        "view_as" => {
+            let view = a.req("as", |v| string(v).and_then(|s| eec_emu::session::ViewKind::parse(&s).ok_or_else(|| format!("must be \"table\", \"curve\" or \"words\", not \"{s}\""))))?;
+            let word = match a.opt("width", string)?.as_deref() {
+                None | Some("byte") => false,
+                Some("word") => true,
+                Some(w) => return Err(format!("view_as: 'width' must be \"byte\" or \"word\", not \"{w}\"")),
+            };
+            Command::ViewAs {
+                lo: a.req("lo", bank_addr)?,
+                hi: a.req("hi", bank_addr)?,
+                view,
+                cols: a.opt("cols", |v| num(v).and_then(|x| if (1.0..=255.0).contains(&x) && x.fract() == 0.0 { Ok(x as u16) } else { Err("must be an integer 1-255".into()) }))?,
+                signed: a.opt("signed", boolean)?.unwrap_or(false),
+                word,
+                y_signed: a.opt("y_signed", boolean)?.unwrap_or(false),
+            }
+        }
         "readings" => Command::Readings,
         "codes" => Command::Codes,
         "routine" => {

@@ -400,6 +400,19 @@ pub enum Command {
     DraftWrite { path: Option<String> },
     /// Closes the draft without writing it.
     DraftDiscard,
+    /// Makes the draft this whole ledger text (the live editor, HX3): sections whose keys differ
+    /// are changed, missing ones dropped, new ones added. A syntax error leaves the draft as it
+    /// was.
+    DraftText { text: String },
+    /// While on, the draft (as it last loaded) names the image's tables, curves and regions in
+    /// place of the verified ledger: `regions`, `lookups`, `undefined`, `definition`,
+    /// `lookup_details` and everything on the region map. Only for an image of the draft's
+    /// strategy; gating stays with the verified ledger.
+    DraftPreview { on: bool },
+    /// `lo..=hi` (one bank, at most 4096 bytes) seen as a table (the column count guessed from
+    /// the run, the code or the bytes unless `cols` is given), a curve of byte or word pairs, or
+    /// words (HX3).
+    ViewAs { lo: Addr, hi: Addr, view: ViewKind, cols: Option<u16>, signed: bool, word: bool, y_signed: bool },
     /// Entropy, byte classes and read heat of `lo..=hi` per `window` bytes, and its histogram.
     DataInfo { lo: Addr, hi: Addr, window: Option<u32> },
     /// Every match in `lo..=hi`, or in the whole image.
@@ -943,6 +956,21 @@ impl Command {
                 }
             }
             Command::DraftDiff | Command::DraftDiscard => {}
+            Command::DraftText { text } => put("text", text.clone().into()),
+            Command::DraftPreview { on } => put("on", (*on).into()),
+            Command::ViewAs { lo, hi, view, cols, signed, word, y_signed } => {
+                put("lo", lo.to_string().into());
+                put("hi", hi.to_string().into());
+                put("as", view.name().into());
+                if let Some(c) = cols {
+                    put("cols", (*c).into());
+                }
+                put("signed", (*signed).into());
+                if *view == ViewKind::Curve {
+                    put("width", if *word { "word" } else { "byte" }.into());
+                    put("y_signed", (*y_signed).into());
+                }
+            }
             Command::Define { entry, fields, replace } => {
                 put("entry", entry.clone().into());
                 put("fields", Value::Map(fields.clone()));
@@ -1065,7 +1093,7 @@ impl Command {
         match self {
             Command::Engine(s) => *s != EngineSettings::default(),
             Command::Notes { text } => text.is_some(),
-            Command::ReadHeat { .. } | Command::DataInfo { .. } | Command::Find { .. } | Command::Checksum { .. } => false,
+            Command::ReadHeat { .. } | Command::DataInfo { .. } | Command::Find { .. } | Command::Checksum { .. } | Command::ViewAs { .. } => false,
             // A slice and a call graph read the program database; a value search keeps its
             // candidates beside the machine and changes nothing in it.
             Command::Slice { .. } | Command::FindValue { .. } | Command::CallGraph { .. } => false,
@@ -1082,7 +1110,9 @@ impl Command {
             | Command::SetLabel { .. }
             | Command::AttachEvidence { measured: false, .. }
             | Command::DropEntry { .. }
-            | Command::DraftDiscard => true,
+            | Command::DraftDiscard
+            | Command::DraftText { .. }
+            | Command::DraftPreview { .. } => true,
             Command::Regions { .. } | Command::Inspect { .. } | Command::Bookmarks => false,
             Command::Bookmark { .. } | Command::Unbookmark { .. } => true,
             Command::Info
@@ -1290,6 +1320,9 @@ impl Command {
             Command::DraftDiff => "draft_diff",
             Command::DraftWrite { .. } => "draft_write",
             Command::DraftDiscard => "draft_discard",
+            Command::DraftText { .. } => "draft_text",
+            Command::DraftPreview { .. } => "draft_preview",
+            Command::ViewAs { .. } => "view_as",
             Command::DataInfo { .. } => "data_info",
             Command::Find { .. } => "find",
             Command::Slice { .. } => "slice",

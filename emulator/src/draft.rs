@@ -134,6 +134,34 @@ pub fn measure_summary(cmd: &str, v: &Value) -> String {
 }
 
 /// A problem without its line (lines move as the draft changes).
+/// A problem loading a ledger text, with the line it is on when the loader gives one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TextProblem {
+    pub line: Option<usize>,
+    pub field: String,
+    pub reason: String,
+}
+
+impl TextProblem {
+    fn of(p: &Problem) -> TextProblem {
+        let split = p.reason.split_once(": ").and_then(|(a, b)| a.strip_prefix("line ").and_then(|n| n.parse().ok()).map(|n| (n, b)));
+        match split {
+            Some((n, rest)) => TextProblem { line: Some(n), field: p.field.clone(), reason: rest.to_string() },
+            None => TextProblem { line: None, field: p.field.clone(), reason: p.reason.clone() },
+        }
+    }
+}
+
+impl std::fmt::Display for TextProblem {
+    /// `line 12: table.t_9574.name: missing`.
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        if let Some(n) = self.line {
+            write!(f, "line {n}: ")?;
+        }
+        write!(f, "{}: {}", self.field, self.reason)
+    }
+}
+
 fn problem_key(p: &Problem) -> (String, String) {
     let r = p.reason.split_once(": ").filter(|(a, _)| a.starts_with("line ")).map_or(p.reason.as_str(), |(_, b)| b);
     (p.field.clone(), r.to_string())
@@ -244,6 +272,15 @@ impl Draft {
         StrategyLedger::parse(&self.text(), &self.source, &self.signature)
     }
 
+    /// Every problem loading `text` as this draft's file finds, with its line where the loader
+    /// gives one (the live editor's console).
+    pub fn check_text(&self, text: &str) -> Vec<TextProblem> {
+        match StrategyLedger::parse(text, &self.source, &self.signature) {
+            Ok(_) => Vec::new(),
+            Err(r) => r.problems.iter().map(TextProblem::of).collect(),
+        }
+    }
+
     /// Every problem loading the draft finds, without lines.
     pub fn problems(&self) -> Vec<(String, String)> {
         Self::problems_of(&self.text(), &self.source, &self.signature)
@@ -311,6 +348,30 @@ impl Draft {
                 (path_text(&p), how)
             })
             .collect()
+    }
+
+    /// Makes the draft `text` (the live editor's whole file): every section whose keys differ
+    /// from the file's is changed to the text's keys, sections the text lacks are dropped and
+    /// new ones added. Nothing is refused for what does not load (the problems list it); a
+    /// syntax error leaves the draft as it was. The draft still renders through the in-place
+    /// writer, so untouched sections keep their bytes and changed keys take the file's
+    /// alignment; comments typed inside a changed section are not kept. Gives the number of
+    /// sections that now differ from the file.
+    pub fn set_text(&mut self, text: &str) -> Result<usize, String> {
+        let doc = Doc::parse(text)?;
+        let mut next = Edited::new(self.edited.doc().clone());
+        let paths = doc.paths();
+        for p in &paths {
+            next.set(p.clone(), Desired::Keys(doc.keys(p).unwrap_or_default()));
+        }
+        for p in self.edited.doc().paths() {
+            if !paths.contains(&p) {
+                next.set(p, Desired::Dropped);
+            }
+        }
+        self.edited = next;
+        self.generation += 1;
+        Ok(self.edited.changed().len())
     }
 
     /// The changes as unified-diff hunks against the file.

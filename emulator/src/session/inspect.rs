@@ -214,10 +214,10 @@ impl Session {
 
     // -------------------------------------------------------------------------- tables
 
-    // Gate: CONSUMERS[definition] "session lookups" (names from the verified definition only).
+    // Gate: CONSUMERS[definition] "session lookups" (names from the verified definition, or the draft's while its preview applies).
     pub(super) fn lookups(&self) -> Value {
-        let (img, st) = (self.img(), self.st());
-        let def = img.definition.as_ref();
+        let st = self.st();
+        let def = self.naming_definition();
         let sps = st.cpu.states_per_second() as f64;
         let secs = |state: u64| Value::from(state as f64 / sps);
         let tables: Vec<Value> = st
@@ -268,7 +268,7 @@ impl Session {
     /// ledger withholds its definition from the image (F14).
     pub(super) fn details_scope(&self) -> details::Scope<'_> {
         let (img, st) = (self.img(), self.st());
-        details::Scope { cpu: &st.cpu, cursor: &st.cursor, code: &img.code, identity: &img.identity, ledger: img.ledger.as_deref(), definition_withheld: img.definition_withheld, image: &img.name, prog: self.program().ok(), bank: None }
+        details::Scope { cpu: &st.cpu, cursor: &st.cursor, code: &img.code, identity: &img.identity, ledger: self.naming_ledger(), definition_withheld: self.naming_withheld(), image: &img.name, prog: self.program().ok(), bank: None }
     }
 
     /// The details of the table or curve at `addr` (the `lookup_details` command's).
@@ -280,7 +280,7 @@ impl Session {
     pub(super) fn undefined(&self, with_details: bool) -> Value {
         let (img, st) = (self.img(), self.st());
         let scope = self.details_scope();
-        let list: Vec<Value> = details::undefined(&st.cursor, img.definition.as_ref())
+        let list: Vec<Value> = details::undefined(&st.cursor, self.naming_definition())
             .into_iter()
             .map(|(kind, addr)| {
                 let mut v = vec![("kind".to_string(), Value::from(kind.name())), ("addr".to_string(), hex(addr))];
@@ -302,13 +302,13 @@ impl Session {
                 Value::Map(v)
             })
             .collect();
-        map([("strategy", img.identity.key().to_string().into()), ("definition", img.definition.as_ref().map(|d| d.name.clone()).into()), ("count", list.len().into()), ("lookups", Value::List(list))])
+        map([("strategy", img.identity.key().to_string().into()), ("definition", self.naming_definition().map(|d| d.name.clone()).into()), ("count", list.len().into()), ("lookups", Value::List(list))])
     }
 
     // Gate: CONSUMERS[definition] "session definition" (the verified ledger's definition only).
     pub(super) fn definition(&self) -> Value {
         let (img, st) = (self.img(), self.st());
-        let Some(d) = img.definition.as_ref() else {
+        let Some(d) = self.naming_definition() else {
             return map([("name", Value::Null), ("source", Value::Null), ("match", match_value(&img.matched)), ("tables", Value::List(vec![])), ("functions", Value::List(vec![]))]);
         };
         let axis = |a: &tables::Axis| map([("name", a.name.clone().into()), ("unit", a.unit.clone().into()), ("labels", a.labels.clone().into())]);

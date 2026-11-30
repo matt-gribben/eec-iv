@@ -273,6 +273,9 @@ fn every_command_round_trips_through_json() {
             C::DraftDiff => "draft_diff",
             C::DraftWrite { .. } => "draft_write",
             C::DraftDiscard => "draft_discard",
+            C::DraftText { .. } => "draft_text",
+            C::DraftPreview { .. } => "draft_preview",
+            C::ViewAs { .. } => "view_as",
             C::Readings => "readings",
             C::Codes => "codes",
             C::Routine { source: eec_emu::session::RoutineSource::Text(_), .. } => "routine text",
@@ -464,6 +467,11 @@ fn every_command_round_trips_through_json() {
         json!({"cmd":"draft_diff"}),
         json!({"cmd":"draft_write","path":"out.toml"}),
         json!({"cmd":"draft_discard"}),
+        json!({"cmd":"draft_text","text":"schema = \"ledger/1\"\n"}),
+        json!({"cmd":"draft_preview","on":true}),
+        json!({"cmd":"view_as","lo":"0x9574","hi":"0x95C3","as":"table","cols":10,"signed":false}),
+        json!({"cmd":"view_as","lo":"0x8DE2","hi":"0x8E4D","as":"curve","signed":false,"width":"word","y_signed":false}),
+        json!({"cmd":"view_as","lo":"1:0x2182","hi":"1:0x21A1","as":"words","signed":true}),
         json!({"cmd":"readings"}),
         json!({"cmd":"a9l_readings"}),
         json!({"cmd":"codes"}),
@@ -509,7 +517,7 @@ fn every_command_round_trips_through_json() {
         // Canonical: writing it again gives the same JSON.
         assert_eq!(command_json(&c2), back);
     }
-    assert_eq!(seen.len(), 121, "a sample for every command variant: {seen:?}");
+    assert_eq!(seen.len(), 124, "a sample for every command variant: {seen:?}");
     // Every command in the table has a sample, and the samples use every field it lists.
     for spec in COMMANDS.iter().filter(|c| c.name != "help") {
         for f in spec.fields {
