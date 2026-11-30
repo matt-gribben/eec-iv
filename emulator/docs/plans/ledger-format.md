@@ -1638,6 +1638,35 @@ A pin a signal's `connector` holds is refused: a traced signal names the pin its
 signal wins over a harness pin, and a harness pin over the face's fixed supply or ground. RUTH
 (ATAFF) is the first user: `research/05-hardware-io/ataff-definition/connector-c421.md`.
 
+### 4.25 `[checksum]`: the word a save balances the checksum with (constants-editor.md CE2, 2026-11-30)
+
+The word the calibration editor's save may set so the image's own checksum holds again after
+edits (`save_image` with `fix_checksum`, `FixChecksum`). It is traced in the ROM:
+- the strategy's checksum routine sums it;
+- no code reads it for any other purpose (static references and read heat over real runs).
+
+The session never chooses the word. Without the section, a save that changes the sum warns that the
+module's own ROM check will fail on the file. It is not a capability: any ledger may carry it, and
+an extends ledger takes its parent's.
+
+```toml
+[checksum]
+fix   = "0x200A"
+label = "FACT"
+src   = "research/08-emulator-notes/checksum-fix-words.md (GUFB): ..."
+```
+
+| Key | Meaning |
+|---|---|
+| `fix` | the word: an even ROM address, 0x2000 and up, banked on an 8065 (`"1:0x2004"`) |
+| `label` | FACT or INFERENCE. A word not traced is left out (no UNKNOWN placeholder) |
+| `src` | required: the trace |
+| `note`, `conflict`, `evidence` | optional |
+
+At a save the session also checks that the word is inside a range the image's checksum sums (an
+8061's checksum table, an 8065's summing loops), and that the sum after the fix equals the sum at
+load. GUFB (A9L) is the first user: `research/08-emulator-notes/checksum-fix-words.md`.
+
 ## 5. Identity and matching
 
 ### 5.1 Matching an image to a ledger

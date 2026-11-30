@@ -10,7 +10,7 @@
 use crate::app::{self as app, EecApp, Nav, OpenInstruments, RunPause, StepOnce, move_sel};
 use crate::gates::Control;
 use crate::machine::{Command, LampAnchor, Loc};
-use crate::gauge::Gauge;
+use crate::gauge::{DialStyle, Gauge, Tone, Zone};
 use crate::glossary;
 use crate::theme::{self, NO_VALUE, Tokens, fixed};
 use crate::units;
@@ -37,8 +37,31 @@ enum Sel {
     Found(u16),
 }
 
+/// What an Instruments view shows (workspace-tabs.md W3): the Instruments tab (Dashboard, Engine
+/// bay, Scan tool, Flash codes), or the calibration's Tables or Curves as tabs of their own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum InsMode {
+    Instruments,
+    Tables,
+    Curves,
+}
+
+impl InsMode {
+    /// The inner tabs this mode shows (0 Dashboard, 1 Tables, 2 Curves, 3 Engine bay, 4 Scan tool,
+    /// 5 Flash codes).
+    fn tabs(self) -> &'static [usize] {
+        match self {
+            InsMode::Instruments => &[0, 3, 4, 5],
+            InsMode::Tables => &[1],
+            InsMode::Curves => &[2],
+        }
+    }
+}
+
 pub struct Instruments {
     app: WeakEntity<EecApp>,
+    /// Which tabs this view shows; Tables and Curves show their one view with no tab bar.
+    pub(crate) mode: InsMode,
     /// The window root's focus: the app's keys (`EecUi`) work here while it has focus.
     focus: FocusHandle,
     tab: usize,
@@ -77,6 +100,12 @@ pub struct Instruments {
     scan_confirm: bool,
     /// The image count the scan results below were read on.
     scan_loads: u64,
+    /// Shown as a tab of the main window, whose toolbar carries the transport: this view draws
+    /// none of its own (in a window of its own it does).
+    pub(crate) docked: bool,
+    /// The size of the body under this view's tab bar, as last laid out: the dials and the
+    /// engine bay fit it, wherever the view is drawn (`None` until the first layout).
+    body: std::rc::Rc<std::cell::Cell<Option<Size<Pixels>>>>,
     _refresh: Task<()>,
     /// Lets the starter go when this window loses focus.
     _activation: Subscription,
@@ -198,6 +227,9 @@ impl Instruments {
             }
         });
         Instruments {
+            mode: InsMode::Instruments,
+            docked: false,
+            body: Default::default(),
             app,
             focus,
             tab: 0,
@@ -415,10 +447,9 @@ impl Instruments {
 }
 
 /// The Engine bay tab: the bay as high as the window allows, centred.
-fn render_bay(s: &Snap, window: &Window) -> Stateful<Div> {
+fn render_bay(s: &Snap, body: Size<Pixels>) -> Stateful<Div> {
     let t = theme::tok();
-    let vp = window.viewport_size();
-    let h = (f32::from(vp.height) - INS_TABS_H - 24.0).max(200.0).min((f32::from(vp.width) - 24.0) / crate::engine_bay::ASPECT);
+    let h = (f32::from(body.height) - 24.0).max(200.0).min((f32::from(body.width) - 24.0) / crate::engine_bay::ASPECT);
     let body = match &s.bay {
         Some(bay) => crate::engine_bay::render(bay, h, t),
         None => div(),
@@ -480,45 +511,47 @@ impl Render for Instruments {
         // Gate: CONSUMERS[dashboard] "ui Dashboard": without a dashboard profile the tab is
         // disabled and the window shows the tables.
         let dash_tip = snap.as_ref().filter(|s| s.has_rom).and_then(|s| s.dash_gate.err());
-        let dash_off = dash_tip.is_some();
-        if dash_off && self.tab == 0 {
-            self.tab = 1;
-        }
         // Gate: CONSUMERS[engine] "ui Engine bay": without an engine profile the tab is disabled.
         let bay_tip = snap.as_ref().filter(|s| s.has_rom).and_then(|s| s.bay_gate.err());
-        let bay_off = bay_tip.is_some();
-        if bay_off && self.tab == 3 {
-            self.tab = 1;
-        }
         // No scan link: the tab is disabled with its reason.
         let scan_tip = snap.as_ref().filter(|s| s.has_rom && s.scan.links.is_empty()).map(|_| crate::gates::NO_SCAN_LINK);
-        let scan_off = scan_tip.is_some();
-        if scan_off && self.tab == 4 {
-            self.tab = 1;
-        }
         // Gate: CONSUMERS[self_test] "ui Codes": the Flash codes tab needs the self-test profile.
         let flash_tip = snap.as_ref().filter(|s| s.has_rom).and_then(|s| s.flash.gate.err());
-        let flash_off = flash_tip.is_some();
-        if flash_off && self.tab == 5 {
-            self.tab = 1;
+        // Each inner tab: its label, glossary key and why it is disabled (if so).
+        let inner = |ix: usize| -> (&'static str, &'static str, Option<&'static str>) {
+            match ix {
+                0 => ("Dashboard", "ins.Dashboard", dash_tip),
+                1 => ("Tables", "ins.Tables", None),
+                2 => ("Curves", "ins.Curves", None),
+                3 => ("Engine bay", "ins.Engine bay", bay_tip),
+                4 => ("Scan tool", "ins.Scan tool", scan_tip),
+                _ => ("Flash codes", "ins.Flash codes", flash_tip),
+            }
+        };
+        // A disabled tab on show gives way to the mode's first enabled one.
+        let shown: &'static [usize] = self.mode.tabs();
+        if inner(self.tab).2.is_some() || !shown.contains(&self.tab) {
+            self.tab = shown.iter().copied().find(|&ix| inner(ix).2.is_none()).unwrap_or(shown[0]);
         }
+        let all_off = shown.iter().all(|&ix| inner(ix).2.is_some());
         let tabs = TabBar::new("instrument-tabs")
             .underline()
             .xsmall()
-            .selected_index(self.tab)
-            .on_click(cx.listener(|this, ix: &usize, window, cx| {
-                this.tab = *ix;
+            .selected_index(shown.iter().position(|&ix| ix == self.tab).unwrap_or(0))
+            .on_click(cx.listener(move |this, pos: &usize, window, cx| {
+                if let Some(&ix) = shown.get(*pos) {
+                    this.tab = ix;
+                }
                 window.focus(&this.focus, cx);
                 cx.notify();
             }))
-            .child(Tab::new().label("Dashboard").disabled(dash_off).tooltip(theme::tip(glossary::with("ins.Dashboard", dash_tip.unwrap_or("")))))
-            .child(Tab::new().label("Tables").tooltip(theme::gloss("ins.Tables")))
-            .child(Tab::new().label("Curves").tooltip(theme::gloss("ins.Curves")))
-            .child(Tab::new().label("Engine bay").disabled(bay_off).tooltip(theme::tip(glossary::with("ins.Engine bay", bay_tip.unwrap_or("")))))
-            .child(Tab::new().label("Scan tool").disabled(scan_off).tooltip(theme::tip(glossary::with("ins.Scan tool", scan_tip.unwrap_or("")))))
-            .child(Tab::new().label("Flash codes").disabled(flash_off).tooltip(theme::tip(glossary::with("ins.Flash codes", flash_tip.unwrap_or("")))));
-        // The transport at the right end of the tab bar: the run chip, Run or Pause, and Step.
-        let transport = snap.as_ref().map(|s| {
+            .children(shown.iter().map(|&ix| {
+                let (label, key, off) = inner(ix);
+                Tab::new().label(label).disabled(off.is_some()).tooltip(theme::tip(glossary::with(key, off.unwrap_or(""))))
+            }));
+        // The transport at the right end of the tab bar: the run chip, Run or Pause, and Step. As a
+        // tab of the main window the toolbar above carries it.
+        let transport = snap.as_ref().filter(|_| !self.docked).map(|s| {
             h_flex()
                 .flex_none()
                 .gap_2()
@@ -562,11 +595,12 @@ impl Render for Instruments {
         let body = match snap {
             None => div().into_any_element(),
             Some(s) if !s.has_rom => div().into_any_element(),
+            Some(_) if all_off => div().p_4().text_color(theme::muted()).child(NOTHING_TO_SHOW).into_any_element(),
             Some(s) => match self.tab {
                 0 => self.render_dash(&s, window, cx).into_any_element(),
                 1 => self.render_tables(&s, cx).into_any_element(),
                 2 => self.render_curves(&s, cx).into_any_element(),
-                3 => render_bay(&s, window).into_any_element(),
+                3 => render_bay(&s, self.body_size(window)).into_any_element(),
                 4 => self.render_scan(&s, cx).into_any_element(),
                 _ => self.render_flash(&s, cx).into_any_element(),
             },
@@ -587,11 +621,78 @@ impl Render for Instruments {
             .bg(bg)
             .text_color(fg)
             .text_size(px(theme::tok().t_ui))
-            .child(theme::probe(
-                h_flex().px_2().gap_2().bg(c.surface).border_b_1().border_color(border).child(div().flex_1().child(tabs)).children(transport),
-                "ins-tabs",
-            ))
-            .child(theme::probe(div().flex_1().min_h_0().child(body), "ins-body"))
+            // Tables and Curves are one view each: no tab bar (nor transport, when docked).
+            .when(self.mode == InsMode::Instruments || transport.is_some(), |d| {
+                d.child(theme::probe(
+                    h_flex().px_2().gap_2().bg(c.surface).border_b_1().border_color(border).child(div().flex_1().when(self.mode == InsMode::Instruments, |d| d.child(tabs))).children(transport),
+                    "ins-tabs",
+                ))
+            })
+            .child(theme::probe(div().relative().flex_1().min_h_0().child(body).child(measure(self.body.clone())), "ins-body"))
+    }
+}
+
+/// What a user chose in Instruments, carried when its tab moves to another window
+/// (workspace-tabs.md W2): the tab, the table and curve selected, λ or AFR, grid or 3-D.
+#[derive(Clone)]
+pub(crate) struct InstrumentsState {
+    tab: usize,
+    table: Option<Sel>,
+    func: Option<Sel>,
+    afr: bool,
+    table_3d: bool,
+}
+
+impl Instruments {
+    /// Shows `mode`'s tabs, on its first when the tab on show is not one of them.
+    pub(crate) fn set_mode(&mut self, mode: InsMode) {
+        self.mode = mode;
+        if !mode.tabs().contains(&self.tab) {
+            self.tab = mode.tabs()[0];
+        }
+    }
+
+    pub(crate) fn save_state(&self) -> InstrumentsState {
+        InstrumentsState { tab: self.tab, table: self.table, func: self.func, afr: self.afr, table_3d: self.table_3d }
+    }
+
+    pub(crate) fn restore_state(&mut self, s: InstrumentsState) {
+        (self.tab, self.table, self.func, self.afr, self.table_3d) = (s.tab, s.table, s.func, s.afr, s.table_3d);
+        let mode = self.mode;
+        self.set_mode(mode);
+        self.reveal = true;
+    }
+}
+
+/// The Instruments tab when the strategy has no dashboard, engine, scan or self-test profile.
+const NOTHING_TO_SHOW: &str = "Nothing to show for this strategy: no dashboard, engine, scan link or self-test profile. Its tables and curves are in their own tabs.";
+
+/// An empty layer over the body that records the body's size when it is laid out, and asks for
+/// another draw when it changed (the dials then fit the new size).
+fn measure(cell: std::rc::Rc<std::cell::Cell<Option<Size<Pixels>>>>) -> AnyElement {
+    canvas(
+        move |b, window, _| {
+            if cell.get() != Some(b.size) {
+                cell.set(Some(b.size));
+                window.refresh();
+            }
+        },
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
+    .into_any_element()
+}
+
+impl Instruments {
+    /// The body's size: as last laid out, else the window's less this view's tab bar.
+    fn body_size(&self, window: &Window) -> Size<Pixels> {
+        self.body.get().unwrap_or_else(|| {
+            let vp = window.viewport_size();
+            size(vp.width, vp.height - px(INS_TABS_H))
+        })
     }
 }
 
@@ -611,9 +712,10 @@ fn readout_with(label: &'static str, value: String, about: String, t: &Tokens) -
         .p_1()
         .rounded(px(t.r))
         .bg(t.c.raised)
+        .text_color(t.c.text)
         .child(div().text_size(px(t.t_note)).text_color(t.c.muted).child(label))
         .child(div().font_family(t.mono).text_size(px(t.t_display_s)).child(value))
-        .children(theme::bevel(theme::Frame::Sunken))
+        .when(t.bevel.is_some(), |d| d.children(theme::bevel(theme::Frame::Sunken)))
 }
 
 /// The Target AFR readout: the module's Lambse1 times the strategy's stoichiometric ratio
@@ -662,9 +764,9 @@ fn fault_badge(i: usize) -> Stateful<Div> {
     div().id(("dial-fault", i)).absolute().top_0().right_0().child(theme::indicator_pill("FAULT", true, theme::Role::Warn)).tooltip(theme::gloss("dash.FAULT"))
 }
 
-fn dial(g: Gauge, i: usize, t: &Tokens) -> Stateful<Div> {
+fn dial(g: Gauge, i: usize, t: &Tokens, st: &DialStyle) -> Stateful<Div> {
     let about = glossary::text(&format!("dial.{}", g.label));
-    g.render(t).id(("dial", i)).tooltip(theme::tip(about))
+    g.render(t, st).id(("dial", i)).tooltip(theme::tip(about))
 }
 
 /// Why the MAP dial and the boost solenoid's duty bar are drawn disabled, if they are: where the
@@ -676,9 +778,9 @@ pub(crate) fn boost_off(dash_on: bool, r: Option<&DashboardReadings>) -> (Option
 }
 
 /// A dial whose reading the strategy does not map: dimmed, the reason under its definition.
-fn dial_off(g: Gauge, i: usize, why: &'static str, t: &Tokens) -> Stateful<Div> {
+fn dial_off(g: Gauge, i: usize, why: &'static str, t: &Tokens, st: &DialStyle) -> Stateful<Div> {
     let about = glossary::with(&format!("dial.{}", g.label), why);
-    theme::probe(g.render(t).id(("dial", i)).tooltip(theme::tip(about)).opacity(theme::DISABLED_ALPHA), "@dash-map")
+    theme::probe(g.render(t, st).id(("dial", i)).tooltip(theme::tip(about)).opacity(theme::DISABLED_ALPHA), "@dash-map")
 }
 
 /// Where the injector duty bar turns to the warning colour, %: past it an injector has little of
@@ -705,10 +807,11 @@ fn bar_tile(id: &'static str, label: String, about: String, duty_pct: Option<f64
         .gap_1()
         .rounded(px(t.r))
         .bg(t.c.raised)
+        .text_color(t.c.text)
         .child(div().text_size(px(t.t_note)).text_color(t.c.muted).overflow_hidden().whitespace_nowrap().child(label))
         .child(div().font_family(t.mono).text_size(px(t.t_display_s)).child(duty_pct.map_or(NO_VALUE.to_string(), |d| format!("{d:.0} %"))))
         .child(bar)
-        .children(theme::bevel(theme::Frame::Sunken))
+        .when(t.bevel.is_some(), |d| d.children(theme::bevel(theme::Frame::Sunken)))
 }
 
 /// The boost solenoid's duty as a read-only bar (`[readings] boost_duty`), under the solenoid's
@@ -745,6 +848,54 @@ pub(crate) struct DashValues {
     /// (the dial's scale then reaches boost).
     pub map_kpa: Option<f64>,
     pub charged: bool,
+    /// The fuel's stoichiometric air-fuel ratio: the engine's, else the strategy's
+    /// (`scalar.stoich`). The AFR dial's scale and its rich, stoichiometric and lean zones follow
+    /// it; with none the dial has no zones.
+    pub stoich: Option<f64>,
+}
+
+/// Half the width of the AFR dial's stoichiometric zone, in lambda: within 3 % of
+/// stoichiometric (lambda 0.97 to 1.03) the zone is green; below it is rich, above it lean. A
+/// display band, the same for every fuel because it is set in lambda, not in AFR.
+pub(crate) const STOICH_BAND: f64 = 0.03;
+
+/// The AFR dial's scale (min, max, major, minor) for the stoichiometric ratio `stoich`: about
+/// lambda 0.68 to 1.36 in five whole majors, so stoichiometric sits just left of the middle for
+/// any fuel (10 to 20 by 2 for petrol at 14.64; 7 to 12 by 1 for E85 at 9.77). With no ratio the
+/// 10 to 20 scale.
+pub(crate) fn afr_scale(stoich: Option<f64>) -> (f64, f64, f64, f64) {
+    match stoich.filter(|k| k.is_finite() && *k > 0.0) {
+        Some(k) => {
+            let major = (k * 0.136).round().max(1.0);
+            let min = (k * 0.68 / major).round() * major;
+            (min, min + 5.0 * major, major, major / 4.0)
+        }
+        None => (10.0, 20.0, 2.0, 0.5),
+    }
+}
+
+/// The style a row of dials draws with: `st`, or without its LCD windows where a readout of
+/// [`ROW_LCD_CHARS`] would not fit one on `g` (the row's dials share a size), so a row never
+/// mixes windowed and bare readouts at a window size. A longer readout (the spark pair) still
+/// drops its own window.
+pub(crate) fn row_style(g: &Gauge, t: &Tokens, st: &DialStyle) -> DialStyle {
+    let probe = Gauge { readout: "8".repeat(ROW_LCD_CHARS), ..g.clone() };
+    if st.lcd.is_none() || crate::gauge::lcd_pad(&probe.layout(t), g.size / 2.0).is_some() {
+        *st
+    } else {
+        DialStyle { lcd: None, readout: st.numeral, ..*st }
+    }
+}
+
+/// The readout width a row's LCD windows are sized for: four characters (6999 rpm, 14.2 V).
+pub(crate) const ROW_LCD_CHARS: usize = 4;
+
+/// The AFR dial's zones on the scale `min`..`max`: rich, stoichiometric ([`STOICH_BAND`] either
+/// side of `stoich`) and lean; none without a ratio.
+pub(crate) fn afr_zones(stoich: Option<f64>, min: f64, max: f64) -> Vec<Zone> {
+    let Some(k) = stoich.filter(|k| k.is_finite() && *k > 0.0) else { return Vec::new() };
+    let (lo, hi) = (k * (1.0 - STOICH_BAND), k * (1.0 + STOICH_BAND));
+    vec![Zone { from: min, to: lo, tone: Tone::Rich }, Zone { from: lo, to: hi, tone: Tone::Stoich }, Zone { from: hi, to: max, tone: Tone::Lean }]
 }
 
 /// The tachometer's red zone, rpm, where the strategy gives no rev limit.
@@ -769,6 +920,9 @@ pub(crate) const DASH_KEY_H: f32 = 44.0;
 const DASH_GAP_BIG: f32 = 16.0;
 const DASH_GAP_SMALL: f32 = 12.0;
 const DASH_ROW_GAP: f32 = 12.0;
+/// How far a cluster look's housing reaches past the dials, px: inside the body's padding and
+/// the gap above, so it takes no space.
+const HOUSING_OUT: f32 = 8.0;
 /// The Instruments tab bar's height, px (the dashboard body is the window less it).
 pub(crate) const INS_TABS_H: f32 = 30.0;
 
@@ -852,25 +1006,30 @@ pub(crate) fn dash_gauges(v: &DashValues, big: f32, small: f32) -> (Gauge, Gauge
         label_div: 1.0,
         red_from,
         red_low,
+        zones: Vec::new(),
         value,
         readout,
         size: small,
         large: false,
     };
-    let tach = Gauge { label: "RPM × 1000", min: 0.0, max: tach_max(v.red_rpm), major: 1000.0, minor: 250.0, label_div: 1000.0, red_from: Some(v.red_rpm.unwrap_or(TACH_RED)), red_low: false, value: v.rpm, readout: fmt(v.rpm, &|x| fixed(x, 0)), size: big, large: true };
+    let tach = Gauge { label: "RPM × 1000", min: 0.0, max: tach_max(v.red_rpm), major: 1000.0, minor: 250.0, label_div: 1000.0, red_from: Some(v.red_rpm.unwrap_or(TACH_RED)), red_low: false, zones: Vec::new(), value: v.rpm, readout: fmt(v.rpm, &|x| fixed(x, 0)), size: big, large: true };
     // Speed and ECT in the user's units (View > Units); the scales follow.
     let (sc, tc) = (units::speed_mph(), units::temp_f());
     let metric_speed = sc.unit != "mph";
     let mph = v.mph.map(|x| sc.apply(x));
     let (speed_label, speed_max, speed_major, speed_minor) = if metric_speed { ("km/h", 240.0, 40.0, 10.0) } else { ("mph", 140.0, 20.0, 5.0) };
-    let speedo = Gauge { label: speed_label, min: 0.0, max: speed_max, major: speed_major, minor: speed_minor, label_div: 1.0, red_from: None, red_low: false, value: mph, readout: fmt(mph, &|x| fixed(x, 0)), size: big, large: true };
+    let speedo = Gauge { label: speed_label, min: 0.0, max: speed_max, major: speed_major, minor: speed_minor, label_div: 1.0, red_from: None, red_low: false, zones: Vec::new(), value: mph, readout: fmt(mph, &|x| fixed(x, 0)), size: big, large: true };
     let ect = v.ect.map(|x| tc.apply(x));
     let (ect_label, ect_scale, ect_red) = if tc.unit == "°C" { ("ECT °C", ECT_SCALE_C, 110.0) } else { ("ECT °F", ECT_SCALE, 230.0) };
     let small_dials = [
         // A cold start reads inside the scale: -40 °F (-40 °C) up.
         dial(ect_label, ect_scale, Some(ect_red), false, ect, fmt(ect, &|x| fixed(x, 0))),
         dial("Battery V", (8.0, 18.0, 2.0, 0.5), Some(11.0), true, v.vbat, fmt(v.vbat, &|x| fixed(x, 1))),
-        dial("AFR", (10.0, 20.0, 2.0, 0.5), Some(17.0), false, v.afr, fmt(v.afr, &|x| fixed(x, 1))),
+        // Rich, stoichiometric and lean zones about the fuel's own ratio, in place of a red zone.
+        {
+            let scale = afr_scale(v.stoich);
+            Gauge { zones: afr_zones(v.stoich, scale.0, scale.1), ..dial("AFR", scale, None, false, v.afr, fmt(v.afr, &|x| fixed(x, 1))) }
+        },
         dial("Spark °BTDC", (0.0, 50.0, 10.0, 2.0), None, false, v.spark, v.spark_readout.clone()),
         dial("Load %", (0.0, 100.0, 20.0, 5.0), None, false, v.load, fmt(v.load, &|x| fixed(x, 0))),
         dial("ISC %", (0.0, 100.0, 20.0, 5.0), None, false, v.isc, fmt(v.isc, &|x| fixed(x, 0))),
@@ -910,12 +1069,20 @@ impl Instruments {
             red_rpm: s.rev_limit,
             map_kpa: r.and_then(|r| r.map_inhg).map(|m| m * units::KPA_PER_INHG),
             charged: e.is_some_and(|e| e.charged),
+            stoich: e.map(|e| e.stoich).filter(|k| *k > 0.0).or(s.stoich),
         };
         let dash_on = s.dash_gate.is_ok();
         let (map_off, duty_off) = boost_off(dash_on, r);
-        let vp = window.viewport_size();
-        let (big, small) = dial_sizes(f32::from(vp.width), f32::from(vp.height) - INS_TABS_H);
+        let body = self.body_size(window);
+        let (big, small) = dial_sizes(f32::from(body.width), f32::from(body.height));
         let (tach, speedo, gauges) = dash_gauges(&values, big, small);
+        // The cluster look (View > Cluster): the dials, the centre column and the housing behind
+        // them. Standard is the theme's own.
+        let look = crate::cluster::look(crate::cluster::kind(), t);
+        let (lt, st) = (&look.tokens, &look.dial);
+        let off = look.off.as_ref().unwrap_or(lt);
+        let (big_st, small_st) = (row_style(&tach, lt, st), row_style(&gauges[0], lt, st));
+        let (gear_text, gear_muted) = look.housing.map_or((c.text, c.muted), |h| (h.text, h.muted));
         let gear = e.map_or(NO_VALUE.to_string(), |e| if e.gear == 0 { "N".into() } else { e.gear.to_string() });
         // One lamp row across the top, each lamp's definition in its tooltip.
         let lit = [
@@ -947,35 +1114,55 @@ impl Instruments {
                 _ => pill.into_any_element(),
             }
         }));
+        let clutch = e.filter(|e| e.gear > 0 && e.clutch < 0.99).map(|e| format!("Clutch {:.0} %", e.clutch * 100.0));
+        // The tachometer: round, or a strip that arcs round the gear and runs along the top over
+        // the centre column.
+        let tach_el = if look.strip {
+            let about = glossary::text(&format!("dial.{}", tach.label));
+            let font: SharedString = st.readout_font.unwrap_or(t.mono).into();
+            let pod_gear = v_flex()
+                .id("dash-gear")
+                .tooltip(theme::gloss("dash.GEAR"))
+                .items_center()
+                .child(div().text_size(px(t.t_note)).text_color(st.caption).child("GEAR"))
+                .child(div().font_family(font).font_weight(FontWeight::MEDIUM).text_size(px(t.t_display_xl)).line_height(px(t.t_display_xl * 1.1)).text_color(gear_text).child(gear.clone()))
+                .when_some(clutch.clone(), |d, c| d.child(div().font_family(t.mono).text_size(px(t.t_note)).text_color(st.caption).child(c)))
+                .into_any_element();
+            tach.clone().render_strip(lt, &big_st, big + DASH_GAP_BIG + DASH_CENTRE_W, pod_gear).id(("dial", 6usize)).tooltip(theme::tip(about))
+        } else {
+            dial(tach.clone(), 6, lt, &big_st)
+        };
         let centre = v_flex()
             .w(px(DASH_CENTRE_W))
             .flex_none()
             .items_center()
             .gap_2()
             .child(
+                // With a strip tachometer the gear reads in its pod; the row keeps its place.
                 h_flex()
-                    .id("dash-gear")
-                    .tooltip(theme::gloss("dash.GEAR"))
+                    .id(if look.strip { "dash-gear-place" } else { "dash-gear" })
+                    .when(!look.strip, |d| d.tooltip(theme::gloss("dash.GEAR")))
+                    .when(look.strip, |d| d.opacity(0.))
                     .gap_2()
                     .items_end()
-                    .child(div().text_size(px(t.t_note)).text_color(c.muted).child("GEAR"))
-                    .child(div().font_family(t.mono).text_size(px(t.t_display_xl)).child(gear))
-                    .when_some(e.filter(|e| e.gear > 0 && e.clutch < 0.99), |d, e| d.child(div().font_family(t.mono).text_size(px(t.t_note)).text_color(c.muted).child(format!("Clutch {:.0} %", e.clutch * 100.0)))),
+                    .child(div().text_size(px(t.t_note)).text_color(gear_muted).child("GEAR"))
+                    .child(div().font_family(t.mono).text_size(px(t.t_display_xl)).text_color(gear_text).child(gear.clone()))
+                    .when_some(clutch.clone(), |d, c| d.child(div().font_family(t.mono).text_size(px(t.t_note)).text_color(gear_muted).child(c))),
             )
             .child(
                 h_flex()
                     .flex_wrap()
                     .justify_center()
                     .gap_1()
-                    .child(readout("Injector PW", fmt(r.map(|r| r.pw_ms), &|v| format!("{v:.2} ms")), t))
-                    .child(readout("MAF", s.module_maf.as_ref().map_or(NO_VALUE.to_string(), |(v, u)| units::for_unit(u).show(*v, 1).trim_end().to_string()), t))
+                    .child(readout("Injector PW", fmt(r.map(|r| r.pw_ms), &|v| format!("{v:.2} ms")), lt))
+                    .child(readout("MAF", s.module_maf.as_ref().map_or(NO_VALUE.to_string(), |(v, u)| units::for_unit(u).show(*v, 1).trim_end().to_string()), lt))
                     .child(match target_afr(r.map(|r| r.lambse1), s.stoich) {
-                        Ok(v) => readout("Target AFR", fmt(v, &|v| format!("{v:.2}")), t),
-                        Err(why) => readout_off("Target AFR", why, t),
+                        Ok(v) => readout("Target AFR", fmt(v, &|v| format!("{v:.2}")), lt),
+                        Err(why) => readout_off("Target AFR", why, off),
                     })
-                    .child(readout("ACT", fmt(r.map(|r| r.act_f), &|v| units::temp_f().show(v, 0)), t))
-                    .child(inj_duty_bar(e.map(|e| e.inj_duty * 100.0), t))
-                    .child(duty_bar(s.solenoid.as_deref(), r.and_then(|r| r.boost_duty), duty_off.is_some(), t)),
+                    .child(readout("ACT", fmt(r.map(|r| r.act_f), &|v| units::temp_f().show(v, 0)), lt))
+                    .child(inj_duty_bar(e.map(|e| e.inj_duty * 100.0), lt))
+                    .child(duty_bar(s.solenoid.as_deref(), r.and_then(|r| r.boost_duty), duty_off.is_some(), if duty_off.is_some() { off } else { lt })),
             );
         v_flex()
             .id("dash")
@@ -987,14 +1174,37 @@ impl Instruments {
             .bg(c.bg)
             .child(theme::probe(lamps, "dash-lamps"))
             .child(theme::probe(self.render_key_row(s, cx), "dash-key-row"))
-            .child(h_flex().gap(px(DASH_GAP_BIG)).items_center().child(dial(tach, 6, t)).child(centre).child(dial(speedo, 7, t)))
-            .child(h_flex().gap(px(DASH_GAP_SMALL)).children(gauges.into_iter().enumerate().map(|(i, g)| match map_off.filter(|_| i == MAP_DIAL) {
-                Some(why) => dial_off(g, i, why, t),
-                None => {
-                    let faulted = DIAL_SIGNALS[i].iter().any(|n| s.faulted.iter().any(|f| f == n));
-                    theme::probe(dial(g, i, t), if i == MAP_DIAL { "@dash-map" } else { "dash-dial" }).relative().when(faulted, |d| d.child(fault_badge(i)))
-                }
-            })))
+            .child(
+                // The cluster: the large dials with the centre column, then the small dials, on
+                // the look's housing (a backdrop that takes no space, so every look lays out the
+                // same).
+                v_flex()
+                    .relative()
+                    .items_center()
+                    .gap(px(DASH_ROW_GAP))
+                    .when_some(look.housing, |d, h| {
+                        d.child(
+                            div()
+                                .absolute()
+                                .top(px(-HOUSING_OUT))
+                                .bottom(px(-HOUSING_OUT))
+                                .left(px(-HOUSING_OUT))
+                                .right(px(-HOUSING_OUT))
+                                .rounded(px(18.))
+                                .bg(linear_gradient(180., linear_color_stop(h.top, 0.), linear_color_stop(h.bg, 1.)))
+                                .border_1()
+                                .border_color(h.edge),
+                        )
+                    })
+                    .child(h_flex().gap(px(DASH_GAP_BIG)).items_center().child(tach_el).child(centre).child(dial(speedo, 7, lt, &big_st)))
+                    .child(h_flex().gap(px(DASH_GAP_SMALL)).children(gauges.into_iter().enumerate().map(|(i, g)| match map_off.filter(|_| i == MAP_DIAL) {
+                        Some(why) => dial_off(g, i, why, lt, &small_st),
+                        None => {
+                            let faulted = DIAL_SIGNALS[i].iter().any(|n| s.faulted.iter().any(|f| f == n));
+                            theme::probe(dial(g, i, lt, &small_st), if i == MAP_DIAL { "@dash-map" } else { "dash-dial" }).relative().when(faulted, |d| d.child(fault_badge(i)))
+                        }
+                    }))),
+            )
     }
 }
 
@@ -2337,6 +2547,7 @@ mod tests {
             red_rpm: None,
             map_kpa: Some(if charged { 288.0 } else { 118.0 }),
             charged,
+            stoich: Some(14.64),
         }
     }
 
@@ -2408,6 +2619,139 @@ mod tests {
         }
         let (min, max, _, _) = ECT_SCALE;
         assert!(min <= -40.0 && max >= 260.0, "ECT {min} to {max}");
+    }
+
+    /// The AFR dial's scale follows the fuel's stoichiometric ratio in five whole majors, with
+    /// stoichiometric inside it, and its zones run rich, stoichiometric, lean across the whole
+    /// scale with the stoichiometric zone 3 % of the ratio either side of it; no ratio, no zones.
+    #[test]
+    fn the_afr_dial_follows_the_fuel() {
+        use super::{STOICH_BAND, afr_scale, afr_zones};
+        use crate::gauge::Tone;
+        assert_eq!(afr_scale(Some(14.64)), (10.0, 20.0, 2.0, 0.5), "petrol keeps the 10 to 20 scale");
+        assert_eq!(afr_scale(None), (10.0, 20.0, 2.0, 0.5));
+        for k in [6.47, 9.77, 14.64, 14.5, 17.2] {
+            let (min, max, major, minor) = afr_scale(Some(k));
+            assert!(min < k * 0.9 && max > k * 1.1, "{k}: {min} to {max}");
+            assert!(((max - min) / major - 5.0).abs() < 1e-9 && ((max - min) / minor).fract().abs() < 1e-9, "{k}: whole steps");
+            let z = afr_zones(Some(k), min, max);
+            assert_eq!(z.iter().map(|z| z.tone).collect::<Vec<_>>(), [Tone::Rich, Tone::Stoich, Tone::Lean]);
+            assert_eq!((z[0].from, z[2].to), (min, max));
+            assert!(z[0].to == z[1].from && z[1].to == z[2].from);
+            assert!((z[1].from - k * (1.0 - STOICH_BAND)).abs() < 1e-9 && (z[1].to - k * (1.0 + STOICH_BAND)).abs() < 1e-9);
+        }
+        assert!(afr_zones(None, 10.0, 20.0).is_empty() && afr_zones(Some(0.0), 10.0, 20.0).is_empty());
+        // The dashboard's AFR dial carries the zones and no red zone.
+        let (_, _, dials) = dash_gauges(&worst_case(false), 300., 150.);
+        let afr = &dials[2];
+        assert_eq!((afr.label, afr.red_from, afr.zones.len()), ("AFR", None, 3));
+    }
+
+    /// The Classic look's LCD windows are chosen per row: at every window size each row's
+    /// dials all have windows or none do, a window chosen always fits its dial, and from the
+    /// default Instruments size (1240 x 760) up both rows have them.
+    #[test]
+    fn lcd_windows_are_chosen_per_row_and_fit() {
+        use super::{ROW_LCD_CHARS, row_style};
+        use crate::cluster::{ClusterKind, look};
+        use crate::gauge::lcd_pad;
+        for t in THEMES {
+            let l = look(ClusterKind::Classic, t);
+            for (w, h) in WINDOWS {
+                let (big, small) = dial_sizes(w, h - INS_TABS_H);
+                let (tach, speedo, dials) = dash_gauges(&worst_case(false), big, small);
+                let rows = [vec![tach, speedo], dials.to_vec()];
+                for row in &rows {
+                    let st = row_style(&row[0], &l.tokens, &l.dial);
+                    for g in row {
+                        assert_eq!(row_style(g, &l.tokens, &l.dial).lcd.is_some(), st.lcd.is_some(), "{w}x{h} {}: one choice per row", g.label);
+                        if st.lcd.is_some() {
+                            let probe = crate::gauge::Gauge { readout: "8".repeat(ROW_LCD_CHARS), ..g.clone() };
+                            assert!(lcd_pad(&probe.layout(&l.tokens), g.size / 2.0).is_some(), "{w}x{h} {}", g.label);
+                        }
+                    }
+                    if w >= 1240.0 {
+                        assert!(st.lcd.is_some(), "{w}x{h} {}: windows from the default size up", row[0].label);
+                    }
+                }
+            }
+        }
+    }
+
+    /// The strip tachometer (Digital) at every window size: its numerals stay clear of the gear
+    /// block and the engine speed readout in the pod, the readout and its caption stay inside
+    /// the dial, and the line along the top ends inside the centre column.
+    #[test]
+    fn the_strip_tachometer_fits_at_every_size() {
+        use crate::gauge::{Rect, STRIP_GEAR_TOP, STRIP_READOUT_TOP, Track};
+        for t in THEMES {
+            for (w, h) in WINDOWS {
+                let (big, small) = dial_sizes(w, h - INS_TABS_H);
+                let (tach, _, _) = dash_gauges(&worst_case(false), big, small);
+                let reach = big + DASH_GAP_BIG + DASH_CENTRE_W;
+                let tr = Track::new(big, reach);
+                let lay = tach.layout(t);
+                let r = big / 2.0;
+                let line = |px: f32| px * 1.25;
+                // GEAR, the gear (its line height 1.1), a clutch line; the widest: "Clutch 100 %".
+                let lines = [(4.0, line(t.t_note)), (1.0, t.t_display_xl * 1.1), (12.0, line(t.t_note))];
+                let mut top = r * STRIP_GEAR_TOP;
+                let gear_lines: Vec<Rect> = lines
+                    .iter()
+                    .map(|&(chars, lh)| {
+                        let size = if lh > line(t.t_note) { t.t_display_xl } else { t.t_note };
+                        let w = chars * size * 0.62;
+                        let b = Rect { x: r - w / 2.0, y: top, w, h: lh };
+                        top += lh;
+                        b
+                    })
+                    .collect();
+                let gear = Rect { x: 0.0, y: r * STRIP_GEAR_TOP, w: big, h: top - r * STRIP_GEAR_TOP };
+                let ro_w = 4.0 * lay.readout_px * 0.62;
+                let readout = Rect { x: r - ro_w / 2.0, y: r * STRIP_READOUT_TOP, w: ro_w, h: line(lay.readout_px) + line(lay.caption_px) };
+                assert!(gear.y + gear.h <= readout.y, "{w}x{h}: the gear over the readout");
+                assert!(readout.y + readout.h <= big, "{w}x{h}: the readout below the dial");
+                let n = tach.majors_for_test();
+                for i in 0..=n {
+                    let text = format!("{}", i);
+                    let (nw, nh) = (lay.numeral_px * 0.62 * text.len() as f32, line(lay.numeral_px));
+                    let (x, y) = tr.numeral_at(tr.total * i as f32 / n as f32, nh);
+                    let b = Rect { x: x - nw / 2.0, y: y - nh / 2.0, w: nw, h: nh };
+                    assert!(gear_lines.iter().all(|g| !b.overlaps(g)) && !b.overlaps(&readout), "{w}x{h}: numeral {i} over the pod's text");
+                }
+                let (end_x, _) = tr.at(tr.total, 0.0);
+                assert!(end_x <= reach && end_x > big + DASH_GAP_BIG, "{w}x{h}: the line ends at {end_x}");
+            }
+        }
+    }
+
+    /// Digital's ring speedometer at every window size, on both speed scales: the caption and
+    /// the readout sit inside the inner ring, clear of every numeral.
+    #[test]
+    fn the_ring_speedometer_text_clears_the_numerals() {
+        use crate::cluster::{ClusterKind, look};
+        for t in THEMES {
+            let l = look(ClusterKind::Digital, t);
+            let ring_r = 0.47;
+            for (w, h) in WINDOWS {
+                let (big, small) = dial_sizes(w, h - INS_TABS_H);
+                for (label, max, major) in [("mph", 140.0, 20.0), ("km/h", 240.0, 40.0)] {
+                    let (_, speedo, _) = dash_gauges(&worst_case(false), big, small);
+                    let g = crate::gauge::Gauge { label, max, major, minor: major / 4.0, readout: format!("{}", max as i64 - 1), ..speedo };
+                    let lay = g.ring_layout(&l.tokens);
+                    let r = g.size / 2.0;
+                    for b in [lay.caption, lay.readout] {
+                        // Every corner inside the ring.
+                        for (x, y) in [(b.x, b.y), (b.x + b.w, b.y), (b.x, b.y + b.h), (b.x + b.w, b.y + b.h)] {
+                            assert!(((x - r).powi(2) + (y - r).powi(2)).sqrt() <= r * ring_r, "{w}x{h} {label}: text outside the ring");
+                        }
+                        for (text, n) in &lay.numerals {
+                            assert!(!b.overlaps(n), "{w}x{h} {label}: text over numeral {text}");
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /// L12: each group heads the list once, whatever order the definition gives its entries in.

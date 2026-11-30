@@ -306,7 +306,19 @@ pub const TERMS: &[(&str, &str)] = &[
     // emulator/ui/src/run_loop.rs (Speed)
     ("speed.Max", "As fast as the host runs"),
     // emulator/ui/src/instruments.rs
-    ("tb.Instruments", "Instruments\nThe dashboard, tables and curves, in a window of their own."),
+    ("torn.Dock", "Dock\nPuts this tab back in the main window's strip, as it is now."),
+    ("view.Emulator", "Emulator\nThe ECU: CPU, disassembly, outputs and inputs, and the bottom panel."),
+    ("view.Instruments", "Instruments\nThe dashboard, engine bay, scan tool and flash codes."),
+    ("view.Tables", "Tables\nThe calibration's 2-D maps, with the cell in use."),
+    ("view.Curves", "Curves\nThe calibration's 1-D functions, with the point in use."),
+    ("view.Constants", "Constants\nThe strategy's defined scalars and flags, each editable on the running ECU."),
+    ("view.Edits", "Edits\nEvery change from the file, with Revert and Undo."),
+    ("cal.Apply", "Apply\nStores the value in the image now: Enter does the same."),
+    ("cal.Revert", "Revert\nPuts the value back as it is in the file."),
+    ("cal.Revert all", "Revert all\nPuts every change back as it is in the file, as one step."),
+    ("cal.Undo", "Undo\nTakes back the last change, as many values as it made at once."),
+    ("view.Hex", "Hex\nThe image as hex, each byte coloured by what it is."),
+    ("view.Authoring", "Authoring\nThe census board and the draft of the strategy's definition file."),
     // 00-index/GLOSSARY.md (Strategy, Catch code)
     ("tb.rom", "Loaded ROM\nFile name, image size and strategy. Click for the strategy's details."),
     // ------------------------------------------------------------------- identity card
@@ -333,6 +345,8 @@ pub const TERMS: &[(&str, &str)] = &[
     ("id.HLOS", "HLOS\nHardware limp-home: the idle and fuel the DUCE keeps up when the processor stops writing it."),
     ("id.Scan", "Scan\nThe requests a scan tool can make on the bus."),
     // emulator/ui/src/menus.rs (File)
+    ("menu.Save", "Save\nWrites the edits to a file. It asks first whether to make a new file or overwrite the open one."),
+    ("menu.Save As…", "Save as\nWrites the image with its edits to a new file."),
     ("menu.Add Library Folder…", "Add library folder\nA folder of strategy files: the app reads them now and at every start."),
     ("menu.Library Folders", "Library folders\nThe folders of strategy files the app reads. Choose one to stop reading it."),
     // ------------------------------------------------------------------- status bar
@@ -1010,7 +1024,7 @@ pub const TERMS: &[(&str, &str)] = &[
     // 05-hardware-io/engine-sim-a9l.md §6.4
     ("dial.Battery V", "Battery voltage"),
     // 09-calibrations/GUFB/ledger.toml (table.ol_lambda: A/F = 14.64 x λ)
-    ("dial.AFR", "Air-fuel ratio\nThe engine's, by mass."),
+    ("dial.AFR", "Air-fuel ratio\nThe engine's, by mass. Blue rich, green within 3 % of stoichiometric, red lean."),
     // 09-calibrations/GUFB/ledger.toml (ram.saftot)
     ("dial.Spark °BTDC", "Spark advance\nDegrees before top dead centre: the ECU's, then the one fired."),
     // 09-calibrations/GUFB/ledger.toml (ram.load)
@@ -1601,7 +1615,19 @@ mod tests {
         ("toolbar", "1x", "speed.1x"),
         ("toolbar", "10x", "speed.10x"),
         ("toolbar", "Max", "speed.Max"),
-        ("toolbar", "Instruments", "tb.Instruments"),
+        ("torn-off window", "Dock", "torn.Dock"),
+        ("view tabs", "Emulator", "view.Emulator"),
+        ("view tabs", "Instruments", "view.Instruments"),
+        ("view tabs", "Tables", "view.Tables"),
+        ("view tabs", "Curves", "view.Curves"),
+        ("view tabs", "Constants", "view.Constants"),
+        ("view tabs", "Edits", "view.Edits"),
+        ("Constants", "Apply", "cal.Apply"),
+        ("Constants", "Revert", "cal.Revert"),
+        ("Edits", "Revert all", "cal.Revert all"),
+        ("Edits", "Undo", "cal.Undo"),
+        ("view tabs", "Hex", "view.Hex"),
+        ("view tabs", "Authoring", "view.Authoring"),
         ("toolbar", "ROM name, size, strategy", "tb.rom"),
         ("identity card", "Strategy", "id.Strategy"),
         ("identity card", "Vehicle", "id.Vehicle"),
@@ -1886,7 +1912,7 @@ mod tests {
         add("ign", &mut eec_emu::engine::IgnitionChoice::ALL.iter().map(|&c| crate::controls::ignition_label(c)));
         let (a, b) = readouts(None, None);
         add("readout", &mut a.iter().chain(&b).map(|r| r.label.to_string()));
-        let v = crate::instruments::DashValues { rpm: None, mph: None, ect: None, vbat: None, afr: None, spark: None, red_rpm: None, map_kpa: None, charged: false, spark_readout: String::new(), load: None, isc: None };
+        let v = crate::instruments::DashValues { rpm: None, mph: None, ect: None, vbat: None, afr: None, spark: None, red_rpm: None, map_kpa: None, charged: false, stoich: None, spark_readout: String::new(), load: None, isc: None };
         let (tach, speedo, small) = crate::instruments::dash_gauges(&v, 200.0, 120.0);
         add("dial", &mut [tach.label, speedo.label].into_iter().chain(small.iter().map(|g| g.label)).map(String::from));
         for l in &crate::test_library::library().ledgers {

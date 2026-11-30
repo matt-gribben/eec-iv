@@ -201,7 +201,13 @@ impl EecApp {
         self.disasm_scroll.scroll_to_item_strict(row, ScrollStrategy::Top);
     }
 
-    pub(crate) fn open_rom_dialog(&mut self, cx: &mut Context<Self>) {
+    /// Open ROM…: asks first when the image has unsaved edits, then the file picker.
+    pub(crate) fn open_rom_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.leave(Leave::Open, window, cx);
+    }
+
+    /// The Open ROM file picker.
+    pub(crate) fn open_rom_picker(&mut self, cx: &mut Context<Self>) {
         let rx = cx.prompt_for_paths(PathPromptOptions {
             files: true,
             directories: false,

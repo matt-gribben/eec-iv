@@ -499,6 +499,60 @@ impl Machine {
         self.session.restarts()
     }
 
+    // ------------------------------------------------------------------ calibration editor
+
+    /// The verified ledger's constants (`Session::constants`).
+    pub fn constants(&self) -> Vec<eec_emu::caledit::ConstantRow> {
+        self.session.constants()
+    }
+
+    /// The net change against the image as loaded (`Session::net_changes`).
+    pub fn net_changes(&self) -> Vec<eec_emu::caledit::NetChange> {
+        self.session.net_changes()
+    }
+
+    /// Changes when the editor's views must be read again: the image loaded, an edit, an undo, a
+    /// revert, a host route laid or lifted, a save.
+    pub fn edit_version(&self) -> (u64, eec_emu::session::EditVersion) {
+        (self.loads, self.session.edit_version())
+    }
+
+    /// What a save starts from (`Session::save_check`).
+    pub fn save_check(&self) -> Option<eec_emu::session::SaveCheck> {
+        self.session.save_check()
+    }
+
+    /// Whether the image differs from its file.
+    pub fn unsaved(&self) -> bool {
+        self.session.unsaved()
+    }
+
+    /// Saves the image to `path` (`save_image`), its checksum fixed first when `fix`; the ROM's
+    /// path and name are then the file's. The word the fix set, if it set one.
+    pub fn save_image(&mut self, path: &std::path::Path, fix: bool) -> Result<Option<String>, String> {
+        let r = self.session.execute(SessionCommand::SaveImage { path: path.display().to_string(), fix_checksum: fix })?;
+        if let Some(l) = self.loaded.as_mut() {
+            l.rom.path = Some(path.to_path_buf());
+            l.rom.name = path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
+        }
+        Ok(r.get("fixed_at").and_then(eec_emu::session::Value::as_str).map(str::to_string))
+    }
+
+    /// Calibration edits as one action (`set_cal`): the session's response, or why it refused.
+    pub fn set_cal(&mut self, edits: Vec<(eec_emu::caledit::CalTarget, eec_emu::caledit::CalValue)>) -> Result<eec_emu::session::Value, String> {
+        self.session.execute(SessionCommand::SetCal { edits })
+    }
+
+    /// The image's bytes as loaded, back over each target, as one action (`revert_cal`).
+    pub fn revert_cal(&mut self, targets: Vec<eec_emu::caledit::CalTarget>) -> Result<eec_emu::session::Value, String> {
+        self.session.execute(SessionCommand::RevertCal { targets })
+    }
+
+    /// Undoes the last `n` actions, or all (`undo_edits`).
+    pub fn undo_edits(&mut self, n: Option<usize>) -> Result<eec_emu::session::Value, String> {
+        self.session.execute(SessionCommand::UndoEdits { last: n })
+    }
+
     /// The session the window drives, read-only (the Hex window reads its region map, notes,
     /// debugger and read heat; changes go through [`Machine::debug_command`]).
     pub fn session(&self) -> &Session {

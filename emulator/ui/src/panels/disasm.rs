@@ -83,7 +83,7 @@ impl EecApp {
         } else {
             let open = Button::new("open-empty").xsmall().label("Open ROM").tab_stop(false).on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                 this.refocus(window, cx);
-                this.open_rom_dialog(cx);
+                this.open_rom_dialog(window, cx);
             }));
             theme::empty("No ROM", Some(theme::tipped("open-empty-tip", theme::main_action(open, true), theme::gloss("tb.Open ROM")).into_any_element())).into_any_element()
         };

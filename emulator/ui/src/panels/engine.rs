@@ -46,6 +46,9 @@ const HEADER_H: f32 = 28.0;
 /// Height of the start-phase strip under the header (the bottom panel's default height grows by
 /// it, so the engine's controls stay above the fold).
 pub const PHASE_ROW_H: f32 = 24.0;
+/// Height of the engine and car file row under the header (RUTH on BOB B3; the bottom panel's
+/// default height grows by it too).
+pub const PLANT_FILES_H: f32 = HEADER_H;
 /// Width of a Vehicle segment.
 pub const PLANT_SEG_W: f32 = 64.0;
 /// The engine's mode text slot, in mono glyphs ("Cranking 10.0 s").
@@ -128,7 +131,7 @@ impl EecApp {
         };
         let row = h_flex()
             .id("plant-files")
-            .h(px(HEADER_H))
+            .h(px(PLANT_FILES_H))
             .flex_none()
             .w_full()
             .gap_4()

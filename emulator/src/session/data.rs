@@ -179,7 +179,7 @@ impl Session {
     /// The image's own checksum over its ROM as it is now (edits included), by the rule its code
     /// uses: an 8061's checksum table (found at load), an 8065's sum loops (`image::code_checksum`).
     /// `None` when the image has neither.
-    pub fn image_checksum(&self) -> Result<Option<ImageChecksum>, String> {
+    pub fn image_checksum(&self) -> Result<Option<ImageChecksum>, SessionError> {
         let img = self.img();
         if self.banked() {
             let current = self.current_image().ok_or(SessionError::NoImage)?;
@@ -203,7 +203,7 @@ impl Session {
         let mut v: Vec<(&str, Value)> = vec![
             ("edits", self.st().edits.len().into()),
             ("verdict", img.identity.verdict.to_string().into()),
-            ("sha256", crate::sha256::hex(&img.bytes).into()),
+            ("sha256", img.file_sha256.clone().into()),
             ("sha256_now", crate::sha256::hex(&current).into()),
         ];
         match self.image_checksum()? {

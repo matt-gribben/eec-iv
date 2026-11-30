@@ -768,10 +768,10 @@ Puts a multi-bank image's banks in a new file order: the export (the UI's Save, 
 
 ### fix_checksum
 
-Sets the word at `at` so the strategy's own code checksum (the summing loops found in its code)
-sums to zero again after edits. The word is the one a ledger or listing names (FIXSUM); the
-session does not choose it. It must be an even word inside a summed range. Recorded as an edit.
-8065 images only.
+Sets the word at `at` so the image's own checksum sums to zero again after edits: an 8061's
+checksum table (the `2000, end` pair found at load) or an 8065's summing loops found in its code.
+The word is the one a ledger (`[checksum] fix`) or a listing names; the session does not choose
+it. It must be an even word inside a summed range. Recorded as an edit.
 
 | Field | |
 |---|---|
@@ -779,7 +779,38 @@ session does not choose it. It must be an even word inside a summed range. Recor
 
 ```json
 {"cmd":"fix_checksum","at":"1:0x2004"}
-{"ok":true,"cmd":"fix_checksum","at":"1:0x2004","sum_before":"0x0001","old":"0x0000","new":"0xFFFF","edits":2}
+{"ok":true,"cmd":"fix_checksum","at":"1:0x2004","rule":"code","sum_before":"0x0001","old":"0x0000","new":"0xFFFF","edits":2}
+```
+
+### save_image
+
+Writes the image as it stands to a file: the edits in, a PATS route's host patches out, an 8065's
+banks in the file's order (or the `remap` order). The file is written beside itself and renamed
+over, so a failed write leaves the old file whole. After the save the file is the image's, the
+machine runs on, the edit record is kept (`undo_edits` still works), and `edits`' `net` is
+measured from the bytes written (constants-editor.md CE2).
+
+With `fix_checksum`, when the edits changed the sum, the checksum is first fixed at the word the
+strategy's ledger names in `[checksum] fix` (an edit like `fix_checksum`'s), and the save is
+refused when the ledger names none. Without it the image is saved as it stands, and a changed sum
+fails the module's own ROM check (A9L: code 15).
+
+| Field | |
+|---|---|
+| `path` | the file (relative to the bench's folder, as `load`) |
+| `fix_checksum` | `true` to fix the checksum first; default `false` |
+
+| Response field | Meaning |
+|---|---|
+| `path`, `size`, `sha256` | the file written |
+| `fixed_at` | the word the fix set, or null |
+| `checksum`, `sum`, `holds` | the image's checksum rule and sum after the save (null with no rule found) |
+| `calibration` | the calibration id of the bytes written |
+
+```json
+{"cmd":"set_cal","edits":[{"target":"table.spark_base","row":2,"col":3,"value":30}]}
+{"cmd":"save_image","path":"A9L-tuned.bin","fix_checksum":true}
+{"ok":true,"cmd":"save_image","path":"A9L-tuned.bin","size":32768,"sha256":"e6f37511e0520a9a8892033af43b448b0ce4bfce310053e5d423ae3f66ae1faf","fixed_at":"0x200A","checksum":"table","sum":"0x0000","holds":true,"calibration":"f7c570a8ae83a441"}
 ```
 
 ### edits
@@ -1167,7 +1198,7 @@ The hex workspace's commands (`docs/plans/analysis-workbench.md` Part 5, HX1 and
 | `read_heat` | `lo` and `hi` (default everywhere), `undefined` (only the runs no ledger entry defines), `limit` (default 500, at most 20000) | `reads`, `bytes_read`, `in_entries`, `undefined_bytes`, `undefined_runs`, `count`, `more`, `runs`: `lo`, `hi`, `len`, `reads`, `kind`, `entry` |
 | `data_info` | `lo`, `hi` (required, one bank), `window` (default from the length; at most 4096 windows) | `entropy` (bits per byte), `window`, `heat`, `histogram` (256 counts), `windows`: `lo`, `hi`, `entropy`, `class` (the kind most bytes are), `classes`, `reads`, `read_bytes` |
 | `find` | one of `bytes` (`"12 ?? 3f"`), `value` (with `scale`, default 1, `width` 1 or 2, `signed`), `text` (ASCII), `code` (instruction text, `*` for any run, case-insensitive); `lo` and `hi` (default the image), `limit` (default 500, at most 20000) | `raw` (for a value), `count`, `more`, `found`: `addr`, `len`, `text`, `kind`, `entry` |
-| `checksum` | `lo` and `hi` (a range to sum) | `edits`, `verdict`, `sha256` (the file at load), `sha256_now`, `rule` (`table`, `code` or null), `ranges`, `sum`, `holds`, `fix`, `sum_at_load`, `table` (an 8061's), `selection`: `word_sum`, `byte_sum` |
+| `checksum` | `lo` and `hi` (a range to sum) | `edits`, `verdict`, `sha256` (the file: as loaded, or as last saved), `sha256_now`, `rule` (`table`, `code` or null), `ranges`, `sum`, `holds`, `fix`, `sum_at_load`, `table` (an 8061's), `selection`: `word_sum`, `byte_sum` |
 
 ```json
 {"cmd":"inspect","addr":"0x9580"}

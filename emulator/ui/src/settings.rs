@@ -1,8 +1,9 @@
-//! The UI settings remembered across launches (the theme, the units, the bottom panel's height,
+//! The UI settings remembered across launches (the theme, the cluster look, the units, the bottom panel's height,
 //! the library folders of ledgers), in a small `key = value` file:
 //! `EEC_UI_SETTINGS` if set, else `ui-settings` in the app's folder beside the routines
 //! (`~/Library/Application Support/eec-emu` on macOS, `$XDG_DATA_HOME/eec-emu` elsewhere).
 
+use crate::cluster::ClusterKind;
 use crate::theme::ThemeKind;
 use crate::units::UnitSystem;
 use std::ffi::OsString;
@@ -11,6 +12,8 @@ use std::path::{Path, PathBuf};
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
     pub theme: ThemeKind,
+    /// The Dashboard's cluster look (View > Cluster).
+    pub cluster: ClusterKind,
     /// The display units (View > Units).
     pub units: UnitSystem,
     /// The bottom panel's height, px (clamped to the window when it is laid out).
@@ -18,15 +21,21 @@ pub struct Settings {
     /// The library folders: folders of strategy folders whose ledgers the app reads when it
     /// starts, in the order given (one `library = <path>` line each).
     pub library: Vec<PathBuf>,
+    /// The main window's tab strip, in order, by name (`tabs = Emulator, Hex, ...`); empty for
+    /// the built-in order (workspace-tabs.md W2).
+    pub tabs: Vec<String>,
+    /// The tabs torn off into windows of their own, with each window's bounds (x, y, width,
+    /// height, screen points): one `torn = <name> x y w h` line each.
+    pub torn: Vec<(String, [f32; 4])>,
 }
 
 /// The bottom panel's height before the user drags the split: 300 px, and the Vehicle tab's
 /// start-phase strip under its header, so the engine's controls stay above the fold.
-pub const BOTTOM_DEFAULT: f32 = 300.0 + crate::panels::engine::PHASE_ROW_H;
+pub const BOTTOM_DEFAULT: f32 = 300.0 + crate::panels::engine::PHASE_ROW_H + crate::panels::engine::PLANT_FILES_H;
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { theme: ThemeKind::default(), units: UnitSystem::default(), bottom: BOTTOM_DEFAULT, library: Vec::new() }
+        Settings { theme: ThemeKind::default(), cluster: ClusterKind::default(), units: UnitSystem::default(), bottom: BOTTOM_DEFAULT, library: Vec::new(), tabs: Vec::new(), torn: Vec::new() }
     }
 }
 
@@ -76,10 +85,24 @@ pub fn parse(text: &str) -> Settings {
         let Some((k, v)) = line.split_once('=') else { continue };
         match k.trim() {
             "theme" => s.theme = ThemeKind::from_key(v.trim()).unwrap_or_default(),
+            "cluster" => s.cluster = ClusterKind::from_key(v.trim()).unwrap_or_default(),
             "units" => s.units = UnitSystem::from_key(v.trim()).unwrap_or_default(),
             "bottom" => {
                 if let Some(h) = v.trim().parse::<f32>().ok().filter(|h| h.is_finite() && *h > 0.0) {
                     s.bottom = h;
+                }
+            }
+            "tabs" => s.tabs = v.split(',').map(str::trim).filter(|t| !t.is_empty()).map(str::to_string).collect(),
+            "torn" => {
+                let mut f = v.split_whitespace();
+                let name = f.next().unwrap_or_default().to_string();
+                let n: Vec<f32> = f.filter_map(|x| x.parse::<f32>().ok()).filter(|x| x.is_finite()).collect();
+                if let (false, &[x, y, w, h]) = (name.is_empty(), n.as_slice())
+                    && w > 0.0
+                    && h > 0.0
+                    && !s.torn.iter().any(|(t, _)| *t == name)
+                {
+                    s.torn.push((name, [x, y, w, h]));
                 }
             }
             "library" => {
@@ -95,9 +118,15 @@ pub fn parse(text: &str) -> Settings {
 }
 
 pub fn format(s: &Settings) -> String {
-    let mut out = format!("theme = {}\nunits = {}\nbottom = {}\n", s.theme.key(), s.units.key(), s.bottom.round());
+    let mut out = format!("theme = {}\ncluster = {}\nunits = {}\nbottom = {}\n", s.theme.key(), s.cluster.key(), s.units.key(), s.bottom.round());
     for p in &s.library {
         out += &format!("library = {}\n", p.display());
+    }
+    if !s.tabs.is_empty() {
+        out += &format!("tabs = {}\n", s.tabs.join(", "));
+    }
+    for (name, [x, y, w, h]) in &s.torn {
+        out += &format!("torn = {name} {} {} {} {}\n", x.round(), y.round(), w.round(), h.round());
     }
     out
 }
@@ -109,6 +138,17 @@ mod tests {
     use std::path::PathBuf;
     use crate::theme::ThemeKind;
 
+    /// The tab order and the torn-off windows round-trip; a torn line that does not parse is
+    /// dropped, and a tab named twice keeps its first window.
+    #[test]
+    fn tabs_and_torn_windows_round_trip() {
+        let s = Settings { tabs: vec!["Hex".into(), "Emulator".into()], torn: vec![("Instruments".into(), [10.0, 20.0, 1240.0, 760.0])], ..Settings::default() };
+        assert_eq!(parse(&format(&s)), s);
+        let p = parse("torn = Hex 1 2 3\ntorn = Hex 1 2 3 4\ntorn = Hex 5 6 7 8\ntorn = Authoring 0 0 0 10\n");
+        assert_eq!(p.torn, vec![("Hex".to_string(), [1.0, 2.0, 3.0, 4.0])]);
+        assert!(parse("theme = retro\n").tabs.is_empty(), "an older file keeps the built-in order");
+    }
+
     #[test]
     fn theme_round_trips_and_unknown_values_fall_back() {
         for theme in ThemeKind::ALL {
@@ -118,6 +158,18 @@ mod tests {
         assert_eq!(parse("  theme=retro  \nother = 1\n").theme, ThemeKind::Retro);
         assert_eq!(parse("theme = beige\n").theme, ThemeKind::Modern);
         assert_eq!(parse("").theme, ThemeKind::Modern);
+    }
+
+    /// The cluster look round-trips, and an older file or an unknown word gives Standard.
+    #[test]
+    fn cluster_round_trips_and_unknown_values_fall_back() {
+        use crate::cluster::ClusterKind;
+        for cluster in ClusterKind::ALL {
+            assert_eq!(parse(&format(&Settings { cluster, ..Settings::default() })).cluster, cluster);
+        }
+        assert_eq!(parse("theme = retro\n").cluster, ClusterKind::Standard);
+        assert_eq!(parse("cluster = beige\n").cluster, ClusterKind::Standard);
+        assert_eq!(parse("cluster = classic\n").cluster, ClusterKind::Classic);
     }
 
     /// The units round-trip, and an older file or an unknown word gives Imperial.

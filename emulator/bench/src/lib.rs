@@ -335,6 +335,14 @@ pub const COMMANDS: &[CommandSpec] = &[
         about: "Sets the word at an address (the strategy's FIXSUM word) so its own code checksum sums to zero again; recorded as an edit.",
         fields: &[f("at", BANK_ADDR, Required, "an even word inside a range the checksum sums")],
     },
+    CommandSpec {
+        name: "save_image",
+        about: "Writes the image as it stands (edits in, host patches out, the file's bank order) to a file; the net change is then measured from it.",
+        fields: &[
+            f("path", "string", Required, "the file to write (relative to the bench's folder, as load)"),
+            f("fix_checksum", "true or false", Optional, "fix the checksum first at the ledger's [checksum] fix word when the edits changed the sum; default false"),
+        ],
+    },
     CommandSpec { name: "edits", about: "Lists the calibration edits.", fields: &[] },
     CommandSpec { name: "undo_edits", about: "Undoes edits, newest first.", fields: &[f("last", "integer", Optional, "how many; default all")] },
     CommandSpec {
@@ -1417,6 +1425,7 @@ pub fn parse_command(request: &Json, base: &Path) -> Result<Command, String> {
         "revert_cal" => Command::RevertCal { targets: a.req("targets", |v| cal_list(v, eec_emu::caledit::target_from_value))? },
         "remap" => Command::Remap { order: a.req("order", banks)? },
         "fix_checksum" => Command::FixChecksum { at: a.req("at", bank_addr)? },
+        "save_image" => Command::SaveImage { path: a.req("path", string)?, fix_checksum: a.opt("fix_checksum", boolean)?.unwrap_or(false) },
         "edits" => Command::Edits,
         "undo_edits" => Command::UndoEdits { last: a.opt("last", usizev)? },
         "snapshot" => Command::Snapshot { name: a.req("name", string)? },

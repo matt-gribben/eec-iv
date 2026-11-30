@@ -154,6 +154,14 @@ impl EecApp {
         cx.refresh_windows();
     }
 
+    /// Makes `kind` the Dashboard's cluster look and remembers it.
+    pub(crate) fn set_cluster(&mut self, kind: crate::cluster::ClusterKind, cx: &mut App) {
+        crate::cluster::set(kind);
+        self.settings.cluster = kind;
+        settings::save(&self.settings);
+        cx.refresh_windows();
+    }
+
     /// Makes `u` the display units of both windows and remembers it.
     pub(crate) fn set_units(&mut self, u: crate::units::UnitSystem, cx: &mut App) {
         crate::units::set(u);
@@ -177,6 +185,7 @@ impl EecApp {
     pub(super) fn menu_state(&self) -> crate::menus::MenuState {
         crate::menus::MenuState {
             has_rom: self.has_rom(),
+            unsaved: self.unsaved_now(),
             can_key_cycle: self.machine.enabled(Command::KeyCycle),
             can_key_off: self.key_gate(KeyPosition::Off).is_ok(),
             can_key_on: self.key_gate(KeyPosition::On).is_ok(),
@@ -186,8 +195,10 @@ impl EecApp {
             trace: self.machine.trace_on,
             coverage: self.coverage_on,
             theme: theme::kind(),
+            cluster: crate::cluster::kind(),
             library: self.settings.library.iter().map(|p| p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into_owned())).collect(),
             units: crate::units::system(),
+            torn: self.torn.iter().filter_map(|x| super::ViewTab::ALL.iter().position(|&t| t == x.tab).map(|i| (i, x.tab.name()))).collect(),
         }
     }
 

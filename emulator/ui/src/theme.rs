@@ -11,6 +11,7 @@ use gpui_kit::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 pub use crate::controls::{Activity, Driver};
+use crate::gauge::{DialStyle, ZoneColours};
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{Sizable as _, v_flex};
@@ -341,6 +342,218 @@ impl ThemeKind {
 #[cfg(test)]
 pub const THEMES: &[&Tokens] = &[&MODERN, &RETRO];
 
+// ----------------------------------------------------------------------------- cluster looks
+// The Dashboard's cluster looks (View > Cluster, `cluster.rs`): their colours and faces.
+
+/// Everything a look paints on the Dashboard besides the lamps and the key row.
+#[derive(Clone, Copy, Debug)]
+pub struct Look {
+    pub dial: DialStyle,
+    /// The tokens the centre column draws with (the theme's sizes, the look's colours).
+    pub tokens: Tokens,
+    /// The tokens of a centre tile drawn disabled (no source for its value): an unlit tile that
+    /// still reads at the disabled opacity on the housing; none: the same as `tokens`.
+    pub off: Option<Tokens>,
+    /// The housing behind the dials and the centre column, and the text drawn straight on it
+    /// (the gear), or none (Standard: the dashboard's own background).
+    pub housing: Option<Housing>,
+    /// The tachometer as a strip (`Gauge::render_strip`), the gear in its pod.
+    pub strip: bool,
+}
+
+/// A look's housing: a vertical gradient from `top` to `bg`, its edge, and the text on it.
+#[derive(Clone, Copy, Debug)]
+pub struct Housing {
+    pub top: Rgba,
+    pub bg: Rgba,
+    pub edge: Rgba,
+    pub text: Rgba,
+    pub muted: Rgba,
+}
+
+pub const WHITE: Rgba = hex(0xFFFFFF);
+pub const BLACK: Rgba = hex(0x000000);
+
+/// The zones of the AFR dial on a dark face: blue rich, green stoichiometric, red lean.
+const DARK_ZONES: ZoneColours = ZoneColours { rich: RICH_ON_DARK, stoich: hex(0x2FD158), lean: hex(0xFF3B30) };
+
+/// The AFR dial's rich zone on a dark face and on a light one (the flat VGA blue).
+pub const RICH_ON_DARK: Rgba = hex(0x2F8CFF);
+pub const RICH_ON_LIGHT: Rgba = hex(0x0000FF);
+
+/// The look `kind` over the theme `t`.
+pub fn look(kind: crate::cluster::ClusterKind, t: &Tokens) -> Look {
+    use crate::cluster::{ClusterKind, face};
+    use crate::gauge::{Needle, Redline, Rim, Sweep};
+    let tokens = |c: Palette| Tokens { c, bevel: None, section_bar: None, bands: None, shadow: false, r: 4.0, r_sm: 2.0, ..*t };
+    match kind {
+        ClusterKind::Standard => Look { dial: DialStyle::standard(t), tokens: *t, off: None, housing: None, strip: false },
+        // A black face in a polished ring lit red from inside, bold white numerals and ticks, a
+        // glowing red-orange needle, a lit ring round the hub, a hatched red line.
+        ClusterKind::Sport => {
+            let sans = face(&["Helvetica Neue", "Arial", "Liberation Sans", "DejaVu Sans"]);
+            Look {
+                dial: DialStyle {
+                    face: hex(0x050506),
+                    face_centre: Some(hex(0x1C1C20)),
+                    rim: Rim::Chrome { dark: hex(0x2A2A2E), bright: hex(0xD9DDE3), lit: hex(0xFF3A22) },
+                    hub_glow: Some(hex(0xFF2A1A)),
+                    scale_arc: None,
+                    major: hex(0xFFFFFF),
+                    major_w: 3.0,
+                    major_in: 0.75,
+                    tick_glow: Some(hex(0xFFFFFF)),
+                    minor: hex(0xD8D8D8),
+                    numeral: hex(0xFFFFFF),
+                    numeral_weight: FontWeight::BOLD,
+                    numeral_font: Some(sans),
+                    caption: hex(0xCFCFD4),
+                    readout: hex(0xFFFFFF),
+                    readout_weight: FontWeight::SEMIBOLD,
+                    readout_font: Some(sans),
+                    lcd: None,
+                    needle: Needle { colour: hex(0xFF3B1F), width: 4.5, from: 0.13, to: 0.86, taper: true, glow: Some(hex(0xFF2A1A)), core: Some(hex(0xFFB29E)) },
+                    hub: Some((hex(0x101012), hex(0xFF3A22))),
+                    sweep: None,
+                    ring: None,
+                    redline: Redline::Hatched { bar: hex(0xF2F2F2), under: hex(0xFF2A1A) },
+                    band_r: 0.88,
+                    band_w: 0.07,
+                    bands: None,
+                    zones: DARK_ZONES,
+                },
+                tokens: tokens(Palette {
+                    bg: hex(0x050505),
+                    surface: hex(0x26262A),
+                    raised: hex(0x121214),
+                    border: hex(0x2A2A2E),
+                    border_strong: hex(0x3A3A3E),
+                    text: hex(0xFFFFFF),
+                    text_2: hex(0xD6D6D6),
+                    muted: hex(0xA2A2A8),
+                    faint: hex(0x5A5A60),
+                    accent: hex(0xFF3B1F),
+                    warn: hex(0xFFB020),
+                    ..t.c
+                }),
+                off: None,
+                housing: Some(Housing { top: hex(0x141416), bg: hex(0x030303), edge: hex(0x3A1A16), text: hex(0xFFFFFF), muted: hex(0xA2A2A8) }),
+                strip: false,
+            }
+        }
+        // A backlit screen: the tachometer a strip that arcs round the gear and runs along the
+        // top, lit in a blue gradient to a white cursor with a striped red block; the
+        // speedometer a ring with its number inside, the blue band sweeping round it.
+        ClusterKind::Digital => {
+            let sans = face(&["Avenir Next", "Helvetica Neue", "Arial", "DejaVu Sans"]);
+            Look {
+                dial: DialStyle {
+                    face: hex(0x03050A),
+                    face_centre: Some(hex(0x0D1526)),
+                    rim: Rim::Line(hex(0x4A5566)),
+                    hub_glow: None,
+                    scale_arc: Some(hex(0x2A3344)),
+                    major: hex(0xF4F6FA),
+                    major_w: 1.5,
+                    major_in: 0.82,
+                    tick_glow: None,
+                    minor: hex(0x7F8899),
+                    numeral: hex(0xF4F6FA),
+                    numeral_weight: FontWeight::MEDIUM,
+                    numeral_font: Some(sans),
+                    caption: hex(0xA7B0BF),
+                    readout: hex(0xFFFFFF),
+                    readout_weight: FontWeight::MEDIUM,
+                    readout_font: Some(sans),
+                    lcd: None,
+                    needle: Needle { colour: hex(0xFFFFFF), width: 2.5, from: 0.76, to: 0.97, taper: false, glow: Some(hex(0x5AA2FF)), core: None },
+                    hub: None,
+                    sweep: Some(Sweep { dim: hex(0x0A2350), lit: hex(0x3D8EFF), track: hex(0x0B111C), cursor: hex(0xFFFFFF) }),
+                    ring: Some(hex(0x8C97AA)),
+                    redline: Redline::Stripes(hex(0xFF3B3B)),
+                    band_r: 0.965,
+                    band_w: 0.035,
+                    bands: None,
+                    zones: DARK_ZONES,
+                },
+                tokens: tokens(Palette {
+                    bg: hex(0x04060A),
+                    surface: hex(0x1A2230),
+                    raised: hex(0x0B1019),
+                    border: hex(0x262E3C),
+                    border_strong: hex(0x3A4150),
+                    text: hex(0xF4F6FA),
+                    text_2: hex(0xC8CED8),
+                    muted: hex(0x8E97A6),
+                    faint: hex(0x4A5262),
+                    accent: hex(0x3D8EFF),
+                    warn: hex(0xFF9F0A),
+                    ..t.c
+                }),
+                off: None,
+                housing: Some(Housing { top: hex(0x0C111B), bg: hex(0x020306), edge: hex(0x3A4352), text: hex(0xF4F6FA), muted: hex(0x8E97A6) }),
+                strip: true,
+            }
+        }
+        // A matte black face, plain white numerals, a thin orange needle on a black cap, red
+        // line blocks, and the readouts in grey-green backlit LCD windows.
+        ClusterKind::Classic => {
+            let din = face(&["DIN Alternate", "Arial", "Liberation Sans", "DejaVu Sans"]);
+            let (lcd_bg, lcd_fg) = (hex(0xAEB89E), hex(0x1C2418));
+            Look {
+                dial: DialStyle {
+                    face: hex(0x0C0C0C),
+                    face_centre: Some(hex(0x181818)),
+                    rim: Rim::Line(hex(0x3A3A3A)),
+                    hub_glow: None,
+                    scale_arc: None,
+                    major: hex(0xF5F5F5),
+                    major_w: 2.5,
+                    major_in: 0.74,
+                    tick_glow: None,
+                    minor: hex(0xD0D0D0),
+                    numeral: hex(0xF5F5F5),
+                    numeral_weight: FontWeight::NORMAL,
+                    numeral_font: Some(din),
+                    caption: hex(0xD0D0D0),
+                    readout: lcd_fg,
+                    readout_weight: FontWeight::MEDIUM,
+                    readout_font: None,
+                    lcd: Some((lcd_bg, lcd_fg)),
+                    needle: Needle { colour: hex(0xFF8A1A), width: 3.0, from: -0.18, to: 0.88, taper: true, glow: None, core: None },
+                    hub: Some((hex(0x0A0A0A), hex(0x2E2E2E))),
+                    sweep: None,
+                    ring: None,
+                    redline: Redline::Blocks(hex(0xE8262B)),
+                    band_r: 0.90,
+                    band_w: 0.07,
+                    bands: None,
+                    zones: DARK_ZONES,
+                },
+                tokens: tokens(Palette {
+                    bg: hex(0x161616),
+                    surface: hex(0x8E987F),
+                    raised: lcd_bg,
+                    border: hex(0x8E987F),
+                    border_strong: hex(0x6E7862),
+                    text: lcd_fg,
+                    text_2: hex(0x2A3324),
+                    muted: hex(0x3E4A36),
+                    faint: hex(0x6E7862),
+                    accent: lcd_fg,
+                    warn: hex(0x8A2A00),
+                    ..t.c
+                }),
+                // Unlit, a tile is the housing's grey with light print: the LCD's dark ink at the
+                // disabled opacity would not read on the housing.
+                off: Some(tokens(Palette { raised: hex(0x202020), surface: hex(0x303030), border: hex(0x303030), text: hex(0xF5F5F5), text_2: hex(0xD0D0D0), muted: hex(0xBDBDBD), accent: hex(0xBDBDBD), ..t.c })),
+                housing: Some(Housing { top: hex(0x1E1E1E), bg: hex(0x101010), edge: hex(0x2E2E2E), text: hex(0xF5F5F5), muted: hex(0xBDBDBD) }),
+                strip: false,
+            }
+        }
+    }
+}
+
 /// The Hex window's text colours for each region kind, per theme (`hexmodel::colour`). Each reads
 /// at 4.5:1 on the theme's `list` colour (`hexmodel::tests::region_colours_meet_the_contrast_floor`).
 #[derive(Clone, Copy, Debug)]
@@ -445,6 +658,7 @@ pub fn fixed(v: f64, prec: usize) -> String {
 pub fn install(cx: &mut App) {
     let saved = crate::settings::load();
     crate::units::set(saved.units);
+    crate::cluster::set(saved.cluster);
     apply(saved.theme, cx);
 }
 
@@ -454,6 +668,7 @@ pub fn install(cx: &mut App) {
 /// kit's own base (dark for Modern, light for Retro) is reloaded first, so nothing of the other
 /// theme is left behind.
 pub fn apply(kind: ThemeKind, cx: &mut App) {
+    crate::cluster::note_fonts(cx);
     let index = ThemeKind::ALL.iter().position(|k| *k == kind).unwrap_or(0);
     ACTIVE.store(index, Ordering::Relaxed);
     let t = kind.tokens();

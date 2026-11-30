@@ -166,7 +166,7 @@ pub const CONSUMERS: &[(Capability, &[&str])] = &[
 ];
 
 /// Names reserved for later plans; refused in 4a with the plan that defines them.
-const RESERVED_SECTIONS: [(&str, &str); 3] = [("checksum", "workbench phase 5"), ("knock", "engine-physics knock"), ("engine", "engine-physics EP1")];
+const RESERVED_SECTIONS: [(&str, &str); 2] = [("knock", "engine-physics knock"), ("engine", "engine-physics EP1")];
 /// `[machine]` keys refused with where they belong: a dump's bank order is the file's, so it is
 /// a member's (`[members.<id>] bank_map`).
 const MISPLACED_MACHINE_KEYS: [(&str, &str); 1] = [("bank_map", "a dump's bank order belongs to its file: give it as [members.<id>] bank_map")];
@@ -2146,6 +2146,15 @@ pub struct Profile {
     pub idle_rpm: Option<RamEntry>,
 }
 
+
+/// `[checksum]` (§4.25): the word a save sets so the image's own checksum holds, traced in the
+/// ROM (the sum covers it, and no code reads it for another purpose).
+#[derive(Clone, Debug, PartialEq)]
+pub struct ChecksumFix {
+    pub at: Addr,
+    pub label: Label,
+    pub src: String,
+}
 /// Where a strategy's code descriptions come from (`[codes]`, §4.23): its families in look-up
 /// order and its own entries (an entry with no text: no description applies).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -2811,6 +2820,7 @@ impl StrategyLedger {
             profile: Profile::default(),
             machine: MachineProfile::default(),
             codes: CodeRefs::default(),
+            checksum: None,
             conflicts: members.iter().filter_map(|m| m.meta.conflict.as_ref().map(|c| (format!("members.{}", m.id), c.clone()))).collect(),
             description: Description { applications: child.applications.clone(), ..Description::default() },
             tree: Table::new(),
@@ -2914,6 +2924,8 @@ pub struct StrategyLedger {
     pub machine: MachineProfile,
     /// Where the strategy's code descriptions come from (`[codes]`, §4.23).
     pub codes: CodeRefs,
+    /// The word a save may set so the image's own checksum holds (`[checksum]`, §4.25).
+    pub checksum: Option<ChecksumFix>,
     /// (entry path, text), file order.
     pub conflicts: Vec<(String, String)>,
     /// Vehicles, features and the catalogue entry (§14).
@@ -3948,9 +3960,9 @@ const META_KEYS: [&str; 6] = ["label", "src", "field_labels", "evidence", "confl
 const FIELD_KEYS: [&str; 6] = ["v", "unit", "label", "src", "note", "conflict"];
 const EVIDENCE_KINDS: [&str; 9] = ["listing", "research", "rom", "lookup", "probe", "static", "dynamic", "xdf", "test"];
 /// The top-level sections a ledger may have, in the order a ledger writes them.
-pub const TOP_SECTIONS: [&str; 26] = [
+pub const TOP_SECTIONS: [&str; 27] = [
     "schema", "identity", "members", "sources", "application", "features", "catalogue", "axis", "table", "function", "scalar", "flag", "ram", "relation", "signals", "profile", "readings", "self_test", "bench",
-    "plant", "phase", "dcl", "machine", "scan", "codes", "connector",
+    "plant", "phase", "dcl", "machine", "scan", "codes", "connector", "checksum",
 ];
 /// The keys of `[scan]` (§4.20).
 const SCAN_KEYS: [&str; 5] = ["bus", "protocol", "pid_file", "modes", "physical"];
@@ -7481,6 +7493,7 @@ impl<'t> Walker<'t> {
         let profile = Profile { capabilities, key_cycle, self_test, dashboard, bench, engine, phase, labels, dcl, pats, obd, mil, scan, code_table, self_test_link: st_link, idle_rpm };
         let codes = self.codes_section();
         let harness = self.connector_section(&signals);
+        let checksum = self.checksum_section();
         Some(StrategyLedger {
             source: source.to_string(),
             origin: match at {
@@ -7511,6 +7524,7 @@ impl<'t> Walker<'t> {
             profile,
             machine,
             codes,
+            checksum,
             conflicts: conflicts.into_iter().map(|(_, p, t)| (p, t)).collect(),
             description,
             tree: self.tree.clone(),
@@ -7627,6 +7641,32 @@ impl<'t> Walker<'t> {
             }
         }
         refs
+    }
+
+    /// `[checksum]` (§4.25): the word a save may set so the image's own checksum holds, as
+    /// traced in the ROM: `fix` (an even address, banked on an 8065), with `label` FACT or
+    /// INFERENCE and `src`. An UNKNOWN word is no word: the section is left out until traced.
+    fn checksum_section(&mut self) -> Option<ChecksumFix> {
+        let (t, line) = self.section("checksum")?;
+        self.keys("checksum", t, &["fix"], true);
+        let at = self.cal_addr("checksum", t, line, "fix", true);
+        let label = match t.get("label").and_then(Value::as_str) {
+            Some("FACT") => Some(Label::Fact),
+            Some("INFERENCE") => Some(Label::Inference),
+            _ => {
+                self.add("checksum.label", line_of(t, "label").unwrap_or(line), "label is FACT or INFERENCE: a word not traced is left out");
+                None
+            }
+        };
+        let src = t.get("src").and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_string);
+        if src.is_none() {
+            self.add("checksum.src", line, "no src: the trace that found the word");
+        }
+        if let Some(a) = at.filter(|a| a.addr % 2 != 0 || a.addr < 0x2000) {
+            self.add("checksum.fix", line_of(t, "fix").unwrap_or(line), format!("{a} is not an even ROM address (0x2000 and up)"));
+            return None;
+        }
+        Some(ChecksumFix { at: at?, label: label?, src: src? })
     }
 
     /// `[connector]` (§4.24): harness pins with no traced signal, keyed by pin number, each
