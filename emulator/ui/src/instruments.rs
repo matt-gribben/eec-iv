@@ -603,6 +603,28 @@ impl Render for Instruments {
     }
 }
 
+/// What a user chose in Instruments, carried when its tab moves to another window
+/// (workspace-tabs.md W2): the tab, the table and curve selected, λ or AFR, grid or 3-D.
+#[derive(Clone)]
+pub(crate) struct InstrumentsState {
+    tab: usize,
+    table: Option<Sel>,
+    func: Option<Sel>,
+    afr: bool,
+    table_3d: bool,
+}
+
+impl Instruments {
+    pub(crate) fn save_state(&self) -> InstrumentsState {
+        InstrumentsState { tab: self.tab, table: self.table, func: self.func, afr: self.afr, table_3d: self.table_3d }
+    }
+
+    pub(crate) fn restore_state(&mut self, s: InstrumentsState) {
+        (self.tab, self.table, self.func, self.afr, self.table_3d) = (s.tab, s.table, s.func, s.afr, s.table_3d);
+        self.reveal = true;
+    }
+}
+
 /// An empty layer over the body that records the body's size when it is laid out, and asks for
 /// another draw when it changed (the dials then fit the new size).
 fn measure(cell: std::rc::Rc<std::cell::Cell<Option<Size<Pixels>>>>) -> AnyElement {

@@ -272,6 +272,7 @@ pub const TERMS: &[(&str, &str)] = &[
     // emulator/ui/src/run_loop.rs (Speed)
     ("speed.Max", "As fast as the host runs"),
     // emulator/ui/src/instruments.rs
+    ("torn.Dock", "Dock\nPuts this tab back in the main window's strip, as it is now."),
     ("view.Emulator", "Emulator\nThe ECU: CPU, disassembly, outputs and inputs, and the bottom panel."),
     ("view.Instruments", "Instruments\nThe dashboard, tables and curves, engine bay, scan tool and flash codes."),
     ("view.Hex", "Hex\nThe image as hex, each byte coloured by what it is."),
@@ -1570,6 +1571,7 @@ mod tests {
         ("toolbar", "1x", "speed.1x"),
         ("toolbar", "10x", "speed.10x"),
         ("toolbar", "Max", "speed.Max"),
+        ("torn-off window", "Dock", "torn.Dock"),
         ("view tabs", "Emulator", "view.Emulator"),
         ("view tabs", "Instruments", "view.Instruments"),
         ("view tabs", "Hex", "view.Hex"),

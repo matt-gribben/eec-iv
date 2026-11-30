@@ -114,6 +114,24 @@ check must pass unchanged in substance.
   - In the shots harness, Instruments' checks run on the tab, and a new `view_tabs` section adds shots 180 (Hex) and 181 (Authoring) and checks the shortcuts and the no-ROM gate in both themes.
   - The harness helpers that act on the Emulator's panels bring its tab forward.
 
+**W2 built (2026-11-30, same branch).**
+- **Tearing off:** drag a tab (not the Emulator) out of the strip and release it over the content. A note says "Release here to open the tab in its own window" during the drag. The tab opens in its own window (`ui/src/torn_window.rs`) at the release point, at its last size; the first time, at the size its old window had.
+- **The torn-off window:** a line with Dock, the run chip, Run/Pause and Step, then the view, which is built in that window from the state the tab carried (`InstrumentsState`, `HexState`, `AuthoringState`).
+- **Docking back:** Dock, Cmd-W, the window's close button and Window > Dock *name* all close the window. Its release docks the tab with its state, so every way of closing behaves the same. While the app quits, the tab stays torn off for the next launch.
+- **Reordering:** dropping a tab on another tab reorders the strip.
+- **Selecting a torn-off tab** (its menu item or shortcut) brings its window to the front.
+- **Settings** (`tabs =`, `torn =` lines) keep the order and each torn-off window's bounds as it moves. The windows reopen on the first draw with a ROM, at launch or when a ROM is opened later.
+- **Focus:** the main window takes the focus back after a tear or a dock, so its keys and menu actions route again.
+- **Proof:** the harness's `torn_tabs` section, in both themes:
+  - a tear keeps the table and AFR chosen (shot 182, the torn-off window);
+  - the settings record and drop the window;
+  - reordering works;
+  - Window > Dock and Cmd-W dock with the state;
+  - a real mouse drag of the tab onto the content tears it off;
+  - a relaunch reopens the window where it was.
+  - Settings round-trip in a unit test.
+- **Not offered:** dragging a window's tab back onto the main strip (GPUI drags do not cross windows; Dock does it).
+
 **The shots harness does not finish on `main` either.** These failures predate W1; they were found while running W1's shots and are left for their own fix:
 1. **The Vehicle tab's readout table is longer than the bottom panel.** It reaches 1025 at the default height against the panel's 798, against the check that every readout row is above the fold. Its rows grew after the check was written.
 2. **"Stall and restart" no longer has the engine in gear after 5 s.** That is plant timing.

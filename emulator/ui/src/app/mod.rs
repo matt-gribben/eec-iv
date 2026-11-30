@@ -46,6 +46,29 @@ actions!(eec_ui, [
 // File > Add Library Folder… and File > Library Folders.
 actions!(eec_ui, [AddLibraryFolder]);
 
+/// Window > Dock *name*: puts torn-off tab `ViewTab::ALL[n]` back in the main window's strip.
+#[derive(Clone, Debug, PartialEq, Eq, Action)]
+#[action(namespace = eec_ui, no_json)]
+pub struct DockTab(pub usize);
+
+/// Set once the app is quitting: torn-off windows closing with it stay torn off in the settings,
+/// so they come back at the next launch.
+static QUITTING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub(crate) fn set_quitting() {
+    QUITTING.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub(crate) fn quitting() -> bool {
+    QUITTING.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Harness: the next session starts with the app not quitting.
+#[cfg(all(test, feature = "shots"))]
+pub(crate) fn clear_quitting() {
+    QUITTING.store(false, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// File > Library Folders > a folder: stops reading the `n`th library folder (after a confirm).
 #[derive(Clone, Debug, PartialEq, Eq, Action)]
 #[action(namespace = eec_ui, no_json)]
@@ -388,6 +411,27 @@ pub enum ViewTab {
 impl ViewTab {
     pub const ALL: [ViewTab; 4] = [ViewTab::Emulator, ViewTab::Instruments, ViewTab::Hex, ViewTab::Authoring];
 
+    /// The tab named `name` (its label), any case.
+    pub fn from_name(name: &str) -> Option<ViewTab> {
+        ViewTab::ALL.iter().copied().find(|t| t.name().eq_ignore_ascii_case(name))
+    }
+
+    /// Whether the tab can be torn off: every tab but the Emulator, whose panels are the main
+    /// window's.
+    pub fn can_tear(self) -> bool {
+        self != ViewTab::Emulator
+    }
+
+    /// The tab's probe name in the strip (the shots harness finds it by this).
+    pub fn probe(self) -> &'static str {
+        match self {
+            ViewTab::Emulator => "@tab-Emulator",
+            ViewTab::Instruments => "@tab-Instruments",
+            ViewTab::Hex => "@tab-Hex",
+            ViewTab::Authoring => "@tab-Authoring",
+        }
+    }
+
     /// The tab's glossary key (its tooltip).
     pub fn key(self) -> &'static str {
         match self {
@@ -406,6 +450,23 @@ impl ViewTab {
             ViewTab::Authoring => "Authoring",
         }
     }
+}
+
+/// What a tab's user chose, carried when the tab moves between the strip and a window of its own.
+#[derive(Clone)]
+pub(crate) enum ViewState {
+    Instruments(crate::instruments::InstrumentsState),
+    Hex(crate::hex_window::HexState),
+    Authoring(crate::authoring_window::AuthoringState),
+}
+
+/// A tab torn off into a window of its own.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Torn {
+    pub(crate) tab: ViewTab,
+    pub(crate) window: AnyWindowHandle,
+    /// The window's bounds, as last laid out.
+    pub(crate) bounds: Bounds<Pixels>,
 }
 
 /// The views of the tabs, built in the main window the first time their tab is shown.
@@ -530,6 +591,19 @@ pub struct EecApp {
     /// The top-level tab shown, and the views of the tabs shown so far.
     pub(crate) view: ViewTab,
     pub(crate) views: Views,
+    /// The strip's order (every tab, torn off or not), the tabs torn off into windows of their
+    /// own, and the state a tab carried back from its window, waiting for its view to be built.
+    pub(crate) order: Vec<ViewTab>,
+    pub(crate) torn: Vec<Torn>,
+    pub(crate) pending: Vec<(ViewTab, ViewState)>,
+    /// Each tab's window size when it last docked, for its next tear.
+    pub(crate) torn_sizes: Vec<(ViewTab, Size<Pixels>)>,
+    /// The windows torn off at the last quit, re-opened on the first draw with a ROM (at launch,
+    /// or when one is opened later).
+    pub(crate) restore_torn: Vec<(ViewTab, [f32; 4])>,
+    /// The main window, to give it the focus back when a tab leaves or rejoins its strip (its
+    /// keys and menu actions route from the focused element).
+    pub(crate) main_window: AnyWindowHandle,
     /// What the Hex tab selects and scrolls to when it next draws (another tab's "Show in Hex").
     pub(crate) hex_reveal: Option<(eec_emu::program::Loc, eec_emu::program::Loc)>,
     /// Watchdog resets already reported, to toast new ones while "break on watchdog" is off.
@@ -729,6 +803,12 @@ impl EecApp {
             routine_reveal: false,
             view: ViewTab::Emulator,
             views: Views::default(),
+            order: ViewTab::ALL.to_vec(),
+            torn: Vec::new(),
+            pending: Vec::new(),
+            torn_sizes: Vec::new(),
+            restore_torn: Vec::new(),
+            main_window: window.window_handle(),
             hex_reveal: None,
             seen_wd_resets: 0,
             last_wd_toast: None,
@@ -750,6 +830,9 @@ impl EecApp {
         }
         // Windows to open at start (`EEC_UI_OPEN=instruments`): for the Linux screenshot harness
         // (`ui/shoot-linux.sh`) and scripted checks, where GPUI draws no menu bar to click.
+        // The strip's order and the windows torn off at the last quit (with a ROM to show).
+        app.order = EecApp::order_from(&app.settings.tabs);
+        app.restore_torn = app.settings.torn.iter().filter_map(|(n, b)| ViewTab::from_name(n).map(|t| (t, *b))).collect();
         // Tabs to show at start (`EEC_UI_OPEN=instruments`; the last named wins).
         if let Ok(list) = std::env::var("EEC_UI_OPEN") {
             for w in list.split(',').map(str::trim) {
@@ -803,6 +886,17 @@ impl EecApp {
     /// Needed after clicks on controls that stop the root's own focus-on-mouse-down.
     pub(crate) fn refocus(&self, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.focus, cx);
+    }
+
+    /// Gives the main window's focus back to the app after this update, from where no window is
+    /// at hand (a tab torn off or docked: the focus was in its view).
+    pub(crate) fn refocus_later(&self, cx: &mut Context<Self>) {
+        let (w, app) = (self.main_window, cx.entity().downgrade());
+        cx.defer(move |cx: &mut App| {
+            let _ = w.update(cx, |_, window, cx| {
+                let _ = app.update(cx, |a, cx| a.refocus(window, cx));
+            });
+        });
     }
 
 }
@@ -958,11 +1052,18 @@ impl Render for EecApp {
                     .child(theme::probe(self.render_bottom(window, cx), "bottom")),
             );
 
+        // The windows torn off at the last quit come back once there is a ROM to show in them.
+        if !self.restore_torn.is_empty() && self.has_rom() {
+            for (t, b) in std::mem::take(&mut self.restore_torn) {
+                self.reopen_torn(t, b, cx);
+            }
+        }
         // The body: the Emulator's panels, or the view of the tab shown (built on first show).
         let body = match self.view_element(window, cx) {
             Some(view) => view,
             None => split.into_any_element(),
         };
+        let body = self.tear_target(body, cx);
 
         // The menu bar, set again when one of its marks or enabled states changes.
         let menu_state = self.menu_state();
@@ -987,6 +1088,11 @@ impl Render for EecApp {
             .on_action(cx.listener(|this, _: &OpenInstruments, _, cx| this.open_instruments(cx)))
             .on_action(cx.listener(|this, _: &OpenHex, _, cx| this.open_hex(cx)))
             .on_action(cx.listener(|this, _: &OpenAuthoring, _, cx| this.open_authoring(cx)))
+            .on_action(cx.listener(|this, d: &DockTab, _, cx| {
+                if let Some(&t) = ViewTab::ALL.get(d.0) {
+                    this.dock(t, cx);
+                }
+            }))
             .on_action(cx.listener(|this, _: &ToggleBreakpoint, _, cx| {
                 this.toggle_breakpoint();
                 cx.notify();

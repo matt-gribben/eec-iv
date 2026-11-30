@@ -880,6 +880,28 @@ impl HexWindow {
     }
 }
 
+/// What a user chose in Hex, carried when its tab moves to another window (workspace-tabs.md
+/// W2): the segment, the selection, the decode, the side tab, follow.
+#[derive(Clone)]
+pub(crate) struct HexState {
+    segment: usize,
+    sel: Selection,
+    decode: Decode,
+    tab: usize,
+    follow: bool,
+}
+
+impl HexWindow {
+    pub(crate) fn save_state(&self) -> HexState {
+        HexState { segment: self.segment, sel: self.sel, decode: self.decode, tab: self.tab, follow: self.follow }
+    }
+
+    pub(crate) fn restore_state(&mut self, s: HexState) {
+        (self.segment, self.sel, self.decode, self.tab, self.follow) = (s.segment, s.sel, s.decode, s.tab, s.follow);
+        self.revealed = None;
+    }
+}
+
 impl Render for HexWindow {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = theme::tok();

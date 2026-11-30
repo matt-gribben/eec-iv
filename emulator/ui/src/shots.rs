@@ -714,6 +714,99 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
     anti_boost(kind, out);
     faults_tab(kind, rom, out);
     view_tabs(kind, rom, out);
+    torn_tabs(kind, rom, out);
+}
+
+/// Workspace tabs W2 (workspace-tabs.md): a tab torn off into its own window keeps what was
+/// chosen in it (182), the settings keep the window, Window > Dock and Cmd-W dock it back with its
+/// state, the strip reorders, and a drag of a tab onto the content tears it off.
+fn torn_tabs(kind: ThemeKind, rom: &Path, out: &mut Out) {
+    use crate::app::ViewTab;
+    use crate::torn_window::{TornView, TornWindow};
+    let mut s = Session::launch(kind, rom);
+    run_paused(&mut s, 2.0);
+    let (main, ins) = s.instruments();
+    s.show(main, &ins, 1, Pick::Named("Open-loop fuel (λ)"), Pick::Default, true);
+    let row = s.cx.update_window(main, |_, _, cx| ins.read(cx).table_row(cx)).expect("main");
+    let windows = s.cx.update(|cx| cx.windows().len());
+    s.app(|a, _, cx| a.tear_off(ViewTab::Instruments, None, cx));
+    s.cx.run_until_parked();
+    s.run(1.0);
+    let torn = s.app(|a, _, _| a.torn.first().copied()).expect("Instruments torn off");
+    assert_eq!((torn.tab, s.cx.update(|cx| cx.windows().len())), (ViewTab::Instruments, windows + 1), "a window of its own");
+    assert!(s.app(|a, _, _| !a.docked_tabs().contains(&ViewTab::Instruments) && a.view != ViewTab::Instruments), "the tab left the strip");
+    assert_eq!(s.app(|a, _, _| a.settings.torn.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>()), vec!["Instruments".to_string()], "the settings keep the window");
+    let torn_view = |s: &mut Session| {
+        s.cx.update_window(torn.window, |_, w, cx| gpui_kit::base::Root::read(w, cx).view().clone().downcast::<TornWindow>()).expect("window").expect("torn view")
+    };
+    let tv = torn_view(&mut s);
+    let ins2 = s.cx.update(|cx| match tv.read(cx).view() {
+        TornView::Instruments(v) => v.clone(),
+        _ => panic!("Instruments in the window"),
+    });
+    assert_eq!(s.cx.update_window(torn.window, |_, _, cx| ins2.read(cx).table_row(cx)).expect("torn"), row, "the table chosen came with it");
+    let b = s.draw(torn.window);
+    assert!(b.contains_key("torn-line") && b.contains_key("torn-run-chip") && b.contains_key("torn-body"), "Dock and the transport above the view");
+    s.shot(out, "182-torn-instruments", torn.window);
+    // The strip reorders by a drop: Authoring before Hex.
+    s.app(|a, _, cx| a.move_tab(ViewTab::Authoring, ViewTab::Hex, cx));
+    assert_eq!(s.app(|a, _, _| a.docked_tabs()), vec![ViewTab::Emulator, ViewTab::Authoring, ViewTab::Hex]);
+    // Window > Dock Instruments: the window closes, the tab is back and shown, with its table.
+    // (The views are let go first: the torn-off view docks when it is released.)
+    drop((tv, ins2));
+    let i = ViewTab::ALL.iter().position(|&t| t == ViewTab::Instruments).expect("listed");
+    s.cx.update_window(main, |_, w, cx| w.dispatch_action(Box::new(crate::app::DockTab(i)), cx)).expect("main window");
+    s.cx.run_until_parked();
+    s.draw(main);
+    s.cx.run_until_parked();
+    assert_eq!((s.cx.update(|cx| cx.windows().len()), s.app(|a, _, _| (a.torn.len(), a.view))), (windows, (0, ViewTab::Instruments)), "docked back and shown");
+    assert!(s.app(|a, _, _| a.settings.torn.is_empty()), "the settings drop the window");
+    let ins3 = s.app(|a, _, _| a.instruments_view()).expect("rebuilt in the strip");
+    assert_eq!(s.cx.update_window(main, |_, _, cx| ins3.read(cx).table_row(cx)).expect("main"), row, "and its table with it");
+    // Cmd-W in a torn-off window docks it too.
+    s.app(|a, _, cx| a.tear_off(ViewTab::Hex, None, cx));
+    s.cx.run_until_parked();
+    let hex = s.app(|a, _, _| a.torn.first().map(|x| x.window)).expect("Hex torn off");
+    s.draw(hex);
+    s.key(hex, "cmd-w");
+    s.cx.run_until_parked();
+    assert_eq!(s.app(|a, _, _| (a.torn.len(), a.view)), (0, ViewTab::Hex), "Cmd-W docked Hex");
+    // A drag of the Instruments tab onto the content tears it off at the release point.
+    let from = s.centre_in(main, ViewTab::Instruments.probe());
+    let to = s.centre_in(main, "view-body");
+    let (p0, p1) = (point(px(from.0), px(from.1)), point(px(to.0), px(to.1)));
+    let events = [
+        MouseMoveEvent { position: p0, pressed_button: None, modifiers: Modifiers::default() }.to_platform_input(),
+        MouseDownEvent { button: MouseButton::Left, position: p0, modifiers: Modifiers::default(), click_count: 1, first_mouse: false }.to_platform_input(),
+        MouseMoveEvent { position: point(p0.x, p0.y + px(20.)), pressed_button: Some(MouseButton::Left), modifiers: Modifiers::default() }.to_platform_input(),
+        MouseMoveEvent { position: p1, pressed_button: Some(MouseButton::Left), modifiers: Modifiers::default() }.to_platform_input(),
+        MouseUpEvent { button: MouseButton::Left, position: p1, modifiers: Modifiers::default(), click_count: 1 }.to_platform_input(),
+    ];
+    for ev in events {
+        s.draw(main);
+        s.cx.update_window(main, |_, w, cx| {
+            w.dispatch_event(ev, cx);
+        })
+        .expect("main window");
+        s.cx.run_until_parked();
+    }
+    s.cx.run_until_parked();
+    assert_eq!(s.app(|a, _, _| a.torn.iter().map(|x| x.tab).collect::<Vec<_>>()), vec![ViewTab::Instruments], "the drag tore Instruments off");
+    // Quit with it torn off: the next launch opens it again, where it was.
+    let kept = s.app(|a, _, _| a.settings.torn.clone());
+    crate::app::set_quitting();
+    drop(s);
+    crate::app::clear_quitting();
+    let mut s = Session::relaunch(kind, rom);
+    run_paused(&mut s, 1.0);
+    s.cx.run_until_parked();
+    let main = s.main;
+    assert_eq!(s.app(|a, _, _| (a.torn.iter().map(|x| x.tab).collect::<Vec<_>>(), a.settings.torn.clone())), (vec![ViewTab::Instruments], kept), "the next launch re-opens it");
+    // Docked again so the settings end as they began.
+    s.cx.update_window(main, |_, w, cx| w.dispatch_action(Box::new(crate::app::DockTab(i)), cx)).expect("main window");
+    s.cx.run_until_parked();
+    assert!(s.app(|a, _, _| a.torn.is_empty() && a.settings.torn.is_empty()), "Window > Dock docked it");
+    s.app(|a, _, cx| a.move_tab(ViewTab::Hex, ViewTab::Authoring, cx));
 }
 
 /// Workspace tabs W1 (workspace-tabs.md): Hex and Authoring are tabs of the main window (180,

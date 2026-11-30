@@ -28,6 +28,9 @@ pub struct MenuState {
     /// The library folders' names, in order (File > Library Folders: one item each, which
     /// removes it).
     pub library: Vec<String>,
+    /// The tabs torn off into windows of their own: (index in `ViewTab::ALL`, name), one
+    /// Window > Dock item each.
+    pub torn: Vec<(usize, &'static str)>,
 }
 
 /// The menu bar for `s`. The first menu is the application menu.
@@ -100,7 +103,7 @@ pub fn menus(s: &MenuState) -> Vec<Menu> {
                 item("UK", UnitsUk).checked(s.units == UnitSystem::Uk),
             ])),
         ]),
-        Menu::new("Window").items([item("Minimize", Minimize), item("Zoom", Zoom)]),
+        Menu::new("Window").items([item("Minimize", Minimize), item("Zoom", Zoom)].into_iter().chain(s.torn.iter().map(|&(i, name)| MenuItem::action(format!("Dock {name}"), crate::app::DockTab(i))))),
     ]
 }
 
@@ -126,7 +129,7 @@ mod tests {
     }
 
     fn state() -> MenuState {
-        MenuState { has_rom: true, can_key_cycle: true, can_key_off: true, can_key_on: true, can_crank: true, speed: Speed::X10, break_on: BreakOn { breakpoints: true, illegal: false, watchdog: true, ..BreakOn::default() }, trace: true, theme: ThemeKind::Retro, units: UnitSystem::Uk, library: vec!["ledgers".into(), "mine".into()] }
+        MenuState { has_rom: true, can_key_cycle: true, can_key_off: true, can_key_on: true, can_crank: true, speed: Speed::X10, break_on: BreakOn { breakpoints: true, illegal: false, watchdog: true, ..BreakOn::default() }, trace: true, theme: ThemeKind::Retro, units: UnitSystem::Uk, library: vec!["ledgers".into(), "mine".into()], torn: Vec::new() }
     }
 
     /// L10: the menus as the spec lists them, each item with the binding the spec gives it. macOS

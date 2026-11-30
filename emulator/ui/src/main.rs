@@ -50,6 +50,7 @@ mod test_library;
 #[cfg(all(test, feature = "shots"))]
 mod shots;
 mod theme;
+mod torn_window;
 mod units;
 
 use app::{Args, EecApp, Quit};
@@ -71,13 +72,17 @@ fn main() {
         gpui_kit::init(cx);
         theme::install(cx);
         app::bind_keys(cx);
-        cx.on_action(|_: &Quit, cx: &mut App| cx.quit());
+        cx.on_action(|_: &Quit, cx: &mut App| {
+            app::set_quitting();
+            cx.quit();
+        });
         // Quit when the emulator window closes (the Instruments window goes with it), or when the
         // last window does (macOS keeps the process alive otherwise).
         let main_window: std::rc::Rc<std::cell::Cell<Option<WindowId>>> = Default::default();
         let main_id = main_window.clone();
         cx.on_window_closed(move |cx, id| {
             if cx.windows().is_empty() || main_id.get() == Some(id) {
+                app::set_quitting();
                 cx.quit();
             }
         })
