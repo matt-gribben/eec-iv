@@ -55,5 +55,4 @@
 {"ok":true,"cmd":"read","addr":"0x00CB","bytes":[44]}
 {"ok":true,"cmd":"read","addr":"0x00A9","bytes":[181]}
 {"ok":true,"cmd":"readings","rpm":4800.0,"cranking":false,"underspeed":false,"synced":false,"fuel_in_sync":null,"ect_f":198.0,"act_f":84.0,"vbat":14.25,"bp_inhg":30.5,"maf":842,"spark_adv":26.25,"pw_ms":4.811999999999999,"lambse1":0.99591064453125,"closed_loop":true,"load":0.516357421875,"lugtmr":2,"map_inhg":null,"boost_duty":null}
-{"ok":false,"cmd":"stored_codes","error":"stored_codes: the strategy's ledger does not declare `obd`"}
 {"ok":true,"cmd":"read","addr":"0x0724","bytes":[0,0,0,0,0,0,0,0,0,0]}

@@ -154,7 +154,9 @@ symmetrical).
   INFERENCE: a switch of the driver's on the gearbox's behalf (a kickdown switch fits: it forces
   the 3-4 shift and the clutch, and the self-test asks for it); which switch it is is UNKNOWN, and
   576/577 have no description in the corpus (`research/06-diagnostics/code-descriptions.md`
-  section 9). The ledger names the signal `trans_sw`.
+  section 9). The ledger names the signal `trans_sw`. Since traced further: the kickdown switch
+  ([GEARBOX.md](./GEARBOX.md) section 4; codes 576 and 577 are the kick-down switch's in the
+  EEC-IV three-digit list, with a CONFLICT on which is which).
 
 ## 7. EGR: pressure feedback (PFE)
 
@@ -264,11 +266,11 @@ Prime, KeyOn, Crank, AfterStart, ClosedLoop after a hot key start.
 - **ISC transfer for the plant** (`[plant] isc_flow`): the module's curve as shares of the engine
   file's valve (2.38 lb/min, a PLACEHOLDER): 100 % duty passes 0.567 of it, 1GAA's own
   1.35 lb/min.
-- **Vehicle**: no 1991-93 Scorpio file exists. `ford-scorpio-24v-mt75-1995` (the 1995-98 Scorpio
-  24V body, converted to an MT-75 manual) is linked as a stand-in (INFERENCE): the right car and
-  axle (3.64, the automatic 2.9 Cosworth's), the wrong gearbox. The plant's automatic model
-  (`definitions/transmissions/a4ld.toml`, `[plant.transmission]`) is not wired for 1GAA: that needs
-  a 1991-93 Scorpio automatic vehicle file naming `a4ld`, and the solenoid roles mapped (§15).
+- **Vehicle**: `ford-scorpio-24v-auto-1991` (the 1991-94 Scorpio / Granada 24V with the A4LD,
+  `definitions/transmissions/a4ld.toml`) since the gearbox work ([GEARBOX.md](./GEARBOX.md)); it
+  replaced the stand-in `ford-scorpio-24v-mt75-1995` (the 1995-98 body converted to an MT-75
+  manual), which stays as the manual sibling for the module in a manual car. The solenoid roles
+  (`tcc`, `ss34`) are the transmission file's; `[plant.transmission] connector` names them.
 - **Runs on the BOA** (run eng_hot_start, `ledger_gtas4.rs`): a hot start catches on the first
   crank, after-start in open loop (lambda 0.88), then closed loop with lambda within 1 % of 1 at
   720 rpm (Dsdrpm 45: Nubase [0xCC58] = 91 in rpm / 8, halved), the idle valve at 35 %, no
@@ -313,6 +315,7 @@ existed. Its rows, now answered by 1GAA (and BABY, BABY.md):
 - INFERENCE carried from ANY1 (each labelled in the ledger): the A9L units of the MAF, Bp, Load,
   injector slopes and ISC X axis; the names of Chkair, Hspflg, Ldflg, Putmr, Atmr2, Iscflg, Fmem,
   Warm_up, Kam_error, Vpiptm, TKYON2, Mfamul; the tables' names where ANY1 had them INFERENCE.
-- Not wired: the automatic gearbox in the plant (needs a vehicle file, §13); the built-in `koeo`
-  routine's `codes-sent` rule with a self-test that prompts the operator (§8).
+- Wired since: the automatic gearbox in the plant (§13, [GEARBOX.md](./GEARBOX.md)); the driver
+  switch is the kickdown switch (GEARBOX.md section 4). Not wired: the built-in `koeo` routine's
+  `codes-sent` rule with a self-test that prompts the operator (§8).
 - Not traced: the KOER EGR step's duty; the DCL link (the code of ANY1's 19200 group, not run).

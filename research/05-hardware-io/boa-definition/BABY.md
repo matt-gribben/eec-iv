@@ -97,3 +97,7 @@ block at 0xD45C-0xD510 (1GAA 0xD356-0xD40A) whose readers were not traced.
 
 GTAS4.md §15 holds for BABY, and: the role of the alternate idle mode and what advances 0x015C
 (§3); the names of the changed tables at 0xC124-0xC1F9 and 0xD45C; and the strategy's name.
+
+The gearbox (the A4LD on the 1991-94 Scorpio automatic, the kickdown switch, the codes and the
+gearbox connector unplugged) is traced for both modules in [GEARBOX.md](./GEARBOX.md); BABY's
+addresses are its section 6, its runs `runs/gearbox/baby/`.

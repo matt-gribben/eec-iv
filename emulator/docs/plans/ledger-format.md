@@ -1121,6 +1121,10 @@ pressure control on `reg:`, `dco` or `dev`), and the inputs `range`, `tft` (`ad`
 | `tft_pull_down` | a resistor (ohm) from the fluid temperature pin to signal return, in parallel with the thermistor (none without the key); the plant reads the transmission file's thermistor table by log-resistance interpolation |
 | `reference_volts` | the networks' reference, V (1-15; 5 without the key) |
 | `pressure_sense_gain`, `pressure_amps_per_count` | a variable-force solenoid's sense feedback: with both, the plant drives the signal `<role>_monitor` (the role of the transmission file's `vfs` solenoid) at gain x (battery - command x amps per count x the solenoid's resistance), the command read from the solenoid's own pin |
+| `connector` | the signals that run through the gearbox's own connector, `v` an array of at most 32 signal names (each a signal of the ledger): what the plant opens while the session's `gearbox_unplugged` is on (automatics plan §6, `src/trans_connector.rs`). Without the key, the signals named by the gearbox roles (`ss1`-`ss4`, `ccs`, `tcc`, `epc`, `range`, `range1`-`range4`, `tft`, `oss`, `tss`, `epc_monitor`) and by the car's transmission file's solenoid roles. GTAS4 and BABY: `["tcc", "ss34"]` (the A4LD's solenoid connector; NDS and VSS are the car's) |
+
+The key may stand alone (a manual car's strategy whose module drives gearbox solenoids, as the BOA
+modules in an MT-75 Scorpio): the condition then opens those pins on any vehicle.
 
 **`[plant.ignition]`**
 
