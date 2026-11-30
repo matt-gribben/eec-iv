@@ -111,7 +111,7 @@ product page and four screenshots (GUFB.xlsx on A9L.BIN), not from running it.
 | Lists every defined scalar, read or not | A Reads column from read heat: which constants the strategy reads in this run, and whether a changed one has been read since the edit | Tells the user why an edit "did nothing" (§4) |
 | Fixed categories from the definition file's author | Optional `group` text per entry, from the ledger; ungrouped entries still listed | No category list in code |
 | Definitions are Excel files or encrypted files | The ledger (TOML, in the open, beside the ROM); imports are labelled proposals | AGENTS.md; we never read or write encrypted definitions |
-| Only what the definition names can be edited | Any byte, raw, from the Hex window, with the region map guarding code | Owner requirement 1 |
+| Only what the definition names can be edited | Any calibration byte, raw, from the Hex window; code is never editable (the region map decides what is code) | Owner requirement 1; code is a programmer's job, done outside the application (owner, D9) |
 | Saves the whole file | Also keeps the edit list: undo, revert per item, a patch that can be applied to another calibration of the same strategy (§5) | The edit list already exists in the core |
 | Checksum handled inside the tool | Fixed only at a word the ledger names with evidence, proved by the strategy's own checksum routine; otherwise a clear warning | Research rule: no checksum fix by assumption |
 | One address space | Banked 8065 addresses (`1:0x2067`) everywhere | EEC-V |
@@ -134,8 +134,8 @@ All front ends use one typed layer (AGENTS.md: single source of truth). The UI d
 bytes.
 
 - **Module** `src/caledit.rs`, driven by session commands:
-  - `SetCal { target, value, allow_code }` resolves a target to bytes and applies them through
-    `poke_cal`.
+  - `SetCal { target, value }` resolves a target to bytes and applies them through `poke_cal`.
+    It refuses code, with no override (D9).
   - `RevertCal { target }` writes the baseline bytes back over a target's range, as a new edit
     (the log stays linear and replays).
   - `Edits` gains a **net view**: the ranges where the ROM differs from the baseline, grouped by
@@ -150,8 +150,8 @@ bytes.
   address and the layout the lookup record holds.
 - **Values:** `Eng(f64)`, `Raw(i64)`, `Named(String)` (an enumeration name, §6).
 - **Errors** are a typed enum (`CalEditError`): out of storage range (with the range), no
-  address (a `value`-only scalar), code locked, order broken (curve X), unknown entry, not in
-  the image. No `Result<_, String>`.
+  address (a `value`-only scalar), code (not editable here), order broken (curve X), unknown
+  entry, not in the image. No `Result<_, String>`.
 - **Baseline** is the image as loaded (`Image::bytes`), until a save rebases it.
 - `PokeCal` itself is unchanged, so saved command logs replay.
 
@@ -393,9 +393,9 @@ and never by default": the question offers a new file first.
   with evidence. The session never chooses the word.
 - An expert can still fix at a word they select in Hex > Data. That is their choice and appears
   in Edits like any edit.
-- **Code bytes changed:** FACT (identity scheme): the strategy id is a hash of the reached
-  program, so a file with changed code loads as a different strategy and its ledger no longer
-  applies by key. The save dialog says so when a net edit lies in a code-class region.
+- **Code is never changed by the editor (D9),** so a saved image keeps its strategy id and its
+  ledger still applies by key (FACT, identity scheme: the strategy id is a hash of the reached
+  program). Whether the checksum word counts toward the id is Q2.
 
 #### 7.3 Session side
 
@@ -435,12 +435,13 @@ session log records the path as given and the sha256 of the bytes written, then 
   is what the bytes mean. So a row whose entry or name is INFERENCE shows the label in the grid,
   not only in a tooltip, and the detail pane gives its source. A user changing an INFERENCE-named
   constant knows the name is a reasoned guess.
-- **Code is locked by default.** `SetCal` refuses a target whose bytes are code, inline
-  arguments, vectors, header or jump cells in the region map, and refuses a scalar with
-  `region = "code"`, unless `allow_code` is set. The Hex window has an "Unlock code" toggle, off
-  at every load, with a tooltip naming what is locked. Unlocked code edits are drawn in the
-  error colour, not the changed colour, and trigger the strategy-key warning at save.
-- **Unknown bytes** (no ledger entry, not code) are editable raw without a lock: that is
+- **Code is not editable in the application (owner, D9).** Changing the strategy's program is a
+  programmer's job, done outside the application. `SetCal` refuses a target whose bytes are code,
+  inline arguments, vectors, header or jump cells in the region map, and a scalar with
+  `region = "code"` (an immediate inside an instruction), with no override. Such rows are shown
+  read-only with the reason in their tooltip; the Hex Inspector shows code bytes without an edit
+  field. (`eec-bench`'s raw `poke_cal` for research is outside the application and unchanged.)
+- **Unknown bytes** (no ledger entry, not code) are editable raw: that is
   requirement 1. The Inspector shows the region class and the read count, so the user can see
   whether the strategy reads the byte at all.
 - **Fill** is editable too; the checksum covers it.
@@ -456,12 +457,12 @@ read. Strategy fixtures (RUTH, A9L) are in test code only.
 
 | Phase | Delivers | Needs | Proof |
 |---|---|---|---|
-| **CE0** Core edit layer | `caledit.rs`: targets, values, typed errors; `SetCal`, `RevertCal`; the net view and edit groups; the code lock from the region map; `eec-bench` commands | none | Unit tests on generic fixtures: rounding at ×0.25, both signs and widths, refusal past the storage range, a flag changes one bit, a `count` scalar by index, a rectangle is one undo group, revert restores the baseline bytes, a code target is refused without `allow_code`. A log with `set_cal` replays to the same ROM |
+| **CE0** Core edit layer | `caledit.rs`: targets, values, typed errors; `SetCal`, `RevertCal`; the net view and edit groups; the code refusal from the region map; `eec-bench` commands | none | Unit tests on generic fixtures: rounding at ×0.25, both signs and widths, refusal past the storage range, a flag changes one bit, a `count` scalar by index, a rectangle is one undo group, revert restores the baseline bytes, a code target is refused. A log with `set_cal` replays to the same ROM |
 | **CE1** Constants and Edits tabs | The grid, groups pane (flat until CE3), detail pane, number and switch editors, markers for changed, reference, INFERENCE and host patch, Undo and Revert; Definition tab values share the editor | CE0 | RUTH: `pats_enable` set to 0, key cycle, and the module is seen to start with no transponder and no host route, where with 1 it cuts fuel (the edit is the subject of the test). A9L: a scalar edit shows in Edits and is undone. A stub ledger: the tab is disabled. Shots of the tab with one changed row |
 | **CE2** Save | File > Save and Save As…, the dialogs, `save_image`, rebase, unsaved state in the title, the three prompts, the checksum warning; `FixChecksum` for the 8061 table rule; `[checksum] fix` in the ledger format | CE0 | An unedited save is byte-identical. An edited save reloads with the edit and an empty Edits tab. With a traced fix word the saved file's own checksum routine passes in the emulator (run it, do not just sum); without one the warning shows and the reloaded module is seen to fail its ROM check. An 8065 image remapped then saved reloads to the same banks. Undo after save marks the image unsaved |
 | **CE3** Schema | `group`, `about`, `min`, `max`, `decimals`, `values`, `on`/`off`; drop-downs and amber limits; the groups pane filled; `tables::Group` widened to text; RUTH and GUFB entries filled from their existing traces | CE1 | Parser tests with bounds. RUTH's gearbox type shows its named values, each with its label; an unnamed raw value shows as a number. Ledgers without the keys load unchanged (goldens identical) |
 | **CE4** Tables and curves | Cell and point editing, rectangle operations, copy and paste, the order rule for curve X (after its trace), saved overlay, axis links | CE0 | A spark cell under the live marker raised by 2°: the module's spark at that point follows by 2° on the dashboard (definition-workbench phase 3's probe, from the UI). Paste of a 10×8 block is one undo. An out-of-order X is refused |
-| **CE5** Hex raw editing | Inspector edit fields, fill and paste, changed bytes drawn in hex and the overview strip, "Unlock code" | CE0, CE2 | An undefined word edited raw appears in Edits by address. A byte inside a table edited in Hex marks that table's cell in Instruments. A code byte is refused until unlocked, then drawn in the error colour and warned about at save |
+| **CE5** Hex raw editing | Inspector edit fields, fill and paste, changed bytes drawn in hex and the overview strip; code shown without an edit field | CE0, CE2 | An undefined word edited raw appears in Edits by address. A byte inside a table edited in Hex marks that table's cell in Instruments. A code byte has no edit field and a `set_cal` on it is refused |
 | **CE6** Read since edit | The Reads column and the "not read since edit" marker; Key cycle from Edits | CE1, read heat | A constant the strategy reads only at start-up shows "not read" until a key cycle, then read (pick it from a trace, in test data) |
 | **CE7** Compare and patch | Compare image, compare column and overlays, copy from compare, patch export and apply | CE3, CE4 | Copying every differing entry from a second GUFB calibration gives its calibration bytes exactly, checksum word aside (CMP3's proof). A patch applied to another calibration lists mismatched old bytes and writes nothing over them |
 | **CE8** Import of metadata | The proposal importer for XDF and user-supplied definition sheets | CE3, workbench 4b | Imported fields carry INFERENCE and the file as `src`; an import never changes an address, width or scale; disagreements with the ledger are listed |
@@ -480,7 +481,7 @@ CE0 to CE2 answer the owner's question end to end. CE3 to CE5 complete requireme
 | D6 | Redo | Not in CE1; undo and revert only |
 | D7 | Save | Save asks "save as a new file?": yes opens the picker, no overwrites the loaded file. No backup |
 | D8 | Checksum fix | At save (and on demand) |
-| D9 | Code bytes | Locked; "Unlock code" per load (the recommended default; the owner asked what it means, explained 2026-11-30, and has not changed it) |
+| D9 | Code bytes | Never editable in the application: a programmer changes code outside it. No unlock |
 | D10 | Advisory limits | Warn only |
 | Q6 | Unsaved edits across a quit | Not kept (the quit prompt asks to save) |
 
@@ -502,10 +503,10 @@ CE0 to CE2 answer the owner's question end to end. CE3 to CE5 complete requireme
   never change with it. Editing the strategy's cylinder (or gearbox) constant leaves the plant's
   files and the Vehicle tab's choice as they are; the module then runs on a plant that differs
   from what it was told, as it would in a car (§ "The three places a constant lives").
-- **Q8:** a scalar with `region = "code"` and a `raw` immediate: offer it under "Unlock code",
-  or keep it read-only until the assembler plan's patch flow exists?
+- **Q8 (owner, answered):** a scalar with `region = "code"` is shown read-only; code is not
+  editable in the application (D9).
 
 ## Next step
 
 CE0, on a branch: the typed edit layer with its unit tests and the `eec-bench` commands. No UI
-work until its net view and code lock are proved, since every later phase stands on them.
+work until its net view and code refusal are proved, since every later phase stands on them.
