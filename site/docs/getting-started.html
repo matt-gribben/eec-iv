@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install and run · eec-iv</title>
+<meta name="description" content="Build eec-iv from source, run a ROM image from the command line, drive it with eec-bench and open it in the desktop app.">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://api.fontshare.com">
+<link rel="preconnect" href="https://cdn.fontshare.com" crossorigin>
+<link href="https://api.fontshare.com/v2/css?f[]=switzer@400,500,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+<script src="../assets/site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="bar">
+  <a class="wordmark" href="../" aria-label="eec-iv home">
+    <svg viewBox="0 0 26 26" aria-hidden="true"><rect x="1" y="5" width="24" height="16" rx="2" fill="#232323"/><g fill="#a1ffcb"><rect x="4" y="2" width="2" height="3"/><rect x="4" y="21" width="2" height="3"/><rect x="8" y="2" width="2" height="3"/><rect x="8" y="21" width="2" height="3"/><rect x="12" y="2" width="2" height="3"/><rect x="12" y="21" width="2" height="3"/><rect x="16" y="2" width="2" height="3"/><rect x="16" y="21" width="2" height="3"/><rect x="20" y="2" width="2" height="3"/><rect x="20" y="21" width="2" height="3"/></g></svg>
+    eec-iv
+  </a>
+  <button class="btn ghost menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav">Menu</button>
+  <nav id="site-nav" aria-label="Site">
+    <a href="getting-started.html" aria-current="page">Install</a>
+    <a href="desktop-app.html">Desktop app</a>
+    <a href="bench.html">eec-bench</a>
+    <a href="debugging.html">Debugging</a>
+    <a href="ai-ledger.html">AI ledgers</a>
+  </nav>
+  <a class="btn action" href="https://github.com/matt-gribben/eec-iv">GitHub</a>
+</header>
+
+<div class="docs">
+  <nav class="side-nav" aria-label="Guides">
+    <p>Start</p><ul><li><a href="getting-started.html" aria-current="page">Install and run</a></li><li><a href="desktop-app.html">The desktop app</a></li></ul><p>Use</p><ul><li><a href="bench.html">eec-bench</a></li><li><a href="routines.html">Routines</a></li><li><a href="debugging.html">Debugging</a></li></ul><p>Ledgers</p><ul><li><a href="ledgers.html">Ledgers</a></li><li><a href="ai-ledger.html">Have an AI agent write one</a></li></ul>
+  </nav>
+  <main id="main" class="doc">
+<div class="doc-head">
+      <h1>Install and run</h1>
+      <p class="lead">From a clone to a running engine: build the tools, check that an image boots, run its self-test, then open it in the desktop app.</p>
+    </div>
+
+    <h2 id="need">What you need</h2>
+    <ul>
+      <li><strong>A Rust toolchain.</strong> Any recent stable release from <a href="https://rustup.rs">rustup.rs</a>. The emulator core has no dependencies of its own.</li>
+      <li><strong>macOS or Linux for the desktop app.</strong> It is built on GPUI, which draws with Metal on macOS and Vulkan on Linux. The command-line tools build anywhere Rust does.</li>
+      <li><strong>A ROM image you have the right to use.</strong> 32, 56 or 64 KB for an EEC-IV (8061); 112 to 256 KB for an EEC-V (8065). ROM images are Ford copyright, and none is published on this site.</li>
+    </ul>
+    <div class="callout">
+      <p>If you have the project's research folder, its public images sit beside their ledgers in <code>research/09-calibrations/&lt;strategy&gt;/roms/</code>. The examples on these pages use <code>A9L.bin</code>, the 1989–93 Mustang 5.0 image every test starts from; swap in your own.</p>
+    </div>
+
+    <h2 id="build">Build</h2>
+    <div class="code"><pre><code>git clone https://github.com/matt-gribben/eec-iv.git
+cd eec-iv/emulator
+cargo build --release          # eec-run, eec-dis, eec-asm and eec-bench
+cargo test                     # decode oracle, CPU semantics, the A9L checks</code></pre></div>
+    <p>Every tool lands in <code>emulator/target/release/</code>. The workspace builds the emulator core at full optimisation even in debug builds, because the self-test runs emulate more than a minute of ECU time.</p>
+
+    <table>
+      <thead><tr><th>Tool</th><th>What it is for</th></tr></thead>
+      <tbody>
+        <tr><td><code>eec-run</code></td><td>Run an image headless and get a health verdict, a trace, or its self-test codes.</td></tr>
+        <tr><td><code>eec-bench</code></td><td>Drive a session with JSON lines: the interface for scripts and AI agents.</td></tr>
+        <tr><td><code>eec-dis</code></td><td>Disassemble an image, as a listing or as source the assembler takes back.</td></tr>
+        <tr><td><code>eec-asm</code></td><td>Assemble 8061/8065 source to an image or raw bytes, with a listing.</td></tr>
+        <tr><td><code>eec-ui</code></td><td>The desktop app (<code>cargo run --release -p eec-ui</code>).</td></tr>
+      </tbody>
+    </table>
+
+    <h2 id="first-run">Does the image boot?</h2>
+    <p><code>eec-run</code> runs an image from reset and judges it. Five million instructions is about seven seconds of ECU time.</p>
+    <div class="code"><pre><code>./target/release/eec-run A9L.bin --steps 5000000</code></pre></div>
+    <p>It ends with <code>verdict: OK</code>, or <code>verdict: FAIL</code> and its problems: <code>illegal-opcode</code>, <code>watchdog-reset</code>, <code>no-watchdog-kicks</code>, <code>no-interrupts</code>, and on an 8065 <code>hlos-entered</code> (its limp-home countdown ran out). The exit status is 3 on a fail and 1 when the image cannot be loaded, so it drops straight into a script.</p>
+    <dl class="pairs">
+      <dt><code>--trace 200</code></dt><dd>Print the first 200 instructions as they execute.</dd>
+      <dt><code>--odd-report</code></dt><dd>List the instructions that made odd-address word accesses or wrote into the ROM window.</dd>
+      <dt><code>--no-watchdog</code></dt><dd>Run with the watchdog off, to get past a strategy that resets.</dd>
+      <dt><code>--seconds N</code></dt><dd>Run for N seconds of emulated time instead of a step count.</dd>
+      <dt><code>--ledgers DIR</code></dt><dd>Read strategy ledgers from DIR; <code>--no-ledgers</code> reads none.</dd>
+    </dl>
+
+    <h3>Its self-test</h3>
+    <p>With a strategy whose ledger has a bench and self-test profile, <code>--koeo</code> runs the key-on, engine-off test on the bench: STI grounded, sensors in range. <code>--prerun</code> first runs with STI open and then cycles the key keeping Keep-Alive Memory, so the strategy sees a valid KAM.</p>
+    <div class="code"><pre><code>./target/release/eec-run A9L.bin --koeo --prerun 3 --seconds 57
+# A9L on a clean bench: 11 10 11  (pass, separator, pass)</code></pre></div>
+
+    <h3>Its code</h3>
+    <div class="code"><pre><code>./target/release/eec-dis A9L.bin 2000 40                 # 40 instructions from 0x2000
+./target/release/eec-dis A9L.bin 2000 100000 --asm &gt; a9l.s
+./target/release/eec-asm a9l.s -o a9l.img --list a9l.lst # the same bytes back</code></pre></div>
+    <p>On an 8065 image, addresses carry their bank: <code>eec-dis rom.bin 1:2132 40</code>.</p>
+
+    <h2 id="bench">Talk to it with eec-bench</h2>
+    <p><code>eec-bench</code> loads an image and then reads one JSON request per line on stdin, answering each with one line on stdout:</p>
+    <div class="code"><pre><code>echo '{"cmd":"run","seconds":2}' | ./target/release/eec-bench A9L.bin</code></pre></div>
+    <p>The first line out is the load response: the image's size, its strategy identity, the ledger that matched and what that ledger lets the session do. The <a href="bench.html">eec-bench guide</a> covers the protocol and the commands.</p>
+
+    <h2 id="ui">Open the desktop app</h2>
+    <div class="code"><pre><code>cargo run --release -p eec-ui</code></pre></div>
+    <p>Open a ROM with <kbd>⌘O</kbd>, press <kbd>Space</kbd> to run, and open the Instruments window with <kbd>⌘I</kbd>. In the Vehicle tab choose <em>Engine</em> and press <em>Start</em> to crank. The <a href="desktop-app.html">desktop app guide</a> walks through every window.</p>
+
+    <h2 id="ledgers">Where ledgers come from</h2>
+    <p>A <a href="ledgers.html">ledger</a> tells the tools what a strategy's tables, RAM and pins mean. None is compiled into any binary; they are read at run time, in this order:</p>
+    <ol>
+      <li><strong>Beside the ROM:</strong> <code>&lt;stem&gt;.ledger.toml</code>, else <code>ledger.toml</code> in the same folder, else in the folder above a <code>roms</code> folder.</li>
+      <li><strong>A ledger folder:</strong> the one <code>--ledgers DIR</code> names; else <code>$EEC_LEDGERS_DIR</code>; else the repository's <code>research/09-calibrations</code>, found above the working directory or the executable.</li>
+      <li><strong>In the desktop app:</strong> its library folders (File › Add Library Folder…). On a fresh install there are none: add <code>research/09-calibrations</code> to match the repository's strategies.</li>
+    </ol>
+    <p>An image no ledger knows still runs: you get the CPU, the debugger, the hex workspace and a live view of every table it reads, with raw addresses. The app writes a base ledger beside it, ready to fill in by hand or <a href="ai-ledger.html">by an agent</a>.</p>
+    <div class="next"><a href="desktop-app.html"><span>Next</span><b>The desktop app</b></a></div>
+  </main>
+</div>
+
+<footer class="tiles doc-foot">
+  <div class="tile statement">
+    <p>An emulator, debugger and decompiler for Ford EEC-IV and EEC-V engine computers.</p>
+    <p class="muted">ROM images are Ford copyright and are not published on this site. Ford, EEC-IV, EEC-V and the vehicle names belong to their owners; this project is not affiliated with Ford.</p>
+  </div>
+  <nav class="tile nav" aria-label="Guides">
+    <ul>
+      <li><a href="getting-started.html">Install and run</a></li>
+      <li><a href="desktop-app.html">The desktop app</a></li>
+      <li><a href="bench.html">eec-bench</a></li>
+      <li><a href="routines.html">Routines</a></li>
+      <li><a href="debugging.html">Debugging</a></li>
+    </ul>
+  </nav>
+  <nav class="tile docs" aria-label="Ledgers">
+    <ul>
+      <li><a href="ledgers.html">Ledgers</a></li>
+      <li><a href="ai-ledger.html">AI ledgers</a></li>
+    </ul>
+  </nav>
+  <div class="tile repo">
+    <span class="muted">Source</span>
+    <a href="https://github.com/matt-gribben/eec-iv">github.com/<wbr>matt-gribben/<wbr>eec-iv</a>
+  </div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ledgers · eec-iv</title>
+<meta name="description" content="What a strategy ledger is, how an image finds its ledger, what is in one, how every entry is labelled with its evidence, and what each capability turns on.">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://api.fontshare.com">
+<link rel="preconnect" href="https://cdn.fontshare.com" crossorigin>
+<link href="https://api.fontshare.com/v2/css?f[]=switzer@400,500,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+<script src="../assets/site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="bar">
+  <a class="wordmark" href="../" aria-label="eec-iv home">
+    <svg viewBox="0 0 26 26" aria-hidden="true"><rect x="1" y="5" width="24" height="16" rx="2" fill="#232323"/><g fill="#a1ffcb"><rect x="4" y="2" width="2" height="3"/><rect x="4" y="21" width="2" height="3"/><rect x="8" y="2" width="2" height="3"/><rect x="8" y="21" width="2" height="3"/><rect x="12" y="2" width="2" height="3"/><rect x="12" y="21" width="2" height="3"/><rect x="16" y="2" width="2" height="3"/><rect x="16" y="21" width="2" height="3"/><rect x="20" y="2" width="2" height="3"/><rect x="20" y="21" width="2" height="3"/></g></svg>
+    eec-iv
+  </a>
+  <button class="btn ghost menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav">Menu</button>
+  <nav id="site-nav" aria-label="Site">
+    <a href="getting-started.html">Install</a>
+    <a href="desktop-app.html">Desktop app</a>
+    <a href="bench.html">eec-bench</a>
+    <a href="debugging.html">Debugging</a>
+    <a href="ai-ledger.html">AI ledgers</a>
+  </nav>
+  <a class="btn action" href="https://github.com/matt-gribben/eec-iv">GitHub</a>
+</header>
+
+<div class="docs">
+  <nav class="side-nav" aria-label="Guides">
+    <p>Start</p><ul><li><a href="getting-started.html">Install and run</a></li><li><a href="desktop-app.html">The desktop app</a></li></ul><p>Use</p><ul><li><a href="bench.html">eec-bench</a></li><li><a href="routines.html">Routines</a></li><li><a href="debugging.html">Debugging</a></li></ul><p>Ledgers</p><ul><li><a href="ledgers.html" aria-current="page">Ledgers</a></li><li><a href="ai-ledger.html">Have an AI agent write one</a></li></ul>
+  </nav>
+  <main id="main" class="doc">
+<div class="doc-head">
+      <h1>Ledgers</h1>
+      <p class="lead">A ledger is everything known about one strategy, in one TOML file: its tables and curves, its RAM, its pins, its self-test, its engine. Every entry says how it is known.</p>
+    </div>
+
+    <p>The emulator needs no ledger to run an image. A ledger adds meaning: names and units on the tables, the dashboard, the key cycle and self-test, the engine plant. None is compiled into any tool, and nothing in the tools names a strategy; everything strategy-specific lives here.</p>
+
+    <h2 id="match">How an image finds its ledger</h2>
+    <p>Ledgers match an image by its code. A static walk of the code from the reset and interrupt vectors gives a <strong>strategy id</strong>, a hash of the program the walk reaches, and a <strong>calibration id</strong>, a hash of the rest. Every catch code of a strategy shares its strategy id; a patched copy gets a new one, and is reported as <em>related</em> to the nearest verified strategy with the number of instructions changed.</p>
+    <ol>
+      <li>A ledger beside the ROM is read first: <code>&lt;stem&gt;.ledger.toml</code>, else <code>ledger.toml</code> in its folder, else in the folder above a <code>roms</code> folder.</li>
+      <li>Then the ledger folders: <code>--ledgers DIR</code>, <code>$EEC_LEDGERS_DIR</code>, or the repository's <code>research/09-calibrations</code>; in the app, your library folders.</li>
+      <li>A folder per strategy, named for it: <code>GUFB/ledger.toml</code> beside its <code>code.sig</code> and its member images in <code>roms/</code>.</li>
+    </ol>
+
+    <h2 id="anatomy">What is in one</h2>
+    <table>
+      <thead><tr><th>Section</th><th>Holds</th></tr></thead>
+      <tbody>
+        <tr><td><code>[identity]</code></td><td>The strategy id, its name, the signature file, the reference member.</td></tr>
+        <tr><td><code>[members.*]</code></td><td>The images known to run it: catch code, size, sha256, calibration id.</td></tr>
+        <tr><td><code>[axis.*]</code>, <code>[table.*]</code>, <code>[function.*]</code></td><td>Axes, 2-D tables and 1-D curves: address, layout, scale, units, when the strategy uses them.</td></tr>
+        <tr><td><code>[scalar.*]</code>, <code>[flag.*]</code>, <code>[ram.*]</code></td><td>Single calibration values, calibration bits, RAM variables.</td></tr>
+        <tr><td><code>[relation.*]</code></td><td>How entries combine: one table blended into another.</td></tr>
+        <tr><td><code>[signals]</code></td><td>Every pin the strategy uses, by name: which A/D channel is ECT, which HSO carries spark.</td></tr>
+        <tr><td><code>[profile]</code></td><td>The capability list, and Keep-Alive Memory.</td></tr>
+        <tr><td><code>[readings]</code>, <code>[self_test]</code>, <code>[bench]</code></td><td>The dashboard roles, the STO and STI lines, the KOEO bench models.</td></tr>
+        <tr><td><code>[plant]</code>, <code>[phase]</code></td><td>The engine plant's wiring and inputs; the start-phase flags and the closed-loop chain in the ROM's own order.</td></tr>
+        <tr><td><code>[dcl]</code>, <code>[scan]</code>, <code>[codes]</code></td><td>The diagnostic links and where the code descriptions come from.</td></tr>
+      </tbody>
+    </table>
+    <p>A table entry, from the GUFB ledger:</p>
+    <div class="code"><pre><code>[table.spark_base]
+addr      = "0x9574"
+name      = "Base part-throttle spark"
+group     = "spark"
+signed    = false
+scale     = 0.25
+unit      = "° BTDC"
+decimals  = 1
+rows      = "load"
+cols      = "rpm"
+used_when = "Part throttle. Gives way to load-management spark above 1600 RPM"
+label     = "FACT"
+src       = "a9l-tables-and-idle.md:54 and section 2.2; lookups seen with 10 columns (emulator/tests/tables_a9l.rs)"</code></pre></div>
+
+    <h2 id="labels">Labels and evidence</h2>
+    <p>Every entry, field and signal carries a label, and <code>src</code> says where the claim comes from.</p>
+    <dl class="pairs">
+      <dt><code>FACT</code></dt><dd>Shown by the ROM's bytes, its code, a run or a test. Raising a label to FACT needs evidence of kind <code>rom</code>, <code>listing</code>, <code>static</code>, <code>lookup</code>, <code>probe</code>, <code>dynamic</code> or <code>test</code>.</dd>
+      <dt><code>INFERENCE</code></dt><dd>Reasoned from evidence that does not settle it, with the reasons and what would confirm it. Research notes and third-party definitions support INFERENCE only.</dd>
+      <dt><code>UNKNOWN</code></dt><dd>Not traced yet. It stays visible, and is tracked, until it is.</dd>
+    </dl>
+    <p>Reference data is a FACT for one image only, the reference member. What it implies for the strategy's other members is an INFERENCE until a run or <code>reverify</code> shows it. Where two sources disagree, <code>conflict</code> records the disagreement without resolving it.</p>
+
+    <h2 id="capabilities">Capabilities</h2>
+    <p>A ledger lists what it supports in <code>[profile] capabilities</code>. A capability is refused, by name, when it is declared and its sections are missing; an undeclared capability is off even when its sections are there, so a profile can be filled in steps.</p>
+    <table>
+      <thead><tr><th>Capability</th><th>Turns on</th></tr></thead>
+      <tbody>
+        <tr><td><code>definition</code></td><td>Names, axes and units on tables and curves.</td></tr>
+        <tr><td><code>cal</code></td><td>Calibration functions the plant reads by role.</td></tr>
+        <tr><td><code>labels</code></td><td>Pin names in the app.</td></tr>
+        <tr><td><code>key_cycle</code></td><td>Key off and accessory, key cycles keeping KAM.</td></tr>
+        <tr><td><code>self_test</code></td><td>Decoded codes, STI, the CHECK ENGINE lamp, KOEO and KOER.</td></tr>
+        <tr><td><code>dashboard</code></td><td>The module's own readings.</td></tr>
+        <tr><td><code>bench</code></td><td>The KOEO bench plant.</td></tr>
+        <tr><td><code>engine</code></td><td>The engine plant (needs <code>bench</code> and <code>dashboard</code>).</td></tr>
+        <tr><td><code>phase</code></td><td>The start phase from the strategy's own flags; without it the phase is estimated.</td></tr>
+        <tr><td><code>dcl</code>, <code>scan</code>, <code>obd</code></td><td>The DCL link, live data on the SCP bus, stored codes.</td></tr>
+        <tr><td><code>pats</code>, <code>hlos</code>, <code>faults</code></td><td>The immobiliser, the limp-home lamps, wire faults.</td></tr>
+      </tbody>
+    </table>
+
+    <h2 id="new">A ledger for a strategy nobody has defined</h2>
+    <p>Load the image from its own folder and write a base ledger beside it:</p>
+    <div class="code"><pre><code>./target/release/eec-run my.bin --write-ledger
+# or, in eec-bench:
+{"cmd":"load","path":"/roms/my.bin"}
+{"cmd":"ledger_write"}
+<span class="r">{"ok":true,"cmd":"ledger_write","path":"/roms/my.ledger.toml","form":"base","origin":"written"}</span></code></pre></div>
+    <p>The base ledger holds the image's identity and member entry, what the bytes show (processor, banks, checksum, the lookup routines found), an UNKNOWN vehicle, no capabilities, and a commented list of the table calls the code reaches. It never overwrites a file. When the strategy is already known, it writes an <em>extends</em> ledger instead, which adds to the library's.</p>
+    <figure class="shot">
+      <img src="../assets/img/app/identity-written-base.png" width="1280" height="820" alt="The ROM chip's panel after opening an image no ledger knows: a base ledger has been written beside the ROM" loading="lazy">
+      <figcaption>In the app, opening an unknown image writes the base ledger and says where.</figcaption>
+    </figure>
+
+    <h2 id="draft">Filling it in: the draft</h2>
+    <p>Ledgers are written by commands, so every change is checked as it is made. The draft loads the whole file after each edit and refuses one that adds a problem: an unknown key, a wrong type, a reference to no entry, FACT without FACT-kind evidence. It writes in place, so unchanged lines keep their bytes and comments. The Authoring window in the app is the same draft with a census board.</p>
+    <p>The whole loop, census to <code>reverify</code>, is on the next page, written for an AI agent to follow.</p>
+    <div class="next"><a href="debugging.html"><span>Previous</span><b>Debugging</b></a><a href="ai-ledger.html"><span>Next</span><b>Have an AI agent write one</b></a></div>
+  </main>
+</div>
+
+<footer class="tiles doc-foot">
+  <div class="tile statement">
+    <p>An emulator, debugger and decompiler for Ford EEC-IV and EEC-V engine computers.</p>
+    <p class="muted">ROM images are Ford copyright and are not published on this site. Ford, EEC-IV, EEC-V and the vehicle names belong to their owners; this project is not affiliated with Ford.</p>
+  </div>
+  <nav class="tile nav" aria-label="Guides">
+    <ul>
+      <li><a href="getting-started.html">Install and run</a></li>
+      <li><a href="desktop-app.html">The desktop app</a></li>
+      <li><a href="bench.html">eec-bench</a></li>
+      <li><a href="routines.html">Routines</a></li>
+      <li><a href="debugging.html">Debugging</a></li>
+    </ul>
+  </nav>
+  <nav class="tile docs" aria-label="Ledgers">
+    <ul>
+      <li><a href="ledgers.html">Ledgers</a></li>
+      <li><a href="ai-ledger.html">AI ledgers</a></li>
+    </ul>
+  </nav>
+  <div class="tile repo">
+    <span class="muted">Source</span>
+    <a href="https://github.com/matt-gribben/eec-iv">github.com/<wbr>matt-gribben/<wbr>eec-iv</a>
+  </div>
+</footer>
+</body>
+</html>

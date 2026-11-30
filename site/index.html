@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>eec-iv · An EEC-IV on your desk</title>
+<meta name="description" content="An emulator, debugger and decompiler for Ford's EEC-IV (Intel 8061) and EEC-V (Intel 8065) engine computers. Runs genuine ROM dumps on a simulated engine and car.">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://api.fontshare.com">
+<link rel="preconnect" href="https://cdn.fontshare.com" crossorigin>
+<link href="https://api.fontshare.com/v2/css?f[]=switzer@400,500,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/site.css">
+<script src="assets/site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="bar">
+  <a class="wordmark" href="./" aria-label="eec-iv home">
+    <svg viewBox="0 0 26 26" aria-hidden="true"><rect x="1" y="5" width="24" height="16" rx="2" fill="#232323"/><g fill="#a1ffcb"><rect x="4" y="2" width="2" height="3"/><rect x="8" y="2" width="2" height="3"/><rect x="12" y="2" width="2" height="3"/><rect x="16" y="2" width="2" height="3"/><rect x="20" y="2" width="2" height="3"/><rect x="4" y="21" width="2" height="3"/><rect x="8" y="21" width="2" height="3"/><rect x="12" y="21" width="2" height="3"/><rect x="16" y="21" width="2" height="3"/><rect x="20" y="21" width="2" height="3"/></g></svg>
+    eec-iv
+  </a>
+  <button class="btn ghost menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav">Menu</button>
+  <nav id="site-nav" aria-label="Site">
+    <a href="docs/getting-started.html">Install</a>
+    <a href="docs/desktop-app.html">Desktop app</a>
+    <a href="docs/bench.html">eec-bench</a>
+    <a href="docs/debugging.html">Debugging</a>
+    <a href="docs/ai-ledger.html">AI ledgers</a>
+  </nav>
+  <a class="btn action" href="https://github.com/matt-gribben/eec-iv">GitHub</a>
+</header>
+
+<main id="main">
+
+<!-- ============ hero ============ -->
+<section class="hero">
+  <div class="hero-copy">
+    <h1 class="reveal">An EEC-IV on your desk</h1>
+    <p class="sub reveal" style="--i:1">An emulator, debugger and decompiler for Ford's EEC-IV and EEC-V engine computers. It runs genuine ROM dumps on a simulated engine and car, so you can see what the code does and write it down.</p>
+    <div class="actions reveal" style="--i:2">
+      <a class="btn" href="docs/getting-started.html">Install and run</a>
+      <a class="link-arrow" href="docs/ai-ledger.html">Have an AI agent map a ROM</a>
+    </div>
+    <p class="note reveal" style="--i:3">Intel 8061 and 8065. Written in Rust. A desktop app for macOS and Linux, and command-line tools for scripts and agents.</p>
+  </div>
+
+  <div class="selftest reveal" style="--i:2" data-ui data-selftest aria-label="Self-test: the CHECK ENGINE lamp flashing the codes from a key-on, engine-off test">
+    <div class="t-row">
+      <strong>Self-test</strong>
+      <span class="dim">A9L.bin · KOEO</span>
+      <span style="flex:1"></span>
+      <div class="seg" role="group" aria-label="Bench inputs">
+        <button type="button" data-choice="clean" aria-pressed="true">Clean bench</button>
+        <button type="button" data-choice="defaults" aria-pressed="false">Inputs at defaults</button>
+      </div>
+      <button type="button" class="t-btn primary" data-run>Run KOEO</button>
+    </div>
+    <div class="st-body">
+      <div class="st-lamp">
+        <div class="lamp" aria-hidden="true">
+          <span>
+            <svg viewBox="0 0 40 28"><path d="M6 8h22l6 6v8H6z M12 4h10v4H12z M2 12h4v6H2z" fill="currentColor"/></svg>
+            CHECK<br>ENGINE
+          </span>
+        </div>
+        <div class="st-count" aria-live="polite"></div>
+      </div>
+      <div class="st-main">
+        <div class="st-pulses" aria-hidden="true"></div>
+        <ul class="st-codes">
+          <li><b>11</b><span class="dim">Pass</span></li>
+          <li class="sep"><b>10</b><span>Separator: on-demand codes before it, memory codes after</span></li>
+          <li><b>11</b><span class="dim">Pass</span></li>
+        </ul>
+        <div class="st-req">
+          <code data-req>{"cmd":"routine","builtin":"koeo"}
+{"cmd":"codes"}</code>
+          <code class="ok" data-res>→ "class":"fast","codes":[11,10,11]</code>
+        </div>
+        <p class="st-caption">The codes the emulated module sent on its self-test output, decoded and flashed here at a faster pace than the lamp's. Results from the project's A9L self-test tests.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ intro ============ -->
+<section class="intro" aria-label="What it is">
+  <div class="col">
+    <p class="reveal">For a generation of Ford engines, the EEC-IV was the brain: an Intel 8061 in a sealed box, its strategy and calibration in ROM. EEC-V followed on the 8065.</p>
+    <p class="reveal" style="--i:1">This project emulates both processors closely enough to run the real code: <strong>the CPU, interrupts, timers, HSI and HSO, the A/D converter, the watchdog and the diagnostic links.</strong> Around the module sits a plant: crank signal, sensors, an engine with its own torque balance, a gearbox, a car and a dyno.</p>
+    <p class="reveal" style="--i:2">Nothing in it is assumed. Each behaviour traces to a source, the ROM or a run, or it carries the label INFERENCE or UNKNOWN until it does.</p>
+    <p class="reveal" style="--i:3">It is a workbench for people who tune, restore or study these modules, and for the AI agents that help them. <a href="docs/getting-started.html">Start with the guide</a>.</p>
+  </div>
+</section>
+
+<!-- ============ showcase ============ -->
+<section class="showcase" aria-labelledby="showcase-h">
+  <div class="showcase-head">
+    <h2 id="showcase-h" class="reveal">The desktop app</h2>
+    <div class="shots-nav reveal" style="--i:1">
+      <button type="button" data-shots="prev" aria-label="Previous screen">Previous</button>
+      <button type="button" data-shots="next" aria-label="Next screen">Next</button>
+    </div>
+  </div>
+  <div class="shots" tabindex="0" aria-label="Screens of the desktop app; use the arrow keys to move">
+    <figure class="shot">
+      <img src="assets/img/app/engine-running.png" width="1280" height="820" alt="The main window with the engine running: CPU registers, disassembly following the program counter, the module's outputs and timers, and the Vehicle tab comparing the engine's readings with the module's own">
+      <figcaption><b>The machine</b><span>Registers, disassembly, outputs and interrupts as the code runs, with the engine and the module's view of it side by side.</span></figcaption>
+    </figure>
+    <figure class="shot">
+      <img src="assets/img/app/instruments-dashboard.png" width="1240" height="760" alt="The Instruments window's dashboard: gauges for engine speed, spark, load and lambda read from the module's RAM">
+      <figcaption><b>Dashboard</b><span>Gauges read from the module's own RAM through its ledger, so they show the strategy's view of the engine.</span></figcaption>
+    </figure>
+    <figure class="shot">
+      <img src="assets/img/app/tables-live.png" width="1240" height="760" alt="A calibration table drawn as a heat map, with the cells the strategy is reading outlined">
+      <figcaption><b>Live tables</b><span>Every table and curve the strategy reads, heat-mapped, with the cells in use outlined as the engine runs.</span></figcaption>
+    </figure>
+    <figure class="shot">
+      <img src="assets/img/app/tables-3d.png" width="1240" height="760" alt="A calibration table drawn as a 3-D surface">
+      <figcaption><b>Surfaces</b><span>The same table as a surface, with its axes in units when the ledger defines them.</span></figcaption>
+    </figure>
+    <figure class="shot">
+      <img src="assets/img/app/faults-tab.png" width="1280" height="820" alt="The Faults tab: each sensor with its pin, its reading in counts and volts, and switches to open the wire, short it to ground or to the reference voltage">
+      <figcaption><b>Faults</b><span>Open a sensor's wire, short it to ground or the reference, and see which code the strategy sets for it.</span></figcaption>
+    </figure>
+    <figure class="shot">
+      <img src="assets/img/app/koeo-codes.png" width="1280" height="820" alt="The KOEO self-test routine finished with one check passed, beside the Codes pane showing the fast and slow code blocks the module sent">
+      <figcaption><b>Routines and self-test</b><span>A routine cycles the key, grounds STI and checks the codes the module flashes. Each line passes or fails.</span></figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- ============ how it works ============ -->
+<section class="calls" aria-labelledby="calls-h">
+  <h2 id="calls-h" class="reveal">Ask it in JSON</h2>
+  <div class="side reveal" style="--i:1">
+    <p><code>eec-bench</code> reads one request per line and answers with one line. The desktop app runs on the same commands, so a script, a person and an AI agent all see the same machine.</p>
+    <p>A session is deterministic: its command log replays byte for byte. <a href="docs/bench.html">The eec-bench guide</a></p>
+  </div>
+  <div class="exchanges">
+    <div class="exchange">
+      <p class="reveal">First, load the image. <span>It identifies the strategy and its ledger from the code itself.</span></p>
+      <div class="code reveal" style="--i:1"><pre><code>./target/release/eec-bench A9L.bin</code></pre></div>
+      <div class="response reveal" style="--i:2" data-ui>
+        <div class="kv">
+          <span class="dim">definition</span><code>verified: A9L (GUFB family)</code>
+          <span class="dim">ledger</span><code>v3-2c550ab8f545f046</code>
+          <span class="dim">identity</span><code>calibration 74a5214be4686901 · verdict ok</code>
+          <span class="dim">capabilities</span><code>definition cal labels key_cycle self_test dashboard bench engine phase</code>
+        </div>
+      </div>
+    </div>
+
+    <div class="exchange">
+      <p class="reveal">Then crank the engine and watch spark advance. <span>The run stops on the instruction that writes it.</span></p>
+      <div class="code reveal" style="--i:1"><pre><code>{"cmd":"plant","plant":"engine"}
+{"cmd":"engine","mode":"crank","temperature":85}
+{"cmd":"run","seconds":3}
+{"cmd":"watch","addr":"0x029A","len":2,"on":"write"}
+{"cmd":"run","seconds":1}</code></pre></div>
+      <div class="response reveal" style="--i:2" data-ui>
+        <div class="kv">
+          <span class="dim">stop</span><code>watchpoint · Write of 029A at 2AC8</code>
+          <span class="dim">old → new</span><code>87 → 88</code>
+          <span class="dim">pc</span><code>0x2ACC</code>
+        </div>
+      </div>
+    </div>
+
+    <div class="exchange">
+      <p class="reveal">Finally, ask who wrote it, and from where. <span>The call stack comes from the program database.</span></p>
+      <div class="code reveal" style="--i:1"><pre><code>{"cmd":"last_writer","addr":"0x029A"}
+{"cmd":"stack"}</code></pre></div>
+      <div class="response wide reveal" style="--i:2" data-ui>
+        <div class="trace">
+          <div class="hit"><code>0x2AC8</code><code>stw   R54,[R74+1c]</code><span class="dim">in 0x2A4C</span></div>
+          <div><code class="dim">ret</code><code>0x29C8 ← call at 0x29C6 → 0x2A4C</code><span class="dim">slot 0x0068</span></div>
+          <div><code class="dim">caller</code><code>0x27CA</code><span class="dim">t = 3.0046 s</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ stats: speed ============ -->
+<section class="speed" data-speed aria-labelledby="speed-h">
+  <div>
+    <h2 id="speed-h" class="reveal">It runs faster than the car</h2>
+    <div class="control reveal" style="--i:1" data-ui>
+      <label for="drive-len"><span>Length of drive</span><output for="drive-len">20 min</output></label>
+      <input id="drive-len" type="range" min="0.5" max="60" step="0.5" value="20">
+      <div class="presets">
+        <button class="t-btn" type="button" data-minutes="1">KOEO (57 s)</button>
+        <button class="t-btn" type="button" data-minutes="7">Warm-up</button>
+        <button class="t-btn" type="button" data-minutes="60">An hour</button>
+        <span style="flex:1"></span>
+        <div class="seg" role="group" aria-label="Front end">
+          <button type="button" data-factor="20" aria-pressed="true">eec-bench</button>
+          <button type="button" data-factor="7" aria-pressed="false">Desktop app</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div></div>
+  <div class="bottom">
+    <div class="result reveal" aria-live="polite">
+      <p class="lead-in" data-lead>A 20 min drive takes</p>
+      <p class="figure"><span data-figure>60</span><small data-unit>seconds</small></p>
+      <p class="lead-in">on your computer</p>
+    </div>
+    <p class="how reveal" style="--i:1" data-how data-bench="eec-bench runs a ROM about 20 times faster than a real module, so a drive takes a twentieth of its real length. Measured with A9L on a release build on the development Mac." data-app="The desktop app at Max speed runs about 7 times faster than a real module, so a drive takes a seventh of its real length.">eec-bench runs a ROM about 20 times faster than a real module, so a drive takes a twentieth of its real length. Measured with A9L on a release build on the development Mac.</p>
+  </div>
+</section>
+
+<!-- ============ about: the rule ============ -->
+<section class="about" aria-label="How it is built">
+  <dl class="facts reveal">
+    <div><dt>Processors</dt><dd>Intel 8061 (EEC-IV), 8065 (EEC-V)</dd></div>
+    <div><dt>Written in</dt><dd>Rust, with no dependencies in the core</dd></div>
+    <div><dt>Tools</dt><dd>eec-ui, eec-bench, eec-run, eec-dis, eec-asm</dd></div>
+  </dl>
+  <div class="para">
+    <p class="reveal">The rule the whole project runs on: trace it through the ROM, don't assume. A pin, a scale or a table goes into the system only after it has been found in the code and seen at run time, with its evidence beside it.</p>
+    <p class="reveal" style="--i:1">Every line of a strategy ledger carries <span class="lbl">FACT</span>, <span class="lbl">INFERENCE</span> or <span class="lbl">UNKNOWN</span>. Tests never pass by tuning a constant or poking a byte.</p>
+  </div>
+
+  <p class="record-word reveal">On the record</p>
+  <div class="records">
+    <div class="reveal">
+      <h3>Checked against</h3>
+      <ul>
+        <li><span>SAD's A9L listing, decoded identically</span><span>8,171 instructions</span></li>
+        <li><span>Public EEC-IV images passing the health check</span><span>112 of 113</span></li>
+        <li><span>EEC-V images passing from reset</span><span>76 of 77</span></li>
+        <li><span>Strategies told apart in the public images</span><span>53 ids</span></li>
+        <li><span>A9L key-on, engine-off self-test</span><span>11 · 10 · 11</span></li>
+        <li><span>Built-in routines passing on A9L</span><span>13 of 13</span></li>
+        <li><span>GUFB ledger re-verified, with its probe logs</span><span>247 checks</span></li>
+      </ul>
+    </div>
+    <div class="reveal" style="--i:1">
+      <h3>Runs on its own engine</h3>
+      <ul>
+        <li><span>A9L · Mustang 5.0</span><span>EEC-IV, TFI</span></li>
+        <li><span>ANY1 · Explorer and Ranger 4.0</span><span>EEC-IV, EDIS-6</span></li>
+        <li><span>VET1 · Explorer 4.0, sequential</span><span>EEC-IV, EDIS-6</span></li>
+        <li><span>T4J1 · Thunderbird 3.8, supercharged</span><span>EEC-IV, EDIS-6</span></li>
+        <li><span>ANTI · Escort RS Cosworth 2.0 turbo</span><span>EEC-IV, EDIS-4</span></li>
+        <li><span>RUTH · Mondeo 2.5 V6</span><span>EEC-V</span></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ============ cars ============ -->
+<section class="cars" aria-labelledby="cars-h" data-cars>
+  <div class="car-stage reveal">
+      <img src="assets/img/cars/1990-ford-mustang-gt-5-0-hatchback.jpg" width="1400" height="896" alt="A blue 1990 Ford Mustang GT 5.0 hatchback parked on grass by a harbour" class="on" loading="lazy" decoding="async" data-car="0">
+      <img src="assets/img/cars/1991-1994-ford-explorer-front-right.jpg" width="1400" height="819" alt="A white first-generation Ford Explorer seen from the front right" loading="lazy" decoding="async" data-car="1">
+      <img src="assets/img/cars/1994-ford-thunderbird-super-coupe-front-left.jpg" width="1400" height="993" alt="A teal 1994 Ford Thunderbird Super Coupe in a car park" loading="lazy" decoding="async" data-car="2">
+      <img src="assets/img/cars/ford-escort-rs-cosworth-40-adac-stormarn.jpg" width="1400" height="933" alt="A white, orange and red Ford Escort RS Cosworth rally car on a tarmac stage" loading="lazy" decoding="async" data-car="3">
+      <img src="assets/img/cars/ford-mondeo-mk2-1997-2000-front.jpg" width="1400" height="796" alt="A dark red second-generation Ford Mondeo hatchback on a dealer's forecourt" loading="lazy" decoding="async" data-car="4">
+  </div>
+  <div class="car-side">
+    <h2 id="cars-h" class="reveal">The cars behind the code</h2>
+    <ul class="car-list reveal" style="--i:1">
+      <li><button type="button" data-car-pick="0" aria-current="true"><b>1990 Mustang GT 5.0</b><span>A9L, the reference strategy every test starts from.</span><small>Photo: Mr.choppers, CC BY-SA 3.0, via Wikimedia Commons</small></button></li>
+      <li><button type="button" data-car-pick="1"><b>1991–94 Explorer 4.0</b><span>ANY1 and VET1, on EDIS-6.</span><small>Photo: LukaCali, CC BY-SA 4.0, via Wikimedia Commons</small></button></li>
+      <li><button type="button" data-car-pick="2"><b>1994 Thunderbird Super Coupe</b><span>T4J1, with its Roots supercharger in the plant.</span><small>Photo: MercurySable99, CC BY-SA 4.0, via Wikimedia Commons</small></button></li>
+      <li><button type="button" data-car-pick="3"><b>Escort RS Cosworth</b><span>ANTI, closing its own boost loop through the wastegate.</span><small>Photo: Matti Blume, CC BY-SA 4.0, via Wikimedia Commons</small></button></li>
+      <li><button type="button" data-car-pick="4"><b>1997–2000 Mondeo</b><span>RUTH, the 2.5 V6 on the EEC-V's 8065.</span><small>Photo: M 93, CC BY-SA 3.0, via Wikimedia Commons</small></button></li>
+    </ul>
+    <p class="credit reveal" style="--i:2">The photographs show the vehicle types these strategies came from; none of the cars belongs to the project.</p>
+  </div>
+</section>
+
+<!-- ============ cta ============ -->
+<section class="cta" aria-labelledby="cta-h">
+  <div class="close">
+    <h2 id="cta-h" class="reveal">Build it tonight</h2>
+    <p class="reveal" style="--i:1">You need a Rust toolchain and a ROM image you have the right to use. The guide takes you from a clone to a running engine in a few minutes.</p>
+  </div>
+  <div class="dialog reveal" style="--i:2" data-ui data-build role="group" aria-label="Build commands">
+    <div class="d-title">
+      <span>Build eec-iv</span>
+      <div class="seg" role="group" aria-label="What to build">
+        <button type="button" data-way="cli" aria-pressed="true">Command line</button>
+        <button type="button" data-way="ui" aria-pressed="false">Desktop app</button>
+      </div>
+    </div>
+    <div class="d-body">
+      <div class="code" data-pane="cli"><pre><code>git clone https://github.com/matt-gribben/eec-iv.git
+cd eec-iv/emulator
+cargo build --release
+./target/release/eec-run path/to/your.bin --steps 5000000</code></pre></div>
+      <div class="code" data-pane="ui" hidden><pre><code>git clone https://github.com/matt-gribben/eec-iv.git
+cd eec-iv/emulator
+cargo run --release -p eec-ui</code></pre></div>
+      <p class="dim">eec-run ends with <code>verdict: OK</code> when the image boots cleanly: no illegal opcodes, no watchdog resets, interrupts taken.</p>
+    </div>
+    <div class="d-foot">
+      <a class="t-btn" href="https://github.com/matt-gribben/eec-iv">View the repository</a>
+      <a class="t-btn primary" href="docs/getting-started.html">Open the guide</a>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="tiles">
+  <div class="tile statement">
+    <p>An emulator, debugger and decompiler for Ford EEC-IV and EEC-V engine computers.</p>
+    <p class="muted">ROM images are Ford copyright and are not published on this site. Ford, EEC-IV, EEC-V and the vehicle names belong to their owners; this project is not affiliated with Ford.</p>
+  </div>
+  <nav class="tile nav" aria-label="Guides">
+    <ul>
+      <li><a href="docs/getting-started.html">Install and run</a></li>
+      <li><a href="docs/desktop-app.html">The desktop app</a></li>
+      <li><a href="docs/bench.html">eec-bench</a></li>
+      <li><a href="docs/routines.html">Routines</a></li>
+      <li><a href="docs/debugging.html">Debugging</a></li>
+    </ul>
+  </nav>
+  <nav class="tile docs" aria-label="Ledgers">
+    <ul>
+      <li><a href="docs/ledgers.html">Ledgers</a></li>
+      <li><a href="docs/ai-ledger.html">AI ledgers</a></li>
+    </ul>
+  </nav>
+  <div class="tile repo">
+    <span class="muted">Source</span>
+    <a href="https://github.com/matt-gribben/eec-iv">github.com/<wbr>matt-gribben/<wbr>eec-iv</a>
+  </div>
+  <div class="tile word" aria-hidden="true"><span>eec-iv</span></div>
+  <a class="tile go" href="docs/getting-started.html">
+    <b>Start with the guide</b>
+    <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M14 50 50 14M22 14h28v28" fill="none" stroke="currentColor" stroke-width="4"/></svg>
+  </a>
+</footer>
+</body>
+</html>

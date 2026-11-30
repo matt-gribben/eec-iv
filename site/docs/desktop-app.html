@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The desktop app · eec-iv</title>
+<meta name="description" content="A tour of eec-ui: the machine window, the Vehicle tab and engine, the ignition key, Instruments, routines, faults and the keyboard shortcuts.">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://api.fontshare.com">
+<link rel="preconnect" href="https://cdn.fontshare.com" crossorigin>
+<link href="https://api.fontshare.com/v2/css?f[]=switzer@400,500,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+<script src="../assets/site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="bar">
+  <a class="wordmark" href="../" aria-label="eec-iv home">
+    <svg viewBox="0 0 26 26" aria-hidden="true"><rect x="1" y="5" width="24" height="16" rx="2" fill="#232323"/><g fill="#a1ffcb"><rect x="4" y="2" width="2" height="3"/><rect x="4" y="21" width="2" height="3"/><rect x="8" y="2" width="2" height="3"/><rect x="8" y="21" width="2" height="3"/><rect x="12" y="2" width="2" height="3"/><rect x="12" y="21" width="2" height="3"/><rect x="16" y="2" width="2" height="3"/><rect x="16" y="21" width="2" height="3"/><rect x="20" y="2" width="2" height="3"/><rect x="20" y="21" width="2" height="3"/></g></svg>
+    eec-iv
+  </a>
+  <button class="btn ghost menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav">Menu</button>
+  <nav id="site-nav" aria-label="Site">
+    <a href="getting-started.html">Install</a>
+    <a href="desktop-app.html" aria-current="page">Desktop app</a>
+    <a href="bench.html">eec-bench</a>
+    <a href="debugging.html">Debugging</a>
+    <a href="ai-ledger.html">AI ledgers</a>
+  </nav>
+  <a class="btn action" href="https://github.com/matt-gribben/eec-iv">GitHub</a>
+</header>
+
+<div class="docs">
+  <nav class="side-nav" aria-label="Guides">
+    <p>Start</p><ul><li><a href="getting-started.html">Install and run</a></li><li><a href="desktop-app.html" aria-current="page">The desktop app</a></li></ul><p>Use</p><ul><li><a href="bench.html">eec-bench</a></li><li><a href="routines.html">Routines</a></li><li><a href="debugging.html">Debugging</a></li></ul><p>Ledgers</p><ul><li><a href="ledgers.html">Ledgers</a></li><li><a href="ai-ledger.html">Have an AI agent write one</a></li></ul>
+  </nav>
+  <main id="main" class="doc">
+<div class="doc-head">
+      <h1>The desktop app</h1>
+      <p class="lead">eec-ui puts the whole module on screen: the CPU as it runs, the engine and car around it, and the tables the strategy reads. It drives the same session as eec-bench, so what you see is what a script would get.</p>
+    </div>
+
+    <div class="code"><pre><code>cd eec-iv/emulator
+cargo run --release -p eec-ui</code></pre></div>
+    <p>A release build runs at about 7 to 8 times real time at Max speed; a debug build runs at about real time. Open a ROM with <kbd>⌘O</kbd>. If the image's strategy has a ledger in one of your library folders, or one sits beside the file, the app applies it; otherwise it writes a base ledger beside the ROM for you to fill in.</p>
+
+    <figure class="shot">
+      <img src="../assets/img/app/engine-running.png" width="1280" height="820" alt="The main window with the engine idling after a start: CPU registers and flags, disassembly following the program counter, the module's outputs, timers and interrupts, and the Vehicle tab below" loading="lazy">
+      <figcaption>The main window with A9L idling on its engine, 39 seconds after the start.</figcaption>
+    </figure>
+
+    <h2 id="toolbar">The toolbar</h2>
+    <dl class="pairs">
+      <dt>Run / Pause, Step, Over, Out</dt><dd>Run the machine, or step one instruction, over a call (inline arguments and cross-bank calls included) or out of the current routine.</dd>
+      <dt>Reset, Key cycle</dt><dd>Reset from the ROM; cycle the key keeping Keep-Alive Memory, as a real key-off and key-on would.</dd>
+      <dt>Off, Acc, On, Start</dt><dd>The ignition key. With the key off the module is unpowered: no instruction runs and RAM outside KAM is lost, while the engine coasts to a stop. Start cranks and springs back to On.</dd>
+      <dt>1x, 10x, Max</dt><dd>Emulated speed against the wall clock.</dd>
+      <dt>Instruments</dt><dd>Opens the Instruments window.</dd>
+      <dt>The ROM chip</dt><dd>Click it to see the strategy, its vehicle, where its ledger is and what it declares.</dd>
+    </dl>
+
+    <h2 id="machine">The machine</h2>
+    <p>The top half is the 8061 or 8065 itself. <strong>CPU</strong> shows PC, SP, the PSW flags, the state count and the register file, with bytes that changed since the last stop highlighted. <strong>Disassembly</strong> follows the PC; type an address in <em>Go to</em> (<kbd>⌘L</kbd>), and press <kbd>F9</kbd> on a line to toggle a breakpoint. <em>Break on</em> chooses what stops a run: breakpoints, watchpoints, illegal opcodes, watchdog resets.</p>
+    <p>The right pane has three views:</p>
+    <ul>
+      <li><strong>State</strong>: the output ports (LSO, BIDI, DUCE channels on the strategies that use them) named by the ledger's pin labels, the timer, interrupt mask, pending and in-service bits, and I/O status.</li>
+      <li><strong>Inputs</strong>: the A/D channels and HSI pins, as values you can drive by hand or as indicators when the engine drives them.</li>
+      <li><strong>Codes</strong>: the self-test codes decoded from the STO line, with their descriptions, and Run KOEO / Run KOER.</li>
+    </ul>
+    <p>Every term, register, bit, pin and readout carries a tooltip with its definition.</p>
+
+    <h2 id="tabs">The bottom tabs</h2>
+    <table>
+      <thead><tr><th>Tab</th><th>What it shows</th></tr></thead>
+      <tbody>
+        <tr><td>Memory <kbd>⌘1</kbd></td><td>A hex view of RAM and the register file.</td></tr>
+        <tr><td>HSO log <kbd>⌘2</kbd></td><td>The high-speed output commands the strategy issued: injector pulses, spark, idle-air duty.</td></tr>
+        <tr><td>Trace <kbd>⌘3</kbd></td><td>Recently executed instructions, when Run › Record trace is on.</td></tr>
+        <tr><td>Vehicle <kbd>⌘4</kbd></td><td>The plant: Manual inputs, the KOEO Bench, or the Engine.</td></tr>
+        <tr><td>Routines <kbd>⌘5</kbd></td><td>Scripted drives and tests, built-in and your own.</td></tr>
+        <tr><td>Faults</td><td>Wire faults on each sensor: open, shorted to ground or to the reference, or held at a fixed reading.</td></tr>
+      </tbody>
+    </table>
+
+    <h3 id="vehicle">The Vehicle tab and the engine</h3>
+    <p>Choose <em>Engine</em> and press <em>Start</em>, or hold <kbd>C</kbd> to crank. The engine follows the strategy's engine profile: its geometry, displacement and injectors come from the engine file its ledger links to. The phase strip shows where the strategy is in starting: power-up, prime, crank, after-start, warm-up, closed loop, read from its own RAM.</p>
+    <ul>
+      <li><strong>Driving:</strong> throttle, gear and brake; the simulated driver works the clutch.</li>
+      <li><strong>Dyno:</strong> hold the RPM wherever the module would otherwise take it, with the rollers for road speed.</li>
+      <li><strong>Conditions:</strong> ambient temperature, warm-up rate (1x to 300x), Cold and Hot presets.</li>
+      <li><strong>Ignition:</strong> pull the SPOUT or SAW wire, open a coil, on TFI or EDIS.</li>
+      <li><strong>Readings:</strong> two columns, the engine's own and the module's view of it (RPM, ECT, MAF, λ, spark, pulse width, battery), so a disagreement shows at once.</li>
+      <li><strong>Sound:</strong> the exhaust and intake played from the plant's firings, so a missed spark or a fuel cut is a missing beat.</li>
+    </ul>
+    <figure class="shot">
+      <img src="../assets/img/app/vehicle-dyno.png" width="1280" height="820" alt="The Vehicle tab with the dyno on: RPM and roller sliders hold the engine while the module runs" loading="lazy">
+      <figcaption>The dyno holds the engine's speed while the module decides fuel and spark.</figcaption>
+    </figure>
+
+    <h2 id="instruments">Instruments <kbd>⌘I</kbd></h2>
+    <p>A second window with the strategy's own view of the engine:</p>
+    <ul>
+      <li><strong>Dashboard:</strong> gauges and lamps read from the module's RAM through the ledger's dashboard profile.</li>
+      <li><strong>Tables and Curves:</strong> every 2-D table and 1-D curve the strategy reads, heat-mapped, with the cells in use outlined and the live input on each curve. A 3D view, λ or AFR for fuel tables, and a <em>Copy</em> button that copies everything known about the table as Markdown, ready for a ledger entry.</li>
+      <li><strong>Engine bay:</strong> the engine seen from above, its cylinders lighting in firing order at each spark, its sensors and parts with their state on hover.</li>
+      <li><strong>Scan tool:</strong> the module's diagnostic links (DCL, the SCP bus on EEC-V, the self-test connector): live data, codes, freeze frame, KOEO and KOER.</li>
+      <li><strong>Flash codes:</strong> the CHECK ENGINE lamp as it flashes, the pulses being counted and the decoded codes.</li>
+    </ul>
+    <figure class="shot">
+      <img src="../assets/img/app/tables-live.png" width="1240" height="760" alt="The Tables view: a list of named tables on the left, and an open-loop fuel table heat-mapped on the right with the cells in use outlined" loading="lazy">
+      <figcaption>An open-loop fuel table, in λ, with the cells the strategy is reading outlined.</figcaption>
+    </figure>
+    <p>Tables are found from the lookup routines' code, so an image with no ledger still shows every table and curve it reads, by address.</p>
+
+    <h2 id="hex">Hex <kbd>⌘⇧H</kbd> and Authoring</h2>
+    <p>The <strong>Hex window</strong> shows the image one segment at a time, bytes coloured by what they are (a table, a curve, code, inline arguments, jump cells, fill), rows fitted to a table's columns, with an overview strip that can show read heat. Its tabs are Inspector, Definition, Bookmarks, Data and Find; watchpoints are set from the Inspector. See <a href="debugging.html#hex">Debugging</a>.</p>
+    <p>The <strong>Authoring window</strong> (View › Authoring) is the ledger draft: the census board, a define panel, the changes and problems, Write, and Show in Hex. See <a href="ledgers.html">Ledgers</a>.</p>
+
+    <h2 id="settings">Library folders, routines and settings</h2>
+    <ul>
+      <li><strong>Library folders</strong> hold ledgers: File › Add Library Folder…, removed from File › Library Folders.</li>
+      <li><strong>Your routines</strong> are saved as <code>.routine</code> files in <code>~/Library/Application Support/eec-emu/routines</code>, or <code>$EEC_ROUTINES_DIR</code>.</li>
+      <li><strong>The ledger index</strong>, <code>ledger-index</code> beside <code>ui-settings</code> in the same folder (or <code>$XDG_DATA_HOME/eec-emu/</code>), remembers every ledger the app has read or written, so a later copy of the same strategy finds it again.</li>
+      <li><strong>View › Theme</strong>: Modern or Retro. <strong>View › Units</strong>: Imperial, Metric or UK.</li>
+    </ul>
+
+    <h2 id="keys">Keyboard</h2>
+    <table>
+      <thead><tr><th>Key</th><th>Action</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>Space</kbd></td><td>Run or pause</td></tr>
+        <tr><td><kbd>F10</kbd> or <kbd>S</kbd></td><td>Step one instruction</td></tr>
+        <tr><td><kbd>⇧F10</kbd> or <kbd>O</kbd></td><td>Step over</td></tr>
+        <tr><td><kbd>⇧F11</kbd> or <kbd>U</kbd></td><td>Step out</td></tr>
+        <tr><td><kbd>F9</kbd></td><td>Toggle a breakpoint on the selected line</td></tr>
+        <tr><td><kbd>⌘L</kbd></td><td>Go to address</td></tr>
+        <tr><td><kbd>⌘R</kbd></td><td>Reset</td></tr>
+        <tr><td><kbd>⌘K</kbd></td><td>Key cycle</td></tr>
+        <tr><td><kbd>[</kbd> and <kbd>]</kbd></td><td>Turn the key back or forward</td></tr>
+        <tr><td><kbd>C</kbd> (hold)</td><td>Crank</td></tr>
+        <tr><td><kbd>Ctrl 1</kbd>, <kbd>Ctrl 2</kbd>, <kbd>Ctrl 3</kbd></td><td>Speed 1x, 10x, Max</td></tr>
+        <tr><td><kbd>⌘1</kbd> to <kbd>⌘5</kbd></td><td>Memory, HSO log, Trace, Vehicle, Routines</td></tr>
+        <tr><td><kbd>⌥⌘1</kbd> to <kbd>⌥⌘3</kbd></td><td>State, Inputs, Codes</td></tr>
+        <tr><td><kbd>⌘I</kbd>, <kbd>⌘⇧H</kbd></td><td>Instruments, Hex</td></tr>
+        <tr><td><kbd>⌘O</kbd></td><td>Open ROM</td></tr>
+      </tbody>
+    </table>
+    <div class="next"><a href="getting-started.html"><span>Previous</span><b>Install and run</b></a><a href="bench.html"><span>Next</span><b>eec-bench</b></a></div>
+  </main>
+</div>
+
+<footer class="tiles doc-foot">
+  <div class="tile statement">
+    <p>An emulator, debugger and decompiler for Ford EEC-IV and EEC-V engine computers.</p>
+    <p class="muted">ROM images are Ford copyright and are not published on this site. Ford, EEC-IV, EEC-V and the vehicle names belong to their owners; this project is not affiliated with Ford.</p>
+  </div>
+  <nav class="tile nav" aria-label="Guides">
+    <ul>
+      <li><a href="getting-started.html">Install and run</a></li>
+      <li><a href="desktop-app.html">The desktop app</a></li>
+      <li><a href="bench.html">eec-bench</a></li>
+      <li><a href="routines.html">Routines</a></li>
+      <li><a href="debugging.html">Debugging</a></li>
+    </ul>
+  </nav>
+  <nav class="tile docs" aria-label="Ledgers">
+    <ul>
+      <li><a href="ledgers.html">Ledgers</a></li>
+      <li><a href="ai-ledger.html">AI ledgers</a></li>
+    </ul>
+  </nav>
+  <div class="tile repo">
+    <span class="muted">Source</span>
+    <a href="https://github.com/matt-gribben/eec-iv">github.com/<wbr>matt-gribben/<wbr>eec-iv</a>
+  </div>
+</footer>
+</body>
+</html>
