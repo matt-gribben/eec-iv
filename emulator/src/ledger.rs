@@ -1338,15 +1338,19 @@ pub enum DriverControl {
     Brake,
     /// The air-conditioning request.
     Ac,
+    /// A kickdown switch at the accelerator's end of travel: on with the pedal on the floor
+    /// (the throttle wide open).
+    Kickdown,
 }
 
 impl DriverControl {
-    pub const NAMES: [&'static str; 2] = ["brake", "ac"];
+    pub const NAMES: [&'static str; 3] = ["brake", "ac", "kickdown"];
 
     pub fn parse(s: &str) -> Option<DriverControl> {
         match s {
             "brake" => Some(DriverControl::Brake),
             "ac" => Some(DriverControl::Ac),
+            "kickdown" => Some(DriverControl::Kickdown),
             _ => None,
         }
     }

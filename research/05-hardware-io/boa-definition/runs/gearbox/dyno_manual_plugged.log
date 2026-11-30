@@ -24,5 +24,4 @@
 {"ok":true,"cmd":"read","addr":"0x00A9","bytes":[100]}
 {"ok":true,"cmd":"read","addr":"0x0114","bytes":[192,163]}
 {"ok":true,"cmd":"read","addr":"0x010E","bytes":[0,128]}
-{"ok":false,"cmd":"stored_codes","error":"stored_codes: the strategy's ledger does not declare `obd`"}
 {"ok":true,"cmd":"read","addr":"0x0724","bytes":[0,0,0,0,0,0,0,0,0,0]}

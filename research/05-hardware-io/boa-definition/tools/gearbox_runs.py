@@ -65,7 +65,9 @@ def hot_idle(lever_or_gear):
 
 
 def stored():
-    return [{"cmd": "stored_codes"}, {"cmd": "read", "addr": "0x0724", "len": 10}]
+    # The continuous-memory bits in KAM (GTAS4.md section 8: bit n of 0x0724 + n/8 is the code
+    # table's entry n); all zero is no code stored.
+    return [{"cmd": "read", "addr": "0x0724", "len": 10}]
 
 
 # KOEO
@@ -79,8 +81,17 @@ w("idle_manual_unplugged", "Hot start and 70 s idle in neutral on the MT-75 manu
 
 # Road runs
 road = [{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nlever P\nstart\nwait 8\nlever OD\nwait 3\nthrottle 25\n", "max_seconds": 60}, {"cmd": "engine"}]
-w("road_auto_unplugged", "Road run as road_25 (hot start in P, OD, 25 % throttle) with the gearbox connector unplugged: every 4 s the engine, R46 (LSO; bit 4 the 3-4 solenoid), Rcb (bit 3 the clutch command), Ra9 (speed, 0.9 per Hz); then the stored codes", plant(AUTO) + unplug(True) + road + status_every(10, 4) + [{"cmd": "readings"}] + stored())
-w("road_auto_plugged", "Road run as road_25 with the gearbox connected, for the same readings as road_auto_unplugged: every 4 s the engine, R46, Rcb, Ra9; then the readings and the stored codes", plant(AUTO) + road + status_every(10, 4) + [{"cmd": "readings"}] + stored())
+w("road_auto_unplugged", "Road run as road_auto_plugged (hot start in P, OD, 25 % throttle) with the gearbox connector unplugged: every 4 s the engine, R46 (LSO; bit 4 the 3-4 solenoid), Rcb (bit 3 the clutch command, bit 2 the 3rd-gear ratio seen with the 3-4 solenoid on), Ra9 (speed, 0.9 per Hz); then the stored codes", plant(AUTO) + unplug(True) + road + status_every(10, 4) + [{"cmd": "readings"}] + stored())
+w("road_auto_plugged", "Road run on the 1991 Scorpio automatic, gearbox connected: hot start in P, OD after 8 s, 25 % throttle; every 4 s the engine (gearbox status), R46 (LSO; bit 4 the 3-4 solenoid), Rcb (bit 3 the clutch command), Ra9 (speed, 0.9 per Hz); then the readings and the stored codes", plant(AUTO) + road + status_every(10, 4) + [{"cmd": "readings"}] + stored())
+kick = [
+    {"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nlever P\nstart\nwait 8\nlever OD\nwait 3\nthrottle 25\nwait until mph >= 55 timeout 60\nthrottle 12\nwait 10\n", "max_seconds": 120},
+    {"cmd": "engine"},
+    {"cmd": "read", "addr": "0x0046", "len": 1},
+    {"cmd": "read", "addr": "0x00cb", "len": 1},
+    {"cmd": "read", "addr": "0x0930", "len": 1},
+    {"cmd": "engine", "throttle": 100},
+] + status_every(4, 0.5, ("0x0046", "0x00cb", "0x0930", "0x00e5")) + [{"cmd": "engine", "throttle": 12}] + status_every(3, 2, ("0x0046", "0x00cb", "0x0930", "0x00e5")) + stored()
+w("kickdown_auto", "The 1991 Scorpio automatic, gearbox connected: cruise at 55 mph in 4th with the converter locked, then the pedal to the floor (the kickdown switch on port 0x0930 bit 3 closes) for 2 s, then back to 12 %: R46, Rcb, the port and Re5 (bit 2 the switch's flag) every 0.5 s", plant(AUTO) + kick)
 manual_road = [
     {"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\ngear 0\nstart\nwait 8\nthrottle 25\ngear 1\nwait 5\ngear 2\nwait 6\ngear 3\nwait 8\ngear 4\nwait 10\ngear 5\nwait 10\n", "max_seconds": 120},
     {"cmd": "engine"},

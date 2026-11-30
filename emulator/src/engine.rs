@@ -3585,6 +3585,7 @@ impl EngineSim {
             let on = match control {
                 crate::ledger::DriverControl::Brake => self.ctl.brake > 0.0,
                 crate::ledger::DriverControl::Ac => self.ctl.ac,
+                crate::ledger::DriverControl::Kickdown => self.ctl.throttle >= 1.0,
             };
             match pin {
                 // A bit of the switch inputs behind an 8065's expander.

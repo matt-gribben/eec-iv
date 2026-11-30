@@ -1,4 +1,4 @@
-# Road run as road_25 with the gearbox connected, for the same readings as road_auto_unplugged: every 4 s the engine, R46, Rcb, Ra9; then the readings and the stored codes
+# Road run on the 1991 Scorpio automatic, gearbox connected: hot start in P, OD after 8 s, 25 % throttle; every 4 s the engine (gearbox status), R46 (LSO; bit 4 the 3-4 solenoid), Rcb (bit 3 the clutch command), Ra9 (speed, 0.9 per Hz); then the readings and the stored codes
 {"cmd":"plant_files","engine":"ford-cosworth-boa-2.9-24v","vehicle":"ford-scorpio-24v-auto-1991"}
 {"cmd":"plant","plant":"engine"}
 {"cmd":"routine","text":"ambient 20\nwarmup 1\nengine-temp 88\nlever P\nstart\nwait 8\nlever OD\nwait 3\nthrottle 25\n","max_seconds":60}
@@ -54,5 +54,4 @@
 {"cmd":"read","addr":"0x00cb","len":1}
 {"cmd":"read","addr":"0x00a9","len":1}
 {"cmd":"readings"}
-{"cmd":"stored_codes"}
 {"cmd":"read","addr":"0x0724","len":10}

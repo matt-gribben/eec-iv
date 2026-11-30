@@ -24,5 +24,4 @@
 {"cmd":"read","addr":"0x00A9","len":1}
 {"cmd":"read","addr":"0x0114","len":2}
 {"cmd":"read","addr":"0x010E","len":2}
-{"cmd":"stored_codes"}
 {"cmd":"read","addr":"0x0724","len":10}
