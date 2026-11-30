@@ -118,7 +118,7 @@ fn catalogue_ledgers_load() {
             // requests since scan-tool SC3.
             "ATAFF" => &["definition", "dashboard", "bench", "engine", "phase", "pats", "key_cycle", "obd", "scan", "faults"],
             // EXIT's profile (research/05-hardware-io/abar0-definition/, 2026-11-30): no phase yet.
-            "ABAR0" => &["definition", "dashboard", "bench", "engine", "pats", "key_cycle", "obd", "scan"],
+            "ABAR0" => &["definition", "dashboard", "bench", "engine", "pats", "key_cycle", "obd", "scan", "faults"],
             // FTE1's limp-home since V4e.
             "CDAN4-1ade4466" => &["bench", "engine", "hlos", "obd"],
             // and their stored codes since V4f.

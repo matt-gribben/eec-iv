@@ -132,6 +132,9 @@ so `Rd` as a word is 0x010C, `R9b` 0x019A, `Rb7` 0x01B6 and so on.
 - FACT: the code table 1:5878, 166 OBD-II words from P0106 to P1121 (U1451 at 1:59BE, P1260 at 1:59C0); a record
   0x0900 + 2n holds entry n (8:76A2-8:76AB and 8:8142-8:814B: word at [record - 0x900 + 0x5878]). The reporter is
   called with the record address as two inline bytes (`call 8:768F` then `06 09` = 0x0906, 8:31DE).
+- Wire faults (run f1-ect): with the engine idling warm an open ECT wire (1023 counts) records 0x0908 = 0x28C1,
+  P0118 pending, within 10 s; the range limits are 1:5600 / 1:560E = 265 F (P0112 / P0117) and 1:5602 = -38 F
+  (P0113), so the curve's -40 F at an open line and 302 F at a short to ground land past them.
 - The records, the scan link, the bus self-test and the KAM: `r-obd.md`. The definition: `r-definition.md`.
   The gearbox: `r-transmission.md`.
 

@@ -200,6 +200,26 @@ fn exit_idles_warm_in_closed_loop_and_its_readings_follow_the_plant() {
     assert!((0x2C..=0x2F).contains(&byte(&s, 0x0280)), "desired idle {} rpm", u32::from(byte(&s, 0x0280)) * 16);
 }
 
+/// Wire faults on the thermistors (the `faults` profile): with the engine idling warm, an open
+/// coolant sensor wire makes EXIT's own range test record P0118 pending (record 0x0908 = 0x28C1,
+/// r-obd.md section 1) and a short to ground on the air temperature wire P0112 (0x0902), each
+/// the code the ledger's `expect` names. The other records stay as the KAM set them (0x2800).
+#[test]
+fn wire_faults_on_the_thermistors_record_their_codes() {
+    let Some(mut s) = exit() else { return };
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    routine(&mut s, "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 3\n");
+    run(&mut s, 5.0);
+    let record = |s: &Session, a: u16| u16::from(byte(s, a)) | u16::from(byte(s, a + 1)) << 8;
+    assert_eq!((record(&s, 0x0902), record(&s, 0x0908)), (0x2800, 0x2800));
+    for (spec, rec) in [("ect open", 0x0908), ("act short-ground", 0x0902)] {
+        let r = s.execute(Command::FaultAdd { spec: eec_emu::faults::parse_spec(spec).unwrap() }).unwrap();
+        assert_eq!(r.get("state").and_then(Value::as_str), Some("active"), "{spec}: {r:?}");
+        wait_for(&mut s, 15.0, |s| record(s, rec) == 0x28C1).unwrap_or_else(|| panic!("{spec}: record {rec:04X} = {:04X}", record(&s, rec)));
+    }
+    assert_eq!((record(&s, 0x0904), record(&s, 0x0906)), (0x2800, 0x2800), "P0113 and P0117 not set");
+}
+
 /// A warm start on the BOB engine file: EXIT cranks, sends the SAW its EDIS stage accepts, fuels
 /// sequentially, runs on its own and keeps running. Its desired idle is 720-736 rpm (0x0280 =
 /// 0x2D-0x2E, the BOB's 730 in neutral); on the plant's BOB file it holds about 1140 rpm, because
