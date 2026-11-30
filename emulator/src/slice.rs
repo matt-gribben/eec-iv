@@ -88,11 +88,14 @@ enum Item {
     Mem { addr: u16 },
 }
 
-/// The table or curve location a lookup call passes, by the census's address rules (a base
-/// register plus a constant before the call, else the inline base word after it), and the input
-/// registers it takes (row and column 8.8 positions, or the curve's input; bytes).
+/// The table or curve location a lookup call passes, by the census's address rules, and the
+/// input registers it takes (row and column 8.8 positions, or the curve's input; bytes). A call
+/// that carries inline argument bytes passes its address there (the inline base word: on RUTH the
+/// census verifies it on every read call of the 4-byte stubs, while a base register plus a
+/// constant before such a call is another lookup's, 0 of 7 on 8:26BA); any other call, by a base
+/// register plus a constant before it (A9L).
 pub fn lookup_call(prog: &Program, bus: &Bus, site: Loc, role: LookupRole) -> (Option<Loc>, Vec<(u8, u8)>) {
-    let addr = prog.call_at(site).and_then(|c| Rule::ALL.iter().find_map(|r| r.decode(prog, bus, c)));
+    let addr = prog.call_at(site).and_then(|c| [Rule::InlineBaseWord, Rule::BaseConstant].iter().find_map(|r| r.decode(prog, bus, c)));
     let h = tables::find_hooks(bus);
     let inputs = match role {
         LookupRole::Table => h.table.map_or_else(Vec::new, |t| vec![(t.row.wrapping_sub(1), 2), (t.col.wrapping_sub(1), 2)]),
