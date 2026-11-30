@@ -94,7 +94,7 @@ fn baby_ledger_loads_with_its_capabilities() {
     assert_eq!((l.strategy.as_str(), l.short_name.as_str()), ("7af4e252", "BABY"));
     assert_eq!(
         l.profile.capabilities,
-        [Capability::Definition, Capability::Cal, Capability::Labels, Capability::KeyCycle, Capability::SelfTest, Capability::Dashboard, Capability::Bench, Capability::Engine, Capability::Phase]
+        [Capability::Definition, Capability::Cal, Capability::Labels, Capability::Faults, Capability::KeyCycle, Capability::SelfTest, Capability::Obd, Capability::Dashboard, Capability::Bench, Capability::Engine, Capability::Phase]
     );
     assert_eq!(l.profile.key_cycle.as_ref().map(|k| k.kam.ranges().to_vec()), Some(vec![0x0700..=0x07FF]));
     let sig = l.signature.as_ref().expect("code.sig");
@@ -111,7 +111,7 @@ fn baby_ledger_loads_with_its_capabilities() {
     let mut s = Session::with_registry((reg).clone());
     let info = s.execute(Command::Load { path: real(), image: rom, layout: None }).unwrap();
     assert_eq!(info.get("ledger_state"), Some(&Value::Str("beside".into())));
-    assert_eq!(info.get("capabilities"), Some(&Value::List(["definition", "cal", "labels", "key_cycle", "self_test", "dashboard", "bench", "engine", "phase"].map(|c| Value::Str(c.into())).to_vec())));
+    assert_eq!(info.get("capabilities"), Some(&Value::List(["definition", "cal", "labels", "key_cycle", "self_test", "dashboard", "bench", "engine", "phase", "obd", "faults"].map(|c| Value::Str(c.into())).to_vec())));
 }
 
 /// The profile as traced (BABY.md section 2, as GTAS4.md sections 3-8): ANY1's pins, STO on HSO 9

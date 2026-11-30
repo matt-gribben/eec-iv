@@ -2075,8 +2075,11 @@ pub fn value(host: &mut dyn RoutineHost, signal: Signal) -> Option<f64> {
         // The routine's stopwatch: the runner reads it ([`RoutineRun`]), not the host.
         Signal::Timer => return None,
         Signal::CodesSent => {
+            // A fast block of codes, then a slow block. A fast block that is only the separator
+            // (one pulse, read as 10) carries no code: a module that blips its output at a key
+            // cycle and then prompts the operator with a slow pulse has not sent its codes yet.
             let blocks = host.codes();
-            let fast = blocks.iter().position(|b| b.class == PulseClass::Fast && !b.codes.is_empty());
+            let fast = blocks.iter().position(|b| b.class == PulseClass::Fast && b.codes.iter().any(|&c| c != 10));
             return Some(flag(fast.is_some_and(|i| blocks[i + 1..].iter().any(|b| b.class == PulseClass::Slow))));
         }
         _ => {}
@@ -2817,6 +2820,44 @@ mod tests {
             run.poll(&mut Codes(blocks));
             let check = run.log.iter().find(|l| matches!(l.kind, LogKind::Pass | LogKind::Fail)).map(|l| (l.kind == LogKind::Pass, l.text.as_str()));
             assert_eq!(check, Some((text == "codes pass", text)));
+        }
+    }
+
+    /// `codes-sent` waits for a fast block that holds a code: a lone separator from a key-cycle
+    /// blip, then a slow one-pulse prompt, is not the codes.
+    #[test]
+    fn codes_sent_needs_a_fast_block_with_a_code() {
+        struct Codes(Vec<StoBlock>);
+        impl RoutineHost for Codes {
+            fn now_s(&self) -> f64 {
+                0.0
+            }
+            fn engine(&mut self) -> Option<&mut EngineSim> {
+                None
+            }
+            fn readings(&self) -> Option<DashboardReadings> {
+                None
+            }
+            fn set_sti(&mut self, _: bool) {}
+            fn key_cycle(&mut self) -> Result<(), String> {
+                Ok(())
+            }
+            fn codes(&mut self) -> Vec<StoBlock> {
+                self.0.clone()
+            }
+        }
+        let fast = |c: &[u16]| StoBlock { class: PulseClass::Fast, start: 0.0, end: 0.0, pulses: c.len(), codes: c.to_vec() };
+        let slow = |c: &[u16]| StoBlock { class: PulseClass::Slow, ..fast(c) };
+        for (blocks, sent) in [
+            (vec![fast(&[10]), slow(&[10])], false),
+            (vec![fast(&[10]), slow(&[10]), fast(&[576, 10, 111])], false),
+            (vec![fast(&[10]), slow(&[10]), fast(&[576, 10, 111]), slow(&[])], true),
+            (vec![fast(&[111, 10, 111]), slow(&[111])], true),
+        ] {
+            let mut run = RoutineRun::new(parse("expect codes-sent\n").unwrap());
+            run.poll(&mut Codes(blocks.clone()));
+            let pass = run.log.iter().any(|l| l.kind == LogKind::Pass);
+            assert_eq!(pass, sent, "{blocks:?}");
         }
     }
 

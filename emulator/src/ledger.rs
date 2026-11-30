@@ -808,6 +808,9 @@ pub enum InputClass {
     /// A sensor with its own supply that drives the pin (a MAF, an oxygen sensor, a divided
     /// battery feed).
     Absolute,
+    /// A two-state switch read on an analogue pin through the module's input network (a
+    /// neutral/drive switch): one state at signal return, the other at the reference.
+    Switch,
 }
 
 impl InputClass {
@@ -816,11 +819,12 @@ impl InputClass {
             InputClass::Thermistor => "thermistor",
             InputClass::Ratiometric => "ratiometric",
             InputClass::Absolute => "absolute",
+            InputClass::Switch => "switch",
         }
     }
 
     pub fn parse(s: &str) -> Option<InputClass> {
-        [InputClass::Thermistor, InputClass::Ratiometric, InputClass::Absolute].into_iter().find(|c| c.name() == s)
+        [InputClass::Thermistor, InputClass::Ratiometric, InputClass::Absolute, InputClass::Switch].into_iter().find(|c| c.name() == s)
     }
 }
 
@@ -4417,12 +4421,12 @@ impl<'t> Walker<'t> {
             }
         };
         if class.is_none() {
-            self.add(format!("{path}.class"), line, "wire-fault levels need the signal's class (thermistor, ratiometric or absolute)");
+            self.add(format!("{path}.class"), line, "wire-fault levels need the signal's class (thermistor, ratiometric, absolute or switch)");
             return None;
         }
         let (cv, class_label, class_src) = triple(self, "class")?;
         let Some(class) = cv.as_str().and_then(InputClass::parse) else {
-            self.add(format!("{path}.class"), line, "class is thermistor, ratiometric or absolute");
+            self.add(format!("{path}.class"), line, "class is thermistor, ratiometric, absolute or switch");
             return None;
         };
         let max = input.max_counts();

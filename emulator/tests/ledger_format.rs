@@ -134,7 +134,7 @@ fn refusals_name_the_line_and_field() {
         // within the pin's range, a known class.
         (edit(t, "evp      = { pin = \"ad:12\", display = \"EVP\",", "evp      = { pin = \"ad:12\", display = \"EVP\", open = { v = 5, label = \"UNKNOWN\", src = \"x\" },"), "signal.evp.class", "need the signal's class", "evp      = { pin"),
         (edit(t, "evp      = { pin = \"ad:12\", display = \"EVP\",", "evp      = { pin = \"ad:12\", display = \"EVP\", class = { v = \"ratiometric\", label = \"FACT\", src = \"x\" }, short_vref = { v = 1024, label = \"FACT\", src = \"x\" },"), "signal.evp.short_vref.v", "0-1023", "evp      = { pin"),
-        (edit(t, "evp      = { pin = \"ad:12\", display = \"EVP\",", "evp      = { pin = \"ad:12\", display = \"EVP\", class = { v = \"piezo\", label = \"FACT\", src = \"x\" },"), "signal.evp.class", "thermistor, ratiometric or absolute", "evp      = { pin"),
+        (edit(t, "evp      = { pin = \"ad:12\", display = \"EVP\",", "evp      = { pin = \"ad:12\", display = \"EVP\", class = { v = \"piezo\", label = \"FACT\", src = \"x\" },"), "signal.evp.class", "thermistor, ratiometric, absolute or switch", "evp      = { pin"),
         (edit(t, "inj8     = { pin = \"hso:8\",", "inj8     = { pin = \"hso:8\", class = { v = \"absolute\", label = \"FACT\", src = \"x\" },"), "signal.inj8.class", "for analogue inputs", "inj8     = { pin"),
         // RAM bit names: inside the value's width, known keys, every field given.
         (edit(t, "{ bit = 7, name = \"ECT\"", "{ bit = 8, name = \"ECT\""), "ram.fmem.bits", "outside the value's 8 bits", "bits         = ["),
@@ -190,6 +190,23 @@ fn refusals_name_the_line_and_field() {
 
 /// `xdf_title` is accepted on scalars and flags, as on tables and functions.
 /// A RAM value's bit names load in bit order, each with its label (the FMEM badge's notes).
+/// A two-state switch on an analogue pin (a neutral/drive switch) takes the class `switch`, with
+/// its levels and codes as any analogue input (faults plan §2.3).
+#[test]
+fn a_switch_on_an_analogue_pin_takes_its_wiring() {
+    let t = text();
+    let from = "nds      = { pin = \"ad:10\", display = \"NDS\",";
+    let to = "nds      = { pin = \"ad:10\", display = \"NDS\", class = { v = \"switch\", label = \"INFERENCE\", src = \"x\" }, open = { v = 1023, label = \"INFERENCE\", src = \"x\" }, short_ground = { v = 0, label = \"INFERENCE\", src = \"x\" }, expect = { open = \"67\", label = \"INFERENCE\", src = \"x\" },";
+    let l = parse(&edit(t, from, to)).unwrap_or_else(|r| panic!("{r:?}"));
+    let w = l.signal("nds").and_then(|s| s.wiring.as_ref()).expect("nds has its wiring");
+    assert_eq!(w.class, eec_emu::ledger::InputClass::Switch);
+    assert_eq!(w.class.name(), "switch");
+    assert_eq!(w.open.as_ref().map(|l| l.counts), Some(1023));
+    assert_eq!(w.short_ground.as_ref().map(|l| l.counts), Some(0));
+    assert!(w.short_vref.is_none());
+    assert_eq!(w.expect.as_ref().and_then(|e| e.open.as_deref()), Some("67"));
+}
+
 #[test]
 fn ram_bit_names_load_in_bit_order() {
     let l = parse(text()).unwrap_or_else(|r| panic!("{r}"));
