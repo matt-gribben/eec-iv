@@ -1456,3 +1456,100 @@ fn words_0x18_and_0x1c_are_read_only() {
     assert_eq!(cpu.bus.read65(0x1C, Space::Data), 0);
     assert_eq!(cpu.bus.read65w(0x18, Space::Data), 0x0301);
 }
+
+// --------------------------------------------- CAM write reservation and manual load (0x1B)
+
+/// Reserves slots `n` down to 0 as P3M's boot loop does (8:20d2-20f1): R set, then per slot
+/// manual-load select, time and command into the buffer, the select's write bit; R cleared.
+fn reserve_slots(cpu: &mut Cpu, n: u8, time: u16) {
+    cpu.bus.write65(0x1B, 0x80, Space::Data);
+    for slot in (0..=n).rev() {
+        cpu.bus.write65(0x1F, 0x40 | slot, Space::Data);
+        hso(cpu, time, slot);
+        cpu.bus.write65(0x1F, 0xC0 | slot, Space::Data);
+    }
+    cpu.bus.write65(0x1B, 0x00, Space::Data);
+    cpu.bus.write65(0x1F, 0x00, Space::Data);
+}
+
+/// 0x1B after reset: 30 slots free, R clear (0x1E; FACT: HWREF Table 6-14, C2). Writing it
+/// sets only R (b7); the read reports it.
+#[test]
+fn used_slot_count_reads_0x1e_and_only_b7_is_writable() {
+    let mut cpu = irq_machine(&[NOP], &[NOP]);
+    assert_eq!(cpu.bus.read65(0x1B, Space::Data), 0x1E);
+    cpu.bus.write65(0x1B, 0xFF, Space::Data);
+    assert_eq!(cpu.bus.read65(0x1B, Space::Data), 0x9E);
+    cpu.bus.write65(0x1B, 0x7F, Space::Data);
+    assert_eq!(cpu.bus.read65(0x1B, Space::Data), 0x1E);
+}
+
+/// Sixteen slots reserved through manual load leave 14 for auto-load: b4-b0 read 14 with the
+/// reserved slots holding their commands, the 15th auto-load command waits in the buffer and
+/// IOS b0 reports the CAM full (FACT: HWREF Table 6-14, 6-5.9.2.3-4; P3M's boot loop).
+#[test]
+fn reserved_slots_are_closed_to_auto_load() {
+    let mut cpu = irq_machine(&[NOP], &[NOP]);
+    reserve_slots(&mut cpu, 15, 0x8000);
+    let cam = &cpu.bus.x65.as_deref().unwrap().cam;
+    assert_eq!((cam.reserved(), cam.used()), (0xFFFF, 16));
+    assert_eq!(cpu.bus.peek65(8, 0x1B) & 0x1F, 14);
+    for i in 0..15u16 {
+        hso(&mut cpu, 0x9000 + i, 0x16);
+        cpu.tick_halted(32);
+    }
+    let x = cpu.bus.x65.as_deref().unwrap();
+    assert_eq!((x.cam.used(), x.cam.hold.is_some()), (30, true), "14 auto-loads landed, the 15th waits");
+    assert_eq!(cpu.bus.peek65(8, 0x1B) & 0x1F, 0);
+    assert_eq!(cpu.bus.peek65(8, 0x0A) & 0x81, 0x81, "IOS: CAM full, buffer full");
+    hso(&mut cpu, 0x9100, 0x16);
+    assert_eq!(cpu.bus.x65.as_deref().unwrap().cam.overwritten, 1, "a command written over the waiting one is counted");
+}
+
+/// A reserved slot's command still executes on its match and empties the slot, which stays
+/// reserved: the count of free slots does not rise (FACT: HWREF 6-42, "incremented when an
+/// unreserved time-slot is ... emptied"). A reset clears every reservation.
+#[test]
+fn a_reserved_slot_fires_and_stays_reserved_until_reset() {
+    let mut cpu = irq_machine(&[NOP], &[NOP]);
+    let t = cpu.bus.x65.as_deref().unwrap().master_timer() as u16;
+    reserve_slots(&mut cpu, 0, t.wrapping_add(4));
+    assert_eq!(cpu.bus.peek65(8, 0x1B) & 0x1F, 29);
+    clock_to(&mut cpu, t.wrapping_add(4));
+    let cam = &cpu.bus.x65.as_deref().unwrap().cam;
+    assert_eq!((cam.used(), cam.reserved()), (0, 1), "fired, slot 0 still reserved");
+    assert_eq!(cpu.bus.periph.hso_fired, 1);
+    assert_eq!(cpu.bus.peek65(8, 0x1B) & 0x1F, 29);
+    cpu.reset();
+    assert_eq!(cpu.bus.peek65(8, 0x1B), 0x1E);
+}
+
+/// Manual-load mode: the buffer waits rather than auto-loading; the select's write bit puts it
+/// in the chosen slot (b5 then reads that slot full), and the clear bit (b5 of 0x1F) empties it.
+/// With R clear nothing is reserved.
+#[test]
+fn manual_load_writes_and_clears_the_selected_slot() {
+    let mut cpu = irq_machine(&[NOP], &[NOP]);
+    cpu.bus.write65(0x1F, 0x40 | 7, Space::Data);
+    hso(&mut cpu, 0x9000, 0x16);
+    cpu.tick_halted(64);
+    assert!(cpu.bus.x65.as_deref().unwrap().cam.hold.is_some(), "the buffer waits in manual mode");
+    assert_eq!(cpu.bus.peek65(8, 0x1B) & 0x20, 0, "slot 7 empty");
+    cpu.bus.write65(0x1F, 0xC0 | 7, Space::Data);
+    let cam = &cpu.bus.x65.as_deref().unwrap().cam;
+    assert_eq!((cam.slots[7].map(|c| c.time), cam.hold, cam.reserved()), (Some(0x9000), None, 0));
+    assert_eq!(cpu.bus.peek65(8, 0x1B), 0x20 | 29, "slot 7 full, 29 free");
+    cpu.bus.write65(0x1F, 0x60 | 7, Space::Data);
+    assert_eq!(cpu.bus.x65.as_deref().unwrap().cam.slots[7], None);
+    assert_eq!(cpu.bus.peek65(8, 0x1B), 30);
+}
+
+/// P3M's boot loop (8:20d2-20f1) reserves slots 15 down to 0 (research/08-emulator-notes/
+/// audit-2026-11-30-traces.md §1.3), which leaves 14 slots for its auto-load commands.
+#[test]
+fn p3m_boot_reserves_slots_15_to_0() {
+    let Some(mut cpu) = machine("P3MA/roms/P3M.bin") else { return };
+    run_to(&mut cpu, 8, 0x20F4, None, 200_000, "P3M");
+    let cam = &cpu.bus.x65.as_deref().unwrap().cam;
+    assert_eq!((cam.reserved(), cam.reserve), (0xFFFF, false));
+}

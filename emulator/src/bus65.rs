@@ -1467,14 +1467,12 @@ impl Bus {
             // Master I/O timer, high byte of its 24 bits; byte 0x06 its low byte.
             0x13 => (self.x65().master_timer() >> 16) as u8,
             0x06 => self.x65().master_timer() as u8,
-            // HSO slot status. b4-b0 count the slots #0-#29 that are empty and not reserved, b5
-            // is the selected slot's full flag (manual-load mode), b6 the watchdog-reset flag
-            // (cleared by any read), b7 the reservation bit (FACT: HWREF Table 6-14, p.6-39, PDF
-            // 171; audit-2026-11-30-traces.md §1). PLACEHOLDER: the CAM models neither
-            // reservation nor manual load, so b4-b0 read the reset value (30 free), b5 and b7
-            // read 0 and the b7 write is dropped; every production 8065 image reserves slots
-            // this way (same note, §1.3). Tracked as an open item in that note.
-            0x1B => 0x1E | if self.x65().watchdog_reset_flag { 0x40 } else { 0 },
+            // HSO used slot count: b4-b0 the slots #0-#29 empty and not reserved, b5 the
+            // selected slot's full flag, b7 the R latch (`Cam65::slot_status`), and b6 the
+            // watchdog-reset flag, cleared by any read (FACT: HWREF Table 6-14, p.6-39, PDF 171;
+            // 6-5.17.3, PDF 217; audit-2026-11-30-traces.md §1). After reset 0x1E, or 0x5E after
+            // a watchdog reset (C2).
+            0x1B => self.x65().cam.slot_status() | if self.x65().watchdog_reset_flag { 0x40 } else { 0 },
             0x15 | 0x17 | 0x19 | 0x1D => self.x65().lsi_in[lsi_index(a)],
             0x1E => self.x65().cam.last_used,
             0x1F => self.x65().cam.select,
@@ -1518,9 +1516,10 @@ impl Bus {
     /// Byte write of an 8065 SFR.
     pub fn sfr65_write8(&mut self, a: u8, v: u8) {
         match a {
-            // Read-only, or (0x1B) only bit 7 is writable: PLACEHOLDER, the reservation it sets
-            // is not modelled yet (see the 0x1B read).
-            0x00 | 0x01 | 0x06 | 0x0B | 0x13 | 0x1B => {}
+            // Read-only.
+            0x00 | 0x01 | 0x06 | 0x0B | 0x13 => {}
+            // Only bit 7, the R latch, is writable (FACT: HWREF Fig 6-14, PDF 171).
+            0x1B => self.x65m().cam.reserve = v & 0x80 != 0,
             0x05 => {
                 self.x65m().watchdog_reference(true);
                 self.periph.write_sfr(a, v);
@@ -1533,7 +1532,7 @@ impl Bus {
             0x0D => self.x65m().cam.write_command(v),
             0x0E | 0x0F => self.x65m().cam.write_time_byte(a == 0x0F, v),
             0x1E => self.x65m().cam.last_used = v & 0x1F,
-            0x1F => self.x65m().cam.select = v,
+            0x1F => self.x65m().cam.write_select(v),
             0x07 => self.x65m().ad.timed_cmd = v,
             0x08 | 0x09 => self.x65m().irq.write(IrqReg::at(a).expect("listed"), v as u16),
             // A byte write to a word SFR is sign-extended into the word (FACT: HWREF 6-14 "A load

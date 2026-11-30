@@ -13,7 +13,7 @@ Every finding was re-read against the code at `04d771f1`. Line numbers above are
 
 * **Wrong, no change:** 1.9(c), 3.3.2, 3.4.2 (`cyl` comes from a validated permutation), 3.6 NaN (`defs.rs` rejects `full <= open`), 4.3.3 (`bank_of` is the voice's only input today), the 4.4 `run_hsi_generators` burst (unpowered time runs in 120-state slots), 6.2 multi-line arrays (valid TOML 1.0), 6.3 corpus skips (the corpus is tracked in git).
 * **Re-specified by research** (`research/08-emulator-notes/audit-2026-11-30-traces.md`):
-  * 1.1: 0x1B b4-b0 count *empty unreserved* slots. The real gap is that the CAM models no reservation (0x1B b7) and no manual load, which 78 of 80 corpus 8065 images use at boot. This is open work.
+  * 1.1: 0x1B b4-b0 count *empty unreserved* slots. The real gap was that the CAM modelled no reservation (0x1B b7) and no manual load, which 78 of 80 corpus 8065 images use at boot. Built on branch `cam-reservation`.
   * 1.9(d): 0x18 and 0x1C are word read-only. The word read of 0x18 returned the LSI byte as its high byte; it should return HSO8-15.
 * **Severity lowered:**
   * 1.2 Critical → High: the HSI mask is cleared at reset, so the FIFO is not flooded; only priorities 18/20 were raised stale.

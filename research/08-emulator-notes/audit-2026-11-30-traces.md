@@ -228,6 +228,29 @@ State:
    `sel`, overwriting it) is needed for 7 above to have anything to reserve. It is the same
    mechanism the corpus's init loops and NGIC9's tick use (FACT, §1.3).
 
+**Status (2026-11-30, branch `cam-reservation`):** items 1, 2, 4, 5, 6 and 8 are built in
+`periph65.rs` (`Cam65::slot_status`, `write_select`, `load`, `full`) and `bus65.rs` (0x1B read and
+write). Simplifications, labelled in the code:
+- a manual write or clear applies at the 0x1F write, not when the carousel reaches the slot;
+- with an empty buffer, a manual write writes nothing;
+- slots #30/#31 are not modelled;
+- a manual-load slot read (the 0x1C latch) is not built.
+`eec_v_ios::p3m_boot_reserves_slots_15_to_0` checks P3M's own boot loop through the emulator.
+
+**Effect on the corpus** (`tests/eec_v_verdict.rs`, a bare 2M-instruction boot with no plant):
+- Only the NGIC9 / NGICA / N9X family moves.
+- **N9XL1** (`WANA AU1 (N9XL1N6).bin`) goes from `hlos-entered` to `watchdog-reset`. FACT, traced in the emulator:
+  - It reserves 15 slots. Each reservation is wrapped in `pushp; di`, waits for IOS b7, then selects the slot, sets R and writes:
+    - `8:2894-28b2`: slots 2-13;
+    - `8:31bc-31d7` (the tick): slot 0;
+    - `8:4c49-`: slot 1;
+    - `8:741f-`: slot 18.
+  - That leaves 15 auto-load slots. By step ~249,000 they hold 12 "clear HSO0" commands (cmd 0x00) at times spread over the whole 16-bit timer turn, plus three HSOF commands. The 16th command waits in the buffer.
+  - The tick's `jb B7,Ra,31bc` then spins until the watchdog fires.
+- **UNKNOWN:** why the strategy queues those HSO0 clears with no engine turning, and whether a plant (crank, injector feedback) stops it. This is open, to trace before N9XL1 is called healthy; the job is `emulator/docs/plans/n9xl1-hso-pileup.md`.
+- With the former 30 slots the commands fitted. That model was wrong for this image, because the reservations are the ROM's own.
+- **RUTH** loses no command (`Cam65::overwritten` = 0 through the sound test's drive). It reserves 12 slots (mask 0x00aa5555). Its run shifts only because the commands land in different slots, so same-count matches execute in a different order.
+
 Open: b5 outside manual mode; whether a clear with R set reserves (UNKNOWN); MPAL6's consumer of
 0x2E4 (UNKNOWN). These are settled by silicon: reserve slot k, then read 0x1B in auto-load mode and
 in manual mode with 0x1F = k, before and after k's command fires.
