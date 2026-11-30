@@ -138,6 +138,8 @@ pub struct HexWindow {
     view_signed: bool,
     view_word: bool,
     view_cols: Option<u16>,
+    /// The last column guess: (selection and sign, when, the guess).
+    view_guess: Option<((Loc, Loc, bool), Instant, (Option<u16>, eec_emu::visual::From))>,
     _refresh: Task<()>,
 }
 
@@ -204,6 +206,7 @@ impl HexWindow {
             view_signed: false,
             view_word: false,
             view_cols: None,
+            view_guess: None,
             _refresh: refresh,
         }
     }
@@ -374,7 +377,17 @@ impl HexWindow {
             let (sl, sh) = (self.sel.lo(), self.sel.hi());
             let sh = sh.min(sl + VIEW_MAX - 1);
             let bytes = datainfo::bytes(&cpu.bus, banked, sl, sh);
-            let guess = (self.view_kind == 0).then(|| s.column_guess(map.addr(sl), &bytes, self.view_signed).map_or((None, eec_emu::visual::From::Flat), |g| (g.cols, g.from)));
+            // The guess walks the code's lookup calls: worked out again when the selection or the
+            // sign changes, else every MAP_EVERY (the run may read the table meanwhile).
+            let key = (sl, sh, self.view_signed);
+            let guess = (self.view_kind == 0).then(|| match &self.view_guess {
+                Some((k, at, g)) if *k == key && at.elapsed() < MAP_EVERY => *g,
+                _ => {
+                    let g = s.column_guess(map.addr(sl), &bytes, self.view_signed).map_or((None, eec_emu::visual::From::Flat), |g| (g.cols, g.from));
+                    self.view_guess = Some((key, Instant::now(), g));
+                    g
+                }
+            });
             ViewData { lo: sl, bytes, guess }
         });
         self.frame = Some(Frame { bytes, rows, tree, inspector, heat: strip_heat, watches, data, view });

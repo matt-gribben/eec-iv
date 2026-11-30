@@ -337,3 +337,23 @@ Nothing of the user's or the repository's is written:
 The step language (`wait`, `shot`, `screen`, `names`, `click`, `hover`, `type`, `key`) is in the script's header.
 
 Off macOS the mono faces are DejaVu Sans Mono (Modern) and Liberation Mono (Retro). Without them GPUI fell back to a proportional face, and every column the UI lines up broke.
+
+### HX3 on Linux (2026-11-30)
+
+`ui/shoot-linux.sh` runs, not committed, with `EEC_UI_OPEN=hex,authoring`, Modern and Retro, A9L
+and RUTH (four runs, 12 shots each pair of themes), to see the HX3 port:
+- **Authoring, Text and Preview.** Text shows the session's draft (the ledger file) in place of
+  the define panel, Preview on. A section typed at the end of the text (`[scalar.hx3_demo]` at
+  0x9E5A on A9L, `1:0x2362` on RUTH, a screenshot demo, never written) is applied when typing
+  pauses: the header reads "1 changed", and the console says "Loads". A line `bogus = 1` typed
+  into it then gives "1 to fix" and, in the console, `line 4701: scalar.hx3_demo.bogus: unknown
+  key 'bogus'` on A9L (`line 13663` on RUTH): the editor's own line numbers.
+- **Hex, the preview.** On A9L the byte 0x9E5A takes the scalar colour and the Inspector reads
+  `at scalar.hx3_demo`, with no reload, while the preview is on.
+- **Hex, View tab.** A9L `table.adaptive_cells`, Signed: a 9 × 10 heat-coloured grid, "10 from
+  the code" (the row stride; the bytes alone say 2). `function.crank_pw` as a Curve with word
+  pairs and Signed: the plot (its ±32767 end points squash the middle) and the nine pairs, then
+  as Words. RUTH, bank 1 (the hex view on Bank 1): `table.tp_air` 10 × 10 "10 from the run" and
+  `table.hego_delay` 8 × 4 "4 from the run".
+- Retro draws the same with its palette: the grid's cells keep dark text on the lighter heat
+  colours.
