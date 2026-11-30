@@ -57,7 +57,7 @@ pats = { label = "UNKNOWN", src = "S-EA", note = "UNKNOWN: not researched" }
 
 [catalogue]
 family = "EEC-V"
-row = 78
+row = 80
 section = "eecv"
 strategy_name = { v = "RYAL0 (the eecanalyzer folder name; VID text RYAL0M3.HEX read as strategy RYAL0 plus a calibration suffix)", label = "INFERENCE", src = "S-EA, S-ROM" }
 catch_codes = { v = "LUF4 (file names on eecanalyzer; no list ties them to catch codes)", label = "INFERENCE", src = "S-EA" }

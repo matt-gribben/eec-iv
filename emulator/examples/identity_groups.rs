@@ -263,13 +263,14 @@ fn main() {
             println!("wrote {} ({} instructions, key {})", out.display(), sig.entries.len(), im.id.key());
         }
         // Every ledger whose reference image is 8065 code (the EEC-V groups, P3M): its code.sig,
-        // under the name it already has, from the reference member's image beside the ledger.
+        // named after the ledger's `strategy`, from the reference member's image beside the ledger.
         resign_8065(&root);
     }
 }
 
 /// Rewrites the `code.sig` of every ledger under `root` whose reference member's image is 8065
-/// code, keeping the signature's name and taking the key the image has now.
+/// code, named after the ledger's `strategy` (as the loader requires) and with the key the image
+/// has now.
 fn resign_8065(root: &std::path::Path) {
     let mut dirs: Vec<PathBuf> = std::fs::read_dir(root).unwrap().filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.join("code.sig").is_file() && p.join("ledger.toml").is_file()).collect();
     dirs.sort();
@@ -284,7 +285,8 @@ fn resign_8065(root: &std::path::Path) {
         let Some(old) = CodeSignature::from_bytes(&std::fs::read(d.join("code.sig")).unwrap()) else { continue };
         let map = identity::code_map(&bus);
         let id = identity::identify_with(&bus, &map);
-        let sig = CodeSignature::of(&bus, &map, &old.name, id.key());
+        let name = ledger_strategy(&text).unwrap_or(old.name.clone());
+        let sig = CodeSignature::of(&bus, &map, &name, id.key());
         std::fs::write(d.join("code.sig"), sig.to_bytes()).unwrap();
         println!("wrote {}/code.sig ({} instructions, key {} was {})", d.display(), sig.entries.len(), id.key(), old.key);
     }
@@ -292,6 +294,24 @@ fn resign_8065(root: &std::path::Path) {
 
 /// The image path of the `[identity] reference` member of a ledger's text (`[members.<id>]`
 /// `image = "..."`), relative to the ledger's folder.
+/// The ledger's `[identity] strategy`.
+fn ledger_strategy(text: &str) -> Option<String> {
+    let mut in_identity = false;
+    for line in text.lines() {
+        let l = line.trim();
+        if l.starts_with('[') {
+            in_identity = l == "[identity]";
+            continue;
+        }
+        if let (true, Some((k, v))) = (in_identity, l.split_once('=')) {
+            if k.trim() == "strategy" {
+                return Some(v.trim().trim_matches('"').to_string());
+            }
+        }
+    }
+    None
+}
+
 fn reference_image(text: &str) -> Option<String> {
     let value = |line: &str, key: &str| -> Option<String> {
         let (k, v) = line.split_once('=')?;

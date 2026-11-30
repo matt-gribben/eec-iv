@@ -64,7 +64,7 @@ pats = { v = "a PATS DTC, design not traced: P1260 is in the bank-1 DTC table at
 
 [catalogue]
 family = "EEC-V"
-row = 66
+row = 68
 section = "eecv"
 strategy_name = { v = "CVAF1 with patched code (VID text CVAF1XX.HEX: strategy CVAF1, the calibration suffix overwritten with XX; a tuner's copy of CVAF1, by the VID name and a small diff from the stock CVAF1 images)", label = "INFERENCE", src = "S-ROM, S-RUN, S-CT" }
 catch_codes = { v = "JCOL_170919c2_NW (a file name, not a catch code): JCOL is not a catchword in the CoreTuning list or the Moates chart, and no FS1 or eBay result names it", label = "INFERENCE", src = "S-CT, S-MC, S-FS1, S-ROM" }

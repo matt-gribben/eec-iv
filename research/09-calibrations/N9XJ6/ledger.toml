@@ -67,7 +67,7 @@ pats = { v = "a fixed-code receiver on HSI4, not the NGIC9 challenge/response. N
 
 [catalogue]
 family = "EEC-V"
-row = 68
+row = 70
 section = "eecv"
 strategy_name = { v = "N9XJ6 (VID text N9XJ6D7.HEX; read as strategy N9XJ6 plus calibration D7, as NGICA2Z is read)", label = "INFERENCE", src = "S-ROM" }
 catch_codes = { v = "WADE (the VID hardware-id WR2ADE is part WR2A-12A650-DE, which fordmods lists as WADE); WADC (file name only: the box before the update, by the file name 'WADC (updated to WADE)')", label = "FACT", src = "S-ROM, S-FMW, S-SPUD", note = "SPUD lists both WADC and WADE as S1 auto I6 Fairmont" }

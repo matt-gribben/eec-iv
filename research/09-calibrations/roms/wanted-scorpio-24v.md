@@ -2,7 +2,9 @@
 
 Hunt of 2026-11-25 for public binary images of the two Cosworth 2.9 24V engines: BOA (EEC-IV 8061, EMA-100) and BOB (EEC-V 8065). It also covers related European V6 and Cologne 2.9 12V codes as secondary finds.
 
-**Result: no public BOA or BOB image was found.** No image was added to the library. Every European V6 image found sits behind a forum login. The searches did turn up new identity facts for BOB, listed below and added to [strategy-catalog.md](../strategy-catalog.md) (BOB section).
+**Update 2026-11-30: the owner supplied 1GAA and BABY (BOA) and EXIT (BOB, ABAR0).** They are filed as GTAS4, 7af4e252 and ABAR0 ([MANIFEST.md](./MANIFEST.md), 2026-11-30 update). 1GAB, the ABAT0 reflash and every other BOB catch code below are still wanted.
+
+**Result of the 2026-11-25 hunt: no public BOA or BOB image was found.** No image was added to the library. Every European V6 image found sits behind a forum login. The searches did turn up new identity facts for BOB, listed below and added to [strategy-catalog.md](../strategy-catalog.md) (BOB section).
 
 Labels: FACT (a source states it, cited; no bytes of a BOA or BOB image were read), INFERENCE (reason given), UNKNOWN.
 
