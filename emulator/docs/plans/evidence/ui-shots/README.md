@@ -307,6 +307,13 @@ EEC_SHOTS_EDIS_ROM=$EDIS_ROM EEC_SHOTS_DIFFERS_ROM=$DIFFERS_ROM EEC_SHOTS_DEF_RO
 | 168 | RUTH (8065) in the Authoring window, running, the third row clicked: banked rows (`Curve 1:0x2162`, `function.f_2162`), `172 of 172 named`, Engine checked and dimmed (an 8065 runs only the engine conditions), the panel's addr `"1:0x2162"`. On Linux: as described, both themes |
 | 169 | 168, Run census: the calls no run reached with their banked call sites (`Table at 0:0x9C52`, `Table at 8:0x635E`, `Table at 9:0x37BC`), `357 of 357 named`. On Linux (about 4 minutes on the software renderer): as described, both themes |
 | 170 | 168, Show in Hex: the Hex window on Bank 1 with 1:2162 selected, rows fitted to word pairs, footer `1:2162 (1 byte)  function.f_2162 point 0 x`. On Linux (Retro): as described |
+| 171 | The Program window (View > Program, AN1) on A9L running (`--run`): `257 functions`, the list (entry, entered from, instructions, runs since the load: 2000 reset, 222E call, table, 25B9 vector 0x201A, ...), Find function, Ran only; below, Slice and Find a RAM value (Byte/Word, Start, Changed, Same, Up, Down, Value, Times, Equals). Owed to the macOS harness. On Linux (`shoot-linux.sh`, `EEC_UI_OPEN=program,coverage`, 2026-11-30): as described, both themes |
+| 172 | 171, the row 2A4C clicked: `2A4C  170 instructions, 533 bytes`; the drawn call graph (27CA on the left, 2A4C selected in the middle, 24F9, 2A3E and 2C6E on the right, an edge to each); Called from 27CA at 28D4, 2900, 29C6; Calls; References (3 calls); Blocks. On Linux: as described, both themes (a level edge drew nothing until it became a 1 px bar; the selected row lost its fill under the pointer until hover was kept off it) |
+| 173 | 172, Slice of 029A: `0x029A: 1072 instructions, 89 RAM bytes, 152 calibration addresses (67 tables and curves), 6 lookup calls with the address in a register`, the entries in a box of their own (table.spark_base, table.spark_lom_sea among them); then Start: `Step 1: 4084 candidates` with names (`0024=34816 ram.wot`). On Linux: as described (Modern) |
+| 174 | The main window on A9L with View > Coverage (`EEC_UI_OPEN=coverage`): the coverage strip beside the gutter, coloured by runs; an address with references marked `2A4C ←`, and hovering 2A6E lists `1 reference to 2A6E / jump from 2A68`. On Linux: as described, both themes (the arrow ran into the bytes until the address cell was widened) |
+| 175 | RUTH (8065) in the Program window, Find function `8:271D`: `1004 functions`, the list scrolled to `8:271D lookup word function`; the call graph with 12 callers in bank 0 (0:7107 ... 0:AA4C) and `69 more` in a row of its own, and the callee 8:276E; Called from `0:7107 at 0:71F2`. On Linux: as described, both themes (the `more` node overlapped the last caller until it got its own row) |
+| 176 | 175, Slice of 121E: `0x121E: 7765 instructions, 890 RAM bytes, 747 calibration addresses (299 tables and curves), 28 lookup calls with the address in a register`, the list in a scrolling box of five rows (it filled the window until bounded); Start: `Step 1: 4078 candidates` from 0x0024. On Linux: as described, both themes |
+| 177 | RUTH's main window after 175: the disassembly at `8:271D ←` with the coverage strip; hovering it: the bank definition, then `175 references to 8:271D`, `call from 0:71F2` ... `159 more`. On Linux: as described (Modern); Retro shows the strip and arrows |
 
 The `ui-before-5287289/` set predates this harness: it was taken by driving the app on the
 desktop (`screencapture` of the window, 1280x852 with the title bar), so its shots are 32 points
@@ -320,7 +327,7 @@ taller than the harness's and its timings are wall-clock.
 
 It is for seeing a change on any Linux machine. The evidence shots stay with `shoot.sh`.
 
-`EEC_UI_OPEN` (default `instruments`; also `hex` and `authoring`, comma-separated) opens windows at start, and `THEME` (`modern`, `retro`) sets the theme for the run. It stands in for the menu bar, which GPUI draws only on macOS. The script spreads the windows because there is no window manager.
+`EEC_UI_OPEN` (default `instruments`; also `hex`, `authoring` and `program`, comma-separated; `coverage` turns on the disassembly's coverage strip) opens windows at start, and `THEME` (`modern`, `retro`) sets the theme for the run. It stands in for the menu bar, which GPUI draws only on macOS. The script spreads the windows because there is no window manager.
 
 Nothing of the user's or the repository's is written:
 - The routines, the settings and the ledger index go to `OUT_DIR`.

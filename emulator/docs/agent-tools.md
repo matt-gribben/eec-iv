@@ -39,6 +39,9 @@ ROM=../research/09-calibrations/GUFB/roms/A9L.bin
 | What image is this, and which ledger matches it? | `load`, `info`, `strategies`, `strategy`, `ledger` | [load](../bench/README.md#load), [info](../bench/README.md#info), [ledgers](../bench/README.md#ledgers-ledger-ledger_write) |
 | What code is there, how is it organised? Who calls this routine? What reads this address? | `program`, `functions`, `function`, `xrefs`, `ram_vars`, `cal_reads`, `disassemble` | [program database](../bench/README.md#program-functions-function-xrefs-ram_vars-cal_reads-coverage) |
 | How much of the code did my run execute? | `coverage` (after a `run` or `routine`) | same section |
+| Who calls this function, and whom does it call, levels deep (across banks on an 8065)? | `callgraph` | [analysis](../bench/README.md#analysis-slice-find_value-callgraph) |
+| What code and which calibration feed this RAM variable or register? | `slice` (static; then confirm with `watch` or `probe`) | same section |
+| Where in RAM is the value I can change (RPM, a timer, a counter) kept? | `find_value` (`start`, change the input, then `ratio`, `changed`, `equals`, ...) | same section |
 | What is this byte (table cell, code, argument, fill)? Where is the data nothing defines? | `regions`, `inspect`, `track_reads` + `read_heat`, `data_info`, `find`, `checksum` | [hex workspace](../bench/README.md#hex-workspace-regions-inspect-bookmark-unbookmark-bookmarks-notes-track_reads-read_heat-data_info-find-checksum) |
 | Who writes this RAM byte? What runs when X happens? What is on the stack? | `watch`, `break`, `run`, `last_writer` (with `track_writes`), `step`, `step_over`, `step_out`, `run_to`, `stack`, `eval` | [debugging](../bench/README.md#debugging-break-unbreak-watch-unwatch-break_on-breakpoints-step-step_over-step_out-run_to-stack-eval-last_writer-debug_log-track_writes) |
 | Which tables and curves does the strategy read, under which conditions? Which are gated? | `census` | [defining a strategy](../bench/README.md#defining-a-strategy-census-probe-sweep-axis) |
@@ -56,8 +59,13 @@ ROM=../research/09-calibrations/GUFB/roms/A9L.bin
 
 1. `program` for the overview (functions, lookup routines, base registers, data bank on an 8065).
 2. Find the RAM or calibration involved: `ram_vars`, `cal_reads`, or `xrefs` on an address you
-   already know (it lists readers, writers and base+offset table addresses).
-3. Read the code: `function` (blocks, calls, callers, what it reads and writes) and
+   already know (it lists readers, writers and base+offset table addresses). When you know the
+   quantity but not its address, `find_value` finds it: `start`, change the input that moves it
+   (`set_pip_rpm`, `set_ad`, `engine`), run, and keep the candidates that moved as it should
+   (`ratio` when it doubles with the input). From a RAM variable, `slice` lists the code and the
+   tables and curves that can feed it: the candidates to confirm in step 4.
+3. Read the code: `function` (blocks, calls, callers, what it reads and writes),
+   `callgraph` for the routines around it (callers and callees, levels deep, across banks), and
    `disassemble` / `eec-dis` around it.
 4. Confirm at run time, under a real condition: put the engine where the behaviour happens
    (`plant` + `engine` or a `routine`), then `watch` the RAM (it stops at the writer and reports
@@ -119,6 +127,12 @@ already is.
   - Always give banked addresses.
   - The bench census conditions are refused; use `plant: "engine"`.
   - The data bank (usually 1) is where calibration lives; `program` reports it.
+- **A slice is what can feed a variable, not what does.** It follows every writer and every
+  register path the code allows, so it is wide (hundreds of tables on RUTH's spark word); a
+  lookup call whose table address its callers pass in a register is listed in
+  `unresolved_lookups`, not guessed. Confirm a slice's candidates with a run (`watch`, `probe`).
+- **`find_value` reads raw values.** Change one input at a time and run long enough for the
+  strategy to follow it (filters lag); a ratio test wants an input the value is proportional to.
 - **Not run is not absent.** A routine the run never executed shows no lookups and no coverage.
   The census's gated rows and `coverage` with `details` list what a run did not reach.
 - **Coverage, read heat and last writers are counted since the load** (a `restore` does not

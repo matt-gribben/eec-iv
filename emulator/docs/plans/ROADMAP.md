@@ -84,7 +84,11 @@ Everything below is on `main`, except where marked.
   the image's checksum, banked; the Hex window; the UI's watchpoints, step over and step out; a
   faster tap); **LW1 and LW2 ported 2026-11-29** (the lookup census with heat, probes, sweeps
   and axes; the ledger draft written in place, `reverify`, the Authoring window; banked on an
-  8065, proved on A9L, T4J1 and RUTH); CMP1 (the two-image compare) not yet, the rest open. The key walk's call sandbox now also runs with memory expansion on and the start-up's
+  8065, proved on A9L, T4J1 and RUTH); **AN1 ported 2026-11-30** (backward slices, the RAM
+  value search and the call graph in the session and eec-bench; the Program window, the
+  references tooltip and the coverage strip; banked, proved on A9L and RUTH; lookup returns
+  carry their bank, so `axis` and `lookup_details` work on RUTH and its stubs 8:26BA and 8:271D
+  verify); CMP1 (the two-image compare) not yet, the rest open. The key walk's call sandbox now also runs with memory expansion on and the start-up's
   data bank (it had measured a `rombank n; call` in bank 8). The 8065 keys moved to scheme 4 and
   every 8065 ledger was re-keyed, 2026-11-29 (`strategy-identity.md` §7.1).
 - **Explicit state machines X1-X8** (`explicit-state.md`), **AGENTS.md** and

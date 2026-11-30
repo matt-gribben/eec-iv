@@ -168,7 +168,7 @@ On `main`:
     converter, so on an 8065 `census` asks for `plant: "engine"`. A draft writes addresses as the
     ledger spells them (`1:0x2182`); `define_lookup` takes `bank:addr` and refuses a bank the run
     did not read it in; `reverify` reads a reference in its bank. `axis` checks the bank, but on
-    RUTH it finds no normaliser yet (below).
+    RUTH it found no normaliser until AN1 gave lookup returns their bank (below).
   - **RUTH's lookup entries push the PSW before the hook** (`pushp`, 8:26AA, 8:2802), so the
     caller's return address is under the top of the stack. FACT (listing 8:26AA-8:26BB, 8:2802;
     run: the census's raw returns were PSW words such as 0xE010, inside code at 8:E010). The
@@ -215,10 +215,88 @@ On `main`:
     - `axis` and `lookup_details` on RUTH: details reads the call sites from the top of the
       stack (PSW words on RUTH) and decodes them in the current bank, so `axis` finds no
       normaliser there and `define_lookup` takes its call sites from the census's matching
-      instead.
+      instead. **Fixed with AN1** (above: returns carry their bank).
     - RUTH's stubs 8:26BA and 8:271D are not used by the census's rules: one or two
       mismatches each. INFERENCE: a return address matched in the wrong bank, since several
-      banks share an address. A bank for the return would settle it.
+      banks share an address. A bank for the return would settle it. **Settled with AN1:** with
+      banked returns, both have no mismatch and are used.
+
+- **AN1 ported 2026-11-30.** Covers `src/slice.rs`, `src/session/analysis.rs`, the session
+  and `eec-bench` commands `slice`, `find_value` and `callgraph` (`Program::neighbours` gives the
+  call graph's edges to the command and the UI alike), and the UI's Program window, the
+  references arrow and tooltip and the coverage strip in the disassembly (see "AN1 as built"
+  under Phases for the branch).
+  - **What differs from the branch.**
+    - `find_value` and the slice run in the session, so the UI, eec-bench and a future MCP
+      server share them. The branch kept the value search in the window, and its slice took a
+      `details::Scope`.
+    - A lookup call's table or curve address comes from the census's address rules, not from
+      the branch's `details::call_arguments`, which main lacks. A call that carries inline
+      argument bytes is decoded by the inline base word first (RUTH's 4-byte stubs; `base+constant`
+      before such a call belongs to another lookup, 0 of 7 on 8:26BA); any other call by
+      `base+constant` (A9L).
+    - Coverage is the session's execution count since the load (AN0's `Counting`), always on.
+      The branch counted only while the Program window was open. View > Coverage shows or
+      hides the strip.
+    - The disassembly's references tooltip keeps the bank definition first on an 8065.
+    - The Program window has a "Find function" box (an address, `8:271D`; Enter selects the
+      function holding it). RUTH has 1,004 functions.
+    - main's `ui/shoot-linux.sh` already had the branch's Linux harness; it now spreads the
+      Program window, and `EEC_UI_OPEN` takes `program` and `coverage`.
+  - **8065.** Every location is a `program::Loc`: banked calibration in the slice (`1:0x4260`,
+    read at `8:0x5F91`); RAM below 0x2000 unbanked; the call graph across banks; the value
+    search over registers and RAM from 0x24 (past the 8065's SFRs and stack pointers), read
+    without side effects.
+  - **Proofs** (`tests/analysis_a9l.rs`, `tests/analysis_ruth.rs`, `ui/src/program_window.rs`).
+    - A9L matches the branch:
+      - `find_value` leaves 15 candidates after doubling the RPM and 4 after halving it:
+        Rpmx4 0x00AE, 0x0162, 0x00C6, 0x029E.
+      - The slice from Saftot reaches `table.spark_base` (at 0x573E, depth 11) and
+        `table.spark_lom_sea` (at 0x56FA, depth 10). Its size is 1072 instructions, 89 RAM
+        bytes and 152 calibration addresses (the branch: 158). There are 6 unresolved lookup
+        calls.
+      - The table routine has 8 callers.
+    - RUTH:
+      - `find_value` finds `ram.rpmx4` (0x0176) the same way, among 20 candidates.
+      - The slice from the spark word 0x121E reaches 7,765 instructions, 890 RAM bytes and 747
+        calibration addresses. All of them are in bank 1, read from code in banks 0, 8 and 9.
+      - The slice includes the blend-weight curve 1:0x4260, through 8:5F91's inline word (the
+        ledger's call site).
+      - The base-spark tables' shared call 8:6363 is listed as unresolved: its callers pass the
+        table address in a register.
+      - `callgraph` 8:271D depth 1 has 81 callers in banks 0, 8 and 9.
+  - **Lookup returns carry their bank** (its own commit, fixing the two open items below).
+    - **Where the bank comes from.** The table cursor records each return address with a bank.
+      - For the top of the stack, the bank is the program bank the lookup ran in (`ret` keeps
+        the bank).
+      - For a word under a PSW image, the bank is that image's MB field (bits 13-10). FACT,
+        HWREF: a `rombank n; call` changes MB only after the next instruction, the entry's
+        `pushp`.
+      - A word above that is no PSW image (bit 14 clear) leaves the bank unknown.
+    - **How it is used.** `census::lookup_returns` is the one rule, and `call_for_return`
+      matches in the return's bank.
+      - `lookup_details` takes its call sites from it and decodes them in their bank: the
+        program database's starts and inline arguments.
+      - `axis` finds normalisers through banked returns, and steps over a call's inline
+        argument bytes to the block before.
+    - **RUTH census (idle, part load).** The inline base-word rule on 8:26BA goes from 59
+      matches and 2 mismatches to 59 and 0, and on 8:271D from 92 and 1 to 92 and 0. 8:26B5
+      goes from 10 and 1 to 10 and 0. The census now uses the rule on all three.
+      - Gated lookups with an address go from 66 to 158; without one, from 163 to 39.
+      - The INFERENCE above is now FACT: the mismatches were returns matched in another bank.
+    - **RUTH `axis` at idle.** Of 108 table axes whose ledger names a source curve, `axis` now
+      finds one for 80 (none before). 54 are the ledger's curve; 26 differ, mostly
+      `ambiguous` picks among long candidate lists.
+    - **Example.** `lookup_details` 1:0x2890 gives the call site 8:0x5A82, with its row and
+      column read from RAM 0x00BF and 0x00BD.
+  - **Open.**
+    - The slice is static. A slice at one operating point (through the tap's last writers)
+      would narrow it.
+    - A call that takes its table address in a register from its callers is unresolved in the
+      slice. RUTH's base-spark call 8:6363 is one.
+    - On RUTH, 26 `axis` picks differ from the ledger. Each needs a probe of its candidates.
+    - The UI's own lookup details (Instruments) still read the top of the stack: that path
+      has no program database. The session's do not.
 
 The "as built" sections below for the other phases describe the branch. They are not on `main`
 until ported.

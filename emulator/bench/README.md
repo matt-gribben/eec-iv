@@ -992,6 +992,41 @@ On an 8065 image, locations carry their bank (`8:0x2000`; `addr` takes `<bank>:0
 
 `cargo run --release --example program_stats` prints the summary of every public EEC-IV image (`--detail` adds the base registers, pointers and any function with no context; `--range lo hi` prints the blocks in a range).
 
+### Analysis: slice, find_value, callgraph
+
+Three questions of the program database and the running machine (`src/slice.rs`, `src/session/analysis.rs`, `docs/plans/analysis-workbench.md` phase AN1). Any 8061 or 8065 image; none of them changes the machine.
+
+- **`slice`** is the backward slice of a register or RAM variable from the code alone: every instruction that can compute its value, the RAM it passes through, and the calibration it reads, each with its depth (steps back from the variable). Registers are traced through the control-flow graph, into callees' returns and up to callers; a register written in at most 8 functions is a global, traced through all its writers; RAM is traced through every writer the program database lists. A lookup call is a calibration read: its table or curve address comes from the census's address rules (`inline base word` for a call that carries inline argument bytes, else `base+constant`), and its inputs (row and column positions, a curve's input, from the lookup hooks) are traced on. A lookup call whose address neither rule gives (the address arrives in a register from the callers) is listed in `unresolved_lookups`. Other ROM reads are calibration reads (`via: "read"`). On an 8065 calibration and code locations carry their bank (`1:0x4260`, read at `8:0x5F91`); RAM below 0x2000 has none. The slice is wide by nature (A9L's Saftot reaches 1072 instructions): it says where to look, and a run (`watch`, `probe`) says what matters.
+- **`find_value`** searches RAM for a value you can change but do not know the address of. `start` takes every register and RAM location of a width (words at even addresses by default) as candidates, at their values now; change the machine (an input, a run), then each later op keeps the candidates whose value now passes it against their value at the last step: `changed`, `unchanged`, `increased`, `decreased`, `equals` (`value`, raw), `ratio` (`value` = now / last, within `tolerance`, relative, default 0.02) or `between` (`range`, raw, inclusive). Reads have no side effects. Candidates start past the SFRs and stack pointers (0x18 on an 8061, 0x24 on an 8065) and end at the ROM. The candidates stay beside the machine until the next `start` or a load; the first 50 are listed with the ledger's `ram.<id>` name where it has one.
+- **`callgraph`** is the call graph around a function: its callers and callees, `depth` levels each way (at most 8, at most 400 functions), with the call edges between them (`sites`: how many call sites make each edge). On an 8065 it crosses banks (a `rombank n; call` is a site in its own bank with its target in bank `n`). `level` is negative for callers.
+
+| Request | Fields | Returns |
+|---|---|---|
+| `slice` | `addr` (required: a register or RAM variable), `len` (bytes, 1-4, default 2) | `addr`, `len`, `instructions` (count), `code` (the first 2000 instruction locations), `ram_bytes`, `ram` (the ledger's `ram.<id>` names among them), `entries` (ledger entries reached), `calibration`: `addr`, `via` (`table`, `function`, `read`), `at` (the reading instruction or lookup call), `depth`, `entry`, `region`; `unresolved_lookups`, `truncated` |
+| `find_value` | `op` (required), `width` (`byte` or `word`, with `start`; default word), `signed` (with `start`), `value`, `tolerance`, `range` | `op`, `step`, `width`, `count`, `candidates`: `addr`, `value`, `name`, `at` (what the region map says the address is) |
+| `callgraph` | `addr` (required: a function entry), `depth` (default 2) | `entry`, `depth`, `nodes`: `entry`, `level`, `lookup`, `instructions`, `context`, `entry_executed`; `edges`: `from`, `to`, `sites`; `truncated` |
+
+```json
+{"cmd":"slice","addr":"0x029A"}
+{"ok":true,"cmd":"slice","addr":"0x029A","len":2,"instructions":1072,"code":[...],"ram_bytes":89,"ram":["ram.ctntmr",...,"ram.saftot"],"entries":["function.adapt_load_scale",...,"table.spark_base",...],"calibration":[...,{"addr":"0x9574","via":"table","at":"0x573E","depth":11,"entry":"table.spark_base","region":"table.spark_base row 0 col 0"},...],"unresolved_lookups":["0x49E2","0x49F5","0x5876","0x5A77","0x5B6A","0x5D14"],"truncated":false}
+{"cmd":"set_pip_rpm","rpm":1000}
+{"cmd":"run","seconds":1.5}
+{"cmd":"find_value","op":"start"}
+{"ok":true,"cmd":"find_value","op":"start","step":1,"width":"word","count":4084,"candidates":[...]}
+{"cmd":"set_pip_rpm","rpm":2000}
+{"cmd":"run","seconds":1.5}
+{"cmd":"find_value","op":"ratio","value":2.0,"tolerance":0.03}
+{"ok":true,"cmd":"find_value","op":"ratio","step":2,"width":"word","count":15,"candidates":[{"addr":"0x00AE","value":8000,"name":"ram.rpmx4","at":"ram.rpmx4"},...]}
+{"cmd":"set_pip_rpm","rpm":1000}
+{"cmd":"run","seconds":1.5}
+{"cmd":"find_value","op":"ratio","value":0.5,"tolerance":0.03}
+{"ok":true,"cmd":"find_value","op":"ratio","step":3,"width":"word","count":4,"candidates":[{"addr":"0x00AE","value":4000,"name":"ram.rpmx4","at":"ram.rpmx4"},{"addr":"0x00C6",...},{"addr":"0x0162",...},{"addr":"0x029E",...}]}
+{"cmd":"callgraph","addr":"8:0x271D","depth":1}
+{"ok":true,"cmd":"callgraph","entry":"8:0x271D","depth":1,"nodes":[{"entry":"0:0x7107","level":-1,...},...,{"entry":"8:0x271D","level":0,"lookup":"word function","instructions":32,...},{"entry":"8:0x276E","level":1,...},...],"edges":[...],"truncated":false}
+```
+
+The A9L lines find Rpmx4 from two RPM settings; the last line is RUTH (8065), whose word-curve entry 8:271D has 81 callers in banks 0, 8 and 9.
+
 ### Debugging: break, unbreak, watch, unwatch, break_on, breakpoints, step, step_over, step_out, run_to, stack, eval, last_writer, debug_log, track_writes
 
 The debugger (`src/debug.rs`, `docs/plans/analysis-workbench.md` phase DBG1), the same one the UI runs on. Any 8061 or 8065 image, with or without a ledger (`ram.<id>` and `scalar.<id>` need one). Breakpoints and the like are tool settings, not machine state: a snapshot does not carry them, but the command log does, so a replay sets them again.
@@ -1104,7 +1139,7 @@ On RUTH (8065), the background task table (jump cells its dispatch reads as data
 The definition loop as commands (`src/census.rs`, `docs/plans/analysis-workbench.md` phase LW1): what the hand-made censuses of A9L, T4J1 and VET1 did with Python scripts (`research/05-hardware-io/*-definition/probes/`).
 
 - **`census`** runs seven conditions on the bench with raw inputs, as `gen.py` did: `koeo` (5 s), `crank` (200 RPM), `idle` (800 RPM), `part` (2500 RPM, TP 380, MAF 230), `wot` (2500 then 4500 RPM, TP 920), `decel` (part load, then TP 180, MAF 60) and `cold` (ECT 820, ACT 780). With `plant: "engine"` (needs an engine profile), eleven conditions run on the engine simulator instead: `engine-crank`, `engine-idle`, `engine-idle-gear` (650 RPM held in first), `engine-part` (2500 RPM held, 25 % throttle), `engine-purge` (the same for 240 s: canister purge starts minutes after a start), `engine-wot`, `engine-decel`, `engine-cold` (a -7 °C start), `engine-drive` (the `city-drive` routine), `self-test` (`koeo`) and `engine-koer` (`koer`). `plant: "both"` runs all eighteen. Each runs in a session of its own on the loaded image and its edits (so a `poke_cal` that opens a calibration gate applies), and the session is left as it was; with `heat: true` each condition counts its data reads (`track_reads`) and the counts are added to the session's read heat (`read_heat`), so the Hex window's heat strip shows what the conditions read. A lookup belongs to a condition when its read count rises during the condition (not its setup). Every lookup call site the program database lists that no run returned through is a gated row; its table or curve address comes from a rule (`base+constant`: an `ad3w Rx,Rfn,#k` before the call; `inline base word`: the word after the call, Rf0 + 2 × bits 15-13, plus bits 12-0) that is used for a stub only when it gave the recorded address for every read lookup through that stub (or, for a stub no run used, every stub of the same kind and argument count). A gated call no verified rule decodes is a row with its call site and no address.
-- **8065 images:** lookups, stubs and call sites are banked (`1:0x249A`, `8:0x26AA`, `0:0x667E`). The bench conditions drive raw A/D inputs, which an 8065 reads through its external converter, so on an 8065 the census asks for `plant: "engine"`. A lookup entry that pushes before the routine's hook (RUTH's `pushp` entries) leaves the caller's return address under the top of the stack; the census takes it from there when it is a lookup call's return address.
+- **8065 images:** lookups, stubs and call sites are banked (`1:0x249A`, `8:0x26AA`, `0:0x667E`). The bench conditions drive raw A/D inputs, which an 8065 reads through its external converter, so on an 8065 the census asks for `plant: "engine"`. A lookup entry that pushes before the routine's hook (RUTH's `pushp` entries) leaves the caller's return address under the top of the stack; the census takes it from there when it is a lookup call's return address. Each return address is recorded with the bank it returns into: the program bank the lookup ran in for the top of the stack, and for a word under the PSW image a `pushp` entry left, that image's MB field (a `rombank n; call` changes MB only after the entry's `pushp`), and it is matched to a call in that bank. `lookup_details` and `axis` take their call sites from the same rule and decode them in their bank.
 - **Wiring:** which A/D channel is VPWR, MAF, TP, ECT, ACT and EGO, and which HSI pin is BP and VSS, comes from the ledger's `[signals]`; give `wiring` for an image with no ledger, or a ledger with no `[signals]` (T4J1's channels: `{"vpwr":2,"maf":6,"tp":7,"ect":8,"act":9,"ego":11,"pips_per_rev":3,"bp":2,"vss":5}`).
 - **`probe`** runs `seconds` from the machine as it is, then again from the same state after the `change` requests, and gives each `watch` expression in both runs and the difference; **`sweep`** steps an A/D channel and fits each watch expression to a line. Both leave the machine as they found it (state, edits, coverage).
 - **`axis`** finds the curves that feed a table's row and column positions (the argument's source; or, when the position is read from RAM, the curves whose results the code stores there, chosen by which gives the position now) and inverts them at each whole row and column, in the curve's ledger units when it has an entry. `ambiguous` is true when another candidate gives the same position now (a probe of the curve would settle it).
@@ -1124,8 +1159,8 @@ The definition loop as commands (`src/census.rs`, `docs/plans/analysis-workbench
 {"cmd":"axis","addr":"0x9574"}
 {"ok":true,"cmd":"axis","addr":"0x9574","rows":8,"cols":10,"axes":[{"axis":"row","normaliser":"0x8CB2","candidates":["0x8CB2","0x8CFA"],"ambiguous":true,...,"breakpoints":[0.05,0.1,0.2,0.3,0.4,0.5,0.6,0.75]},{"axis":"column","normaliser":"0x8CDE","entry":"function.rpm_scale",...,"breakpoints":[500.0,700.0,900.0,1100.0,1300.0,1500.0,2000.0,2500.0,3000.0,4000.0]}]}
 
-{"cmd":"census","plant":"engine","conditions":["engine-idle","engine-part"],"heat":true}
-{"ok":true,"cmd":"census","strategy":"v4-66746242c7de2640","plant":"engine","heat_bytes":9849,"conditions":["engine-idle","engine-part"],"read":266,"gated":67,"gated_unknown_address":157,"rules":[{"rule":"inline base word","stub":"8:0x26AA","matches":18,"mismatches":0,"used":true},...],...}
+{"cmd":"census","plant":"engine","conditions":["engine-idle","engine-part"]}
+{"ok":true,"cmd":"census","strategy":"v4-66746242c7de2640","plant":"engine","conditions":["engine-idle","engine-part"],"read":260,"gated":158,"gated_unknown_address":39,"rules":[{"rule":"inline base word","stub":"8:0x26AA","matches":20,"mismatches":0,"used":true},...,{"rule":"inline base word","stub":"8:0x271D","matches":92,"mismatches":0,"used":true},...],...}
 ```
 
 The last two lines are RUTH (8065): every lookup read is in data bank 1 and is named by its ledger.
