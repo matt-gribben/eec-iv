@@ -1263,6 +1263,45 @@ The ledger draft (`src/draft.rs`, `src/ledger_edit.rs`, `docs/plans/analysis-wor
 ```
 
 The probe ran after a warm start held at 2500 RPM and 20 % throttle (the `engine` and `run` requests before it are in the log the evidence keeps).
+
+### Live definitions and view as: draft_text, draft_preview, view_as
+
+The live ledger editor and "view selection as" (`src/visual.rs`, `src/session/view.rs`, `docs/plans/analysis-workbench.md` phase HX3). The Authoring window's Text mode and Preview, and the Hex window's View tab, are these commands.
+
+- **`draft_text`** makes the open draft a whole ledger text, as an editor holds it: every section whose keys differ from the file's is changed, sections the text lacks are dropped, new ones added. It is not refused for what does not load (the status lists the problems, and `lines` gives each with its line in the text); a syntax error is refused and leaves the draft as it was. The draft still renders through the in-place writer: sections the text leaves alone keep their bytes, changed keys take the file's alignment, and comments typed inside a changed section are not kept. Nothing is written before `draft_write`.
+- **`draft_preview`** on: the draft, as it last loaded (a later text that does not load keeps the last one that did), names the loaded image in place of the verified ledger: `regions` and everything on the region map (`inspect`, `read_heat`, `data_info`, `find`), `lookups`, `undefined`, `definition` and `lookup_details`, with every table and curve the draft has, whether or not it declares the `definition` capability. Only for an image of the draft's strategy (`applies`), and not for a member the draft marks `definition_differs`. Gating stays with the verified ledger: the capabilities, the profile, the phase, the codes and the calibration editor's fields (`set_cal`) do not follow a preview.
+- **`view_as`** shows `lo..hi` (one bank on an 8065, at most 4096 bytes) as a `table` (rows of `cols` cells), a `curve` (X, Y pairs of bytes or words, as stored) or `words`. A table's column count, unless given, comes from, in order:
+  - `run`: the run's lookup record of a table there (in the bank it was read in);
+  - `code`: a table lookup call whose table address (formed from the program database's base registers, so it works on a fresh load; in the call's own bank on an 8065) is this one and whose column count is a constant; else, for a table the code indexes directly, the row stride: the index multiplied by a constant (`ml2b Rx,a`) and added to the table's address in the same block;
+  - `bytes`: the width whose rows line up best (the mean difference to the cell below and beside, over widths 2-32 that divide the range);
+  - `flat`: every width fits (all cells equal); 16 is shown.
+
+  `run` and `code` are evidence; `bytes` is a hint. On A9L from a fresh load the code gives the defined count of all 24 GUFB tables (23 from lookup calls, `adaptive_cells` from its row stride); the bytes alone get 16 right. On RUTH after a warm idle, the run (61 tables) and the code (21) give the defined count of every bank-1 table they decide; the bytes get 17 of the other 23 right, and 10 are flat (`tests/view_as.rs`).
+
+| Request | Fields | Returns |
+|---|---|---|
+| `draft_text` | `text` | `sections_changed`, the draft's status, `lines` (`line`, `field`, `reason`), `preview` |
+| `draft_preview` | `on` | `on`, `applies` (the image is the draft's strategy), `loads`, `tables`, `functions` |
+| `view_as` | `lo`, `hi` (`bank:addr` on an 8065), `as` (`table`, `curve`, `words`), `cols`, `signed`, `width` (`byte`, `word`), `y_signed` | table: `cols`, `rows`, `guess` (`cols`, `from`: run, code, bytes or flat; `run`, `code` (`cols`, `site`), `bytes`, `scores`), `cells`; curve: `points`; words: `words` |
+
+```json
+{"cmd":"view_as","lo":"0x96C0","hi":"0x970F","as":"table"}
+{"ok":true,"cmd":"view_as","lo":"0x96C0","hi":"0x970F","as":"table","cols":10,"rows":8,"guess":{"cols":10,"from":"code","run":null,"code":[{"cols":10,"site":"0x5613"}],"bytes":null,"scores":[{"cols":2,"score":0.0},...]},"cells":[[0,0,0,0,0,0,0,0,0,0],...]}
+{"cmd":"view_as","lo":"0x9E00","hi":"0x9E59","as":"table","signed":true}
+{"ok":true,"cmd":"view_as","lo":"0x9E00","hi":"0x9E59","as":"table","cols":10,"rows":9,"guess":{"cols":10,"from":"code","run":null,"code":[{"cols":10,"site":"0x47AC"}],"bytes":2,"scores":[{"cols":2,"score":34.707},...,{"cols":10,"score":40.228},...]},"cells":[[-82,-82,...],...]}
+{"cmd":"view_as","lo":"0x8DB0","hi":"0x8DC7","as":"curve"}
+{"ok":true,"cmd":"view_as","lo":"0x8DB0","hi":"0x8DC7","as":"curve","points":[[255,236],[232,236],[224,251],[209,10],[184,23],[73,67],[37,90],[20,111],[13,127],[0,127],[127,6],[110,6]]}
+```
+
+The first is A9L's `table.spark_torque_reduction`, all zeros, so only the code's lookup call at 0x5613 gives its width. The second is `table.adaptive_cells`, indexed directly (`ml2b R30,a` at 0x47AC): its blocky cells line up best at 2, the code says 10. The third runs past the end of the thermistor curve (its last pair is 0, 127): `view_as` shows the bytes it is given. On RUTH (8065):
+
+```json
+{"cmd":"view_as","lo":"1:0x3E8A","hi":"1:0x3EB3","as":"table"}
+{"ok":true,"cmd":"view_as","lo":"1:0x3E8A","hi":"1:0x3EB3","as":"table","cols":7,"rows":6,"guess":{"cols":7,"from":"code","run":null,"code":[{"cols":7,"site":"9:0x2BB6"}],"bytes":7,...},"cells":[[128,128,128,128,141,141,141],...]}
+{"cmd":"draft_open"}
+{"cmd":"draft_preview","on":true}
+{"ok":true,"cmd":"draft_preview","on":true,"applies":true,"loads":true,"tables":115,"functions":466}
+```
 ### readings
 
 Also accepted as `a9l_readings` (its earlier name); the response echoes the name sent.

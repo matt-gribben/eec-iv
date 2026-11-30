@@ -88,7 +88,10 @@ Everything below is on `main`, except where marked.
   value search and the call graph in the session and eec-bench; the Program window, the
   references tooltip and the coverage strip; banked, proved on A9L and RUTH; lookup returns
   carry their bank, so `axis` and `lookup_details` work on RUTH and its stubs 8:26BA and 8:271D
-  verify); CMP1 (the two-image compare) not yet, the rest open. The key walk's call sandbox now also runs with memory expansion on and the start-up's
+  verify); **HX3 ported 2026-11-30** (the live ledger editor: `draft_text`, `draft_preview`,
+  the Authoring window's Text mode and Preview; "view selection as" with a column-count guess
+  that also reads directly indexed tables, the Hex window's View tab; banked, proved on A9L,
+  T4J1 and RUTH); CMP1 (the two-image compare) not yet, the rest open. The key walk's call sandbox now also runs with memory expansion on and the start-up's
   data bank (it had measured a `rombank n; call` in bank 8). The 8065 keys moved to scheme 4 and
   every 8065 ledger was re-keyed, 2026-11-29 (`strategy-identity.md` §7.1).
 - **Explicit state machines X1-X8** (`explicit-state.md`), **AGENTS.md** and

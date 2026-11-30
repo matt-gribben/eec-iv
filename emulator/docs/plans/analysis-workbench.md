@@ -160,7 +160,7 @@ On `main`:
   `ledger_write`); the UI's Authoring window (View > Authoring); and the proofs in
   `tests/census_t4j1.rs`, `tests/census_ruth.rs`, `tests/probes_a9l.rs`,
   `tests/ledger_draft.rs` and `bench/tests/ledger_lw2.rs`. HX3's live text editor and preview
-  (`draft_text`, `draft_preview`) are not part of this port.
+  (`draft_text`, `draft_preview`) came with the HX3 port (below).
   - **8065.** Lookups, stubs and call sites are program-database locations: a census row reads
     `1:0x2182`, a stub `8:0x26AA`, a call site `0:0x9A4E`. The cursor records a return address
     without its bank, so it is matched to a lookup call in any bank (`census::call_for_return`).
@@ -297,6 +297,65 @@ On `main`:
     - On RUTH, 26 `axis` picks differ from the ledger. Each needs a probe of its candidates.
     - The UI's own lookup details (Instruments) still read the top of the stack: that path
       has no program database. The session's do not.
+
+- **HX3 ported 2026-11-30.** Covers `src/visual.rs` (bytes as a table, curve or words; the
+  column-count guess), `Draft::set_text` and `Draft::check_text` (problems typed with their
+  line, `draft::TextProblem`), `StrategyLedger::preview_definition`, the session's
+  `draft_text`, `draft_preview` and `view_as` (`src/session/view.rs`) and their eec-bench
+  requests, the Authoring window's Text mode and Preview, the Hex window's View tab, and the
+  proofs in `tests/view_as.rs` and the UI's machine tests.
+  - **What differs from the branch.**
+    - The preview lives in the session, not in the UI's machine: `Session::naming_ledger` and
+      `naming_definition` name the image (the draft's while its preview applies, else the
+      verified one), and the region map, `lookups`, `undefined`, `definition` and the details
+      bundle all ask there. The UI's machine only follows it (`Machine::sync_naming` after
+      every draft command makes Instruments' definition the preview's), and the Hex window
+      rebuilds its map when `Session::naming_generation` moves. The Authoring window's Text
+      mode edits the session's draft through `draft_text`, so eec-bench and the UI share one
+      editor core. The preview ends when the window closes.
+    - `details::call_arguments` (main had the private `arguments` only) is public; the code's
+      column guess decodes each lookup call in its own bank and gives the table as a
+      data-bank location (`visual::CodeColumns`).
+    - **Directly indexed tables** (the branch's open item): `visual::indexed_columns` finds the
+      instruction that forms the table's address (a program-database `addr` reference), the
+      word add of an index register a few instructions on, and, earlier in the block, the
+      multiply of that index by a constant with only adds (the column) between: the constant is
+      the row stride. GUFB's `adaptive_cells` (`ml2b R30,a` at 0x47AC, `ad3w R38,Rfc,382`,
+      `ad2w R38,R30`, `ldb R38,[R38]`) now guesses 10 from the code, so every GUFB table's
+      guess equals its defined count, the phase table's acceptance as written.
+    - A draft that marks the image's member `definition_differs` previews nothing for it
+      (`StrategyLedger::marks_definition_differs`), as the verified ledger withholds it.
+    - `draft_text` also returns `lines`: each problem with its line in the text. The UI's
+      console lists the typed text's problems (its lines are the editor's), not the rendered
+      draft's.
+  - **8065.** `view_as` takes and gives banked addresses and keeps a range in one bank; the run
+    source matches the bank the table was read in. On RUTH after a warm idle, of the 115 bank-1
+    tables the run gives the count of 61 and the code 21 (calls in banks 8 and 9, such as
+    1:3E8A from 9:2BB6), every one equal to the ledger's; the bytes decide 23 (17 right) and 10
+    are flat (all cells equal). A RUTH table entry renamed in the draft text is previewed at its
+    bank-1 address and not at the same address in bank 8.
+  - **Proofs** (`tests/view_as.rs`, `ui/src/machine/tests.rs`).
+    - GUFB, from a fresh load: all 24 tables guess their defined column count, 23 from lookup
+      calls and `adaptive_cells` from its row stride. The bytes alone get 16.
+    - T4J1 (its ledger declares a definition on main): a table the run read, with the preview
+      on, leaves `definition`, `undefined`'s named set, the region map and `lookup_details`
+      when its entry is cut from the draft text and returns when it is typed back; the draft
+      is the file again. A text that does not load keeps the last preview and lists its
+      problems with lines; a syntax error is refused. With the preview off the verified ledger
+      names it again. The UI test does the same through the machine: the Hex tree
+      (`hexmodel::ledger_rows` on the naming ledger), the region map's entry at the address,
+      and Instruments' definition.
+    - No test writes a ledger: the drafts are changed in memory only.
+  - **The calibration editor (CE0, D9).** HX3 edits the ledger (what the bytes mean), not the
+    image's bytes; the View tab only reads. CE0's `set_cal` targets resolve against the
+    verified ledger, never a preview, so an unverified draft cannot steer an edit of the image;
+    D9 (code never editable) is untouched, since nothing here writes ROM. The View tab is where
+    CE5's raw editing of an undefined range can later start; this port adds no edit path of
+    its own.
+  - **Open.** Word tables (none in these strategies), live re-parse on every keystroke (the
+    editor applies after a 0.4 s pause), and the direct-index rule for strides formed by a
+    shift rather than a multiply (not looked for; RUTH's 10 flat and 6 wrongly guessed tables
+    have not been traced for how their code indexes them).
 
 The "as built" sections below for the other phases describe the branch. They are not on `main`
 until ported.
