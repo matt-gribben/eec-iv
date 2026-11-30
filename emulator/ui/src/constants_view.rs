@@ -32,7 +32,7 @@ pub(crate) struct ConstantsView {
     focus: FocusHandle,
     rows: Vec<ConstantRow>,
     /// The machine's edit version the rows were read at.
-    version: Option<(u64, (usize, u32, usize))>,
+    version: Option<(u64, eec_emu::session::EditVersion)>,
     /// The selected row, by [`row_key`].
     sel: Option<String>,
     filter: Entity<InputState>,
@@ -292,7 +292,7 @@ impl ConstantsView {
             .child(line("Stored as", storage(r)))
             .child(line("Now", with_unit(r.value, &r.unit)));
         if let Some(w) = r.was {
-            pane = pane.child(line("As loaded", with_unit(Some(w), &r.unit)));
+            pane = pane.child(line("In the file", with_unit(Some(w), &r.unit)));
         }
         if let Some(v) = r.reference {
             pane = pane.child(line("Reference", with_unit(Some(v), &r.unit)));

@@ -98,7 +98,7 @@ impl EecApp {
                     .tab_stop(false)
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                         refocus(this, window, cx);
-                        this.open_rom_dialog(cx);
+                        this.open_rom_dialog(window, cx);
                     })), false),
                 theme::tip_action(glossary::text("tb.Open ROM"), Box::new(OpenRom)),
             ), "@tb-open"))

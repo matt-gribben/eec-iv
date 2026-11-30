@@ -177,6 +177,7 @@ impl EecApp {
     pub(super) fn menu_state(&self) -> crate::menus::MenuState {
         crate::menus::MenuState {
             has_rom: self.has_rom(),
+            unsaved: self.unsaved_now(),
             can_key_cycle: self.machine.enabled(Command::KeyCycle),
             can_key_off: self.key_gate(KeyPosition::Off).is_ok(),
             can_key_on: self.key_gate(KeyPosition::On).is_ok(),

@@ -278,10 +278,10 @@ pub const TERMS: &[(&str, &str)] = &[
     ("view.Tables", "Tables\nThe calibration's 2-D maps, with the cell in use."),
     ("view.Curves", "Curves\nThe calibration's 1-D functions, with the point in use."),
     ("view.Constants", "Constants\nThe strategy's defined scalars and flags, each editable on the running ECU."),
-    ("view.Edits", "Edits\nEvery change from the image as loaded, with Revert and Undo."),
+    ("view.Edits", "Edits\nEvery change from the file, with Revert and Undo."),
     ("cal.Apply", "Apply\nStores the value in the image now: Enter does the same."),
-    ("cal.Revert", "Revert\nPuts the value back as the image was loaded."),
-    ("cal.Revert all", "Revert all\nPuts every change back as the image was loaded, as one step."),
+    ("cal.Revert", "Revert\nPuts the value back as it is in the file."),
+    ("cal.Revert all", "Revert all\nPuts every change back as it is in the file, as one step."),
     ("cal.Undo", "Undo\nTakes back the last change, as many values as it made at once."),
     ("view.Hex", "Hex\nThe image as hex, each byte coloured by what it is."),
     ("view.Authoring", "Authoring\nThe census board and the draft of the strategy's definition file."),
@@ -311,6 +311,8 @@ pub const TERMS: &[(&str, &str)] = &[
     ("id.HLOS", "HLOS\nHardware limp-home: the idle and fuel the DUCE keeps up when the processor stops writing it."),
     ("id.Scan", "Scan\nThe requests a scan tool can make on the bus."),
     // emulator/ui/src/menus.rs (File)
+    ("menu.Save", "Save\nWrites the edits to a file. It asks first whether to make a new file or overwrite the open one."),
+    ("menu.Save As…", "Save as\nWrites the image with its edits to a new file."),
     ("menu.Add Library Folder…", "Add library folder\nA folder of strategy files: the app reads them now and at every start."),
     ("menu.Library Folders", "Library folders\nThe folders of strategy files the app reads. Choose one to stop reading it."),
     // ------------------------------------------------------------------- status bar

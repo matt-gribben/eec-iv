@@ -1,5 +1,5 @@
 //! The Edits tab (`docs/plans/constants-editor.md` CE1): the tune as it stands, every run of bytes
-//! that differs from the image as loaded, named by what owns it, with each changed value before and
+//! that differs from the file (as loaded, or as last saved), named by what owns it, with each changed value before and
 //! after; Revert on a row or on all, and Undo. Read from `Session::net_changes`; every change goes
 //! through the session's `revert_cal` and `undo_edits`.
 
@@ -18,7 +18,7 @@ pub(crate) struct EditsView {
     app: WeakEntity<EecApp>,
     focus: FocusHandle,
     rows: Vec<NetChange>,
-    version: Option<(u64, (usize, u32, usize))>,
+    version: Option<(u64, eec_emu::session::EditVersion)>,
     message: Option<(bool, String)>,
     scroll: ScrollHandle,
     _refresh: Task<()>,
@@ -125,9 +125,9 @@ impl Render for EditsView {
             .border_b_1()
             .border_color(theme::border())
             .child(div().flex_1().child(match n {
-                0 => "No changes from the image as loaded".to_string(),
-                1 => "1 change from the image as loaded".to_string(),
-                n => format!("{n} changes from the image as loaded"),
+                0 => "No changes from the file".to_string(),
+                1 => "1 change from the file".to_string(),
+                n => format!("{n} changes from the file"),
             }))
             .children(self.message.as_ref().map(|(refused, text)| div().text_size(px(t.t_note)).text_color(if *refused { t.c.error.into() } else { muted }).child(text.clone())))
             .child(theme::tipped(

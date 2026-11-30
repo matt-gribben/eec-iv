@@ -491,12 +491,16 @@ CE0 to CE2 answer the owner's question end to end. CE3 to CE5 complete requireme
 
 ## Open questions
 
-- **Q1 (trace):** each family's checksum correction word. For GUFB, definition-workbench names
-  the routine (Do_Csum, 0x7844); the word itself is to be traced. For RUTH, whether the PATS
-  profile's `balance` word is fit to be the general fix word. Until traced, saving warns.
-- **Q2 (trace):** whether the correction word counts toward the strategy id or the calibration
-  id on each family. If it is in the strategy id, a fixed image would stop matching its ledger;
-  test in CE2 before relying on the fix.
+- **Q1 (trace):** each family's checksum correction word.
+  - **GUFB: traced (2026-11-30), 0x200A.** `Do_Csum` (0x7844) sums 0x2000-0x9FFE. Nothing else
+    reads the word, by static references or by read heat over KOEO, a start, a run, a WOT pull
+    and KOER (`research/08-emulator-notes/checksum-fix-words.md`).
+  - **RUTH:** open. Is the PATS profile's `balance` word fit to be the general fix word?
+  - **Every other family:** open. Until a family is traced, saving warns.
+- **Q2 (trace):** does the correction word count toward the strategy id or the calibration id?
+  - **GUFB: answered (2026-11-30).** The strategy id is unchanged, so the ledger still applies;
+    the calibration id changes (`tests/save_image.rs`).
+  - **Other families:** to test when their word is traced.
 - **Q3 (owner, answered):** third-party definition content may be kept anywhere, `research/`
   included.
 - **Q4 (trace):** the lookup routines' behaviour on unordered curve X and their end sentinels
@@ -543,6 +547,59 @@ CE0 to CE2 answer the owner's question end to end. CE3 to CE5 complete requireme
   - The shots harness's `constants_and_edits` section, on A9L in both themes: −3.6 typed into `ct_spark_add` is stored as −3.5 and read back (183); `pump_timeout` is locked; Edits lists the change (184); Revert all and Undo.
 - **Deviations from §2:** no groups pane until CE3 (it needs `group`); the Hex Definition tab's editor waits for CE5; no INFERENCE marker (owner decision); the reference value is shown in the detail pane, not as a list mark.
 
+**CE2 built (2026-11-30, branch `ce2-save`, on CE1).**
+
+**Core:**
+- `[checksum]` in the ledger format (ledger-format.md §4.25). The section is no longer reserved.
+- `fix_checksum` works on both rules (an 8061's checksum table, an 8065's summing loops) through
+  `image_checksum`.
+- `save_image { path, fix_checksum }` writes `current_image` through a temporary file renamed
+  over the target. With `fix_checksum`, when the sum changed, it first fixes the checksum at the
+  ledger's word and checks that the sum is the sum at load, else undoes the fix and refuses.
+- After the save, the session rebases:
+  - the bytes written are the baseline wherever an edit had touched;
+  - the path and the file's sha256 are the new file's;
+  - the calibration id is the new bytes';
+  - the machine and the edit record are kept.
+- `Session::save_check` (the path, unsaved, the stock member, the checksum, the fix word) and
+  `Session::unsaved`.
+- `edit_version` counts saves.
+
+**eec-bench:** `save_image`, documented in its README.
+
+**UI:**
+- File > Save (Cmd-S, disabled until something differs from the file) and Save As…
+  (Shift-Cmd-S).
+- Save asks "Save the edits as a new file?" with New File (the default), Overwrite and Cancel. The
+  question notes a stock image and the checksum word to be set.
+- A changed sum with no word first warns that the file will fail its own ROM test (Save Anyway,
+  Cancel).
+- The title reads "name.bin, edited", with the platform's edited mark.
+- The Edits tab carries the change count in a fixed-width slot.
+- Open ROM…, Close window (Cmd-W and the close button) and Quit ask Save, Discard or Cancel with
+  unsaved edits.
+
+**Proof (`tests/save_image.rs`):**
+- An unedited A9L saves byte-identical.
+- A spark cell saved with the fix:
+  - two bytes differ: the cell, and the fix word's high byte;
+  - the session's net change is empty;
+  - the file, loaded fresh, has the same strategy id;
+  - run on the bench, it passes KOEO with the ROM-OK burst and codes 11-10-11.
+- Without the fix, the reloaded file gives code 15 and no burst.
+- An undo after a save marks the image unsaved, and Revert gets back to the file as saved.
+- A fix with no word, and an unwritable path, write nothing.
+- BBS4 remapped and saved reloads by detection in the new bank order, and passes its checksum.
+- The shots harness's `constants_and_edits` section checks the UI: the unsaved mark and the
+  count, a save with the fix (the word sum zero), and the mark back after an undo.
+
+**Deviations from §7:**
+- **Checksum fix:** with a traced word the fix is always made. The plan had a "Fix checksum"
+  checkbox, ticked by default, but the platform's question dialog has buttons only. Saving
+  without the fix stays possible in `eec-bench`.
+- **Not done:** the question naming the code the ROM check sets, and Q5 (copying a beside-ROM
+  ledger).
+
 ## Next step
 
-CE2: File > Save and Save As..., the 8061 checksum rule in `fix_checksum`, and `[checksum] fix` in the ledger format.
+CE3: the schema keys (`group`, `about`, limits, named values) and the groups pane.

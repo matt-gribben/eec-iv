@@ -213,6 +213,11 @@ pub enum Command {
     /// (the FIXSUM word of a ledger or a listing; the session does not choose it). Recorded as an
     /// edit.
     FixChecksum { at: Addr },
+    /// Write the image as it stands to `path` (relative to the front end's base, as `load`), its
+    /// checksum fixed first at the ledger's `[checksum] fix` word when `fix_checksum` and the
+    /// edits changed the sum; then the file is the image's, and the net change is measured from
+    /// the bytes written (constants-editor.md CE2).
+    SaveImage { path: String, fix_checksum: bool },
     Edits,
     /// Undo the last `last` edits, or all of them.
     UndoEdits { last: Option<usize> },
@@ -483,6 +488,10 @@ impl Command {
             }
             Command::Remap { order } => put("order", Value::List(order.iter().map(|&b| Value::from(b)).collect())),
             Command::FixChecksum { at } => put("at", at.to_string().into()),
+            Command::SaveImage { path, fix_checksum } => {
+                put("path", path.clone().into());
+                put("fix_checksum", (*fix_checksum).into());
+            }
             Command::Info
             | Command::Reset
             | Command::KeyCycle
@@ -1064,6 +1073,7 @@ impl Command {
             | Command::RevertCal { .. }
             | Command::Remap { .. }
             | Command::FixChecksum { .. }
+            | Command::SaveImage { .. }
             | Command::UndoEdits { .. }
             | Command::Snapshot { .. }
             | Command::Restore { .. }
@@ -1148,6 +1158,7 @@ impl Command {
             Command::RevertCal { .. } => "revert_cal",
             Command::Remap { .. } => "remap",
             Command::FixChecksum { .. } => "fix_checksum",
+            Command::SaveImage { .. } => "save_image",
             Command::Edits => "edits",
             Command::UndoEdits { .. } => "undo_edits",
             Command::Snapshot { .. } => "snapshot",

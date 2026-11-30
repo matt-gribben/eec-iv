@@ -65,30 +65,26 @@ impl Session {
         Ok(map([("bank_map", Value::List(order.iter().map(|&b| Value::from(b)).collect())), ("size", bytes.len().into())]))
     }
 
-    /// Sets the word at `at` so the strategy's code checksum (`image::code_checksum`, the loops
-    /// found in its own code) sums to zero, as an edit.
+    /// Sets the word at `at` so the image's own checksum ([`Session::image_checksum`]: an 8061's
+    /// table, an 8065's sum loops) sums to zero, as an edit. `at` must be an even word inside a
+    /// summed range.
     pub(super) fn fix_checksum(&mut self, at: Addr) -> Result<Value, SessionError> {
         let img = self.img();
         if !img.contains(at, 2) {
             return Err(SessionError::NotInImage { what: "fix_checksum", at, ranges: img.ranges() });
         }
-        let current = self.current_image().ok_or(SessionError::NoImage)?;
-        let (_, banks) = crate::image::classify_with_layout(&current, img.layout.as_ref())?;
-        if banks.is_empty() {
-            return Err(SessionError::Not8065("fix_checksum"));
-        }
-        let (sum, ranges) = crate::image::code_checksum(&banks).ok_or(SessionError::NoChecksumLoop)?;
-        let default_bank = if banks.len() > 1 { 1 } else { banks[0].0 };
-        let bank = at.bank.unwrap_or(crate::image::BOOT_BANK);
-        let summed = ranges.iter().any(|&(b, end)| b.unwrap_or(default_bank) == bank && at.addr >= 0x2000 && (at.addr - 0x2000).is_multiple_of(2) && at.addr <= end);
+        let c = self.image_checksum()?.ok_or(SessionError::NoChecksumLoop)?;
+        let banked = self.banked();
+        let bank = |a: Addr| if banked { a.bank.unwrap_or(crate::image::BOOT_BANK) } else { 0 };
+        let summed = c.ranges.iter().any(|&(lo, hi)| bank(lo) == bank(at) && at.addr >= lo.addr && (at.addr - lo.addr).is_multiple_of(2) && at.addr < hi.addr);
         if !summed {
             return Err(SessionError::NotSummed(at));
         }
         let bus = &self.st().cpu.bus;
         let old = u16::from_le_bytes([bus.rom_at(at), bus.rom_at(at.offset(1))]);
-        let new = old.wrapping_sub(sum);
+        let new = old.wrapping_sub(c.sum);
         let r = self.poke_cal(at, new.to_le_bytes().to_vec())?;
-        Ok(map([("at", at.to_string().into()), ("sum_before", hex(sum)), ("old", hex(old)), ("new", hex(new)), ("edits", r.get("edits").cloned().unwrap_or(Value::Null))]))
+        Ok(map([("at", at.to_string().into()), ("rule", c.rule.name().into()), ("sum_before", hex(c.sum)), ("old", hex(old)), ("new", hex(new)), ("edits", r.get("edits").cloned().unwrap_or(Value::Null))]))
     }
 
     /// The edits as made (`edits`, oldest first, each with its group) and the net change against

@@ -193,7 +193,13 @@ impl EecApp {
             }))
             .children(docked.into_iter().map(|t| {
                 let gate = self.view_gate(t).err();
-                let tab = Tab::new().label(t.name()).disabled(gate.is_some()).tooltip(theme::tip(crate::glossary::with(t.key(), gate.unwrap_or(""))));
+                let mut tab = Tab::new().label(t.name()).disabled(gate.is_some()).tooltip(theme::tip(crate::glossary::with(t.key(), gate.unwrap_or(""))));
+                // The Edits tab carries the count of changes from the file, in a slot of its own
+                // width so the strip does not shift as it changes.
+                if t == ViewTab::Edits {
+                    let n = self.net_count();
+                    tab = tab.suffix(div().w(px(22.)).text_xs().text_color(theme::muted()).child(if n > 0 { n.min(999).to_string() } else { String::new() }));
+                }
                 // Drag along the strip to reorder; a tab that can be torn off drags off it too.
                 theme::probe(tab, t.probe())
                     .on_drag(DraggedTab(t), |d: &DraggedTab, _, _, cx| cx.new(|_| d.clone()))

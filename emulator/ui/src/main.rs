@@ -74,10 +74,8 @@ fn main() {
         gpui_kit::init(cx);
         theme::install(cx);
         app::bind_keys(cx);
-        cx.on_action(|_: &Quit, cx: &mut App| {
-            app::set_quitting();
-            cx.quit();
-        });
+        // Quit asks first when the image has unsaved edits.
+        cx.on_action(|_: &Quit, cx: &mut App| app::quit(cx));
         // Quit when the emulator window closes (the Instruments window goes with it), or when the
         // last window does (macOS keeps the process alive otherwise).
         let main_window: std::rc::Rc<std::cell::Cell<Option<WindowId>>> = Default::default();
@@ -93,7 +91,7 @@ fn main() {
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size(px(1280.), px(820.)), cx))),
             window_min_size: Some(size(px(MIN_SIZE.0), px(MIN_SIZE.1))),
-            titlebar: Some(TitlebarOptions { title: Some(app::window_title(None).into()), ..Default::default() }),
+            titlebar: Some(TitlebarOptions { title: Some(app::window_title(None, false).into()), ..Default::default() }),
             ..Default::default()
         };
         let args = args.clone();

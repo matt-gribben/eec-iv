@@ -797,6 +797,30 @@ fn constants_and_edits(kind: ThemeKind, rom: &Path, out: &mut Out) {
     s.draw(main);
     s.draw(main);
     assert_eq!(entries(&mut s), vec!["scalar.ct_spark_add".to_string()], "the revert undone");
+    // CE2: the edit marks the image unsaved (the title, the Edits tab's count); a save with the
+    // checksum fixed clears them and makes the file the image's; an undo marks it unsaved again.
+    assert!(s.app(|a, _, _| a.unsaved_now()), "edited");
+    assert_eq!(s.app(|a, _, _| a.net_count()), 1);
+    let name = s.app(|a, _, _| a.machine.rom().map(|r| r.name.clone())).expect("a ROM");
+    assert_eq!(crate::app::window_title(Some(&name), true), format!("{name}, edited"));
+    let dir = std::env::temp_dir().join(format!("eec-shots-save-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("scratch folder");
+    let tuned = format!("tuned-{name}");
+    let file = dir.join(&tuned);
+    assert!(s.app(|a, _, _| a.write_save(&file, true)), "saved");
+    s.draw(main);
+    assert!(s.app(|a, _, _| !a.unsaved_now() && a.net_count() == 0), "saved: nothing differs from the file");
+    assert_eq!(s.app(|a, _, _| a.machine.rom().map(|r| r.name.clone())), Some(tuned.clone()), "the file is the image's");
+    assert!(entries(&mut s).is_empty(), "the Edits tab measures from the file");
+    let saved = std::fs::read(&file).expect("the saved file");
+    let stock = std::fs::read(rom).expect("the ROM");
+    assert_eq!(saved.len(), stock.len());
+    let words = |b: &[u8]| (0..0x8000).step_by(2).fold(0u16, |acc, i| acc.wrapping_add(u16::from_le_bytes([b[i], b[i + 1]])));
+    assert_eq!(words(&saved), 0, "the checksum balanced at the strategy's word");
+    s.app(|a, _, _| a.machine.undo_edits(Some(1)).map(|_| ())).expect("undo the fix");
+    s.draw(main);
+    assert!(s.app(|a, _, _| a.unsaved_now()), "an undo after the save differs from the file");
+    let _ = std::fs::remove_dir_all(dir);
 }
 
 /// Workspace tabs W2 (workspace-tabs.md): a tab torn off into its own window keeps what was

@@ -19,7 +19,7 @@ type NewSection<'a> = (&'a Vec<String>, &'a Vec<(String, Value)>);
 
 /// The order of sections in a ledger (ledger-format §4, §14), by the first part of the header:
 /// the ledger reader's own list.
-pub const SECTION_ORDER: [&str; 26] = crate::ledger::TOP_SECTIONS;
+pub const SECTION_ORDER: [&str; 27] = crate::ledger::TOP_SECTIONS;
 
 /// The order keys are written in, per entry kind (ledger-format §4.4-4.10, as the GUFB file has
 /// them). Keys a kind does not list go after these and before the Form A keys.

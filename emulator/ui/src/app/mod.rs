@@ -29,6 +29,8 @@ mod commands;
 mod key;
 mod routine_runs;
 mod run_loop;
+mod save;
+pub(crate) use save::{quit, Leave};
 
 actions!(eec_ui, [RunPause, StepOnce, StepOver, StepOut, ResetMachine, KeyCycle, OpenRom, OpenInstruments, OpenHex, OpenAuthoring, ToggleBreakpoint, Quit]);
 // The ignition key: its positions, a step either way, the starter held while C is down, and a
@@ -45,6 +47,9 @@ actions!(eec_ui, [
 
 // File > Add Library Folder… and File > Library Folders.
 actions!(eec_ui, [AddLibraryFolder]);
+
+// File > Save and Save As… (constants-editor.md CE2).
+actions!(eec_ui, [Save, SaveAs]);
 
 /// Window > Dock *name*: puts torn-off tab `ViewTab::ALL[n]` back in the main window's strip.
 #[derive(Clone, Debug, PartialEq, Eq, Action)]
@@ -96,6 +101,8 @@ pub fn key_bindings() -> Vec<KeyBinding> {
         KeyBinding::new("cmd-r", ResetMachine, Some("EecUi")),
         KeyBinding::new("cmd-k", KeyCycle, Some("EecUi")),
         KeyBinding::new("cmd-o", OpenRom, Some("EecUi")),
+        KeyBinding::new("cmd-s", Save, Some("EecUi")),
+        KeyBinding::new("cmd-shift-s", SaveAs, Some("EecUi")),
         KeyBinding::new("cmd-i", OpenInstruments, Some("EecUi")),
         KeyBinding::new("cmd-shift-h", OpenHex, Some("EecUi")),
         KeyBinding::new("f9", ToggleBreakpoint, Some("EecUi && !Input")),
@@ -161,6 +168,15 @@ pub fn move_sel<T: Copy + PartialEq>(order: &[T], current: Option<T>, nav: Nav) 
 /// menu items then work in either window. C coming up lets go a starter C pressed (a raw key-up,
 /// with no key context, so it also arrives while a field has the keys).
 pub fn forward_app_actions(el: Stateful<Div>, app: &WeakEntity<EecApp>) -> Stateful<Div> {
+    fn on_w<A: Action>(app: &WeakEntity<EecApp>, f: fn(&mut EecApp, &mut Window, &mut Context<EecApp>)) -> impl Fn(&A, &mut Window, &mut App) + 'static {
+        let app = app.clone();
+        move |_, window, cx| {
+            let _ = app.update(cx, |a, cx| {
+                f(a, window, cx);
+                cx.notify();
+            });
+        }
+    }
     fn on<A: Action>(app: &WeakEntity<EecApp>, f: fn(&mut EecApp, &mut Context<EecApp>)) -> impl Fn(&A, &mut Window, &mut App) + 'static {
         let app = app.clone();
         move |_, _, cx| {
@@ -192,7 +208,9 @@ pub fn forward_app_actions(el: Stateful<Div>, app: &WeakEntity<EecApp>) -> State
         .on_action(on::<KeyPrev>(app, |a, _| a.key_step(-1)))
         .on_action(on::<StarterPress>(app, |a, _| a.starter_press(Press::Key)))
         .on_action(on::<CrankHold>(app, |a, _| a.crank()))
-        .on_action(on::<OpenRom>(app, |a, cx| a.open_rom_dialog(cx)))
+        .on_action(on_w::<OpenRom>(app, |a, window, cx| a.open_rom_dialog(window, cx)))
+        .on_action(on_w::<Save>(app, |a, window, cx| a.save(false, None, window, cx)))
+        .on_action(on_w::<SaveAs>(app, |a, window, cx| a.save(true, None, window, cx)))
         .on_action(on::<AddLibraryFolder>(app, |a, cx| a.add_library_dialog(cx)))
         .on_action({
             let app = app.clone();
@@ -213,7 +231,16 @@ pub fn forward_app_actions(el: Stateful<Div>, app: &WeakEntity<EecApp>) -> State
         .on_action(on::<UnitsImperial>(app, |a, cx| a.set_units(crate::units::UnitSystem::Imperial, cx)))
         .on_action(on::<UnitsMetric>(app, |a, cx| a.set_units(crate::units::UnitSystem::Metric, cx)))
         .on_action(on::<UnitsUk>(app, |a, cx| a.set_units(crate::units::UnitSystem::Uk, cx)))
-        .on_action(|_: &CloseWindow, window: &mut Window, _: &mut App| window.remove_window())
+        .on_action({
+            // The main window asks first with unsaved edits; any other window closes.
+            let app = app.clone();
+            move |_: &CloseWindow, window: &mut Window, cx: &mut App| {
+                let main = app.upgrade().is_some_and(|a| a.read(cx).main_window == window.window_handle());
+                if !main || app.update(cx, |a, cx| a.leave(Leave::Close, window, cx)).is_err() {
+                    window.remove_window();
+                }
+            }
+        })
         .on_action(|_: &Minimize, window: &mut Window, _: &mut App| window.minimize_window())
         .on_action(|_: &Zoom, window: &mut Window, _: &mut App| window.zoom_window())
 }
@@ -666,15 +693,25 @@ pub struct EecApp {
     memory_toasted: Vec<PathBuf>,
     /// The window title last set.
     title: String,
+    /// The edit version last read, whether the image then differed from its file, and its net
+    /// change count (`save.rs`).
+    pub(crate) edit_marks: std::cell::Cell<Option<((u64, eec_emu::session::EditVersion), bool, usize)>>,
+    /// The user chose Discard for a close or a quit: the window goes without asking again.
+    pub(crate) discarded: bool,
     /// What the menu bar was last set with.
     menu_state: Option<crate::menus::MenuState>,
     pub(crate) _subs: Vec<Subscription>,
     _run: Task<()>,
 }
 
-/// The main window's title: the ROM's file name, or "EEC-IV" with no ROM.
-pub fn window_title(rom: Option<&str>) -> String {
-    rom.unwrap_or("EEC-IV").to_string()
+/// The main window's title: the ROM's file name (", edited" while it differs from its file), or
+/// "EEC-IV" with no ROM.
+pub fn window_title(rom: Option<&str>, edited: bool) -> String {
+    match rom {
+        Some(r) if edited => format!("{r}, edited"),
+        Some(r) => r.to_string(),
+        None => "EEC-IV".to_string(),
+    }
 }
 
 impl EecApp {
@@ -682,6 +719,10 @@ impl EecApp {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         let mut subs = Vec::new();
+        // Quit and the close button ask first with unsaved edits (save.rs).
+        let me = cx.entity().downgrade();
+        cx.set_global(save::MainApp { window: window.window_handle(), app: me.clone() });
+        window.on_window_should_close(cx, move |window, cx| me.update(cx, |a, cx| a.should_close(window, cx)).unwrap_or(true));
 
         // The ledgers of the library folders: none is compiled in.
         let settings = Settings { theme: theme::kind(), units: crate::units::system(), ..settings::load() };
@@ -864,7 +905,9 @@ impl EecApp {
             last_wd_toast: None,
             identity_open: false,
             memory_toasted: Vec::new(),
-            title: window_title(None),
+            title: window_title(None, false),
+            edit_marks: std::cell::Cell::new(None),
+            discarded: false,
             menu_state: None,
             _subs: subs,
             _run: run,
@@ -1065,9 +1108,12 @@ impl Render for EecApp {
         // A routine stopped by a click (Stop, Reset, Open) hands the controls back before this draw.
         self.track_held(window, cx);
         self.lamp_since = self.lamp.draw(self.machine.lamp_clock(), self.running());
-        let title = window_title(self.machine.rom().map(|r| r.name.as_str()));
+        self.refresh_edit_marks();
+        let edited = self.unsaved_now();
+        let title = window_title(self.machine.rom().map(|r| r.name.as_str()), edited);
         if self.title != title {
             window.set_window_title(&title);
+            window.set_window_edited(edited);
             self.title = title;
         }
         let c = theme::tok().c;

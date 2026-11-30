@@ -72,6 +72,9 @@ use std::path::{Path, PathBuf};
 
 mod inspect;
 mod caledit;
+pub use caledit::EditVersion;
+mod save;
+pub use save::{SaveCheck, SaveError};
 mod debugging;
 mod data;
 pub use data::{ChecksumRule, ImageChecksum};
@@ -198,6 +201,13 @@ struct Image {
     /// The program database of the image as loaded (`crate::program`, analysis-workbench.md
     /// AN0), built on first use; calibration edits do not change it. 8061 and 8065 images.
     program: std::sync::OnceLock<Result<Arc<Program>, String>>,
+    /// The bytes as last saved (`save_image`, constants-editor.md CE2) of every byte an edit had
+    /// touched by then: there they are the net change's baseline. Empty until the first save.
+    saved: std::collections::BTreeMap<(Option<u8>, u16), u8>,
+    /// How many times the image has been saved this session (part of [`Session::edit_version`]).
+    saves: u32,
+    /// The sha256 of the file as it is on disk: as loaded, then as last saved.
+    file_sha256: String,
 }
 
 impl Image {
@@ -300,7 +310,7 @@ pub enum SessionError {
     Image(crate::image::LoadError),
     /// The command is for 8065 images.
     Not8065(&'static str),
-    /// No checksum loop in the image's code.
+    /// No checksum rule found in the image (an 8061's table, an 8065's sum loops).
     NoChecksumLoop,
     /// The word is not one the checksum sums.
     NotSummed(Addr),
@@ -327,7 +337,7 @@ impl std::fmt::Display for SessionError {
             SessionError::NotInImage { what, at, ranges } => write!(f, "{what}: {at} is outside the image ({ranges}; RAM is changed with write_ram)"),
             SessionError::Image(e) => write!(f, "{e}"),
             SessionError::Not8065(what) => write!(f, "{what}: the code checksum it keeps is an 8065 (EEC-V) image's"),
-            SessionError::NoChecksumLoop => f.write_str("fix_checksum: no checksum loop found in the image's code"),
+            SessionError::NoChecksumLoop => f.write_str("fix_checksum: no checksum rule found in the image (an 8061's checksum table, an 8065's sum loops)"),
             SessionError::NotSummed(at) => write!(f, "fix_checksum: {at} is not an even word inside a range the checksum sums"),
             SessionError::Lacks { what, cap } => write!(f, "{what}: the strategy's ledger does not declare `{}`", cap.name()),
             SessionError::NoScp => f.write_str("No SCP bus controller on this machine (the strategy's ledger has no [machine.scp])"),
@@ -699,6 +709,7 @@ impl Session {
             Command::Read { addr, len } => self.read(addr, len).map_err(String::from),
             Command::Remap { order } => self.patches_lifted(|s| s.remap(order)).map_err(String::from),
             Command::FixChecksum { at } => self.patches_lifted(|s| s.fix_checksum(at)).map_err(String::from),
+            Command::SaveImage { path, fix_checksum } => self.patches_lifted(|s| s.save_image(path, fix_checksum)).map_err(String::from),
             Command::ReadWord { addr } => {
                 let w = self.st().cpu.bus.peek16(addr);
                 Ok(map([("addr", hex(addr)), ("value", w.into()), ("signed", (w as i16).into())]))
@@ -997,6 +1008,7 @@ impl Session {
         }
         let phase_profile = ledger.as_deref().ok_or_else(|| "no strategy ledger".to_string()).and_then(PhaseProfile::from_ledger);
         let cursor = TableCursor::for_image(&cpu.bus);
+        let file_sha256 = crate::sha256::hex(&bytes);
         let image = Image {
             name,
             path,
@@ -1017,6 +1029,9 @@ impl Session {
             codes: Arc::default(),
             codes_errors: Vec::new(),
             program: std::sync::OnceLock::new(),
+            saved: std::collections::BTreeMap::new(),
+            saves: 0,
+            file_sha256,
         };
         let mut image = image;
         if let Some(l) = image.ledger.clone() {
