@@ -146,11 +146,12 @@ fn every_catalog_image_has_a_whole_and_consistent_program_database() {
     if !common::corpus().is_dir() {
         return;
     }
-    assert_eq!(images.len(), 115, "the catalog lists 115 EEC-IV images");
+    // 117 since the BOA images 1GAA and BABY were filed (2026-11-30).
+    assert_eq!(images.len(), 117, "the catalog lists 117 EEC-IV images");
     let results = par_map(&images, |rel| check(rel));
     let checked = results.iter().filter(|r| r.is_some()).count();
-    // Every image is checked: 114 8061 programs and P3M, which is 8065 code.
-    assert_eq!(checked, 115, "images checked");
+    // Every image is checked: 116 8061 programs and P3M, which is 8065 code.
+    assert_eq!(checked, 117, "images checked");
     let bad: Vec<String> = results.into_iter().flatten().flatten().collect();
     assert!(bad.is_empty(), "{} problems:\n{}", bad.len(), bad.join("\n"));
 }
@@ -167,7 +168,7 @@ fn every_eec_v_image_has_a_whole_and_consistent_program_database() {
     let results = par_map(&images, |rel| check(rel));
     let unloaded: Vec<&String> = images.iter().zip(&results).filter(|(_, r)| r.is_none()).map(|(i, _)| i).collect();
     eprintln!("{} EEC-V images, {} checked; not loaded: {unloaded:?}", images.len(), images.len() - unloaded.len());
-    assert_eq!((images.len(), unloaded.len()), (76, 0), "every EEC-V image loads: {unloaded:?}");
+    assert_eq!((images.len(), unloaded.len()), (77, 0), "every EEC-V image loads (77 since EXIT, the BOB image, was filed): {unloaded:?}");
     let bad: Vec<String> = results.into_iter().flatten().flatten().collect();
     assert!(bad.is_empty(), "{} problems:\n{}", bad.len(), bad.join("\n"));
 }

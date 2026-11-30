@@ -190,15 +190,16 @@ fn reverify_reads_an_8065_reference_in_its_bank() {
     reverify_catches("ATAFF", "function.thermistor");
 }
 
-/// A signed scalar's `reference` is its signed value, as the loader and the tests read it:
-/// `reverify` sign-extends it too (ANTI's word -4260 at 0xC4F0, GTAS4's byte -40 at 0xCE7A).
+/// A signed scalar's `reference` is written as its signed value in some ledgers (ANTI's word -4260
+/// at 0xC4F0, GTAS4's byte -40 at 0xCE7A) and as the raw one in others (GUFB's psibrn): `reverify`
+/// takes either.
 #[test]
 fn reverify_reads_a_signed_scalar_as_signed() {
     if !common::corpus().is_dir() {
         return;
     }
     let no_logs = |_: &mut Session, _: &str, _: &Path| -> Result<(String, Value), String> { unreachable!("logs off") };
-    for (dir, entry, want) in [("GHAJ0", "scalar.overboost_cut_error", -4260i64), ("GTAS4", "scalar.spark_min", -40)] {
+    for (dir, entry, want) in [("GHAJ0", "scalar.overboost_cut_error", -4260i64), ("GTAS4", "scalar.spark_min", -40), ("GUFB", "scalar.psibrn", 63898)] {
         let mut s = Session::new();
         s.execute(Command::DraftOpen { path: Some(ledger(dir).display().to_string()) }).unwrap();
         let Value::Map(st) = s.execute(Command::Draft { entry: Some(entry.into()) }).unwrap() else { panic!() };
