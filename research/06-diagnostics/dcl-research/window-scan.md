@@ -8,7 +8,7 @@ Files, tools and how to rerun them: [README.md](README.md). Strategy ids are ide
 
 ## Windows and the register map
 
-All FACT, from the Ford Hardware Reference (HWREF, `research/10-sources/EEC-IV_Custom_IC_Architecture.pdf`, a gitignored local file; see `10-sources/LARGE-FILES.md`):
+All FACT, from the Ford Hardware Reference (HWREF, `research/10-sources/EEC-IV_Custom_IC_Architecture.pdf`, in Git LFS; see `10-sources/LARGE-FILES.md`):
 
 - **Where the CART sits.** The 81C62 RAM/CART and 81C65 RAM/CART/DUCE are made in address mask options. The CART registers are at `nn00-nn1D`, `nn20-nn2B` and `nn3A-nn3D`, with nn = 09 for option A, 12 for option C and 0F for option D (§16-3.2.1, Tables 14-1 and 15-1). Option A puts RAM at 0100-08FF, option C at 0A00-11FF, and the 81C65 option D at 0400-0BFF.
 - **Register map, HWREF Table 16-2 (PDF page 354):**

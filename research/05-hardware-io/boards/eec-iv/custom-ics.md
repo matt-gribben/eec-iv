@@ -2,7 +2,7 @@
 
 **Status:** 2026-11-21. Labels: FACT, INFERENCE, UNKNOWN, CONFLICT.
 - **HWREF** is Ford's *EEC-IV Custom Integrated Circuits Architecture and Hardware Reference*
-  (local, gitignored: [`../../../10-sources/LARGE-FILES.md`](../../../10-sources/LARGE-FILES.md)).
+  (in Git LFS: [`../../../10-sources/LARGE-FILES.md`](../../../10-sources/LARGE-FILES.md)).
   Its text was extracted with `pdftotext -layout`.
 - Photo and forum sources are numbered in [sources.md](./sources.md).
 

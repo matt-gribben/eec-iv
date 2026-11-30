@@ -1,2 +1,8 @@
-# Byte-exact parts of large manuals (LARGE-FILES.md): never convert line endings or diff.
-research/10-sources/split/* binary
+# The two Ford manuals (over GitHub's 100 MB file limit) are stored in Git LFS, under every name
+# the corpus cites them by; copies of one file are one LFS object. See
+# research/10-sources/LARGE-FILES.md.
+research/10-sources/8065/EEC-IV-Custom-IC-Architecture-Hardware-Reference.pdf filter=lfs diff=lfs merge=lfs -text
+research/10-sources/EEC-IV-Custom-ICs-Architecture-Hardware-Reference.pdf filter=lfs diff=lfs merge=lfs -text
+research/10-sources/EEC-IV_Custom_IC_Architecture.pdf filter=lfs diff=lfs merge=lfs -text
+research/10-sources/8065/EEC-IV-Software-Manual.pdf filter=lfs diff=lfs merge=lfs -text
+research/10-sources/EEC-IV_Software_Manual.pdf filter=lfs diff=lfs merge=lfs -text

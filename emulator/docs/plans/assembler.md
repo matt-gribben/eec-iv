@@ -25,7 +25,7 @@ round-trip tests prove it.
 
 The syntax below follows the project's own disassembly (SAD mnemonics and operand order), so
 `eec-dis --asm` output reassembles. Ford's own syntax is documented in the *EEC-IV Software
-Manual* (SWMAN; in git as parts, rebuilt by `research/10-sources/join-large-files.sh`): chapter 3 gives every
+Manual* (SWMAN; in Git LFS, `research/10-sources/LARGE-FILES.md`): chapter 3 gives every
 instruction's "Assembler Format" with software examples (source beside machine code), and chapter
 10 (pp. 10-1 to 10-9) summarises the VAX cross-assembler EC4RMA, with its pseudo-ops (Table 10-2)
 and special characters (Table 10-4). The *8061/8065 Cross-Assembler User's Guide* itself (V1.5/V1.6,

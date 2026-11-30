@@ -164,9 +164,12 @@ pub struct HsoFire {
 /// - **Match**: each master-timer count (32 states, one carousel turn), every slot whose tag equals
 ///   its timer's low 16 bits (the master timer, or the alternate timer when bit 6 is set) executes
 ///   and is freed ([`Cam65::matches`]).
-/// - **Manual-load mode** (slot select 0x1F bit 6) is recorded; the slot reads and writes it
-///   offers are not used by any traced family (INFERENCE from the census) and are left for a
-///   later step.
+/// - **Manual-load mode** (slot select 0x1F bit 6) is recorded, but its slot writes and reads
+///   and the reservation bit (0x1B b7) are not modelled. PLACEHOLDER: 78 of the corpus's 80
+///   8065 images (every production image) reserve slots in manual-load mode at boot, e.g. P3M
+///   8:20d2-20f1, so their auto-load commands have fewer slots than the 30 modelled here
+///   (FACT: research/08-emulator-notes/audit-2026-11-30-traces.md §1.3; an earlier note here
+///   said no traced family used this mode, which was wrong).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Cam65 {
     pub slots: [Option<CamSlot>; CAM_SLOTS],

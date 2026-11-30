@@ -658,6 +658,9 @@ impl Cpu {
             self.bus.set_tap_pc(fb, va);
         }
         self.push65(self.pc, false);
+        // The entry's own push is costed by the entry (21 or 23 states, `step_8065`): it must not
+        // also charge the ISR's first instruction for an external stack.
+        self.r65.ext_stack = false;
         let x = self.bus.x65.as_deref_mut().expect("8065");
         x.irq.enter(p);
         x.stats.interrupts[p as usize] += 1;

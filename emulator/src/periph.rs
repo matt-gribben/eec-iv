@@ -750,40 +750,55 @@ impl Periph {
         self.timer.wrapping_sub(behind.div_ceil(TIMER_PRESCALE as u64) as u16)
     }
 
-    fn run_hsi_schedule(&mut self) {
-        while let Some(&(at, pin, level)) = self.hsi_schedule.front() {
-            if at > self.states {
-                break;
+    /// Applies every HSI edge due by now, generator and scheduled alike, earliest first, so the
+    /// captures enter the FIFO (or the 8065's queue) in time order and each one's pin snapshot
+    /// holds only the edges before it. Edges at the same state go generators first, lowest pin
+    /// first, then the schedule.
+    #[inline]
+    fn run_hsi_inputs(&mut self) {
+        loop {
+            // The earliest due generator edge.
+            let mut gen: Option<(u64, usize)> = None;
+            let mut active = self.hsi_square_active;
+            while active != 0 {
+                let i = active.trailing_zeros() as usize;
+                active &= active - 1;
+                let t = self.hsi_square_next[i];
+                if t <= self.states && gen.is_none_or(|(b, _)| t < b) {
+                    gen = Some((t, i));
+                }
             }
-            self.hsi_schedule.pop_front();
-            if let Some(log) = &mut self.hsi_edge_log {
-                log.push((at, pin, level));
+            let sched = self.hsi_schedule.front().copied().filter(|&(at, _, _)| at <= self.states);
+            match (gen, sched) {
+                (Some((t, i)), s) if s.is_none_or(|(at, _, _)| t <= at) => self.apply_hsi_generator_edge(i),
+                (_, Some(_)) => self.apply_hsi_scheduled_edge(),
+                _ => break,
             }
-            let p = if level { self.hsi_pins | 1 << pin } else { self.hsi_pins & !(1 << pin) };
-            let t = self.timer_at(at);
-            self.set_hsi_pins_at(p, t, at);
         }
     }
 
-    #[inline]
-    fn run_hsi_generators(&mut self) {
-        let mut active = self.hsi_square_active;
-        while active != 0 {
-            let i = active.trailing_zeros() as usize;
-            active &= active - 1;
-            let half = self.hsi_square_half[i];
-            while self.states >= self.hsi_square_next[i] {
-                // tick() has already advanced the timer past the edge; tag the capture with the
-                // timer value at the scheduled edge, not at the end of the instruction.
-                let at = self.hsi_square_next[i];
-                let p = self.hsi_pins ^ (1 << i);
-                let low = self.hsi_square_low[i];
-                // A pulse train stays low for its low time; a square wave's halves are equal.
-                self.hsi_square_next[i] = self.hsi_square_next[i].saturating_add(if p >> i & 1 == 0 && low != 0 { low } else { half });
-                let t_at = self.timer_at(at);
-                self.set_hsi_pins_at(p, t_at, at);
-            }
+    /// The front of the HSI schedule, applied at its own state.
+    fn apply_hsi_scheduled_edge(&mut self) {
+        let Some((at, pin, level)) = self.hsi_schedule.pop_front() else { return };
+        if let Some(log) = &mut self.hsi_edge_log {
+            log.push((at, pin, level));
         }
+        let p = if level { self.hsi_pins | 1 << pin } else { self.hsi_pins & !(1 << pin) };
+        let t = self.timer_at(at);
+        self.set_hsi_pins_at(p, t, at);
+    }
+
+    /// Generator `i`'s next edge, applied at its own state.
+    fn apply_hsi_generator_edge(&mut self, i: usize) {
+        // tick() has already advanced the timer past the edge; tag the capture with the timer
+        // value at the scheduled edge, not at the end of the instruction.
+        let at = self.hsi_square_next[i];
+        let p = self.hsi_pins ^ (1 << i);
+        let (half, low) = (self.hsi_square_half[i], self.hsi_square_low[i]);
+        // A pulse train stays low for its low time; a square wave's halves are equal.
+        self.hsi_square_next[i] = at.saturating_add(if p >> i & 1 == 0 && low != 0 { low } else { half });
+        let t_at = self.timer_at(at);
+        self.set_hsi_pins_at(p, t_at, at);
     }
 
     // ------------------------------------------------------------------------------- timing
@@ -791,13 +806,15 @@ impl Periph {
     /// Advance time by `states` machine states while the module is unpowered
     /// ([`crate::Cpu::idle`]). Only what lies outside the chip moves: the HSI generators and the
     /// scheduled edges still change the pin levels. The chip itself does nothing: no master
-    /// timer, HSO, A/D, watchdog or CART work. The pin edges still set the HSI0/HSI1 pending
-    /// bits and could reach the FIFO if the transition mask were set, so the power layer clears
-    /// the mask at the off edge and the pending bits at the on edge (`crate::power`).
+    /// timer, HSO, A/D, watchdog or CART work. On an 8061 the pin edges still set the HSI0/HSI1
+    /// pending bits and could reach the FIFO if the transition mask were set, so the power layer
+    /// clears the mask at the off edge and the pending bits at the on edge (`crate::power`). An
+    /// unpowered 8065 captures nothing: its queued edges are dropped here, so a key-off soak
+    /// neither grows the queue nor replays old edges into the FIFO at power-up.
     pub fn tick_unpowered(&mut self, states: u32) {
         self.states += states as u64;
-        self.run_hsi_generators();
-        self.run_hsi_schedule();
+        self.run_hsi_inputs();
+        self.hsi_capture_queue.clear();
     }
 
     /// What lies outside the 8065 for `states` machine states: the clock count and the HSI
@@ -805,7 +822,8 @@ impl Periph {
     /// ([`Periph::hsi_capture_queue`]). The 8061's own timer, FIFO, A/D and HSO file stay idle
     /// on an 8065 (D5's handover ends in V2f).
     pub fn tick_io(&mut self, states: u32) {
-        self.tick_unpowered(states);
+        self.states += states as u64;
+        self.run_hsi_inputs();
     }
 
     /// The A/D input of channel `ch` now: the one read point of every conversion on either chip
@@ -839,8 +857,7 @@ impl Periph {
             let at = self.states - self.prescale as u64;
             self.hso_match(t, at);
         }
-        self.run_hsi_generators();
-        self.run_hsi_schedule();
+        self.run_hsi_inputs();
         // A/D
         if self.ad_busy > 0 {
             if self.ad_busy <= states {
@@ -967,6 +984,22 @@ impl Default for Periph {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Deep-dive audit 2026-11-30 §1.8: HSI edges from the schedule and from a generator in one
+    /// span are applied in time order, each capture's pin snapshot holding only earlier edges.
+    #[test]
+    fn hsi_edges_in_one_span_apply_in_time_order() {
+        let mut p = Periph::new();
+        p.capture_8065 = true;
+        p.set_hsi_pins(0);
+        p.hsi_capture_queue.clear();
+        p.set_hsi_square_wave(0, 10); // HSI0 rises at 10, falls at 20
+        p.schedule_hsi_edge(3, 1, true); // HSI1 rises at 3
+        p.schedule_hsi_edge(15, 2, true); // HSI2 rises at 15
+        p.tick_io(20);
+        let q: Vec<(u8, u8, u64)> = p.hsi_capture_queue.clone();
+        assert_eq!(q, vec![(0b010, 0b010, 3), (0b011, 0b001, 10), (0b111, 0b100, 15), (0b110, 0b001, 20)]);
+    }
 
     /// V2-0: a machine runs at 5,000,000 states per second (a 15 MHz crystal, 3 clocks per
     /// state) unless it is given another rate, and a power-up reset keeps the rate it was given.

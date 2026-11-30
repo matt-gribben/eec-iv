@@ -448,7 +448,10 @@ impl Cpu {
         self.stats.instructions += 1;
 
         match ins.kind {
-            Kind::Skip => self.pc = ins.addr.wrapping_add(2),
+            // SKIP fetches the next byte and does not execute it. Behind a sign prefix (`FE 00`,
+            // an undefined pairing) the prefix "performs no operation" (FACT: HWREF 5-5.3,
+            // p.5-56, PDF 112), so the skip still covers the byte after the 00, as on the 8065.
+            Kind::Skip => self.pc = next.wrapping_add(1),
             Kind::Nop | Kind::IntNop => {}
             Kind::Illegal(op) => {
                 self.stats.illegal += 1;
@@ -580,7 +583,14 @@ impl Cpu {
                         let dividend = self.rd(b as u16, dsize);
                         let (q, r) = self.div(dividend, av, size, ins.signed);
                         self.wr(b as u16, size, q);
-                        self.wr((b as u16).wrapping_add(size.bytes()), size, r);
+                        // The remainder register follows the quotient's within the 8-bit register
+                        // address, as on the 8065 core. Only a misaligned destination (DIVB to
+                        // 0xFF, DIVW to 0xFE) reaches the wrap, which SWMAN 4-4 forbids and no
+                        // corpus image does (research/08-emulator-notes/
+                        // audit-2026-11-30-traces.md §2). INFERENCE: a register-direct operand
+                        // addresses on-chip registers only (SWMAN 4-3), so it cannot spill to
+                        // external RAM at 0x100.
+                        self.wr(b.wrapping_add(size.bytes() as u8) as u16, size, r);
                     }
                     AluOp::Cmp => {
                         let bv = self.rd(b as u16, size);
@@ -689,6 +699,13 @@ impl Cpu {
                 self.stats.interrupts[bit as usize] += 1;
                 self.states += 21;
                 self.bus.periph.tick(21);
+                // The watchdog can run out during the entry: the reset comes before the ISR's
+                // first instruction, as `step_8065` does it.
+                if self.bus.periph.watchdog_expired {
+                    self.stats.watchdog_resets += 1;
+                    self.reset();
+                    return Event::WatchdogReset;
+                }
                 if matches!(event, Event::None) {
                     event = Event::Interrupt { bit, vector };
                 }

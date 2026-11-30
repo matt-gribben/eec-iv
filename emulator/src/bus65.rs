@@ -1181,18 +1181,24 @@ impl Ext65 {
     /// `Cpu::tick_halted`), never for unpowered time, so an unpowered module's timer and watchdog
     /// stand still. Returns true when the watchdog times out.
     pub fn tick(&mut self, periph: &mut Periph, states: u32) -> bool {
-        self.fault_states = periph.states;
+        // `periph.states` is still the start of this span; it reaches the end in `tick_io`.
+        let start = periph.states;
+        self.fault_states = start;
         let before = self.expander_states / EXPANDER_REFRESH_STATES;
         self.expander_states += states as u64;
         if self.expander_states / EXPANDER_REFRESH_STATES != before {
             self.lsi_in = self.expander_inputs();
         }
-        let counts_before = self.timer_states / MASTER_TIMER_STATES;
+        let timer_start = self.timer_states;
+        let counts_before = timer_start / MASTER_TIMER_STATES;
         let expired = self.watchdog_tick(states as u64);
         let counts_after = self.timer_states / MASTER_TIMER_STATES;
         // Each master-timer count is one turn of the CAM's carousel: the alternate timer counts,
         // the holding buffer loads, then every slot matching its timer executes.
         for c in counts_before + 1..=counts_after {
+            // The machine state at which the master timer reached count `c`: a command it matches
+            // executes, and is logged, then (as the 8061's `hso_match` dates its own).
+            let at = start + (c * MASTER_TIMER_STATES - timer_start);
             let (alt, wrapped) = self.alt_timer.overflowing_add(1);
             self.alt_timer = alt;
             if wrapped {
@@ -1203,13 +1209,15 @@ impl Ext65 {
                 let mut fired = [HsoFire::default(); CAM_SLOTS];
                 let n = self.cam.match_into(c as u16, self.alt_timer, &mut fired);
                 for &f in &fired[..n] {
-                    self.hso_execute(f, periph);
+                    self.hso_execute(f, periph, at);
                 }
             }
         }
         // The pins and generators outside the chip (D5's handover is complete: the 8061 timer,
         // FIFO, A/D and HSO file stay idle on an 8065).
         periph.tick_io(states);
+        // The CPU's next reads of a faulted converter channel see the fault as of now.
+        self.fault_states = periph.states;
         // A CART in the companion window ([dcl] page 0x0F00) runs on the machine's time; its
         // interrupt reaches the controller as the external INT line's (source 17, the companion's
         // priority-17 interrupt: eec-v.md §3.7, INFERENCE for the CART on this path).
@@ -1275,9 +1283,8 @@ impl Ext65 {
     /// timed A/D, 0x11 resets the alternate timer, 0x12-0x15 start or stop event counters 1-4,
     /// 0x16-0x1F do nothing but their interrupt. T (bit 7) raises the code's priority, on every
     /// code (C4's default: yes on 0x10-0x15 too). Each one goes in the shared HSO log.
-    fn hso_execute(&mut self, f: HsoFire, periph: &mut Periph) {
+    fn hso_execute(&mut self, f: HsoFire, periph: &mut Periph, at: u64) {
         let (code, set) = (f.cmd & 0x1F, f.cmd & 0x20 != 0);
-        let at = periph.states;
         if periph.hso_log.len() < periph.hso_log_limit {
             periph.hso_log.push(HsoEvent { time: f.time, cmd: f.cmd, state: at });
         }
@@ -1356,11 +1363,6 @@ impl Ext65 {
 /// show 0xFF in the high byte. INFERENCE: the rule holds for these pairs; the other pairs return
 /// both bytes.
 const BYTE_ONLY_PAIRS: [u8; 5] = [0x08, 0x0A, 0x0C, 0x1A, 0x1E];
-
-/// Word SFRs whose low byte, written alone, is sign-extended into the high byte (FACT: HWREF
-/// 6-14 "A load byte to a word-length SFR results in a sign-extended word value"; INFERENCE: any
-/// byte write, not only LDB).
-const WORD_SFRS: [u8; 6] = [0x10, 0x12, 0x14, 0x16, 0x18, 0x1C];
 
 impl Bus {
     fn x65(&self) -> &Ext65 {
@@ -1465,8 +1467,13 @@ impl Bus {
             // Master I/O timer, high byte of its 24 bits; byte 0x06 its low byte.
             0x13 => (self.x65().master_timer() >> 16) as u8,
             0x06 => self.x65().master_timer() as u8,
-            // HSO used slot count: all 30 slots free (the reset value 0001_1110, FACT: HWREF
-            // 6-39; the 8065 CAM is V2e) and the watchdog-reset flag in bit 6.
+            // HSO slot status. b4-b0 count the slots #0-#29 that are empty and not reserved, b5
+            // is the selected slot's full flag (manual-load mode), b6 the watchdog-reset flag
+            // (cleared by any read), b7 the reservation bit (FACT: HWREF Table 6-14, p.6-39, PDF
+            // 171; audit-2026-11-30-traces.md §1). PLACEHOLDER: the CAM models neither
+            // reservation nor manual load, so b4-b0 read the reset value (30 free), b5 and b7
+            // read 0 and the b7 write is dropped; every production 8065 image reserves slots
+            // this way (same note, §1.3). Tracked as an open item in that note.
             0x1B => 0x1E | if self.x65().watchdog_reset_flag { 0x40 } else { 0 },
             0x15 | 0x17 | 0x19 | 0x1D => self.x65().lsi_in[lsi_index(a)],
             0x1E => self.x65().cam.last_used,
@@ -1495,8 +1502,15 @@ impl Bus {
             }
             0x02 | 0x04 => self.sfr65_peek8(a) as u16 | (self.sfr65_peek8(a + 1) as u16) << 8,
             0x0E => self.x65().hsi.hold.map_or(0, |e| e.time),
-            // The HSO output state and the LSI byte above it, as the two byte reads give them.
-            0x18 => self.sfr65_peek8(0x18) as u16 | (self.sfr65_peek8(0x19) as u16) << 8,
+            // The HSO output state, pins 0-15: the access width picks the register, so the high
+            // byte is HSO8-15, not the LSI byte a byte read of 0x19 gives (FACT: HWREF Table
+            // 6-5, PDF 147; CVAF1 0:4aa9-4ac9 tests word 0x18 bit 9 for HSO channel 9;
+            // audit-2026-11-30-traces.md §5).
+            0x18 => self.periph.hso_pins,
+            // The HSO time/count register: loaded only by a manual-load slot read, which the CAM
+            // does not model yet, so it reads as reset left it (FACT: HWREF 6-5.9.1.6, p.6-40,
+            // PDF 172; Table 6-23 clears it).
+            0x1C => 0,
             _ => self.mem[a as usize] as u16 | (self.mem[a as usize + 1] as u16) << 8,
         }
     }
@@ -1504,7 +1518,8 @@ impl Bus {
     /// Byte write of an 8065 SFR.
     pub fn sfr65_write8(&mut self, a: u8, v: u8) {
         match a {
-            // Read-only, or (0x1B) only bit 7 is writable and the CAM it reserves is V2.
+            // Read-only, or (0x1B) only bit 7 is writable: PLACEHOLDER, the reservation it sets
+            // is not modelled yet (see the 0x1B read).
             0x00 | 0x01 | 0x06 | 0x0B | 0x13 | 0x1B => {}
             0x05 => {
                 self.x65m().watchdog_reference(true);
@@ -1521,16 +1536,17 @@ impl Bus {
             0x1F => self.x65m().cam.select = v,
             0x07 => self.x65m().ad.timed_cmd = v,
             0x08 | 0x09 => self.x65m().irq.write(IrqReg::at(a).expect("listed"), v as u16),
-            // A byte write to a word SFR is sign-extended into the word (HWREF 6-14).
+            // A byte write to a word SFR is sign-extended into the word (FACT: HWREF 6-14 "A load
+            // byte to a word-length SFR results in a sign-extended word value"; INFERENCE: any
+            // byte write, not only LDB).
             0x10 | 0x12 | 0x14 | 0x16 => self.x65m().irq.write(IrqReg::at(a).expect("listed"), v as i8 as i16 as u16),
             // Only bit 4 (memory expansion enable) is writable (FACT: HWREF 6-5.13.1.1).
             0x0A => self.x65m().expand = v & 0x10 != 0,
             0x11 => self.x65m().bank_select = v,
             0x15 | 0x17 | 0x19 | 0x1D => self.x65m().write_lso(lsi_index(a), v),
-            a if WORD_SFRS.contains(&a) => {
-                self.mem[a as usize] = v;
-                self.mem[a as usize + 1] = if v & 0x80 != 0 { 0xFF } else { 0 };
-            }
+            // 0x18 (HSO output state) and 0x1C (time/count) are word read-only registers: writes
+            // are not stored (FACT: HWREF Table 6-5, PDF 147).
+            0x18 | 0x1C => {}
             _ => self.mem[a as usize] = v,
         }
     }
@@ -1539,7 +1555,9 @@ impl Bus {
     pub fn sfr65_write16(&mut self, a: u8, v: u16) {
         let a = a & !1;
         match a {
-            0x00 | 0x06 => {}
+            // 0x18 and 0x1C are word read-only (FACT: HWREF Table 6-5, PDF 147); the LSO bytes C
+            // and D sit on the byte rows 0x19/0x1D only (INFERENCE: a word write reaches neither).
+            0x00 | 0x06 | 0x18 | 0x1C => {}
             // A word write to 0x04 is the A/D command alone: the watchdog at 0x05 takes byte
             // references only (FACT: HWREF §6-5.17). INFERENCE: the high byte goes nowhere.
             0x04 => self.sfr65_write8(0x04, v as u8),
