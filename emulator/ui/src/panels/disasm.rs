@@ -203,7 +203,7 @@ impl EecApp {
                     // The references to this address (calls, jumps, reads), marked with an arrow
                     // and listed in the tooltip; with a bank, its definition first.
                     let refs = prog.map_or(&[][..], |p| p.xrefs_to(loc_of(p.banked.then_some(bank), addr), 1));
-                    let w = theme::mono_w(shown.len() + 2, theme::tok().t_ui);
+                    let w = theme::mono_w(shown.len() + 3, theme::tok().t_ui);
                     let mut tip = if shown.len() > 4 { crate::glossary::text("disasm.Bank").to_string() } else { String::new() };
                     if !refs.is_empty() {
                         let p = prog.expect("refs come from the program database");

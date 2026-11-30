@@ -299,6 +299,11 @@ impl ProgramWindow {
             move |b, _, window, _| {
                 let at = |x: f32, yy: f32| point(b.origin.x + px(x), b.origin.y + px(yy + row / 2.0 - 2.0));
                 let mut draw = |from: Point<Pixels>, to: Point<Pixels>| {
+                    // A level edge is a 1 px bar: a stroked path with no height draws nothing.
+                    if (from.y - to.y).abs() < px(0.5) {
+                        window.paint_quad(fill(Bounds { origin: point(from.x, from.y), size: size(to.x - from.x, px(1.)) }, line));
+                        return;
+                    }
                     let mut p = PathBuilder::stroke(px(1.));
                     p.move_to(from);
                     p.line_to(to);
@@ -529,7 +534,7 @@ impl Render for ProgramWindow {
                     .rounded(px(t.r))
                     .cursor_pointer()
                     .when(selected, |d| d.bg(c.selected).text_color(c.on_selected))
-                    .hover(|s| s.bg(c.hover))
+                    .when(!selected, |d| d.hover(|s| s.bg(c.hover)))
                     .font_family(theme::mono())
                     .child(div().w(px(entry_w)).flex_none().child(name))
                     .child(div().flex_1().min_w_0().whitespace_nowrap().overflow_hidden().text_ellipsis().child(r.what.clone()))
