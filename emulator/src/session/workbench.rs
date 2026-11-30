@@ -92,7 +92,16 @@ impl Session {
             census::Step::Wave { pin, hz } => Command::SetHsiWave { pin, hz },
             census::Step::Run { seconds } => Command::Run(RunLength::Seconds(seconds)),
             census::Step::Plant(p) => Command::Plant(p),
-            census::Step::Engine(e) => Command::Engine(e),
+            census::Step::Engine(mut e) => {
+                // In gear on an automatic is the lever in drive: the box chooses its own gear.
+                if let (Some(g), Some(gb)) = (e.gear, self.engine().and_then(|x| x.gearbox.as_ref())) {
+                    if let Some(i) = gb.def.drive_position().filter(|_| g > 0) {
+                        e.gear = None;
+                        e.lever = Some(gb.def.lever[i].name.clone());
+                    }
+                }
+                Command::Engine(e)
+            }
             census::Step::Routine(name) => Command::Routine { source: RoutineSource::Builtin(name.into()), max_seconds: Some(1200.0) },
         };
         self.execute(cmd).map(|_| ())
