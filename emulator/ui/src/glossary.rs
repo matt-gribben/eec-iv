@@ -743,7 +743,7 @@ pub const TERMS: &[(&str, &str)] = &[
     // emulator/docs/plans/ignition-switch.md §1.2 (Warm EGO latch, Check_Timers bands)
     ("phase.Warm-up", "Warm-up\nOpen loop until the warm-up timers and the EGO switch count are met."),
     // emulator/docs/plans/ignition-switch.md §1.2 (Closed-loop entry: the first test that fails opens the loop)
-    ("phase.Open loop", "Open loop\nFuel from the tables alone, for the reason the detail line gives."),
+    ("phase.Open loop", "Open loop\nFuel from the tables alone, with no oxygen-sensor trim."),
     // emulator/docs/plans/ignition-switch.md §1.2 (Closed-loop entry, Clflg)
     ("phase.Closed loop", "Closed loop\nFuel trimmed by the exhaust oxygen sensors."),
     // emulator/docs/plans/ignition-switch.md §1.2 (Self-test: VIP_flags No_start)

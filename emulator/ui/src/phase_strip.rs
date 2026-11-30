@@ -163,6 +163,19 @@ pub struct StripModel {
     pub pats: PatsLamp,
     /// The FMEM badge's note: each set bit and what the strategy means by it ([`fmem_note`]).
     pub fmem_note: Option<String>,
+    /// In open loop, why: the strategy's failing closed-loop test, its values and what it means
+    /// ([`open_why`]), for the phase's tooltip.
+    pub open_why: Option<String>,
+}
+
+/// Why the loop is open, as the phase's tooltip says it: the first closed-loop test that fails,
+/// its compared values and its definition, or that the strategy's reason is not read.
+pub fn open_why(reason: Option<OpenLoopReason>, operands: Option<(f64, f64)>) -> String {
+    let Some(reason) = reason else { return "Why: not read; the ledger's phase profile maps no closed-loop test for it.".into() };
+    let label = reason_label(reason);
+    let what = glossary::text(&format!("reason.{label}")).split_once('\n').map_or("", |(_, d)| d);
+    let values = operands.map_or(String::new(), |(a, b)| format!(", {} against {}", num(a), num(b)));
+    glossary::join(&format!("Why: {label}{values}."), what)
 }
 
 /// The FMEM badge's note for the byte `value`: each set bit, highest first, with the ledger's
@@ -287,7 +300,8 @@ pub fn model(r: &PhaseReadout, history: &[(f64, StartPhase)], now_s: f64, starte
     if starter_overrun {
         badges.push((3, None));
     }
-    StripModel { phase: r.phase, chips, region: r.region.filter(|_| powered), detail, badges, estimated: r.source != PhaseSource::Strategy, pats: PatsLamp::Disabled(crate::gates::tooltip(eec_emu::ledger::Capability::Pats)), fmem_note: None }
+    let open_why = (r.phase == StartPhase::OpenLoop).then(|| open_why(r.open_reason, r.open_operands));
+    StripModel { phase: r.phase, chips, region: r.region.filter(|_| powered), detail, badges, estimated: r.source != PhaseSource::Strategy, pats: PatsLamp::Disabled(crate::gates::tooltip(eec_emu::ledger::Capability::Pats)), fmem_note: None, open_why }
 }
 
 /// The PATS lamp for the machine now: lit while the module is powered and the strategy's
@@ -366,8 +380,16 @@ fn about(key: &str, estimated: bool) -> String {
     glossary::with(key, if estimated { glossary::text("phase.Estimated") } else { "" })
 }
 
+/// The tooltip of phase `p` in `m`: its definition, why the loop is open when `p` is the open
+/// loop now, then `Estimated`.
+fn phase_about(m: &StripModel, p: StartPhase) -> String {
+    let why = m.open_why.as_deref().filter(|_| p == m.phase).unwrap_or("");
+    glossary::join(&glossary::join(glossary::text(&key(p)), why), if m.estimated { glossary::text("phase.Estimated") } else { "" })
+}
+
 /// One chip, `w` px wide.
-fn chip(c: &Chip, w: f32, estimated: bool, id: (&'static str, usize), t: &Tokens) -> Stateful<Div> {
+fn chip(c: &Chip, w: f32, m: &StripModel, id: (&'static str, usize), t: &Tokens) -> Stateful<Div> {
+    let estimated = m.estimated;
     let p = t.c;
     let base = div()
         .id(id)
@@ -379,7 +401,7 @@ fn chip(c: &Chip, w: f32, estimated: bool, id: (&'static str, usize), t: &Tokens
         .border_1()
         .whitespace_nowrap()
         .overflow_hidden()
-        .tooltip(theme::tip(about(&key(c.phase), estimated)));
+        .tooltip(theme::tip(phase_about(m, c.phase)));
     let row = h_flex().gap(px(CHIP_GAP)).child(label(c.phase));
     match tone(c.role, estimated) {
         Tone::Estimated => base.border_color(p.muted).text_color(p.muted).child(row),
@@ -441,7 +463,7 @@ pub fn chips(m: &StripModel, prefix: &'static str) -> Div {
         .flex_none()
         .gap(px(CHIPS_GAP))
         .text_size(px(size))
-        .children(m.chips.iter().enumerate().map(|(i, c)| chip(c, chip_w(i, size), m.estimated, (prefix, i), t)))
+        .children(m.chips.iter().enumerate().map(|(i, c)| chip(c, chip_w(i, size), m, (prefix, i), t)))
         .children(region)
 }
 
@@ -510,7 +532,7 @@ pub fn status_segment(m: &StripModel) -> Stateful<Div> {
     } else {
         t.c.text
     };
-    let text = glossary::join(glossary::text("sb.Phase"), &about(&key(m.phase), m.estimated));
+    let text = glossary::join(glossary::text("sb.Phase"), &phase_about(m, m.phase));
     div()
         .id("status-phase")
         .w(px(status_w(t.t_note)))
@@ -610,6 +632,25 @@ mod tests {
         r.open_reason = Some(OpenLoopReason::LowLoad);
         let m = model(&r, &[], 1.0, false);
         assert!(m.detail.iter().all(|d| !d.key.starts_with("reason.")), "{:?}", m.detail);
+        assert_eq!(m.open_why, None);
+    }
+
+    /// The open-loop phase's tooltip says why: the failing test, its values and what it means,
+    /// on the chip and the status bar alike; no reason read says so.
+    #[test]
+    fn the_open_loop_tooltip_says_why() {
+        let mut r = reading(OpenLoop);
+        r.open_reason = Some(OpenLoopReason::HighLoad);
+        r.open_operands = Some((2.5, 2.0));
+        let m = model(&r, &[], 1.0, false);
+        let tip = super::phase_about(&m, OpenLoop);
+        assert_eq!(tip, "Open loop\nFuel from the tables alone, with no oxygen-sensor trim.\nWhy: High load, 2.50 against 2.\nTime at high load against the open-loop time.");
+        assert!(!super::phase_about(&m, ClosedLoop).contains("Why"), "only the phase now says why");
+        r.open_reason = Some(OpenLoopReason::Lugging);
+        r.open_operands = None;
+        assert!(model(&r, &[], 1.0, false).open_why.unwrap().starts_with("Why: Lugging.\nHigh load at low RPM."));
+        r.open_reason = None;
+        assert!(model(&r, &[], 1.0, false).open_why.unwrap().starts_with("Why: not read"));
     }
 
     /// Warm-up: the checklist of the band's timers, the EGO switches and Chkair.
