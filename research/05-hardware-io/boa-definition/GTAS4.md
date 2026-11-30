@@ -274,6 +274,14 @@ Prime, KeyOn, Crank, AfterStart, ClosedLoop after a hot key start.
   720 rpm (Dsdrpm 45: Nubase [0xCC58] = 91 in rpm / 8, halved), the idle valve at 35 %, no
   stored code. MAP reads 21 kPa at that idle: the plant's breathing on the file's placeholder
   idle valve and leak, not traced here.
+- **Hardware file** `emulator/definitions/hardware/scorpio-cosworth-boa-ema100-1991.toml`: what the
+  modules answer is written in, each INFERENCE for the car with the module's FACT as its source:
+  injection bank fire on two channels of three (was "sequential", from BOB), two HEGOs, no knock
+  sensor, an idle-air bypass valve on a 160 Hz duty, and EGR fitted (was "not fitted", from a page
+  saying EGR came with BOB: both BOA modules run PFE EGR, CONFLICT resolved for the modules).
+- **Build file** `emulator/definitions/builds/t4j1-on-boa.toml` (T4J1 as the BOA's stand-in "until
+  the 1GAA dump exists") is left as it is: the BOA now has its own strategies' ledgers, so the
+  stand-in is not needed; whether to drop it is the owner's call.
 
 ## 14. ANY1-vs-BOA.md against the image
 

@@ -17,7 +17,7 @@ label = "UNKNOWN"
 
 [injectors]
 count        = { v = 6, label = "INFERENCE" }
-mode         = { v = "sequential", label = "INFERENCE", src = "BOB is sequential (S-FS24V); BOA UNKNOWN" }
+mode         = { v = "bank fire, two channels of three", label = "INFERENCE", src = "research/05-hardware-io/boa-definition/GTAS4.md section 5: 1GAA and BABY drive two injector channels (HSO 6 and 7), each once per revolution, one per EGO bank (FACT, runs pw_1500 and ego_pairing); three injectors on each is INFERENCE (a V6, two channels). Was 'sequential', INFERENCE from BOB (S-FS24V), which the BOA modules' code does not do" }
 rated_flow   = { unit = "lb/h", label = "UNKNOWN" }
 sizing_check = { v = 20.4, unit = "lb/h", label = "INFERENCE", src = "calc: 143.4 kW * 0.31 kg/kWh / 6 = 7.41 kg/h = 16.3 lb/h at 100 % duty, 20.4 at 80 %" }
 
@@ -32,7 +32,7 @@ base_pressure       = { unit = "bar", label = "UNKNOWN", src = "Mondeo Mk1 for c
 label = "UNKNOWN"
 
 [ego]
-count  = { label = "UNKNOWN", src = "catalyst standard on BOA (S-FS24V)" }
+count  = { v = 2, label = "INFERENCE", src = "research/05-hardware-io/boa-definition/GTAS4.md section 5: 1GAA and BABY read two HEGOs (ad11 and ad4, [0xD702] = 2 in 1GAA), one per bank (FACT for the modules); that every car carries both is INFERENCE; catalyst standard on BOA (S-FS24V)" }
 heated = { v = true, label = "INFERENCE" }
 
 [ignition]
@@ -44,13 +44,13 @@ pip_per_rev = { v = 3, label = "FACT", src = "EDIS-6 generic" }
 coil_pairs  = { v = [[1, 5], [4, 3], [2, 6]], label = "INFERENCE", src = "edis.md s8 pairing rule on the INFERENCE firing order" }
 
 [knock]
-fitted = { label = "UNKNOWN" }
+fitted = { v = false, label = "INFERENCE", src = "research/05-hardware-io/boa-definition/GTAS4.md section 4: 1GAA and BABY calibrate the knock input off ([0xCEAA] = 0 in 1GAA: KI out of the HSI mask, no knock pulse on HSO 4) (FACT for the modules)" }
 
 [idle_air]
-kind = { label = "UNKNOWN" }
+kind = { v = "bypass valve on a 160 Hz duty", label = "INFERENCE", src = "research/05-hardware-io/boa-definition/GTAS4.md section 4: 1GAA and BABY drive it on HSO 8, 160 Hz, high time from the duty word Rb2 (FACT for the modules); the valve's make UNKNOWN" }
 
 [egr]
-fitted = { v = false, label = "INFERENCE", src = "S-FS24V: EGR came with BOB. CONFLICT: a Retro Rides BOA swap found an 'EPT sensor (EGR)' input" }
+fitted = { v = true, label = "INFERENCE", src = "research/05-hardware-io/boa-definition/GTAS4.md section 7: 1GAA and BABY have EGR on with pressure feedback (EGR type 1), test the PFE sensor (335, 326, 327, 336, 337) and the vacuum regulator (558), and run the KOER EGR step (FACT for the modules), as the Retro Rides BOA swap's 'EPT sensor (EGR)' input; that every BOA car carries it is INFERENCE. Was false from S-FS24V ('EGR came with BOB'), which the BOA modules contradict (CONFLICT, resolved for the modules)" }
 
 [sources]
 S-FS24V        = "https://fordscorpio.co.uk/24valve.htm"

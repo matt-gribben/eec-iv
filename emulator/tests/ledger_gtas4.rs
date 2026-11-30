@@ -15,7 +15,7 @@ use eec_emu::identity::{self, CodeSignature};
 use eec_emu::ledger::{AnalogIn, Capability, LedgerMatch, Pin, StrategyLedger};
 use eec_emu::machine_with_rom;
 use eec_emu::phase::StartPhase;
-use eec_emu::routine::{self, BenchHost, RoutineRun, RunStatus};
+use eec_emu::routine::{self, BenchHost, RoutineHost, RoutineRun, RunStatus};
 use eec_emu::session::{Command, PlantKind, RoutineSource, RunLength, Session, Value};
 use eec_emu::sto::{PulseClass, StoBlock};
 
@@ -234,7 +234,6 @@ fn gtas4_koeo_on_the_bench() {
     assert_eq!(koeo(Some(true)), (vec![577], vec![111]), "the switch closed from the start");
 }
 
-use eec_emu::routine::RoutineHost;
 
 /// The definition is confirmed by the module's own lookups on its engine: hot on the dyno at
 /// 2500 rpm and 20 % throttle (run axes), the four spark tables are each looked up with 10
