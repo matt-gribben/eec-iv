@@ -4,6 +4,8 @@
 **Access date for web sources:** 2026-08-03  
 **Labeling:** **FACT** | **INFERENCE** | **UNKNOWN** | **CONFLICT**
 
+> **Update 2026-11-30: the image is held.** The owner supplied it: [`../7af4e252/roms/BABY.bin`](../7af4e252/roms/BABY.bin), with the traced ledger [`../7af4e252/ledger.toml`](../7af4e252/ledger.toml) and the research note [`../../05-hardware-io/boa-definition/`](../../05-hardware-io/boa-definition/). Where this page (written before any dump) and the trace disagree, the trace and the ledger stand.
+
 ---
 
 ## 1. Identity

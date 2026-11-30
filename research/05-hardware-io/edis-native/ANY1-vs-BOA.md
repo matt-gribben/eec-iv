@@ -5,7 +5,9 @@ The question: how close is ANY1 (`v3-58665f2f`, the first native EDIS strategy w
 engine profile, [ANY1.md](./ANY1.md)) to the Scorpio Cosworth 2.9 24V engines, so that its E4
 profile can stand in for them until a dump exists?
 
-No BOA or BOB image is in the repo (FACT: `../../09-calibrations/1GAA/technical-notes.md` §5,
+> **Update 2026-11-30:** BOA (1GAA, BABY) and BOB (EXIT) images are now held and traced: [`../boa-definition/GTAS4.md`](../boa-definition/GTAS4.md) section 14 checks each claim below against 1GAA, and [`../abar0-definition/README.md`](../abar0-definition/README.md) covers EXIT. This page is kept as written.
+
+No BOA or BOB image was in the repo when this was written (FACT: `../../09-calibrations/1GAA/technical-notes.md` §5,
 `1GAB` and `BABY` the same; the BOB catch code EXIT is not held either). Everything on the BOA
 side is therefore documentary, and nothing on it can be checked against code. ANY1's side is
 FACT from its listing and runs unless marked.
