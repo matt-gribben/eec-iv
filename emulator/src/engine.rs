@@ -402,6 +402,9 @@ pub struct EngineConfig {
     /// engine's own Chen-Flynn friction only (not to the stand-in line, which holds pumping and
     /// the accessories); `None`: no temperature term.
     pub oil: Option<crate::defs::OilFriction>,
+    /// The engine's cold burn ([`crate::defs::ColdBurn`]): the torque map is read at its burn
+    /// multiplier. `None`: at the warm engine's.
+    pub cold_burn: Option<crate::defs::ColdBurn>,
     /// The engine's switched intake runners (`[induction] runner_*`); `None`: fixed runners.
     pub runner: Option<crate::defs::RunnerDef>,
     /// PLACEHOLDER (an engine with no Chen-Flynn data only): friction mean effective pressure
@@ -608,7 +611,8 @@ impl EngineConfig {
             torque_map: k.torque_model.as_ref().ok().cloned(),
             torque_stand_in: k.torque_model.as_ref().err().cloned(),
             friction: k.friction,
-            oil: k.oil,
+            oil: k.oil.clone(),
+            cold_burn: k.cold_burn,
             runner: k.runner.clone(),
             fmep_bar: (0.97, 0.15),
             inertia: k.inertia_kgm2.unwrap_or(INERTIA_STAND_IN_KGM2),
@@ -818,11 +822,9 @@ pub struct EngineState {
     /// (Crank to Run by `auto_start`), and by [`EngineSim::key_off`]; other changes keep it, so a
     /// direct Off to Run gets no starter help.
     pub mode_s: f64,
-    /// Seconds since the crank last began to turn (0 while it stands), and the lump temperature
-    /// it began to turn at, degC: what the oil's start factor fades over
-    /// ([`crate::defs::OilFriction::start_factor`]).
-    pub turning_s: f64,
-    pub turning_start_c: f64,
+    /// The oil's start excess: the rubbing friction's start factor less 1, falling while the
+    /// engine turns and returning while it stands ([`crate::defs::OilFriction::start_excess`]).
+    pub start_excess: f64,
     /// Thermostat opening, 0-1.
     pub thermostat: f64,
     /// Air/fuel ratio relative to stoichiometric in each bank's cylinders (on the V8,
@@ -1880,8 +1882,7 @@ impl EngineSim {
                 vbat: cfg.vbat_rest,
                 mode: EngineMode::Off,
                 mode_s: 0.0,
-                turning_s: 0.0,
-                turning_start_c: ambient,
+                start_excess: cfg.oil.as_ref().map_or(0.0, |o| o.start_ratio(ambient) - 1.0),
                 thermostat: 0.0,
                 lambda: PerBank::new(banks),
                 lambda_exh: PerBank::new(banks),
@@ -2057,6 +2058,8 @@ impl EngineSim {
     /// a hot restart).
     pub fn set_temperature(&mut self, c: f64) {
         self.state.ect_c = c;
+        // Soaked there: the bearing films are at the block's temperature too.
+        self.state.start_excess = self.cfg.oil.as_ref().map_or(0.0, |o| o.start_ratio(c) - 1.0);
         self.state.act_c = c;
         self.state.intake_c = c;
         // An automatic's fluid soaks to the same temperature (a cold start, or a hot restart).
@@ -2496,11 +2499,12 @@ impl EngineSim {
         let (rpm_now, map_now) = (self.state.rpm, self.state.map_ratio);
         let load_now = if rpm_now > 0.0 { self.state.cyl_air_kgh / 3.6 / (rpm_now / 120.0) / (crate::cycle::TorqueMap::RHO_STD * self.cfg.geometry.displacement_l) } else { 0.0 };
         let tmap = self.cfg.torque_map.clone();
-        let mbt = tmap.as_deref().map_or_else(|| mbt_deg(self.is_charged(), map_now), |m| m.mbt(rpm_now, load_now));
+        let burn = self.cfg.cold_burn.map_or(1.0, |c| c.k(self.state.ect_c, self.state.intake_c));
+        let mbt = tmap.as_deref().map_or_else(|| mbt_deg(self.is_charged(), map_now), |m| m.mbt(rpm_now, load_now, burn));
         let spark_eff = |a: f64| match tmap.as_deref() {
             Some(m) => {
-                let best = m.torque_per_gram(rpm_now, load_now, mbt);
-                if best > 0.0 { (m.torque_per_gram(rpm_now, load_now, a) / best).clamp(0.0, 1.0) } else { 0.0 }
+                let best = m.torque_per_gram(rpm_now, load_now, mbt, burn);
+                if best > 0.0 { (m.torque_per_gram(rpm_now, load_now, a, burn) / best).clamp(0.0, 1.0) } else { 0.0 }
             }
             None => spark_efficiency(a, mbt),
         };
@@ -2976,10 +2980,12 @@ impl EngineSim {
         let (rpm_now, map_now) = (s.rpm, s.map_ratio);
         let load_now = if s.rpm > 0.0 { s.cyl_air_kgh / 3.6 / (s.rpm / 120.0) / (crate::cycle::TorqueMap::RHO_STD * cfg.geometry.displacement_l) } else { 0.0 };
         let tmap = cfg.torque_map.as_deref();
-        let mbt = tmap.map_or_else(|| mbt_deg(charged, map_now), |m| m.mbt(rpm_now, load_now));
-        let tpg_best = tmap.map_or(cfg.torque_per_gram, |m| m.torque_per_gram(rpm_now, load_now, mbt));
+        // A cold engine and cold air burn slower: the map at the file's burn multiplier.
+        let burn = cfg.cold_burn.map_or(1.0, |c| c.k(s.ect_c, s.intake_c));
+        let mbt = tmap.map_or_else(|| mbt_deg(charged, map_now), |m| m.mbt(rpm_now, load_now, burn));
+        let tpg_best = tmap.map_or(cfg.torque_per_gram, |m| m.torque_per_gram(rpm_now, load_now, mbt, burn));
         let spark_eff = |a: f64| match tmap {
-            Some(m) if tpg_best > 0.0 => (m.torque_per_gram(rpm_now, load_now, a) / tpg_best).clamp(0.0, 1.0),
+            Some(m) if tpg_best > 0.0 => (m.torque_per_gram(rpm_now, load_now, a, burn) / tpg_best).clamp(0.0, 1.0),
             _ => spark_efficiency(a, mbt),
         };
         let n_cyl = self.cyl_spark.len().max(1);
@@ -3014,10 +3020,8 @@ impl EngineSim {
         // otherwise, plus the pumping loss across the throttle, (1 - MAP/baro) bar.
         // A cold engine rubs harder, its oil thicker ([`crate::defs::OilFriction`]), the more so
         // in the first minute after it begins to turn.
-        if s.rpm > 0.0 {
-            s.turning_s += dt;
-        } else {
-            (s.turning_s, s.turning_start_c) = (0.0, s.ect_c);
+        if let Some(o) = &cfg.oil {
+            s.start_excess = o.start_excess(s.start_excess, s.ect_c, s.rpm > 0.0, dt);
         }
         // The oil scales rubbing friction only (friction-sources.md section 5): the engine's own
         // coefficients. The stand-in line is a total motored friction that already holds pumping
@@ -3025,7 +3029,7 @@ impl EngineSim {
         let rub_bar = match &cfg.friction {
             Some(f) => {
                 let warm = f.fmep_pa(s.rpm * std::f64::consts::PI / 30.0, f.peak_pressure_pa(s.map_ratio * cfg.baro_kpa * 1e3, if firing { f_spark * f_lambda } else { 0.0 })) / 1e5;
-                warm * cfg.oil.map_or(1.0, |o| o.ratio(s.ect_c) * o.start_factor(s.turning_start_c, s.turning_s))
+                warm * cfg.oil.as_ref().map_or(1.0, |o| o.ratio(s.ect_c) * (1.0 + s.start_excess))
             }
             None => cfg.fmep_bar.0 + cfg.fmep_bar.1 * s.rpm / 1000.0,
         };

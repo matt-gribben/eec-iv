@@ -869,7 +869,8 @@ fn the_plant_reads_friction_and_the_thermal_lump_from_the_engine_file() {
 /// The oil (friction-sources.md): every engine file the plant runs gives its `[oil]`, a 10W-30 on
 /// Morgan's Walther constants with Darnton's exponent, so its friction at 20 degC is about 1.6
 /// times the warm figure and at -10 degC about 2.3 times (the note's section 3b), and a start from
-/// 20 degC adds 31 % fading over 50 s. One key alone is refused, naming the others.
+/// a 20 degC soak adds Burrows' 37 %, fading over 50 s of turning and returning over 50 s of
+/// standing (starter-sources.md section 3). One key alone is refused, naming the others.
 #[test]
 fn the_plant_reads_the_oil_and_scales_friction_with_it() {
     let plant = |src: &str, id: &str| PlantDef::from_doc(&Doc::parse(src, id).unwrap());
@@ -879,7 +880,15 @@ fn the_plant_reads_the_oil_and_scales_friction_with_it() {
         let at90 = |t: f64| oil.ratio(t) / oil.ratio(90.0);
         assert!((at90(20.0) - 1.59).abs() < 0.02 && (at90(-10.0) - 2.32).abs() < 0.03, "{id}: {} {}", at90(20.0), at90(-10.0));
         assert!((oil.ratio(oil.reference_c) - 1.0).abs() < 1e-12);
-        assert!((oil.start_factor(20.0, 0.0) - 1.31).abs() < 0.01 && (oil.start_factor(20.0, 50.0) - 1.114).abs() < 0.01, "{id}");
+        // Burrows' start ratio: 1.37 from a 20 degC soak, none from 45 degC up, held below -30.
+        assert!((oil.start_ratio(20.0) - 1.37).abs() < 1e-9 && oil.start_ratio(90.0) == 1.0 && oil.start_ratio(-40.0) == 2.10, "{id}");
+        assert!((oil.start_ratio(0.0) - (1.81 + (1.37 - 1.81) * 10.0 / 30.0)).abs() < 1e-9, "{id}");
+        // Turning, the excess fades over start_decay (50 s); standing, it returns toward the
+        // soak's over start_soak: a hot restart has none, a cold stall keeps most of it.
+        let e0 = oil.start_ratio(20.0) - 1.0;
+        assert!((oil.start_excess(e0, 20.0, true, 50.0) - e0 / std::f64::consts::E).abs() < 1e-9, "{id}");
+        assert_eq!(oil.start_excess(0.0, 90.0, false, 5.0), 0.0, "{id}");
+        assert!((oil.start_excess(0.0, 20.0, false, 50.0) - e0 * (1.0 - (-1.0f64).exp())).abs() < 1e-9, "{id}");
         // Outside the fits' range the oil is read at the nearer end.
         assert_eq!(oil.viscosity_cst(-60.0), oil.viscosity_cst(-40.0));
     }
@@ -890,4 +899,28 @@ fn the_plant_reads_the_oil_and_scales_friction_with_it() {
     let no_start = src.replace("start_decay ", "# start_decay ");
     let refused = plant(&no_start, "ford-302-ho-1989").unwrap_err();
     assert!(refused.problems.iter().any(|p| p.field == "oil.start_decay"), "{refused:?}");
+}
+
+/// The cold burn (cold-combustion-sources.md): every engine file the closed-cycle model reads
+/// gives its burn multiplier, 1 warm with 25 degC air and about 1.62 for a -20 degC soak (the
+/// note's table); its torque map then holds MBT further advanced and a lower best torque per gram
+/// as the burn slows, and a file without the keys keeps the warm map.
+#[test]
+fn the_plant_reads_the_cold_burn_and_its_map_follows_it() {
+    let plant = |id: &str| PlantDef::from_doc(&Doc::parse(&read(&format!("engines/{id}.toml")), id).unwrap()).unwrap();
+    for id in ["ford-302-ho-1989", "ford-duratec-2.5-24v-v6", "ford-cosworth-bob-2.9-24v-vis-switch", "ford-cologne-4.0-ohv-1993", "ford-essex-3.8-sc-1994", "ford-cosworth-yb-2.0-turbo"] {
+        let b = plant(id).cold_burn.unwrap_or_else(|| panic!("{id} has no cold burn"));
+        assert!((b.k(90.0, 25.0) - 1.0).abs() < 1e-9, "{id}");
+        assert!((b.k(-20.0, -20.0) - 1.62).abs() < 0.01, "{id}: {}", b.k(-20.0, -20.0));
+        assert!((b.k(20.0, 20.0) - 1.29).abs() < 0.01, "{id}: {}", b.k(20.0, 20.0));
+    }
+    let p = plant("ford-302-ho-1989");
+    let map = p.torque_model.as_ref().unwrap();
+    let (warm, cold) = (map.mbt(2000.0, 0.4, 1.0), map.mbt(2000.0, 0.4, 1.62));
+    let best = |k: f64| map.torque_per_gram(2000.0, 0.4, map.mbt(2000.0, 0.4, k), k);
+    eprintln!("302 at 2000 rpm, load 0.4: MBT {warm:.1} warm, {cold:.1} at k 1.62; best torque {:.3} of warm", best(1.62) / best(1.0));
+    assert!(cold - warm > 15.0 && cold < 75.0, "MBT {warm} warm, {cold} cold");
+    assert!((0.85..0.97).contains(&(best(1.62) / best(1.0))), "{}", best(1.62) / best(1.0));
+    // The 4.6 has no [model]: no closed-cycle map and no cold burn.
+    assert!(plant("ford-modular-4.6-sohc-2v").cold_burn.is_none());
 }

@@ -512,17 +512,24 @@ pub fn cycle(pre: &EnginePre, inp: &CycleIn) -> CycleOut {
 /// 0.15 and 0.85, at 900 K to 1000 K; the charge at 330 K, the walls at 450 K and an octane high
 /// enough not to knock (tests/cycle_calibrated.rs's conditions). INFERENCE: this repository's
 /// closed-cycle model, not measured.
+///
+/// With a burn axis ([`TorqueMap::BURN`]) each sweep is also run with the engine's burn angle
+/// scaled by k, a slower (cold) or faster burn: the plant reads MBT and torque at the k its
+/// [`ColdBurn`](crate::defs::ColdBurn) gives (emulator/docs/plans/evidence/cold-start/
+/// cold-combustion-sources.md, Recommended 4). Without it the map is the warm engine's (k = 1).
 #[derive(Clone, PartialEq)]
 pub struct TorqueMap {
-    /// Torque per gram, [rpm][load][spark].
+    /// The burn multipliers the map holds, ascending: [`TorqueMap::BURN`], or `[1.0]`.
+    burn: Vec<f64>,
+    /// Torque per gram, [burn][rpm][load][spark].
     tpg: Vec<f64>,
-    /// MBT at each [rpm][load], degrees.
+    /// MBT at each [burn][rpm][load], degrees.
     mbt: Vec<f64>,
 }
 
 impl std::fmt::Debug for TorqueMap {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "TorqueMap {{ {} rpm x {} load x {} spark points }}", TorqueMap::RPM.len(), TorqueMap::LOAD.len(), TorqueMap::SPARK_N)
+        write!(f, "TorqueMap {{ {} burn x {} rpm x {} load x {} spark points }}", self.burn.len(), TorqueMap::RPM.len(), TorqueMap::LOAD.len(), TorqueMap::SPARK_N)
     }
 }
 
@@ -531,30 +538,49 @@ impl TorqueMap {
     pub const LOAD: [f64; 7] = [0.1, 0.17, 0.25, 0.4, 0.6, 0.8, 1.0];
     /// Standard air, kg/m3: a load of 1 is a cylinder of it.
     pub const RHO_STD: f64 = 1.225;
-    /// Spark sweep: from `SPARK_0` degrees BTDC (after TDC when negative) in 1 degree steps.
+    /// Spark sweep: from `SPARK_0` degrees BTDC (after TDC when negative) in 1 degree steps, to
+    /// 75 BTDC: a slow cold burn's part-load MBT reaches about 60 (cold-combustion-sources.md,
+    /// Recommended 6).
     pub const SPARK_0: f64 = -20.0;
-    pub const SPARK_N: usize = 81;
+    pub const SPARK_N: usize = 96;
+    /// The burn multipliers a map with a burn axis holds: from a hot charge's faster burn to
+    /// about a -40 degC soak's (cold-combustion-sources.md, Recommended 4).
+    pub const BURN: [f64; 6] = [0.85, 1.0, 1.25, 1.5, 1.75, 2.0];
 
-    /// The map of `eng` with residual fractions `residual` = (idle, wide open), built once per
-    /// set of parameters and shared.
-    pub fn of(eng: &CycleEngine, residual: (f64, f64)) -> Arc<TorqueMap> {
+    /// The map of `eng` with residual fractions `residual` = (idle, wide open), with the burn
+    /// axis when `burn_axis`, built once per set of parameters and shared.
+    pub fn of(eng: &CycleEngine, residual: (f64, f64), burn_axis: bool) -> Arc<TorqueMap> {
         use std::collections::HashMap;
         use std::sync::{Mutex, OnceLock};
         static CACHE: OnceLock<Mutex<HashMap<String, Arc<TorqueMap>>>> = OnceLock::new();
-        let key = format!("{eng:?} {residual:?}");
+        let key = format!("{eng:?} {residual:?} {burn_axis}");
         let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
         if let Some(m) = cache.lock().ok().and_then(|c| c.get(&key).cloned()) {
             return m;
         }
-        let m = Arc::new(TorqueMap::new(eng, residual));
+        let burn: &[f64] = if burn_axis { &TorqueMap::BURN } else { &[1.0] };
+        let m = Arc::new(TorqueMap::new(eng, residual, burn));
         if let Ok(mut c) = cache.lock() {
             c.insert(key, m.clone());
         }
         m
     }
 
-    /// The map of `eng` with residual fractions `residual` = (idle, wide open).
-    pub fn new(eng: &CycleEngine, residual: (f64, f64)) -> TorqueMap {
+    /// The map of `eng` with residual fractions `residual` = (idle, wide open), at each burn
+    /// multiplier of `burn` (ascending).
+    pub fn new(eng: &CycleEngine, residual: (f64, f64), burn: &[f64]) -> TorqueMap {
+        let (nr, nm, ns) = (TorqueMap::RPM.len(), TorqueMap::LOAD.len(), TorqueMap::SPARK_N);
+        let (mut tpg, mut mbt) = (Vec::with_capacity(burn.len() * nr * nm * ns), Vec::with_capacity(burn.len() * nr * nm));
+        for &k in burn {
+            let (t, m) = TorqueMap::slice(&CycleEngine { burn_ref_deg: eng.burn_ref_deg * k, ..eng.clone() }, residual);
+            tpg.extend(t);
+            mbt.extend(m);
+        }
+        TorqueMap { burn: burn.to_vec(), tpg, mbt }
+    }
+
+    /// One burn multiplier's sweeps: (torque per gram [rpm][load][spark], MBT [rpm][load]).
+    fn slice(eng: &CycleEngine, residual: (f64, f64)) -> (Vec<f64>, Vec<f64>) {
         let pre = EnginePre::new(eng, 0.5);
         let (nr, nm, ns) = (TorqueMap::RPM.len(), TorqueMap::LOAD.len(), TorqueMap::SPARK_N);
         let mut tpg = vec![0.0; nr * nm * ns];
@@ -603,7 +629,7 @@ impl TorqueMap {
                 }
             }
         }
-        TorqueMap { tpg, mbt }
+        (tpg, mbt)
     }
 
     /// Bilinear weights of `rpm` and `load` on the grid: (i0, i1, wi, j0, j1, wj).
@@ -624,29 +650,49 @@ impl TorqueMap {
         (i0, i1, wi, j0, j1, wj)
     }
 
-    fn blend(&self, rpm: f64, map: f64, f: impl Fn(usize, usize) -> f64) -> f64 {
+    /// Linear weights of the burn multiplier `k` on the map's burn axis, held at its ends:
+    /// (b0, b1, wb).
+    fn burn_at(&self, k: f64) -> (usize, usize, f64) {
+        let a = &self.burn;
+        if k <= a[0] {
+            return (0, 0, 0.0);
+        }
+        for n in 1..a.len() {
+            if k <= a[n] {
+                return (n - 1, n, (k - a[n - 1]) / (a[n] - a[n - 1]));
+            }
+        }
+        (a.len() - 1, a.len() - 1, 0.0)
+    }
+
+    fn blend(&self, rpm: f64, map: f64, k: f64, f: impl Fn(usize, usize, usize) -> f64) -> f64 {
         let (i0, i1, wi, j0, j1, wj) = TorqueMap::at(rpm, map);
-        let a = f(i0, j0) * (1.0 - wj) + f(i0, j1) * wj;
-        let b = f(i1, j0) * (1.0 - wj) + f(i1, j1) * wj;
-        a * (1.0 - wi) + b * wi
+        let (b0, b1, wb) = self.burn_at(k);
+        let one = |b: usize| {
+            let a = f(b, i0, j0) * (1.0 - wj) + f(b, i0, j1) * wj;
+            let c = f(b, i1, j0) * (1.0 - wj) + f(b, i1, j1) * wj;
+            a * (1.0 - wi) + c * wi
+        };
+        one(b0) * (1.0 - wb) + one(b1) * wb
     }
 
-    /// Best-torque spark at `rpm` and `load` (a share of a cylinder of standard air), degrees
-    /// BTDC.
-    pub fn mbt(&self, rpm: f64, map: f64) -> f64 {
-        let nm = TorqueMap::LOAD.len();
-        self.blend(rpm, map, |i, j| self.mbt[i * nm + j])
+    /// Best-torque spark at `rpm`, `load` (a share of a cylinder of standard air) and burn
+    /// multiplier `k` (1: the warm engine), degrees BTDC.
+    pub fn mbt(&self, rpm: f64, map: f64, k: f64) -> f64 {
+        let (nr, nm) = (TorqueMap::RPM.len(), TorqueMap::LOAD.len());
+        self.blend(rpm, map, k, |b, i, j| self.mbt[(b * nr + i) * nm + j])
     }
 
-    /// Gross torque per gram of air at `rpm`, `load` and a firing at `adv` degrees BTDC, N·m/g:
-    /// the sweep's own value, linear between its degrees and held at its ends.
-    pub fn torque_per_gram(&self, rpm: f64, map: f64, adv: f64) -> f64 {
-        let (nm, ns) = (TorqueMap::LOAD.len(), TorqueMap::SPARK_N);
+    /// Gross torque per gram of air at `rpm`, `load`, a firing at `adv` degrees BTDC and burn
+    /// multiplier `k`, N·m/g: the sweep's own value, linear between its degrees and held at its
+    /// ends.
+    pub fn torque_per_gram(&self, rpm: f64, map: f64, adv: f64, k: f64) -> f64 {
+        let (nr, nm, ns) = (TorqueMap::RPM.len(), TorqueMap::LOAD.len(), TorqueMap::SPARK_N);
         let x = ((adv - TorqueMap::SPARK_0).max(0.0)).min((ns - 1) as f64);
         let (s0, w) = (x.floor() as usize, x - x.floor());
         let s1 = (s0 + 1).min(ns - 1);
-        self.blend(rpm, map, |i, j| {
-            let base = (i * nm + j) * ns;
+        self.blend(rpm, map, k, |b, i, j| {
+            let base = ((b * nr + i) * nm + j) * ns;
             self.tpg[base + s0] * (1.0 - w) + self.tpg[base + s1] * w
         })
     }

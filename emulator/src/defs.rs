@@ -107,6 +107,7 @@ pub fn unit_si(unit: &str) -> Option<(&'static str, f64, f64)> {
         "ms" => ("s", 1e-3, 0.0),
         "us" => ("s", 1e-6, 0.0),
         "K" => ("K", 1.0, 0.0),
+        "1/K" => ("1/K", 1.0, 0.0),
         "degC" => ("K", 1.0, 273.15),
         "V" => ("V", 1.0, 0.0),
         "ohm" => ("ohm", 1.0, 0.0),
@@ -1307,6 +1308,10 @@ pub struct PlantDef {
     /// `[oil]`: how the rubbing friction rises with a cold engine ([`OilFriction`]). `None`
     /// where the file gives no `[oil]` key: the friction then has no temperature term.
     pub oil: Option<OilFriction>,
+    /// `model.cold_burn_*` and `model.charge_burn_*`: how the burn slows in a cold engine and
+    /// with cold air ([`ColdBurn`]). `None` where the file gives none: the torque map is the warm
+    /// engine's at every temperature.
+    pub cold_burn: Option<ColdBurn>,
     /// `[thermal]`: what the engine's coolant sensor has to warm ([`ThermalDef`]). `None` where
     /// the file gives no `[thermal]` key: the plant then warms its stand-in heat capacity
     /// ([`crate::engine::HEAT_CAPACITY_STAND_IN_J_PER_K`]), a PLACEHOLDER.
@@ -1366,11 +1371,12 @@ impl PlantFriction {
 /// emulator/docs/plans/evidence/cold-start/friction-sources.md): the warm friction times
 /// `(nu(T) / nu(T_ref))^n` (Darnton 1997 Eq. 6.9, Morgan 2003 Eq. 3.20), with the oil's kinematic
 /// viscosity from its two Walther constants, and, where the file gives it, a start factor that
-/// fades as the oil films build up after the engine begins to turn ([`StartFriction`]). The
+/// fades as the oil films at the rubbing surfaces warm after the engine begins to turn
+/// ([`StartFriction`]). The
 /// pumping loss is not scaled. The plant has one thermal lump, so `T` is the lump's temperature:
 /// right just after a soak, and 13-16 % low on the friction in the middle of a warm-up, when the
 /// oil runs 15-20 K behind the coolant (the note's section 4, INFERENCE).
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct OilFriction {
     /// `oil.walther_w1`, `oil.walther_w2`: nu = exp(exp(w1 + w2 ln T)) - 0.6, T in K, nu in
     /// mm2/s.
@@ -1379,19 +1385,50 @@ pub struct OilFriction {
     pub exponent: f64,
     /// `oil.reference_temp`: the temperature the file's friction coefficients hold at, degC.
     pub reference_c: f64,
-    /// `oil.start_*`, where the file gives them.
+    /// `[oil.start_ratio]`, `oil.start_decay` and `oil.start_soak`, where the file gives them.
     pub start: Option<StartFriction>,
 }
 
-/// The extra friction of the first minute after a start, before the oil films are built
-/// (Morgan 2003 Eq. 3.21-3.22, after Burrows 1998): `1 + gain x exp(-T_start / temp_scale) x
-/// exp(-t / decay)`, with `T_start` the temperature the engine began to turn at, degC, and `t`
-/// the time since, s.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// The extra friction of a start (Burrows 1998 ch. 8; emulator/docs/plans/evidence/cold-start/
+/// starter-sources.md section 3): the oil films at the bearings are as cold as the soak when the
+/// engine begins to turn, so friction starts at `ratio(T)` times the steady figure and falls to it
+/// as the films warm, over `decay`; standing, the films cool back toward the block and the excess
+/// returns toward `ratio(T) - 1` over `soak`. The plant carries the excess as state.
+#[derive(Clone, Debug, PartialEq)]
 pub struct StartFriction {
-    pub gain: f64,
-    pub temp_scale_c: f64,
+    /// `[oil.start_ratio]`: the initial friction over the steady figure against the soak
+    /// temperature, (degC, ratio), ascending; linear between points and held past the ends.
+    pub ratio: Vec<(f64, f64)>,
     pub decay_s: f64,
+    pub soak_s: f64,
+}
+
+/// How the burn slows in a cold engine (emulator/docs/plans/evidence/cold-start/
+/// cold-combustion-sources.md, Recommended 1-3): the torque map's burn multiplier
+/// `k = exp(b (T_ref - T_coolant)) x (T_charge / T_charge_ref)^-e`, temperatures in K for the
+/// charge, the coolant term 1 at and above its reference. The coolant term holds the charge's
+/// heating by the walls; the charge term is the intake air's own temperature.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ColdBurn {
+    /// `model.cold_burn_coefficient`, b, per K.
+    pub coolant_per_k: f64,
+    /// `model.cold_burn_ref_temp`, degC.
+    pub coolant_ref_c: f64,
+    /// `model.charge_burn_exponent`, e.
+    pub charge_exponent: f64,
+    /// `model.charge_burn_ref_temp`, degC.
+    pub charge_ref_c: f64,
+}
+
+impl ColdBurn {
+    pub const KEYS: [&'static str; 4] = ["model.cold_burn_coefficient", "model.cold_burn_ref_temp", "model.charge_burn_exponent", "model.charge_burn_ref_temp"];
+
+    /// The burn multiplier at coolant `coolant_c` and intake air `charge_c`, degC.
+    pub fn k(&self, coolant_c: f64, charge_c: f64) -> f64 {
+        let cool = (self.coolant_per_k * (self.coolant_ref_c - coolant_c).max(0.0)).exp();
+        let charge = ((charge_c + 273.15).max(1.0) / (self.charge_ref_c + 273.15)).powf(-self.charge_exponent);
+        cool * charge
+    }
 }
 
 impl OilFriction {
@@ -1411,10 +1448,31 @@ impl OilFriction {
         (self.viscosity_cst(t_c) / self.viscosity_cst(self.reference_c)).powf(self.exponent)
     }
 
-    /// The start factor `age_s` after the engine began to turn at `start_c` (1 with no
-    /// `[oil] start_*`).
-    pub fn start_factor(&self, start_c: f64, age_s: f64) -> f64 {
-        self.start.map_or(1.0, |s| 1.0 + s.gain * (-start_c / s.temp_scale_c).exp() * (-age_s.max(0.0) / s.decay_s).exp())
+    /// The initial start factor after a soak at `t_c`, degC (1 with no `[oil] start_*`).
+    pub fn start_ratio(&self, t_c: f64) -> f64 {
+        let Some(s) = &self.start else { return 1.0 };
+        let r = &s.ratio;
+        match r.iter().position(|&(x, _)| x >= t_c) {
+            None => r.last().map_or(1.0, |p| p.1),
+            Some(0) => r[0].1,
+            Some(k) => {
+                let ((x0, y0), (x1, y1)) = (r[k - 1], r[k]);
+                y0 + (y1 - y0) * (t_c - x0) / (x1 - x0)
+            }
+        }
+    }
+
+    /// The start excess `e` (the factor less 1) after `dt` seconds at the lump temperature
+    /// `t_c`: decaying over `start_decay` while the engine turns, returning toward the soak's
+    /// `start_ratio(t_c) - 1` over `start_soak` while it stands (0 with no `[oil] start_*`).
+    pub fn start_excess(&self, e: f64, t_c: f64, turning: bool, dt: f64) -> f64 {
+        let Some(s) = &self.start else { return 0.0 };
+        if turning {
+            e * (-dt / s.decay_s).exp()
+        } else {
+            let target = self.start_ratio(t_c) - 1.0;
+            target + (e - target) * (-dt / s.soak_s).exp()
+        }
     }
 }
 
@@ -2024,25 +2082,38 @@ impl PlantDef {
                 None
             }
         };
-        // The oil: its four keys all or none, and the start factor's three all or none.
+        // The oil: its four keys all or none, and the start factor's curve and two times all or
+        // none.
         let oil = {
             let keys = ["oil.walther_w1", "oil.walther_w2", "oil.viscosity_exponent", "oil.reference_temp"];
-            let start_keys = ["oil.start_gain", "oil.start_temp_scale", "oil.start_decay"];
+            let start_keys = ["oil.start_decay", "oil.start_soak"];
+            const START_RATIO: &str = "oil.start_ratio";
             let any = |ks: &[&str]| ks.iter().any(|p| doc.field(p).is_some());
-            if any(&keys) || any(&start_keys) {
+            let has_ratio = doc.curve_def(START_RATIO).is_some();
+            if any(&keys) || any(&start_keys) || has_ratio {
                 let walther = (n.num(keys[0], "1"), n.num(keys[1], "1"));
                 let exponent = n.positive(keys[2], "1");
                 let reference_c = n.verbatim(keys[3], Some("degC"));
-                let start = if any(&start_keys) {
-                    let gain = n.num(start_keys[0], "1");
-                    if gain < 0.0 {
-                        n.pr.add(start_keys[0], "must not be negative");
-                    }
-                    let temp_scale_c = n.verbatim(start_keys[1], Some("degC"));
-                    if temp_scale_c <= 0.0 {
-                        n.pr.add(start_keys[1], "must be positive");
-                    }
-                    Some(StartFriction { gain, temp_scale_c, decay_s: n.positive(start_keys[2], "s") })
+                let start = if any(&start_keys) || has_ratio {
+                    let ratio = match doc.curve_def(START_RATIO) {
+                        Some(c) if c.x_unit.as_deref() == Some("degC") && c.y_unit.as_deref() == Some("1") => {
+                            let pts: Vec<(f64, f64)> = c.x.iter().copied().zip(c.y.iter().copied()).collect();
+                            let ascending = pts.windows(2).all(|w| w[1].0 > w[0].0);
+                            if pts.len() < 2 || pts.len() != c.y.len() || c.x.len() != c.y.len() || !ascending || pts.iter().any(|p| !(p.1 >= 1.0)) {
+                                n.pr.add(START_RATIO, "needs 2 or more points, degC ascending, each ratio at least 1");
+                            }
+                            pts
+                        }
+                        Some(_) => {
+                            n.pr.add(START_RATIO, "x_unit is degC and y_unit is 1");
+                            Vec::new()
+                        }
+                        None => {
+                            n.pr.add(START_RATIO, "the start factor needs its curve [oil.start_ratio]");
+                            Vec::new()
+                        }
+                    };
+                    Some(StartFriction { ratio, decay_s: n.positive(start_keys[0], "s"), soak_s: n.positive(start_keys[1], "s") })
                 } else {
                     None
                 };
@@ -2088,8 +2159,23 @@ impl PlantDef {
         // `model.residual_idle` and `residual_wot`, else tests/cycle_calibrated.rs's 15 % and 5 %
         // (INFERENCE, the prototype's values).
         let residual = |p: &str, or: f64| doc.field(p).and_then(|f| f.si()).unwrap_or(or);
+        // The cold burn: its four keys all or none.
+        let cold_burn = if ColdBurn::KEYS.iter().any(|p| doc.field(p).is_some()) {
+            let b = ColdBurn {
+                coolant_per_k: n.verbatim(ColdBurn::KEYS[0], Some("1/K")),
+                coolant_ref_c: n.verbatim(ColdBurn::KEYS[1], Some("degC")),
+                charge_exponent: n.num(ColdBurn::KEYS[2], "1"),
+                charge_ref_c: n.verbatim(ColdBurn::KEYS[3], Some("degC")),
+            };
+            if b.coolant_per_k < 0.0 || b.charge_exponent < 0.0 {
+                n.pr.add(ColdBurn::KEYS[0], "the cold burn's coefficient and exponent must not be negative");
+            }
+            Some(b)
+        } else {
+            None
+        };
         let torque_model = match EngineDef::from_doc(doc) {
-            Ok(d) => Ok(crate::cycle::TorqueMap::of(&crate::cycle::CycleEngine::from_def(&d), (residual("model.residual_idle", 0.15), residual("model.residual_wot", 0.05)))),
+            Ok(d) => Ok(crate::cycle::TorqueMap::of(&crate::cycle::CycleEngine::from_def(&d), (residual("model.residual_idle", 0.15), residual("model.residual_wot", 0.05)), cold_burn.is_some())),
             Err(r) => Err(format!("the closed-cycle model cannot read this file ({}): the plant takes its stand-in MBT line and torque per gram", r.problems.iter().map(|p| p.field.as_str()).collect::<Vec<_>>().join(", "))),
         };
         n.done(PlantDef {
@@ -2100,6 +2186,7 @@ impl PlantDef {
             inertia_kgm2,
             friction,
             oil,
+            cold_burn,
             thermal,
             runner,
             rated_rpm,
