@@ -160,10 +160,12 @@ fn a_refused_key_keeps_exit_immobilised() {
 }
 
 /// Warm idle in Park, read as a datalogger would once EXIT reports closed loop (its J1979 fuel
-/// system status, Rcd bit 1, README section 11): the dashboard's readings agree with the plant
-/// (rpm, coolant and intake air, supply, airflow, the spark the stage fired), the mixture holds
-/// near lambda 1 on both banks, the barometric byte is its 29.875 inHg reference and the desired
-/// idle is 736 rpm.
+/// system status, Rcd bit 1, README section 11) and its own lambda command has come back to
+/// stoichiometric (after the closed-loop flag it still commands a decaying enrichment, down to
+/// about 0.8, for some 10 s): the dashboard's readings agree with the plant (rpm, coolant and
+/// intake air, supply, airflow, the spark the stage fired), the mixture on both banks follows the
+/// command near lambda 1, the barometric byte is its 29.875 inHg reference and the desired idle is
+/// 736 rpm.
 #[test]
 fn exit_idles_warm_in_closed_loop_and_its_readings_follow_the_plant() {
     let Some(mut s) = exit() else { return };
@@ -179,7 +181,17 @@ fn exit_idles_warm_in_closed_loop_and_its_readings_follow_the_plant() {
         }
         assert!(waited < 120, "no closed loop in 120 s: Rcd {:02X}", byte(&s, 0xCD));
     }
-    run(&mut s, 10.0);
+    // The module's own command settles: three readings a second apart within 3 % of 1.
+    let mut settled = 0;
+    while settled < 3 {
+        run(&mut s, 1.0);
+        waited += 1;
+        let r = s.execute(Command::Readings).unwrap();
+        let cmd = r.get("lambse1").and_then(Value::as_f64).unwrap_or(0.0);
+        settled = if (0.97..1.03).contains(&cmd) { settled + 1 } else { 0 };
+        assert!(waited < 180, "the lambda command did not settle near 1: {cmd}");
+    }
+    run(&mut s, 5.0);
     let r = s.execute(Command::Readings).unwrap();
     let st = Status::of(&mut s);
     let num = |k: &str| r.get(k).and_then(Value::as_f64).unwrap_or_else(|| panic!("readings.{k}: {r:?}"));
@@ -222,9 +234,10 @@ fn wire_faults_on_the_thermistors_record_their_codes() {
 
 /// A warm start on the BOB engine file: EXIT cranks, sends the SAW its EDIS stage accepts, fuels
 /// sequentially, runs on its own and keeps running. Its desired idle is 720-736 rpm (0x0280 =
-/// 0x2D-0x2E, the BOB's 730 in neutral); on the plant's BOB file it holds about 1140 rpm, because
-/// the air it gives the idle valve and the file's placeholder idle valve, closed-plate leak and
-/// friction do not agree (README section 13: an open item for the engine file, not the module).
+/// 0x2D-0x2E, the BOB's 730 in neutral); on the plant's BOB file it holds about 1230 rpm. The
+/// file's idle valve, closed-plate leak and injector flow are EXIT's own figures since
+/// 2026-12-01; its friction is still a placeholder (README section 13: an open item for the
+/// engine file, not the module).
 #[test]
 fn exit_starts_and_runs_on_the_bob_engine() {
     let Some(mut s) = exit() else { return };

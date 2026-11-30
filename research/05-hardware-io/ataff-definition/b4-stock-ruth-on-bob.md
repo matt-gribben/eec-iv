@@ -248,6 +248,8 @@ Either would settle it.
 
 ## 6. Revisited 2026-11-29: torque against Ford's own curve
 
+> **Update 2026-12-01:** the BOB files' injector flow is now the BOB's own module's figure, EXIT's slope of 2.629 g/s (it was a 2.393 g/s placeholder; `research/05-hardware-io/abar0-definition/README.md` section 13). RUTH meters for its Duratec injectors, so on the BOB it now runs lambda 0.77-0.80 at full throttle (0.85-0.88 below) and makes 95.7 % of Ford's curve at 1000 rpm and 97.8-98.7 % from 4000 rpm with the switch (`tests/plant_files.rs`). The fitted efficiency curve is unchanged: it is the engine at the burn's best mixture.
+
 Section 2.2's torque figures were taken while the plant ran the BOB on its stand-in spark line
 and one torque per gram: the closed-cycle reader refused the BOB file for its UNKNOWN
 `friction.inertia`, a key the closed cycle does not use (FACT, `PlantDef::torque_model` gave
