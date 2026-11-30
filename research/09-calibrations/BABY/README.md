@@ -2,7 +2,7 @@
 
 **Catch code:** BABY  
 **Family:** Ford EEC-IV Cosworth BOA 24V (EMA-100)  
-**Dump status:** **Not obtained** (no public direct URL found 2026-08-03)
+**Dump status:** **Obtained 2026-11-30** (owner-supplied): [`../7af4e252/roms/BABY.bin`](../7af4e252/roms/BABY.bin), ledger [`../7af4e252/ledger.toml`](../7af4e252/ledger.toml); see [`../roms/MANIFEST.md`](../roms/MANIFEST.md)
 
 ## Purpose
 

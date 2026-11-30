@@ -19,23 +19,23 @@ This page gives one entry per strategy in the public ROM set: what car it is for
 
 ## Summary counts
 
-- **Rows:** 78. 55 EEC-IV strategies (scheme-3 keys, scheme 4 for P3M, covering 115 images) and 23 EEC-V groups (covering 76 images, with 32 keys).
+- **Rows:** 81. 57 EEC-IV strategies (scheme-3 keys, scheme 4 for P3M, covering 117 images) and 24 EEC-V groups (covering 77 images, with 33 keys).
 - **Vehicle known, by the label of the vehicle column:**
 
   | Label | EEC-IV | EEC-V | All |
   |---|---|---|---|
-  | FACT | 37 | 11 | 48 |
+  | FACT | 37 | 14 | 51 |
   | INFERENCE | 9 | 3 | 12 |
   | CONFLICT | 1 | 1 | 2 |
   | UNKNOWN | 8 | 8 | 16 |
-  | Total | 55 | 23 | 78 |
+  | Total | 57 | 24 | 81 |
 
 - FACT means at least one source names the vehicle for this strategy. INFERENCE means the vehicle is reasoned (a patched copy or a file name) or rests on one forum list (0DBF). CONFLICT means sources disagree about the vehicle. UNKNOWN means no source names one.
 
 ## How it was built
 
 - **Rows.**
-  - EEC-IV: one row per identity key (scheme 3; scheme 4 for P3M, which is 8065 code) in [identity-golden.tsv](../../emulator/tests/data/identity-golden.tsv) (115 images, 55 keys). The key and image list come from that file; the checksum column comes from [catalog.tsv](roms/public/catalog.tsv).
+  - EEC-IV: one row per identity key (scheme 3; scheme 4 for P3M, which is 8065 code) in [identity-golden.tsv](../../emulator/tests/data/identity-golden.tsv) (117 images, 57 keys). The key and image list come from that file; the checksum column comes from [catalog.tsv](roms/public/catalog.tsv).
   - EEC-V: since EEC-V V3b 8065 code has its own key (the walk by banks; scheme 4 since 2026-11-29, when its call sandbox began to run as the module does after start-up; [strategy-identity.md](strategy-identity.md) §7), and since V3c each group is a ledger with that key; CDAN4's members give 9 keys and CCAQA's 2, so those groups have one ledger per key (the others in `<GROUP>-<key8>` folders, each listed in the group's `MOVED.tsv`), joined here in one row per group. The 52 EEC-V images are grouped as the EEC-V census groups them: the census walk counts in [scan-all.txt](../../emulator/docs/plans/evidence/eec-v/scan-all.txt), the bank hashes in [survey.txt](../../emulator/docs/plans/evidence/eec-v/survey.txt), and the VID text in each image. The 39 images of 2026-11-20 give 8 groups: the eecanalyzer and dantob folders, with two splits the ROM shows. 22VA_NGICA2Z has its own code banks and VID name, and the two mercury64 'RZASA' files differ in every bank and name different strategies in their VID. The 12 images catalogued on 2026-11-23 (from pcmhacking, and RUTH from eecforum) add 4 members to NGIC9 and NGICA and 6 groups: ATAFF, CVAF1, JCOL (a tuner's patched CVAF1, its own group because its code banks differ), MPAL6, N9XJ6 and N9XL1. The 12ND image (roms/public/unknown-layout) has no code banks, so the census cannot place it; it is a note under NGIC9. The PYAF2 image added 2026-11-25 (EFIDynoTuning forum, a 2002 Explorer Sport Trac 4.0 SOHC) is a group of one by its bank hashes; it is not in the census yet.
 - **Inputs.** Three surveys of 2026-11-20, merged here:
   - the repo and the ROMs (existing research files plus new ROM runs, [SCAN]);
@@ -53,12 +53,12 @@ This page gives one entry per strategy in the public ROM set: what car it is for
   - `catch_codes`: FACT when a list names the codes under this strategy; INFERENCE when the code is only a file stem. BERTHA, A9L2_220405, LA3_MAF, LA3_SD, 'PE MAF', PE_MAF, KID2 and MPON_200601b3b2 are file names, not catch codes. CBR2.bin's VID matches catch code MRA0, MPON's matches JHM1, and the DDX3 file's VID is DDX4's calibration; these readings are INFERENCE or CONFLICT as the cells say.
 - **Sources.** Each cell's sources are in the TSV `sources` column as `field=ID,ID`. Inline tags such as [MC] point to the same ids, which are defined in [Sources](#sources).
 - **Where the rows live.** Each strategy's row is its strategy ledger, `<NAME>/ledger.toml` beside this page (the EEC-V groups too, since EEC-V V3c), in the format of [ledger-format.md](../../emulator/docs/plans/ledger-format.md) §14: the vehicle columns in `[application.all]`, the ECU columns in `[features]`, and the name, catch codes, emulator support, notes and section in `[catalogue]`. The ledgers are the source. They were imported once from the survey rows (`tools/strategy-catalog/data.py`) by `import.py`, on 2026-11-21.
-- **Regenerating.** Both files are written by [tools/strategy-catalog/gen.py](./tools/strategy-catalog/gen.py) from the ledgers, the source table in `sources.py` and the closing sections in `tail.md` beside it. Run `python3 research/09-calibrations/tools/strategy-catalog/gen.py .` from the repo root. It checks that the ledgers hold the 55 keys and 115 EEC-IV images of identity-golden.tsv, that the EEC-V ledgers cover the 76 EEC-V catalog rows (it lists none as ungrouped), that every image path exists, that every cell has a label and at least one defined source, that every ledger cites each source as the source table does, that every member's catch code is one its `catch_codes` cell lists, and that every relative link resolves. With `--check` it writes nothing and fails, naming the file, when the committed TSV or page differs from what the ledgers give; `tests/ledger_catalogue.rs` runs it so. Then `python3 research/09-calibrations/tools/strategy-catalog/check_tsv.py` reads the written TSV back, splitting on tabs only, and checks that every row has the header's 46 columns, that there are 78 unique keys (55 EEC-IV, 23 EEC-V, all v3), that every label cell is one of the four labels, and that the image lists total 115 and 76.
+- **Regenerating.** Both files are written by [tools/strategy-catalog/gen.py](./tools/strategy-catalog/gen.py) from the ledgers, the source table in `sources.py` and the closing sections in `tail.md` beside it. Run `python3 research/09-calibrations/tools/strategy-catalog/gen.py .` from the repo root. It checks that the ledgers hold the 57 keys and 117 EEC-IV images of identity-golden.tsv, that the EEC-V ledgers cover the 76 EEC-V catalog rows (it lists none as ungrouped), that every image path exists, that every cell has a label and at least one defined source, that every ledger cites each source as the source table does, that every member's catch code is one its `catch_codes` cell lists, and that every relative link resolves. With `--check` it writes nothing and fails, naming the file, when the committed TSV or page differs from what the ledgers give; `tests/ledger_catalogue.rs` runs it so. Then `python3 research/09-calibrations/tools/strategy-catalog/check_tsv.py` reads the written TSV back, splitting on tabs only, and checks that every row has the header's 46 columns, that there are 81 unique keys (57 EEC-IV, 24 EEC-V; scheme 3, and scheme 4 for 8065 code), that every label cell is one of the four labels, and that the image lists total 117 and 77.
 - **Privacy.** Six EEC-V images carry a VIN or part of one in their VID block (RZASA's MPON, RZAU1's CBR2, MPAL6, JCOL, ATAFF's RUTH and PYAF2's 2L2AAC_PYAF246, whose repo copy has VIN positions 12-17 overwritten with '*'), and two carry a tuner's contact string (MPON and JCOL). Their serial numbers and the contact strings were decoded offline and are not reproduced here; a vehicle cell may quote the first eight VIN characters (the make, model and engine code), which identify no vehicle.
 
 ### Columns that are the same for every EEC-IV row
 
-- **Processor and banks:** 114 of 115 images are 8061 code in one bank; 113 pass the `eec-run` health check (emulator README, M6, for the 113 of the 2026-11-20 survey; [REG] for the two Sierra images added on 2026-11-25, of which 8BAC fails, see its row). P3M is 8065 code in a 56 KB single-bank image. BE Help gives one bank for 1986-95 single-bank modules ([T] §3).
+- **Processor and banks:** 116 of 117 images are 8061 code in one bank; 115 pass the `eec-run` health check (emulator README, M6, for the 113 of the 2026-11-20 survey; [REG] for the two Sierra images added on 2026-11-25, of which 8BAC fails, see its row, and the two BOA images added on 2026-11-30, which pass). P3M is 8065 code in a 56 KB single-bank image. BE Help gives one bank for 1986-95 single-bank modules ([T] §3).
 - **PATS:** no EEC-IV image has a VID block (a strings search for `.HEX*` and 'Copyright Ford' over the 113 of the survey finds nothing, [SCAN]; the two Sierra images added later were not searched), and no PATS routine has been identified. So PATS is UNKNOWN in every EEC-IV row except where a list notes an immobiliser (ANTI, 3DAC). One field report says the 1GAA and BABY cars in it had no PATS ([G1]); that no 1991-93 BOA module had PATS is INFERENCE.
 - **Emulator support:**
   - GUFB is the only strategy with the full plant; ANY1 and VET1 (the 4.0 OHV) and T4J1 (CZAW0, the supercharged 3.8) run on their own engine profiles (native EDIS-6), and ANTI (GHAJ0, the Cosworth YB 2.0 turbo) on its own (native EDIS-4); each row says how far.
@@ -127,29 +127,32 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 | 53 | [`v3-775a72c4`](#v3-775a72c473e8b2c1) | 93DA | 1 | '94 ED Falcon 4.0, manual | FACT | 6 (F) | TFI | none | load and run |
 | 54 | [`v3-da984b60`](#v3-da984b6021ad34ff) | UNKNOWN (8BAB) | 1 | 1988-90 Sierra/Scorpio 2.0 DOHC (EFI-SD130), 8BAB | INFERENCE | 4 (I) | UNKNOWN | UNKNOWN | load and run (no tables) |
 | 55 | [`v3-fa2e505b`](#v3-fa2e505b2173d10e) | UNKNOWN (8BAC) | 1 | 1988-90 Sierra/Scorpio 2.0 DOHC (EFI-SD130), 8BAC | INFERENCE | 4 (I) | UNKNOWN | UNKNOWN | loads; health check fails |
-| 56 | [`v4-4dc617228db8e0c0`](#v4-4dc617228db8e0c0) | CDAN4 | 23 | '96-97 Mustang 3.8/4.6, T-Bird/Cougar | FACT | 6 or 8 (F) | EDIS + 36-1 (vendor) | no | load and run |
-| 57 | [`v4-32de3b59a2d09fcb`](#v4-32de3b59a2d09fcb) | CDAN6 | 1 | '96-97 Panther 4.6 (Crown Vic or Town Car) | CONFLICT | 8 (I) | UNKNOWN | no | load and run |
-| 58 | [`v4-bc2630d88ba9b65a`](#v4-bc2630d88ba9b65a) | CCAQA | 2 | '94-95 Mustang 3.8 / T-Bird 4.6 | FACT | A4X2 6; VML0 8 (I) | UNKNOWN | unclear | load and run |
-| 59 | [`v4-8c6bc804d48b8ecb`](#v4-8c6bc804d48b8ecb) | CQAB1 | 1 | 1997 Explorer 5.0 auto | FACT | 8 (I) | UNKNOWN | no | load and run |
-| 60 | [`v4-e8e5f8f0b72b8ca7`](#v4-e8e5f8f0b72b8ca7) | NGIC9 | 12 | AU Falcon 4.0 I6 (2000-02) | FACT | 6 (F) | UNKNOWN | no | load and run |
-| 61 | [`v4-2914dbc5d617b7ef`](#v4-2914dbc5d617b7ef) | NGICA | 2 | AU Falcon ute and wagon, dedicated LPG | INFERENCE | 6 (F) | UNKNOWN | no | load and run |
-| 62 | [`v4-f15b9cd149e24677`](#v4-f15b9cd149e24677) | RZAU1 | 1 | 2004 Panther 4.6 (Crown Vic / Grand Marquis) | FACT | 8 (I) | UNKNOWN | no | load and run |
-| 63 | [`v4-031951bc721157d9`](#v4-031951bc721157d9) | RZASA | 1 | 2003-04 Mercury Marauder 4.6 DOHC | FACT | 8 (I) | UNKNOWN | no | load and run |
-| 64 | [`v4-66746242c7de2640`](#v4-66746242c7de2640) | ATAFF | 1 | Mondeo Mk2 2.5 V6 (Duratec 25), manual (Europe, Genk-built 1996) | INFERENCE | 6 (F) | EDIS-6 | no | load and run |
-| 65 | [`v4-b650ed58fbce005d`](#v4-b650ed58fbce005d) | CVAF1 | 16 | 1999-2000 Mustang GT 4.6 2V | FACT | 8 (F) | coil per cyl. (DTCs) | no | load and run |
-| 66 | [`v4-d50c4078633b6732`](#v4-d50c4078633b6732) | CVAF1 with patched code | 1 | Mustang 4.6 (CVAF1), tuner-edited | INFERENCE | 8 (I) | UNKNOWN | no | load and run |
-| 67 | [`v4-97deb6b3d5b7b909`](#v4-97deb6b3d5b7b909) | MPAL6 | 1 | 2000-01 Ford F-150 5.4 V8 auto | FACT | 8 (I) | UNKNOWN | no | load and run |
-| 68 | [`v4-76ae39429127a901`](#v4-76ae39429127a901) | N9XJ6 | 1 | AU Falcon Series 1 Fairmont 4.0 I6 auto | FACT | 6 (F) | waste spark (source) | no | load and run |
-| 69 | [`v4-3b9dbef434d9015c`](#v4-3b9dbef434d9015c) | N9XL1 | 1 | AU Falcon Series 1 Futura, 4.0 I6 auto | FACT | 6 (F) | UNKNOWN | no | load and run |
-| 70 | [`v4-e348b5c5b1c5cc0b`](#v4-e348b5c5b1c5cc0b) | PYAF2 | 1 | 2002 Explorer Sport Trac, 4.0 SOHC V6, automatic | FACT | UNKNOWN from the ROM; a V6 by the engine [EFI1] (U) | UNKNOWN | UNKNOWN | load and run |
-| 71 | [`v4-9e91ef43fe042a39`](#v4-9e91ef43fe042a39) | CRAJ0 | 2 | not researched (imported 2026-11-25) | UNKNOWN | UNKNOWN: not researched (U) | UNKNOWN | UNKNOWN | load and run |
-| 72 | [`v4-3de82d86d1885629`](#v4-3de82d86d1885629) | CVAE7 | 3 | not researched (imported 2026-11-25) | UNKNOWN | UNKNOWN: not researched (U) | UNKNOWN | UNKNOWN | load and run |
-| 73 | [`v4-3d6592fdb66d9d2e`](#v4-3d6592fdb66d9d2e) | KMAK6 | 1 | not researched (imported 2026-11-25) | UNKNOWN | UNKNOWN: not researched (U) | UNKNOWN | UNKNOWN | load and run |
-| 74 | [`v4-f92b98af2d264238`](#v4-f92b98af2d264238) | RVAF3 | 1 | not researched (imported 2026-11-25) | UNKNOWN | UNKNOWN: not researched (U) | UNKNOWN | UNKNOWN | load and run |
-| 75 | [`v4-97d25a6ea561c7e8`](#v4-97d25a6ea561c7e8) | RVAFB | 1 | not researched (imported 2026-11-25) | UNKNOWN | UNKNOWN: not researched (U) | UNKNOWN | UNKNOWN | load and run |
-| 76 | [`v4-33bf4f1f5ed7b3de`](#v4-33bf4f1f5ed7b3de) | RYAF0 | 1 | not researched (imported 2026-11-25) | UNKNOWN | UNKNOWN: not researched (U) | UNKNOWN | UNKNOWN | load and run |
-| 77 | [`v4-f335e626f6a3634d`](#v4-f335e626f6a3634d) | RYAK1 | 1 | not researched (imported 2026-11-25) | UNKNOWN | UNKNOWN: not researched (U) | UNKNOWN | UNKNOWN | load and run |
-| 78 | [`v4-d56c58788cae9aa9`](#v4-d56c58788cae9aa9) | RYAL0 | 1 | not researched (imported 2026-11-25) | UNKNOWN | UNKNOWN: not researched (U) | UNKNOWN | UNKNOWN | load and run |
+| 56 | [`v3-dc30578a`](#v3-dc30578a665ed111) | GTAS4 | 1 | 1991-93 Scorpio/Granada Cosworth 2.9 24V (BOA), 1GAA | FACT | 6 (F) | EDIS-6 | UNKNOWN | load and run |
+| 57 | [`v3-7af4e252`](#v3-7af4e252a55a96f0) | UNKNOWN: no source names it | 1 | 1991-93 Scorpio/Granada Cosworth 2.9 24V (BOA), BABY | FACT | 6 (F) | EDIS-6 | UNKNOWN | load and run |
+| 58 | [`v4-4dc617228db8e0c0`](#v4-4dc617228db8e0c0) | CDAN4 | 23 | '96-97 Mustang 3.8/4.6, T-Bird/Cougar | FACT | 6 or 8 (F) | EDIS + 36-1 (vendor) | no | load and run |
+| 59 | [`v4-32de3b59a2d09fcb`](#v4-32de3b59a2d09fcb) | CDAN6 | 1 | '96-97 Panther 4.6 (Crown Vic or Town Car) | CONFLICT | 8 (I) | UNKNOWN | no | load and run |
+| 60 | [`v4-bc2630d88ba9b65a`](#v4-bc2630d88ba9b65a) | CCAQA | 2 | '94-95 Mustang 3.8 / T-Bird 4.6 | FACT | A4X2 6; VML0 8 (I) | UNKNOWN | unclear | load and run |
+| 61 | [`v4-8c6bc804d48b8ecb`](#v4-8c6bc804d48b8ecb) | CQAB1 | 1 | 1997 Explorer 5.0 auto | FACT | 8 (I) | UNKNOWN | no | load and run |
+| 62 | [`v4-e8e5f8f0b72b8ca7`](#v4-e8e5f8f0b72b8ca7) | NGIC9 | 12 | AU Falcon 4.0 I6 (2000-02) | FACT | 6 (F) | UNKNOWN | no | load and run |
+| 63 | [`v4-2914dbc5d617b7ef`](#v4-2914dbc5d617b7ef) | NGICA | 2 | AU Falcon ute and wagon, dedicated LPG | INFERENCE | 6 (F) | UNKNOWN | no | load and run |
+| 64 | [`v4-f15b9cd149e24677`](#v4-f15b9cd149e24677) | RZAU1 | 1 | 2004 Panther 4.6 (Crown Vic / Grand Marquis) | FACT | 8 (I) | UNKNOWN | no | load and run |
+| 65 | [`v4-031951bc721157d9`](#v4-031951bc721157d9) | RZASA | 1 | 2003-04 Mercury Marauder 4.6 DOHC | FACT | 8 (I) | UNKNOWN | no | load and run |
+| 66 | [`v4-66746242c7de2640`](#v4-66746242c7de2640) | ATAFF | 1 | Mondeo Mk2 2.5 V6 (Duratec 25), manual (Europe, Genk-built 1996) | INFERENCE | 6 (F) | EDIS-6 | no | load and run |
+| 67 | [`v4-b650ed58fbce005d`](#v4-b650ed58fbce005d) | CVAF1 | 16 | 1999-2000 Mustang GT 4.6 2V | FACT | 8 (F) | coil per cyl. (DTCs) | no | load and run |
+| 68 | [`v4-d50c4078633b6732`](#v4-d50c4078633b6732) | CVAF1 with patched code | 1 | Mustang 4.6 (CVAF1), tuner-edited | INFERENCE | 8 (I) | UNKNOWN | no | load and run |
+| 69 | [`v4-97deb6b3d5b7b909`](#v4-97deb6b3d5b7b909) | MPAL6 | 1 | 2000-01 Ford F-150 5.4 V8 auto | FACT | 8 (I) | UNKNOWN | no | load and run |
+| 70 | [`v4-76ae39429127a901`](#v4-76ae39429127a901) | N9XJ6 | 1 | AU Falcon Series 1 Fairmont 4.0 I6 auto | FACT | 6 (F) | waste spark (source) | no | load and run |
+| 71 | [`v4-3b9dbef434d9015c`](#v4-3b9dbef434d9015c) | N9XL1 | 1 | AU Falcon Series 1 Futura, 4.0 I6 auto | FACT | 6 (F) | UNKNOWN | no | load and run |
+| 72 | [`v4-e348b5c5b1c5cc0b`](#v4-e348b5c5b1c5cc0b) | PYAF2 | 1 | 2002 Explorer Sport Trac, 4.0 SOHC V6, automatic | FACT | UNKNOWN from the ROM; a V6 by the engine [EFI1] (U) | UNKNOWN | UNKNOWN | load and run |
+| 73 | [`v4-9e91ef43fe042a39`](#v4-9e91ef43fe042a39) | CRAJ0 | 2 | not researched (imported 2026-11-25) | UNKNOWN | UNKNOWN: not researched (U) | UNKNOWN | UNKNOWN | load and run |
+| 74 | [`v4-3de82d86d1885629`](#v4-3de82d86d1885629) | CVAE7 | 3 | not researched (imported 2026-11-25) | UNKNOWN | UNKNOWN: not researched (U) | UNKNOWN | UNKNOWN | load and run |
+| 75 | [`v4-3d6592fdb66d9d2e`](#v4-3d6592fdb66d9d2e) | KMAK6 | 1 | not researched (imported 2026-11-25) | UNKNOWN | UNKNOWN: not researched (U) | UNKNOWN | UNKNOWN | load and run |
+| 76 | [`v4-f92b98af2d264238`](#v4-f92b98af2d264238) | RVAF3 | 1 | not researched (imported 2026-11-25) | UNKNOWN | UNKNOWN: not researched (U) | UNKNOWN | UNKNOWN | load and run |
+| 77 | [`v4-97d25a6ea561c7e8`](#v4-97d25a6ea561c7e8) | RVAFB | 1 | not researched (imported 2026-11-25) | UNKNOWN | UNKNOWN: not researched (U) | UNKNOWN | UNKNOWN | load and run |
+| 78 | [`v4-33bf4f1f5ed7b3de`](#v4-33bf4f1f5ed7b3de) | RYAF0 | 1 | not researched (imported 2026-11-25) | UNKNOWN | UNKNOWN: not researched (U) | UNKNOWN | UNKNOWN | load and run |
+| 79 | [`v4-f335e626f6a3634d`](#v4-f335e626f6a3634d) | RYAK1 | 1 | not researched (imported 2026-11-25) | UNKNOWN | UNKNOWN: not researched (U) | UNKNOWN | UNKNOWN | load and run |
+| 80 | [`v4-d56c58788cae9aa9`](#v4-d56c58788cae9aa9) | RYAL0 | 1 | not researched (imported 2026-11-25) | UNKNOWN | UNKNOWN: not researched (U) | UNKNOWN | UNKNOWN | load and run |
+| 81 | [`v4-7e0aa9cc7544d2ae`](#v4-7e0aa9cc7544d2ae) | ABAR0 | 1 | 1995 Scorpio Cosworth 2.9 24V (BOB), automatic, EXIT | FACT | 6 (F) | UNKNOWN | UNKNOWN | load and run |
 
 ## Strategies
 
@@ -278,6 +281,67 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 - Added 2026-11-25 from a public download [HUNT]; not in the 2026-11-20 survey.
 - Whether a production module answers at 0x1E00 is a host fact (UNKNOWN). With nothing there the probe reads back otherwise and Rf0 bit 2 stays clear (INFERENCE from the code at 403A-404D).
+
+#### v3-dc30578a665ed111
+
+**GTAS4**, EEC-IV, 1 image: `GTAS4/roms/1GAA.bin`.
+
+| Field | Value | Label | Sources |
+|---|---|---|---|
+| Strategy name | GTAS4 | FACT | CALR, G1 |
+| Catch codes | 1GAA | FACT | OWN30, XA |
+| Vehicle | Ford Scorpio / Granada Cosworth 2.9 24V | FACT | XA, CALR |
+| Years | 1991-93 | FACT | XA, CALR |
+| Market | Europe | INFERENCE | XA |
+| Engine code | BOA | FACT | CALR, G1 |
+| Displacement (L) | 2.9 | FACT | XA, CALR |
+| Cylinders | 6 (a 2.9 V6) | FACT | XA, CALR |
+| Valves | 24 | FACT | XA, CALR |
+| Aspiration | naturally aspirated | INFERENCE | GK |
+| Fuel metering | UNKNOWN: not traced yet (added 2026-11-30) | UNKNOWN | XA |
+| Transmission | UNKNOWN: the BOA came with a manual and an automatic gearbox; not traced in the image yet | UNKNOWN | XA |
+| Part no. / module | 91GB-12A650-AA, module EMA-100 | FACT | XA, CALR |
+| Processor | 8061 | FACT | GOLD, REG |
+| Banks | 1 (56 KB image) | FACT | CAT |
+| Checksum | 2000-dffe @37e0 sums to zero | FACT | CAT, GOLD |
+| Ignition | EDIS-6 | FACT | CALR, G1 |
+| DCL / CART | UNKNOWN: not traced yet (added 2026-11-30) | UNKNOWN | XA |
+| DUCE | UNKNOWN: not traced yet (added 2026-11-30) | UNKNOWN | XA |
+| PATS | none on the 1GAA and BABY cars of one field report | FACT | G1 |
+| Emulator support | load and run: identity ok, checksum holds; definitions and profile being traced | FACT | GOLD, REG |
+
+- Added 2026-11-30 from an owner-supplied image [OWN30]; the first public-corpus BOA image.
+
+#### v3-7af4e252a55a96f0
+
+**UNKNOWN: no source names it**, EEC-IV, 1 image: `7af4e252/roms/BABY.bin`.
+
+| Field | Value | Label | Sources |
+|---|---|---|---|
+| Strategy name | UNKNOWN: no source names it; the GTAS4/GTAS6 family is INFERENCE | UNKNOWN | CALR, CMP |
+| Catch codes | BABY | FACT | OWN30, XA |
+| Vehicle | Ford Scorpio / Granada Cosworth 2.9 24V | FACT | XA, CALR |
+| Years | 1991-93 | FACT | XA, CALR |
+| Market | Europe | INFERENCE | XA |
+| Engine code | BOA | FACT | CALR, G1 |
+| Displacement (L) | 2.9 | FACT | XA, CALR |
+| Cylinders | 6 (a 2.9 V6) | FACT | XA, CALR |
+| Valves | 24 | FACT | XA, CALR |
+| Aspiration | naturally aspirated | INFERENCE | GK |
+| Fuel metering | UNKNOWN: not traced yet (added 2026-11-30) | UNKNOWN | XA |
+| Transmission | UNKNOWN: the BOA came with a manual and an automatic gearbox; not traced in the image yet | UNKNOWN | XA |
+| Part no. / module | 91GB-12A650-AC, module EMA-100 | FACT | XA, CALR |
+| Processor | 8061 | FACT | GOLD, REG |
+| Banks | 1 (56 KB image) | FACT | CAT |
+| Checksum | 2000-dffe @38b6 sums to zero | FACT | CAT, GOLD |
+| Ignition | EDIS-6 | FACT | CALR, G1 |
+| DCL / CART | UNKNOWN: not traced yet (added 2026-11-30) | UNKNOWN | XA |
+| DUCE | UNKNOWN: not traced yet (added 2026-11-30) | UNKNOWN | XA |
+| PATS | none on the 1GAA and BABY cars of one field report | FACT | G1 |
+| Emulator support | load and run: identity ok, checksum holds; definitions and profile being traced | FACT | GOLD, REG |
+
+- Added 2026-11-30 from an owner-supplied image [OWN30]; the first public-corpus BOA image.
+- Its code is a revision of GTAS4's (1GAA): about 94% of the first 24 KB matches in order, at moved addresses; a different strategy key.
 
 ### Fox-body Mustang 5.0 MAF (GUFB, GUF1, GUFA)
 
@@ -2625,6 +2689,36 @@ Census grouping (FACT, [EVC][ROM]): 6676 instructions: bank 0 43, bank 1 41, ban
 
 - Imported 2026-11-25 from eecanalyzer's free EEC-V folder RYAL0 [EA]; the download layout and the padding are in roms/public/README.md [EAI].
 
+#### v4-7e0aa9cc7544d2ae
+
+**ABAR0**, EEC-V, 1 image: `ABAR0/roms/EXIT.bin`.
+
+| Field | Value | Label | Sources |
+|---|---|---|---|
+| Strategy name | ABAR0 (VID 'ABAR0G6.HEX') | FACT | ROM, ET20345, FSOBD |
+| Catch codes | EXIT | FACT | OWN30, ATP |
+| Vehicle | Ford Scorpio Cosworth 2.9 24V | FACT | ATP, EVT |
+| Years | 1994-95 [ATP]; a 1995 car [ET20343] | FACT | ATP, ET20343 |
+| Market | Europe | INFERENCE | ATP |
+| Engine code | BOB | FACT | EVT |
+| Displacement (L) | 2.9 | FACT | ATP, EVT |
+| Cylinders | 6 (a 2.9 V6) | FACT | ATP, EVT |
+| Valves | 24 | FACT | ATP, EVT |
+| Aspiration | naturally aspirated | INFERENCE | GK |
+| Fuel metering | sequential multipoint injection | FACT | EVT |
+| Transmission | automatic: 'Scorpio Cosworth Automatic V6 24v' [ATP]; 'the V6 Cosworth's own EXIT ECU is Auto Trans only' [ET20343] | FACT | ATP, ET20343 |
+| Part no. / module | 95GB-12A650-HC (VID '95GBHC'), module MLE-221 | FACT | ROM, ATP, FOC-S |
+| Processor | 8065 | FACT | EV, CAT |
+| Banks | 2 (112 KB, file slots hold banks [1, 8]) | FACT | ROM, ET20345 |
+| Checksum | the code checksum sums to zero over 8:2000-FFFF and 1:2000-FEFF | FACT | ROM |
+| Ignition | UNKNOWN in the ROM: not traced yet; the targets report quotes an external EDIS module [EVT] | UNKNOWN | EVT |
+| DCL / CART | UNKNOWN: not traced yet (added 2026-11-30) | UNKNOWN | EV |
+| DUCE | UNKNOWN: not traced yet (added 2026-11-30) | UNKNOWN | EV |
+| PATS | an external PATS module: 'Both ECU's are external PATS' [ET20343]; 'unless it is a really late one it will have a separate PATS Module' [FSF]. Not traced in the image yet | FACT | ET20343, FSF |
+| Emulator support | load and run: the walk by banks reaches the code, the code checksum holds; definitions and profile being traced | FACT | ROM |
+
+- Added 2026-11-30 from an owner-supplied image [OWN30]; the first public-corpus BOB image.
+
 ## Targets with no public image
 
 These are the user's targets. None has a public image, so none has a key or a row in the TSV. They are listed here so that a pick list can show them as entries with no ROM.
@@ -2798,6 +2892,7 @@ Ids used in the TSV `sources` column and in the inline tags. Repo paths are rela
 | EVV | EEC-V verdict file | [emulator/docs/plans/evidence/eec-v/v2-verdict.tsv](../../emulator/docs/plans/evidence/eec-v/v2-verdict.tsv) | The 8065 health verdict and p30 count of every catalogued banked image over 2M instructions from reset, as tests/eec_v_verdict.rs writes and checks it. |
 | EAI | eecanalyzer EEC-V import | [research/09-calibrations/roms/public/README.md](roms/public/README.md) | How the 24 eecanalyzer EEC-V images of 2026-11-25 were mapped (bank markers and the code checksum), padded to 256 KB in bank order 0, 1, 8, 9 (no other byte changed) and checked (each loads by detection with a zero code checksum and an ok identity verdict). |
 | REG | EEC-IV regression baseline | [emulator/testdata/eec-iv-regression.tsv](../../emulator/testdata/eec-iv-regression.tsv) | Health-check verdict over 2M instructions and trace hashes of every EEC-IV image; used for the emulator column of the two images added on 2026-11-25. |
+| OWN30 | Owner-supplied Scorpio 24V images (2026-11-30) | [research/09-calibrations/roms/MANIFEST.md](roms/MANIFEST.md) | BABY and 1GAA (BOA, EEC-IV) and EXIT (BOB, EEC-V) images given by the owner on 2026-11-30, each file named by its catch code; no download URL. |
 | HUNT | Scorpio 24v hunt report | [research/09-calibrations/roms/wanted-scorpio-24v.md](roms/wanted-scorpio-24v.md) | Where the two Sierra/Scorpio 2.0 DOHC images (8BAB, 8BAC) were found on 2026-11-25, and what was not found. |
 | CAT | ROM catalogue | [research/09-calibrations/roms/public/catalog.tsv](roms/public/catalog.tsv) | File paths, sizes, the A9L-style zero-sum checksum search and flags. Every EEC-V row says '8065 multi-bank (not validated)'. |
 | RD | Public ROM README | [research/09-calibrations/roms/public/README.md](roms/public/README.md) | Sources and Validation sections: the OpenEEC and kvitek descriptions (e.g. '1988 Thunderbird 2.3 turbo', '1985 Granada 2.8 V6, 8 KB', kvitek 'Mustang 89-93, E9ZF-12A650-AA'), the kvitek checksum failure, dantob = Australian Falcons. |

@@ -1,0 +1,110 @@
+schema = "ledger/1"
+
+# Strategy ledger for 7af4e252: a Scorpio/Granada Cosworth 2.9 24V (BOA, EMA-100) image, BABY.
+# Added 2026-11-30 from an owner-supplied image (roms/MANIFEST.md). Written first by eec-emu's
+# base-ledger writer (ledger-format.md section 14.12), then given the sourced application facts.
+# Its definitions and profile are being traced (research/09-calibrations/7af4e252/). Edit this
+# file, then regenerate the catalogue with tools/strategy-catalog/gen.py.
+
+[identity]
+key        = "v3-7af4e252a55a96f0"
+strategy   = "7af4e252"
+short_name = "BABY"
+reference  = "owner-baby"
+label      = "FACT"
+src        = "the image's identity scheme 3 key (computed by eec-emu)"
+
+[members.owner-baby]
+catch              = "BABY"
+image              = "roms/BABY.bin"
+size               = 57344
+sha256             = "cfb89ae1e9e89752058615c34c1a7a40ae7e5d0309b7b7d5bd3f1bc6c54b2b5a"
+calibration        = "807a368083cfb4fd"
+fingerprint        = "ck@38b6-reseta3a1aa8df9111f63"
+definition_checked = false
+label              = "FACT"
+src                = "computed from the image file by eec-emu; roms/public/catalog.tsv (size, sha256); catch code as the owner named the file (S-OWN30)"
+
+[sources]
+S-GOLD = "Identity golden file: emulator/tests/data/identity-golden.tsv"
+S-REG = "EEC-IV regression baseline: emulator/testdata/eec-iv-regression.tsv"
+S-CAT = "ROM catalogue: research/09-calibrations/roms/public/catalog.tsv"
+S-EMU = "Emulator README: emulator/README.md"
+S-CALR = "Calibrations README: research/09-calibrations/README.md"
+S-G1 = "1GAA notes: research/09-calibrations/1GAA/technical-notes.md"
+S-CMP = "BOA comparison: research/09-calibrations/comparison.md"
+S-XA = "xanthefin 'EEC-IV Lista': https://web.archive.org/web/20260312044215/http://xanthe.cc/?lang=fi&a=09"
+S-OWN30 = "Owner-supplied Scorpio 24V images (2026-11-30): research/09-calibrations/roms/MANIFEST.md"
+S-GK = "General knowledge: no fetched source"
+
+[application.all]
+summary = "1991-93 Scorpio/Granada Cosworth 2.9 24V (BOA), BABY"
+vehicle = { v = "Ford Scorpio / Granada Cosworth 2.9 24V", label = "FACT", src = "S-XA, S-CALR" }
+years = { v = "1991-93", label = "FACT", src = "S-XA, S-CALR" }
+market = { v = "Europe", label = "INFERENCE", src = "S-XA" }
+engine_code = { v = "BOA", label = "FACT", src = "S-CALR, S-G1" }
+displacement = { v = "2.9", label = "FACT", src = "S-XA, S-CALR" }
+valves = { v = "24", label = "FACT", src = "S-XA, S-CALR" }
+aspiration = { v = "naturally aspirated", label = "INFERENCE", src = "S-GK" }
+transmission = { label = "UNKNOWN", src = "S-XA", note = "UNKNOWN: the BOA came with a manual and an automatic gearbox; not traced in the image yet" }
+
+[features]
+processor = { v = "8061", label = "FACT", src = "S-GOLD, S-REG" }
+banks = { v = "1 (56 KB image)", label = "FACT", src = "S-CAT" }
+checksum = { v = "2000-dffe @38b6 sums to zero", label = "FACT", src = "S-CAT, S-GOLD" }
+lookups   = { v = "2-D table routine at 0x635F (table R38, columns R34, row R33, column R31); byte function search at 0x623D (function R32, input R34); word function search at 0x62B3 (function R32, input R34)", label = "FACT", src = "S-EMU" }
+box_code = { v = "91GB-12A650-AC, module EMA-100", label = "FACT", src = "S-XA, S-CALR" }
+cylinders = { v = "6 (a 2.9 V6)", label = "FACT", src = "S-XA, S-CALR" }
+ignition = { v = "EDIS-6", label = "FACT", src = "S-CALR, S-G1" }
+fuel_metering = { label = "UNKNOWN", src = "S-XA", note = "UNKNOWN: not traced yet (added 2026-11-30)" }
+dcl = { label = "UNKNOWN", src = "S-XA", note = "UNKNOWN: not traced yet (added 2026-11-30)" }
+duce = { label = "UNKNOWN", src = "S-XA", note = "UNKNOWN: not traced yet (added 2026-11-30)" }
+pats = { v = "none on the 1GAA and BABY cars of one field report", label = "FACT", src = "S-G1" }
+
+[catalogue]
+family = "EEC-IV"
+row = 57
+section = "eu"
+strategy_name = { label = "UNKNOWN", src = "S-CALR, S-CMP", note = "UNKNOWN: no source names it; the GTAS4/GTAS6 family is INFERENCE" }
+catch_codes = { v = "BABY", label = "FACT", src = "S-OWN30, S-XA" }
+emulator_support = { v = "load and run: identity ok, checksum holds; definitions and profile being traced", label = "FACT", src = "S-GOLD, S-REG" }
+notes = [
+  "Added 2026-11-30 from an owner-supplied image [OWN30]; the first public-corpus BOA image.",
+  "Its code is a revision of GTAS4's (1GAA): about 94% of the first 24 KB matches in order, at moved addresses; a different strategy key.",
+]
+
+[profile]
+capabilities = []
+
+# 2-D table lookups the code reaches, found without a run: the call, and the table and its
+# column count where the code before the call gives them as constants. A table address
+# formed from a register is shown as its instruction. The bench's `undefined` and
+# call at 0x6911 to 0x635F: table from `ad3w R38,Rf2,112`, ncols = 10
+# call at 0x692F to 0x635F: table from `ad3w R38,Rf2,ae`, ncols = 10
+# call at 0x695B to 0x635F: table from `ad3w R38,Rf2,176`, ncols = 11
+# call at 0x69A4 to 0x635F: table from `ad3w R38,Rf2,ae`, ncols = 10
+# call at 0x700B to 0x635F: table from `ad3w R38,Rf4,1fe`, ncols = 8
+# call at 0x715A to 0x635F: table from `ad3w R38,Rf4,2cf`, ncols = 5
+# call at 0x7180 to 0x635F: table from `ad3w R38,Rf4,2b6`, ncols = 5
+# call at 0x7234 to 0x635F: table from `ad3w R38,Rf4,2e8`, ncols = 5
+# call at 0x738C to 0x635C: table from `ad3w R38,Rf4,60c`, ncols = 10
+# call at 0x74C6 to 0x6350: table from `ad3w R38,Rf4,120`, columns not a constant
+# call at 0x7503 to 0x6350: table from `ad3w R38,Rf4,4cc`, ncols = 10
+# call at 0x754C to 0x635F: table from `ad3w R38,Rf4,47c`, ncols = 10
+# call at 0x77E0 to 0x635C: table from `ad3w R38,Rf4,5ec`, ncols = 4
+# call at 0x7FFE to 0x635F: a table in RAM at 0x0040, ncols = 2
+# call at 0x8011 to 0x635F: a table in RAM at 0x003C, ncols = 2
+# call at 0x80A6 to 0x6350: table from `ad3w R38,Rf4,6ac`, ncols = 10
+# call at 0x80C2 to 0x6350: table from `ad3w R38,Rf4,65c`, ncols = 10
+# call at 0x83F5 to 0x635F: table from `ad3w R38,Rfa,d8`, ncols = 10
+# call at 0x8413 to 0x635F: table from `ad3w R38,Rfa,128`, ncols = 10
+# call at 0x8485 to 0x635F: table from `ad3w R38,Rfa,23e`, ncols = 10
+# call at 0x8B51 to 0x635C: table from `ad3w R38,Rf8,94`, columns not a constant
+# call at 0x8C14 to 0x635F: table from `ad3w R38,Rf8,3c6`, ncols = 10
+# call at 0x8D95 to 0x635F: table from `ad3w R38,Rf8,454`, ncols = 10
+# call at 0x8E03 to 0x635F: table address not set before the call, ncols = 10
+# call at 0x8E22 to 0x635C: table from `ad3w R38,Rf8,41c`, ncols = 7
+# call at 0x9461 to 0x635F: table from `ad3w R38,Rf6,1ce`, ncols = 7
+# call at 0x9CEB to 0x635F: table address not set before the call, ncols = 10
+# call at 0x9D09 to 0x635F: table address not set before the call, ncols = 10
+# call at 0xA940 to 0x635F: table from `ad3w R38,Rf8,4d8`, ncols = 10

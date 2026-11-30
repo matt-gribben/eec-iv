@@ -69,7 +69,7 @@ pats = { v = "no PATS code: neither image holds the P1260/U1451 table words, the
 
 [catalogue]
 family = "EEC-V"
-row = 58
+row = 60
 section = "eecv"
 strategy_name = { v = "CCAQA", label = "FACT", src = "S-EA, S-MS, S-MC" }
 catch_codes = { v = "A4X2, VML0", label = "FACT", src = "S-FS1, S-MC" }
