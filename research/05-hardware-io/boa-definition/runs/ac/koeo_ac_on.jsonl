@@ -1,0 +1,7 @@
+# B1 (A/C request): KOEO on the car with the driver's A/C switch left on. The Scorpio automatic, engine off, the A/C request on (HSI 4 high through [plant.inputs] switches acc), the built-in KOEO steps (key cycle, STI grounded, the kickdown prompt answered); the codes it sends. Then the same with the request off
+{"cmd": "plant_files", "engine": "ford-cosworth-boa-2.9-24v", "vehicle": "ford-scorpio-24v-auto-1991"}
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ac on\nstop\nwait 2\nkey cycle\nsti ground\nanswer prompts\nwait until codes-sent timeout 120\nsti open\n", "max_seconds": 200}
+{"cmd": "codes"}
+{"cmd": "routine", "text": "ac off\nstop\nwait 2\nkey cycle\nsti ground\nanswer prompts\nwait until codes-sent timeout 120\nexpect codes pass\nsti open\n", "max_seconds": 200}
+{"cmd": "codes"}

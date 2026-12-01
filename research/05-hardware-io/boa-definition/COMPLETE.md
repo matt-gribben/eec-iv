@@ -118,9 +118,14 @@ Each package's notes list its own with what was tried; the main ones:
 4. **Not reachable on a real car as calibrated**, defined from the code with the gate in `src`:
    the lugging and speed-limiter lambda curves, the counter-test lambda, the dashpot minimum, the
    BP sensor path, the valve-position EGR branch, the thermostat, clutch and adaptive monitors.
-5. **The A/C request** cannot be driven on the plant (no `[plant.inputs] switches` entry for the
-   A/C line, HSI 4, and the switch model takes port bits only): the engage side of the A/C cut-out
-   and the heated-windscreen request are defined from the code.
+5. **The heated-windscreen request** (0x03C8, [0xC006], [0xC008]) is defined from the code: what
+   pulses the A/C line on the car is UNKNOWN (bob-plant-models.md Decision 6). The A/C request
+   itself is closed (B1, 2026-12-01): HSI 4 is the driver's switch (`[plant.inputs] switches`
+   `acc`) and LSO 6 the cut-out relay in series with it (`ac_cutout` `wac`, cut at 1; LSO 6 also
+   carries the watchdog strobe, which the relay does not follow). Runs `runs/ac/` prove the engage
+   side (the request's settle time, `scalar.ac_ct_engage_delay`, `scalar.ac_min_off_time`), the
+   wide-open cut-out and its hold, the A/C idle adders' path (R3F bit 1) and KOEO's 539
+   (`fragments/b1-ac.notes.md`, `emulator/tests/boa_ac.rs`).
 6. **KAM layout:** the bank-2 adaptive cells' indices reach past 0x07FF (p3b); not traced whether
    those bytes survive a key cycle.
 7. **The oxygen sensors' open level** (UNKNOWN) and their input polarity (INFERENCE).

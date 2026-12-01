@@ -1,0 +1,23 @@
+# B1 (A/C request): which A/C code paths run once the request reaches 1GAA. The Scorpio automatic, hot start in P, 10 s idle; log points (each with Ree, R46, Rea and the time) at the engage logic's reads of scalar.ac_min_off_time (0x9DC3), the request settle time (0x9DCE), scalar.ac_ct_engage_delay (0x9DE3), the A/C idle speed adder (0x91B7) and idle air adder (0x926C), and the A/C load adder (0x947A); A/C on for 15 s in P, then in OD standing on the brake for 15 s, then A/C off for 5 s
+{"cmd": "plant_files", "engine": "ford-cosworth-boa-2.9-24v", "vehicle": "ford-scorpio-24v-auto-1991"}
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 25\nwarmup 1\nengine-temp 88\nlever P\nstart\nwait 10\n", "max_seconds": 30}
+{"cmd": "break", "addr": "0x9DC3", "log": "min_off 0x9DC3: Ree={byte[0xEE]} R46={byte[0x46]} Rea={byte[0xEA]} ac_off_time={byte[0x368]}"}
+{"cmd": "break", "addr": "0x9DCE", "log": "settle 0x9DCE: Ree={byte[0xEE]} R46={byte[0x46]} Rea={byte[0xEA]}"}
+{"cmd": "break", "addr": "0x9DE3", "log": "ct_delay 0x9DE3: Ree={byte[0xEE]} R46={byte[0x46]} Rea={byte[0xEA]} ct_cut_time={word[0x36A]}"}
+{"cmd": "break", "addr": "0x91B7", "log": "idle_rpm 0x91B7: Rea={byte[0xEA]} R3F={byte[0x3F]}"}
+{"cmd": "break", "addr": "0x926C", "log": "idle_air 0x926C: Rea={byte[0xEA]} R3F={byte[0x3F]}"}
+{"cmd": "break", "addr": "0x947A", "log": "load_add 0x947A: Rea={byte[0xEA]}"}
+{"cmd": "run", "seconds": 2}
+{"cmd": "debug_log", "last": 4}
+{"cmd": "engine", "ac": true}
+{"cmd": "run", "seconds": 15}
+{"cmd": "debug_log", "last": 12}
+{"cmd": "routine", "text": "brake 50\nlever OD\nwait 15\n", "max_seconds": 30}
+{"cmd": "engine", "ac": true}
+{"cmd": "debug_log", "last": 8}
+{"cmd": "engine", "ac": false}
+{"cmd": "run", "seconds": 5}
+{"cmd": "debug_log", "last": 6}
+{"cmd": "breakpoints"}
+{"cmd": "unbreak"}

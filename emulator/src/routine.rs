@@ -1656,9 +1656,11 @@ impl RoutineRun {
             }
             &Action::Ac(on) => {
                 if let Some(e) = host.engine() {
-                    // No switch input for the request: the step would do nothing.
+                    // No switch input for the request (a port, expander or HSI line in
+                    // `[plant.inputs] switches`): the module would never see it, so the step
+                    // fails rather than run a compressor the module knows nothing of.
                     if !e.has_ac_switch() {
-                        self.push(t, line, LogKind::Fail, "ac: this strategy has no A/C request input".into());
+                        self.push(t, line, LogKind::Fail, "ac: [plant.inputs] switches maps no input to the A/C request".into());
                         return false;
                     }
                     self.aux_was.get_or_insert((e.ctl.ac, e.ctl.steer));
