@@ -175,11 +175,11 @@ y = [4.44, 4.44, 1.26, 0.87, 0.68, 0.62, 0.64, 0.52, 0.57]
 [plant.fuel_film_unburned]
 origin = "model"
 label  = "INFERENCE"
-src    = "u(T), the share of the film's outflow that reaches the cylinder unburned. Taken so the steady loss (1 - v) u equals the fuel unaccounted for during a -15 degC start on the production EEC-IV strategy, S-DAR97 Fig. 4.3(b) read against its coolant trace (FACT: about 33 % at -15, 19 % at 1, 9.5 % at 16, 5 % at 31, 3.5 % at 49, 2 % at 69, 1 % at 86, 0 by 90 degC), divided by (1 - v) of this file's v curve. That share also holds fuel stored in films and in the oil, so it is an upper bound and u an upper bound (INFERENCE); held at 0.36 below -15 degC (emulator/docs/plans/evidence/cold-start/film-sources.md section 3). OPEN since build B4: the v it was divided by is this file's curve before the refit with Ma's Eq. 2.18 in (0.09 at -15, 0.25 at 16 degC), and DAR's unaccounted share now also holds the saturation's loss; u is left as it was (exit-cold-stall.md section 6)"
+src    = "u(T), the share of the film's outflow that reaches the cylinder unburned. Taken so the steady loss (1 - v) u equals the fuel unaccounted for during a -15 degC start on the production EEC-IV strategy, S-DAR97 Fig. 4.3(b) read against its coolant trace (FACT: about 33 % at -15, 19 % at 1, 9.5 % at 16, 5 % at 31, 3.5 % at 49, 2 % at 69, 1 % at 86, 0 by 90 degC), divided by (1 - v) of this file's v curve. That share also holds fuel stored in films and in the oil, so it is an upper bound and u an upper bound (INFERENCE); held at 0.36 below -15 degC (emulator/docs/plans/evidence/cold-start/film-sources.md section 3). Re-derived in build B4 (exit-cold-stall.md section 6.9): DAR's unaccounted share also holds what [plant.fuel_pulse_saturation] removes, so at and below 25 degC the steady loss is the saturation's share plus the used share's (1 - v) u: u = (L - (1 - U/m)) / (U/m (1 - v)), with this file's refitted v, gamma at the coolant and DAR's own pulse, about 36 mg an injection at 1750 rpm (S-DAR97 Fig. 4.3(a), INFERENCE; film-sources.md section 3a): 0.364 at -15 (sink 5.7 %), 0.16 at 1 (sink 9.2 %) and 0 at 16 degC, where the saturation alone (10.4 %) already reaches DAR's 9.5 % (at 30 mg pulses u would be 0.015). From 31 degC up the term does not act and v is unchanged, so u is as before"
 x_unit = "degC"
 y_unit = "1"
 x = [-15, 1, 16, 31, 49, 69, 86, 90]
-y = [0.36, 0.22, 0.13, 0.067, 0.052, 0.035, 0.019, 0.0]
+y = [0.36, 0.16, 0.0, 0.067, 0.052, 0.035, 0.019, 0.0]
 
 [plant.fuel_pulse_saturation]
 # Pulse-mass saturation (emulator/docs/plans/evidence/cold-start/exit-cold-stall.md sections 4.1 and 5): of the

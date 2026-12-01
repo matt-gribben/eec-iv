@@ -890,6 +890,28 @@ fn every_engine_file_carries_mas_pulse_saturation() {
     assert!(r.iter().any(|(f, _)| f == "plant.fuel_pulse_saturation"), "{r:?}");
 }
 
+/// Build B4 (exit-cold-stall.md section 6.9): u is taken so the plant's steady loss equals the fuel
+/// Darnton found unaccounted for in a -15 degC start (S-DAR97 Fig. 4.3(b): 33 % at -15, 19 % at 1,
+/// 9.5 % at 16 degC). With the pulse-mass saturation that loss is the saturation's share of DAR's
+/// own pulse (about 36 mg) plus the used share's (1 - v) u; at 16 degC the saturation alone
+/// already exceeds DAR's figure by 0.9 points and u is 0.
+#[test]
+fn every_engine_files_steady_cold_loss_is_darntons() {
+    use eec_emu::defs::PlantDef;
+    let ids = ["ford-302-ho-1989", "ford-cologne-4.0-ohv-1993", "ford-cosworth-boa-2.9-24v", "ford-cosworth-bob-2.9-24v", "ford-cosworth-bob-2.9-24v-vis-switch", "ford-cosworth-yb-2.0-turbo", "ford-duratec-2.5-24v-v6", "ford-essex-3.8-sc-1994", "ford-modular-4.6-sohc-2v"];
+    let m = 0.036;
+    for id in ids {
+        let p = PlantDef::from_doc(&Doc::parse(&read(&format!("engines/{id}.toml")), id).unwrap()).unwrap();
+        let film = p.fuel_film.unwrap();
+        for (c, dar, tol) in [(-15.0, 0.33, 0.005), (1.0, 0.19, 0.005), (16.0, 0.095, 0.01)] {
+            let (v, _, u) = film.at(c, 1750.0);
+            let used = film.saturation_at(c).map_or(1.0, |(g, w)| 1.0 - w * std::f64::consts::FRAC_2_PI * (m / g).atan());
+            let loss = (1.0 - used) + used * (1.0 - v) * u;
+            assert!((loss - dar).abs() <= tol, "{id} at {c} degC: steady loss {loss:.3}, DAR {dar}");
+        }
+    }
+}
+
 /// RUTH full build R11 (r11-plant-physics.md sections 2 and 3). The plant's rubbing friction is
 /// the engine file's Chen-Flynn set where the file gives all four coefficients (the 5.0, the
 /// Duratec), and none where `a` is UNKNOWN or the set is absent (the 4.0, the 3.8 SC, the YB, the

@@ -379,9 +379,9 @@ pooled over −25 to −15 °C as the no-term curve was pooled (film-sources.md 
   −25 °C; straight between −15 and 25 °C, since Ma printed no traces there (the −30, −10, −7, 0
   and 16 °C breakpoints are gone). 25 to 30 °C runs to S-COL96's 0.25 and 0.87 s.
 - At −7 °C the plant now reads v 0.266, tau 3.80 s (before: 0.13, 4.3 s).
-- OPEN: u (`[plant.fuel_film_unburned]`) was derived by dividing DAR's unaccounted share by
-  (1 − v) of the old v, and that share now also holds the saturation's loss. u is unchanged; its
-  `src` says so.
+- u (`[plant.fuel_film_unburned]`) was derived by dividing DAR's unaccounted share by
+  (1 − v) of the old v, and that share also holds the saturation's loss. It was re-derived from
+  DAR with both in (section 6.9).
 
 ### 6.3 Runs (FACT, `cold_start_log`, key held from a soak, 6 s)
 
@@ -481,3 +481,67 @@ comparison: EXIT's first events add about 50-115 rpm each (206, 220, 242, 290, 4
 | `key_a9l` `phase_follows_a9l_flags_through_a_cold_start` | fails (crank flicker) | fails: also stalls 4.0 s | 6.4 |
 | `fte1_closes_a_crank_pulse_longer_than_a_timer_turn` | passes | passes after the check reads each pin | the long pulse closes on the retry in both (all eight close at 0.884 s before, 0.926 s with B4); the old check needed one 20 ms sample to land in the all-closed gap, 50 ms long before and 2 ms with B4 |
 | `ledger_gufb` `engine_config_matches_the_golden` | – | golden rewritten | the film curves and the new field only |
+
+### 6.9 A9L's lean after-start at −7 °C (2026-12-01)
+
+Labelled read-only EXPERIMENT logs: A9L from a −7 °C soak, key held, each intake event of every
+port, with the module's Lambse1 (0x20A), Archg (0x252, 2^-24 lb a cylinder), Aisf (0x294),
+Atmr1 (0xC8) and Ra1 (0xA1). The same run was made on the parent of 83bf0995, before B4.
+
+**What the module commands (FACT).**
+- After crank (Ra1 bit 7 clear at 1.33 s), Lambse1 reads 0.445 to 0.53: the open-loop table
+  0x9BF0 less the startup enrichment 0x9C40, at row Atmr1 0 to 1 (4588-4593; the λ assembly
+  4690-46df).
+- The fuel the module asks for, Archg / (Lambse1 × 14.64), is 39-63 mg a cylinder. The plant
+  delivers that within the pulse's lag (inj 40-52 mg at 1.48-1.70 s against 39-46 asked).
+- Its own film compensation is off: Aisf (the surface-fuel state, `tf_surface_fuel`, "used after
+  the start delay") stays 0 through 2 s.
+- So the module asks for a rich mixture, λ about 0.5 on its own air (Archg 300-340 mg against the
+  plant's 315-360 mg). It is identical before B4.
+
+**What the plant does to it (FACT; one row is port 2 at 1.536 s with B4).**
+
+| | injected | saturation loss | into film | film out | u loss | film | vapour | λ |
+|---|---|---|---|---|---|---|---|---|
+| With B4 | 47.2 mg | 4.4 | 31.4 | 10.3 | 2.7 | 299 | 19.0 | 1.21 |
+| Before B4 | 48.9 | 0 | 42.5 | 20.5 | 5.9 | 630 | 21.0 | 1.15 |
+
+- Both runs are lean in this phase. Before B4 the speed also fell, from 861 to 617 rpm at
+  1.68-1.97 s, at λ 1.14-1.17. It survived the sync gap on a 600 mg film.
+- With B4 the film puts back half as much (10 mg against 20 a charge), because it holds half the
+  fuel (300 against 630 mg). It was filled from the crank pulses, and the saturation took 47 % of
+  each 285 mg crank charge (133 mg a charge).
+- **INFERENCE (arithmetic on the logged row):**
+  - Without the saturation on this run pulse (+4.4 mg used) the charge burns about 1 mg more:
+    λ 1.21 → 1.15.
+  - With the old film (630 mg, out 20 mg) and the new v it would burn about 25.6 mg: λ 0.90.
+  - So the lean is the crank fuel that never reached the film, not the run pulse's saturation (9 %
+    at γ 320 for 45 mg) and not a larger film uptake. The new v sends less of each pulse to the
+    film (73 % against 87 %).
+- The filling is the refitted law's own transient. At −7 °C, v 0.266 and τ 3.8 s are straight-line
+  interpolations between Ma's −15 and 25 °C fits (UNKNOWN between). The film's equilibrium for
+  45 mg pulses is about 770 mg; at 300 mg it takes in 28 mg a charge and returns 10.
+
+**The u share (FACT and INFERENCE).**
+- u acts in this phase: 2.7-3 mg a charge, 29 % of the film's outflow.
+- DAR's unaccounted share (S-DAR97 Fig. 4.3(b)) counts every gram not seen burned. That includes
+  what Ma's term removes, so the two overlapped.
+- Resolved from the sources by the file's own definition: the plant's steady loss, the saturation's
+  share plus the used share's (1 − v) u, equals DAR's reading. This uses DAR's 36 mg pulse at
+  1750 rpm (INFERENCE from Fig. 4.3(a), `film-sources.md` 3a), the refitted v and γ.
+- Result: u = 0.364 at −15 °C (unchanged in practice), 0.16 at 1 °C (was 0.22), 0 at 16 °C (was
+  0.13). At 16 °C the saturation alone removes 10.4 % against DAR's 9.5 %; at 30 mg pulses it would
+  be 0.015. From 31 °C up nothing changes.
+- Test: `defs_files::every_engine_files_steady_cold_loss_is_darntons`.
+- At −7 °C u falls from 0.29 to 0.26, about 0.3 mg more a charge; the re-run logs λ 1.21 at the same row. It is not A9L's fix.
+
+**Conclusion: the module's command plus a missing source. Blocker, not a plant error.**
+- The module asks for λ ≈ 0.5 with its own film compensation off (FACT). The plant leans it to
+  λ 1.2 while a film fills that the crank no longer flooded (FACT). The same lean phase existed
+  before B4 at λ 1.15 (FACT).
+- What would settle it:
+  1. A measured burned-against-injected trace for a large V8 port in its first 2 s at about −7 °C
+     (UEGO or fast FID). Ma's own −10, −5 and 0 °C starts (Table 5.1) exist but are not printed;
+     the thesis author's data or SAE 950067's τ and X would close the −15 to 25 °C straight line.
+  2. Whether the 5.0's crank fuel is held as port film (which returns) rather than lost: Ma's
+     γ is from one I-4 of unknown size, and its scaling with port size is UNKNOWN.
