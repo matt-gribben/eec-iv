@@ -270,8 +270,8 @@ INFERENCE about the hardware.
   of the orifice, on the cylinders' fresh air; EXIT's times 0.981 (its value at 29.875 inHg). The
   engine's pumping still takes `[induction] exhaust_backpressure` (10 kPa at the peak-power air,
   unsourced), which the BOB curve puts at about 30 kPa: open item for the breathing builds.
-- **The valve's lag, `[egr] response`: a blocker on the current plant (0.14 s kept, labelled
-  PLACEHOLDER).** No source gives it (section 7). Method, as the area's: the fastest response at
+- **The valve's lag, `[egr] response`: 0.20 s, closed in section 9.6 under the owner's criterion
+  (it was a blocker here, 0.14 s kept as a PLACEHOLDER).** No source gives it (section 7). Method, as the area's: the fastest response at
   which both modules' own EGR loops settle at their calibrated points. Labelled experiments, the
   engine files' `response` alone changed per run (variant files written and removed by
   `abar0-definition/trace/p06-probes/b2-response/sweep.py`, scored by `settle.py`); a hold settles
@@ -539,9 +539,10 @@ throttle and low rpm.)
   **0.20 s**. The holds at 0.14 s and 0.15 s that fail are the loop answering a rate step at the
   window's first pass.
 - If the window also waits 1 s after the rate's last change, the bound is **0.14 s**.
-- Which reading the owner meant is the owner's call. The criterion says "5 s in which the rate is
-  steady", which both readings satisfy. Until then `[egr] response` stays 0.14 s, labelled
-  PLACEHOLDER.
+- **The owner kept the criterion as written (2026-12-01): the bound is 0.20 s.** `[egr] response`
+  is 0.20 s in the three engine files, labelled INFERENCE (a bound from the modules' own loops
+  under this criterion), no longer a PLACEHOLDER. A 1 s lead after a rate step, which is not the
+  criterion, would give 0.14 s; that is recorded in the files' `src`.
 - Either bound rests on the valve-area slope (61 mm2 over 32.9 % duty, the EVR's nominal line and
   a linear area against vacuum) and on the EVR's dependence on its source vacuum, which is not
   modelled (9.4).
