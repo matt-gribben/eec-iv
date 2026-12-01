@@ -99,7 +99,11 @@ fn stock_a9l_dyno_edge_trace_from_t0() {
 /// cold burn: the crank turns at another speed on another line, so it catches at another
 /// instant); was [(1347, 11628334094909001728), (1346, 6994223942577879497), (1346,
 /// 9100417584085278959)].
-const GOLDEN: [(usize, u64); 3] = [(1341, 17023817024113720116), (1340, 7635985633799402198), (1341, 18330258002398544898)];
+/// Named (2026-12-01, v8-friction.md: the 5.0's oil is 5W-30, one Ford lists for the car, on
+/// Morgan's Walther constants, so the 85 degC run rubs a hair less than with 10W-30 and catches
+/// at another instant; recorded on macOS only); was [(1341, 17023817024113720116), (1340,
+/// 7635985633799402198), (1341, 18330258002398544898)].
+const GOLDEN: [(usize, u64); 3] = [(1341, 12981828424439669802), (1340, 7817770545571025500), (1341, 2104222957482400865)];
 
 /// Recorded at 9958288 (main's engine code) for the run cranked at t = 0. Named (cold-start plant,
 /// change 4), as `GOLDEN`: was [(1355, 12305058875735206084), (1354, 4213892435430950756), (1355,
@@ -111,4 +115,6 @@ const GOLDEN: [(usize, u64); 3] = [(1341, 17023817024113720116), (1340, 76359856
 /// (1355, 122445498534258862)].
 /// Named (2026-11-30), as `GOLDEN`: was [(1356, 12710686816018073665), (1354,
 /// 8476360195413785674), (1355, 17459825533316000718)].
-const GOLDEN_T0: [(usize, u64); 3] = [(1349, 10221795858531589131), (1348, 8653093907013814342), (1348, 3016449520105767004)];
+/// Named (2026-12-01, the 5.0's 5W-30), as `GOLDEN`: was [(1349, 10221795858531589131), (1348,
+/// 8653093907013814342), (1348, 3016449520105767004)].
+const GOLDEN_T0: [(usize, u64); 3] = [(1349, 17692352128437990460), (1348, 15074980706597917238), (1348, 2805003121081859472)];
