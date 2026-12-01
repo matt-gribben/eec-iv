@@ -1,0 +1,544 @@
+{"cmd": "load", "path": "../../../../09-calibrations/GTAS4/roms/1GAA.bin"}
+{"cmd": "plant_files", "engine": "ford-cosworth-boa-2.9-24v", "vehicle": "ford-scorpio-24v-auto-1991"}
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 40\n", "max_seconds": 80}
+{"cmd": "engine", "hold": true, "rpm": 2250, "throttle": 15.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 2250, "throttle": 16.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 2250, "throttle": 17.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 2250, "throttle": 18.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 2250, "throttle": 19.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 2250, "throttle": 20.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 2500, "throttle": 15.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 2500, "throttle": 16.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 2500, "throttle": 17.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 2500, "throttle": 18.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 2500, "throttle": 19.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 2500, "throttle": 20.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 2750, "throttle": 15.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 2750, "throttle": 16.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 2750, "throttle": 17.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 2750, "throttle": 18.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 2750, "throttle": 19.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 2750, "throttle": 20.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 3000, "throttle": 15.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 3000, "throttle": 16.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 3000, "throttle": 17.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 3000, "throttle": 18.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 3000, "throttle": 19.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 3000, "throttle": 20.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 3250, "throttle": 15.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 3250, "throttle": 16.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 3250, "throttle": 17.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 3250, "throttle": 18.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 3250, "throttle": 19.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 3250, "throttle": 20.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 3500, "throttle": 15.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 3500, "throttle": 16.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 3500, "throttle": 17.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 3500, "throttle": 18.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 3500, "throttle": 19.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 3500, "throttle": 20.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 3750, "throttle": 15.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 3750, "throttle": 16.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 3750, "throttle": 17.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 3750, "throttle": 18.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 3750, "throttle": 19.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 3750, "throttle": 20.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 4000, "throttle": 15.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 4000, "throttle": 16.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 4000, "throttle": 17.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 4000, "throttle": 18.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 4000, "throttle": 19.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 4000, "throttle": 20.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 4250, "throttle": 15.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 4250, "throttle": 16.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 4250, "throttle": 17.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 4250, "throttle": 18.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 4250, "throttle": 19.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 4250, "throttle": 20.0}
+{"cmd": "run", "seconds": 10}
+{"cmd": "eval", "expr": "word[0x00A6]/4"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "byte[0x0229]"}
+{"cmd": "eval", "expr": "byte[0x0228]"}
+{"cmd": "eval", "expr": "word[0x0114]/64"}
+{"cmd": "eval", "expr": "word[0x00D2]"}
+{"cmd": "engine"}

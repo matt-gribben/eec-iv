@@ -600,6 +600,7 @@ the same name, such as ANTI's solenoid pin), `boost-duty` (%, the pin's measured
 | `charge_c` | the charge-air temperature after the intercooler, °C; `null` on an engine with no charger |
 | `wastegate_shut`, `map_open`, `cam_open` | the wastegate, MAP-sensor and cam-sensor fault switches |
 | `gearbox_unplugged`, `gearbox_connector` | the gearbox's connector switch, and the signals it carries: each `{signal, pin, kind, unplugged}`, the kind `output`, `analog`, `pulses` or `other` and what it does unplugged (`no load`, `1023 counts (INFERENCE)`, `not modelled: ...`, `no pulses`); empty for a strategy that names none |
+| `egr` | the exhaust recirculated through the engine file's `[egr]`: `{duty, valve_mm2, flow_gps, share, exhaust_kpa, tube_kpa}`, the regulator's duty % as the valve's vacuum follows it, the valve's area, the flow, the manifold's burned-gas share %, and the exhaust's and the tube's pressures above ambient; `null` on an engine with no `[egr]` |
 | `ignition` | the ignition: see below |
 
 The `ignition` object:

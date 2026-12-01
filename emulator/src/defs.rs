@@ -120,6 +120,9 @@ pub fn unit_si(unit: &str) -> Option<(&'static str, f64, f64)> {
         "MJ/kg" => ("J/kg", 1e6, 0.0),
         "J/kg/K" => ("J/kg/K", 1.0, 0.0),
         "inHg" => ("Pa", 3386.389, 0.0),
+        "inH2O" => ("Pa", 249.0889, 0.0),
+        "psi" => ("Pa", 6894.757, 0.0),
+        "mm2" => ("m2", 1e-6, 0.0),
         "AKI" | "RON" | "MON" => ("octane", 1.0, 0.0),
         "A/D counts" => ("counts", 1.0, 0.0),
         "degF" => ("K", 5.0 / 9.0, 255.372_222_222_222_2),
@@ -1286,6 +1289,9 @@ pub struct PlantDef {
     /// file gives none of [`IntakeDef::KEYS`] (and for a `[boost]` engine, whose intake is named
     /// there): the plant then breathes through its legacy divider, a PLACEHOLDER.
     pub intake: Option<IntakeDef>,
+    /// `[egr]`: the exhaust gas recirculation into that intake's manifold ([`EgrDef`]). `None`
+    /// where the file gives none: no exhaust is recirculated.
+    pub egr: Option<EgrDef>,
     /// `plant.fuel_vapour_share`, `plant.fuel_film_tau` and `plant.fuel_film_unburned`: the port
     /// fuel film (all three or none). `None`: no film, every gram injected burns in the charge it
     /// was injected for.
@@ -1785,6 +1791,152 @@ impl IntakeDef {
     }
 }
 
+/// What an EGR system's feedback sensor reads (`egr.feedback`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EgrFeedback {
+    /// A delta-pressure sensor (DPFE) across the metering orifice: the exhaust less the tube.
+    Dpfe,
+    /// A gauge pressure sensor (PFE) on the tube between the orifice and the valve: the tube
+    /// less ambient.
+    Pfe,
+}
+
+impl EgrFeedback {
+    pub const NAMES: [&'static str; 2] = ["dpfe", "pfe"];
+
+    pub fn parse(s: &str) -> Option<EgrFeedback> {
+        match s {
+            "dpfe" => Some(EgrFeedback::Dpfe),
+            "pfe" => Some(EgrFeedback::Pfe),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            EgrFeedback::Dpfe => "dpfe",
+            EgrFeedback::Pfe => "pfe",
+        }
+    }
+}
+
+/// An engine's exhaust gas recirculation (`[egr]`, SI; plan bob-plant-models.md piece 2): exhaust
+/// at its back-pressure, a metering orifice, the tube, the vacuum-worked valve, the manifold
+/// ([`crate::induction::EgrPath`]), and the pressure sensor the module's feedback reads. Every
+/// field is labelled in the file. It needs the engine's `[induction]` (the manifold it feeds).
+#[derive(Clone, Debug, PartialEq)]
+pub struct EgrDef {
+    /// `egr.feedback`: what the sensor reads.
+    pub feedback: EgrFeedback,
+    /// `egr.orifice_area`: the metering orifice's effective area (C_d·A), m², at the gas
+    /// temperature below.
+    pub orifice_area_m2: f64,
+    /// `egr.response`: the time constant, s, of the valve's vacuum behind the regulator's duty.
+    pub response_s: f64,
+    /// `egr.gas_temp`: the recirculated gas's temperature at the orifice and the valve, K.
+    pub gas_temp_k: f64,
+    /// `[egr.valve_area]`: the regulator's duty (0-1) to the valve's effective area, m².
+    pub valve_area: Curve,
+    /// `[egr.sensor]`: the pressure the sensor reads, Pa, to its output, V.
+    pub sensor: Curve,
+    /// `[egr.back_pressure]`: the exhaust's pressure above ambient where the tube leaves it, Pa,
+    /// against the cylinders' fresh air, kg/s.
+    pub back_pressure: crate::induction::VeCurve,
+}
+
+impl EgrDef {
+    /// The `[egr]` fields and curves: all of them or none.
+    pub const KEYS: [&'static str; 4] = ["egr.feedback", "egr.orifice_area", "egr.response", "egr.gas_temp"];
+    pub const CURVES: [&'static str; 3] = ["egr.valve_area", "egr.sensor", "egr.back_pressure"];
+
+    /// The recirculation path the plant breathes through.
+    pub fn path(&self) -> crate::induction::EgrPath {
+        crate::induction::EgrPath { orifice_area: self.orifice_area_m2, t_gas: self.gas_temp_k, back_pressure: self.back_pressure }
+    }
+
+    /// The EGR `doc` (an engine file) gives: `None` with no `[egr]` key or curve; refused with some
+    /// missing, beside a `[boost]` or without an `[induction]`.
+    pub fn from_doc(doc: &Doc) -> Result<Option<EgrDef>, Refusal> {
+        if doc.schema != Schema::Engine {
+            return Err(wrong_schema(doc, Schema::Engine));
+        }
+        let mut n = Need::new(doc);
+        let boost = doc.field("boost.kind").is_some();
+        let intake = IntakeDef::KEYS.iter().any(|p| doc.field(p).is_some_and(|f| f.v.is_some()));
+        let d = EgrDef::read(&mut n, boost, intake);
+        n.done(d)
+    }
+
+    /// As [`EgrDef::from_doc`], inside the plant's reader.
+    fn read(n: &mut Need, boost: bool, intake: bool) -> Option<EgrDef> {
+        let doc = n.doc;
+        let keys = EgrDef::KEYS.iter().filter(|p| doc.field(p).is_some()).count();
+        let curves = EgrDef::CURVES.iter().filter(|p| doc.curve_def(p).is_some()).count();
+        if keys + curves == 0 {
+            return None;
+        }
+        if boost || !intake {
+            let why = if boost { "the recirculation feeds an [induction] manifold; a [boost] engine takes none yet" } else { "the recirculation feeds the manifold of the engine's [induction], which this file does not give" };
+            for p in EgrDef::KEYS.iter().filter(|p| doc.field(p).is_some()).chain(EgrDef::CURVES.iter().filter(|p| doc.curve_def(p).is_some())) {
+                n.pr.add(*p, why);
+            }
+            return None;
+        }
+        for p in EgrDef::CURVES.iter().filter(|p| doc.curve_def(p).is_none()) {
+            n.pr.add(*p, "an [egr] needs its three curves (valve_area, sensor, back_pressure) and its four keys, or none");
+        }
+        let feedback = match n.string("egr.feedback").as_str() {
+            "" => None,
+            s => {
+                let f = EgrFeedback::parse(s);
+                if f.is_none() {
+                    n.pr.add("egr.feedback", format!("'{s}' is not one of {}", EgrFeedback::NAMES.join(", ")));
+                }
+                f
+            }
+        };
+        let orifice_area_m2 = n.positive("egr.orifice_area", "m2");
+        let response_s = n.positive("egr.response", "s");
+        let gas_temp_k = n.positive("egr.gas_temp", "K");
+        let valve_area = doc.curve_def("egr.valve_area").and_then(|_| n.file_curve("egr.valve_area", "1", "m2"));
+        if let Some(c) = &valve_area {
+            if c.x.len() < 2 || c.x.iter().any(|d| !(0.0..=1.0).contains(d)) || !c.x.windows(2).all(|w| w[1] > w[0]) || c.y.iter().any(|a| *a < 0.0) || !c.y.windows(2).all(|w| w[1] >= w[0]) {
+                n.pr.add("egr.valve_area", "needs 2 or more points, duty within 0-1 ascending, the area not negative and not falling");
+            }
+        }
+        let sensor = doc.curve_def("egr.sensor").and_then(|_| n.file_curve("egr.sensor", "Pa", "V"));
+        if let Some(c) = &sensor {
+            if c.x.len() < 2 || !c.x.windows(2).all(|w| w[1] > w[0]) || c.y.iter().any(|v| !(0.0..=5.0).contains(v)) {
+                n.pr.add("egr.sensor", "needs 2 or more points, the pressure ascending, each output within 0-5 V");
+            }
+        }
+        let back_pressure = doc.curve_def("egr.back_pressure").and_then(|_| n.file_curve("egr.back_pressure", "kg/s", "Pa")).and_then(|c| {
+            let points: Vec<(f64, f64)> = c.x.iter().copied().zip(c.y.iter().copied()).collect();
+            let curve = crate::induction::VeCurve::new(&points).filter(|_| c.x[0] >= 0.0 && c.y.iter().all(|p| *p >= 0.0));
+            if curve.is_none() {
+                n.pr.add("egr.back_pressure", format!("needs 2 to {} points, the flow ascending from 0 or above, the pressure not negative", crate::induction::VeCurve::MAX));
+            }
+            curve
+        });
+        Some(EgrDef { feedback: feedback?, orifice_area_m2, response_s, gas_temp_k, valve_area: valve_area?, sensor: sensor?, back_pressure: back_pressure? })
+    }
+
+    /// The valve's effective area at the regulator's `duty`, m² (held past the curve's ends).
+    pub fn valve_area_at(&self, duty: f64) -> f64 {
+        self.valve_area.eval(duty.clamp(0.0, 1.0)).max(0.0)
+    }
+
+    /// The sensor's output, V, for the recirculation's `flow` (exhaust and tube pressures) and
+    /// ambient `p_amb`: the orifice's drop for a DPFE, the tube's gauge pressure for a PFE.
+    pub fn sensor_volts(&self, flow: &crate::induction::EgrFlow, p_amb: f64) -> f64 {
+        let pa = match self.feedback {
+            EgrFeedback::Dpfe => flow.p_exhaust - flow.p_tube,
+            EgrFeedback::Pfe => flow.p_tube - p_amb,
+        };
+        self.sensor.eval(pa)
+    }
+}
+
 /// The breathing parts of a Roots engine (`[boost]`, SI). Every field is labelled in the file.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RootsDef {
@@ -2053,6 +2205,7 @@ impl PlantDef {
             act_at: station(&mut n, "boost.act_at"),
         });
         let intake = IntakeDef::read(&mut n, boost.is_some());
+        let egr = EgrDef::read(&mut n, boost.is_some(), intake.is_some());
         if let Some(d) = &turbo {
             if d.wastegate_full_pa <= d.wastegate_crack_pa {
                 n.pr.add("boost.wastegate_full", "must be above boost.wastegate_crack");
@@ -2234,7 +2387,9 @@ impl PlantDef {
             None
         };
         let torque_model = match EngineDef::from_doc(doc) {
-            Ok(d) => Ok(crate::cycle::TorqueMap::of(&crate::cycle::CycleEngine::from_def(&d), (residual("model.residual_idle", 0.15), residual("model.residual_wot", 0.05)), cold_burn.is_some())),
+            // Recirculated exhaust slows the burn too ([`crate::cycle::dilution_burn`]), so an
+            // engine with `[egr]` needs the burn axis even without a cold burn.
+            Ok(d) => Ok(crate::cycle::TorqueMap::of(&crate::cycle::CycleEngine::from_def(&d), (residual("model.residual_idle", 0.15), residual("model.residual_wot", 0.05)), cold_burn.is_some() || egr.is_some())),
             Err(r) => Err(format!("the closed-cycle model cannot read this file ({}): the plant takes its stand-in MBT line and torque per gram", r.problems.iter().map(|p| p.field.as_str()).collect::<Vec<_>>().join(", "))),
         };
         n.done(PlantDef {
@@ -2268,6 +2423,7 @@ impl PlantDef {
             turbo,
             boost,
             intake,
+            egr,
         })
     }
 

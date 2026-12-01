@@ -427,6 +427,10 @@ pub struct EngineConfig {
     /// The vehicle's automatic, where its file names one (`driveline.transmission`); `None` for
     /// a manual car or no car.
     pub transmission: Option<std::sync::Arc<crate::defs::TransmissionDef>>,
+    /// The engine's exhaust gas recirculation into its `[induction]` manifold, from its file's
+    /// `[egr]` ([`crate::defs::EgrDef`]); `None`: no exhaust is recirculated. The module drives
+    /// it through its ledger's `[plant.inputs] egr` row.
+    pub egr: Option<crate::defs::EgrDef>,
 }
 
 impl EngineConfig {
@@ -622,6 +626,7 @@ impl EngineConfig {
             stall_rpm: 400.0,
             vehicle: None,
             transmission: None,
+            egr: k.egr.clone(),
         }
     }
 }
@@ -1022,8 +1027,15 @@ fn breathe_turbo(cfg: &EngineConfig, throttle: f64, valve: f64, parts: &crate::i
 /// one implicit step of its control volumes (D4). `map_ratio` is
 /// written from the manifold pressure each step so every reader keeps working (D9); the MAF reads
 /// the flow into the filter box, with the meter's 15 ms response.
+///
+/// With the engine's `[egr]` (`egr`: its definition and the regulator's duty this step), exhaust
+/// enters the manifold through the orifice and the valve ([`crate::induction::EgrPath`]): the
+/// valve's vacuum follows the duty behind `egr.response`, the manifold keeps a burned-gas share by
+/// first-order mixing, and the cylinders' air is what they draw less that share. The meter sees
+/// the air alone. Not modelled (INFERENCE, labelled in the engine files): the charge heated by the
+/// hot gas, and the exhaust flow the recirculation takes from the pipe.
 #[allow(clippy::too_many_arguments)]
-fn breathe_charged(cfg: &EngineConfig, throttle: f64, valve: f64, parts: &crate::induction::Passthrough, c: &mut ChargedState, a: AirOut<'_>, dt: f64, running: bool) {
+fn breathe_charged(cfg: &EngineConfig, throttle: f64, valve: f64, parts: &crate::induction::Passthrough, c: &mut ChargedState, egr: Option<(&crate::defs::EgrDef, f64)>, a: AirOut<'_>, dt: f64, running: bool) {
     let p_amb = cfg.baro_kpa * 1e3;
     if !running {
         *c = ChargedState::at_rest(p_amb);
@@ -1034,14 +1046,42 @@ fn breathe_charged(cfg: &EngineConfig, throttle: f64, valve: f64, parts: &crate:
     }
     let t_amb = a.act_c + 273.15;
     let cond = crate::induction::Conditions { p_amb, t_amb, t_cool: t_amb, throttle, idle: valve, rpm: a.rpm };
-    let p = parts.step(&cond, [c.p_af, c.p_im], dt);
+    let Some((def, duty)) = egr else {
+        let p = parts.step(&cond, [c.p_af, c.p_im], dt);
+        c.p_af = p[0];
+        c.p_im = p[1];
+        let f = parts.flows(&cond, &p);
+        *a.map_ratio = c.p_im / p_amb;
+        *a.cyl_air_kgh = f.cylinders * 3600.0;
+        let meter = (f.filter * 3600.0).max(0.0);
+        *a.airflow_kgh += (meter - *a.airflow_kgh) * (dt / 0.015).min(1.0);
+        return;
+    };
+    c.egr.duty += (duty.clamp(0.0, 1.0) - c.egr.duty) * (dt / def.response_s).min(1.0);
+    let drive = crate::induction::EgrDrive { path: def.path(), valve_area: def.valve_area_at(c.egr.duty), share: c.egr.share };
+    let p = parts.step_egr(&cond, [c.p_af, c.p_im], dt, &drive);
     c.p_af = p[0];
     c.p_im = p[1];
-    let f = parts.flows(&cond, &p);
+    let (f, e) = parts.flows_egr(&cond, &p, &drive);
+    let mass = c.p_im * parts.v_im / (crate::induction::gas::R * t_amb);
+    c.egr.share = crate::induction::EgrPath::mix(c.egr.share, e.flow, f.throttle, mass, dt);
+    c.egr.last = e;
     *a.map_ratio = c.p_im / p_amb;
-    *a.cyl_air_kgh = f.cylinders * 3600.0;
+    *a.cyl_air_kgh = f.cylinders * (1.0 - drive.share) * 3600.0;
     let meter = (f.filter * 3600.0).max(0.0);
     *a.airflow_kgh += (meter - *a.airflow_kgh) * (dt / 0.015).min(1.0);
+}
+
+/// The burn multiplier the torque map is read at ([`crate::cycle::TorqueMap::BURN`]): the cold
+/// burn's ([`crate::defs::ColdBurn`]) times the recirculated exhaust's dilution at `load`
+/// ([`crate::cycle::TorqueMap::egr_burn`]), each 1 where the engine has none.
+fn burn_multiplier(cfg: &EngineConfig, s: &EngineState, load: f64) -> f64 {
+    let cold = cfg.cold_burn.map_or(1.0, |c| c.k(s.ect_c, s.intake_c));
+    let share = s.egr_share();
+    match cfg.torque_map.as_deref() {
+        Some(m) if share > 0.0 => cold * m.egr_burn(load, share),
+        _ => cold,
+    }
 }
 
 /// The breathing state of a charged engine (boost plan D9): its control volumes' pressures and
@@ -1250,12 +1290,33 @@ pub struct ChargedState {
     /// Filter box (where the MAF sits) and manifold pressure, Pa.
     pub p_af: f64,
     pub p_im: f64,
+    /// The exhaust recirculated into the manifold (an engine with `[egr]`; at rest without).
+    pub egr: crate::induction::EgrState,
+}
+
+impl EngineState {
+    /// The burned-gas share of the manifold's gas (recirculated exhaust), 0-1; 0 on an engine
+    /// with no `[egr]`.
+    pub fn egr_share(&self) -> f64 {
+        match &self.induction {
+            InductionState::Charged(c) => c.egr.share,
+            _ => 0.0,
+        }
+    }
+
+    /// The exhaust recirculated now: its flow and pressures; `None` without an `[induction]`.
+    pub fn egr_flow(&self) -> Option<crate::induction::EgrFlow> {
+        match &self.induction {
+            InductionState::Charged(c) => Some(c.egr.last),
+            _ => None,
+        }
+    }
 }
 
 impl ChargedState {
     /// Everything at ambient pressure: an engine that is not turning.
     pub fn at_rest(p_amb: f64) -> ChargedState {
-        ChargedState { p_af: p_amb, p_im: p_amb }
+        ChargedState { p_af: p_amb, p_im: p_amb, egr: crate::induction::EgrState::at_rest(p_amb) }
     }
 }
 
@@ -1301,6 +1362,10 @@ pub struct EngineOutputs {
     /// cycles) and EGR vacuum regulator (LSO 2 on A9L) duty, averaged over ~0.1 s.
     pub isc_duty: f64,
     pub evr_duty: f64,
+    /// The EGR regulator's share of the last step, 0-1: the output the ledger's `[plant.inputs]
+    /// egr` row names (an LSO bit's or an HSO channel's high time, a DUCE or device channel's
+    /// duty); 0 without one.
+    pub egr_duty: f64,
 }
 
 /// One opening of an injector: the pin's high segments merged where the gap between them is
@@ -2611,7 +2676,7 @@ impl EngineSim {
         let (rpm_now, map_now) = (self.state.rpm, self.state.map_ratio);
         let load_now = if rpm_now > 0.0 { self.state.cyl_air_kgh / 3.6 / (rpm_now / 120.0) / (crate::cycle::TorqueMap::RHO_STD * self.cfg.geometry.displacement_l) } else { 0.0 };
         let tmap = self.cfg.torque_map.clone();
-        let burn_k = self.cfg.cold_burn.map_or(1.0, |c| c.k(self.state.ect_c, self.state.intake_c));
+        let burn_k = burn_multiplier(&self.cfg, &self.state, load_now);
         let mbt = tmap.as_deref().map_or_else(|| mbt_deg(self.is_charged(), map_now), |m| m.mbt(rpm_now, load_now, burn_k));
         let spark_eff = |a: f64| match tmap.as_deref() {
             Some(m) => {
@@ -2903,6 +2968,23 @@ impl EngineSim {
             Pin::Dev { addr, ch } => Pin::device_duty(&cpu.bus, addr, ch),
             _ => 0.0,
         };
+        // The EGR regulator the ledger's `egr` row names: its share of this step (an LSO bit's high
+        // time, read before the EVR's read below clears it; an HSO channel's high time from its
+        // edges; a DUCE or device channel's duty; any other output's level).
+        // Gate: CONSUMERS[engine] "EngineSim::for_ledger".
+        let egr_pin = self.cfg.ledger.engine().inputs.egr.map(|(_, out)| out);
+        self.out.egr_duty = egr_pin.map_or(0.0, |pin| match pin {
+            Pin::Lso(b) => (self.lso_high[b as usize] as f64 / STEP_STATES as f64).min(1.0),
+            Pin::Hso(ch) => cpu.bus.periph.hso_edges.get(ch as usize).map_or(0.0, |ring| (ring.high_between(now.saturating_sub(STEP_STATES), now).0 as f64 / STEP_STATES as f64).min(1.0)),
+            Pin::Dco(n) => Pin::duce_duty(&cpu.bus, n),
+            Pin::Dev { addr, ch } => Pin::device_duty(&cpu.bus, addr, ch),
+            other => match other.reading(&cpu.bus) {
+                crate::ledger::PinReading::Level(on) => f64::from(u8::from(on)),
+                crate::ledger::PinReading::Duty(d) => d,
+                crate::ledger::PinReading::Counts(c) => f64::from(c) / 255.0,
+                crate::ledger::PinReading::Hz(_) => 0.0,
+            },
+        });
         let evr = match evr_pin {
             Some(Pin::Lso(b)) => duty(b, &mut self.lso_high),
             Some(Pin::Dco(n)) => Pin::duce_duty(&cpu.bus, n),
@@ -2994,6 +3076,7 @@ impl EngineSim {
         };
         let cfg = &self.cfg;
         let ctl = &self.ctl;
+        let egr_duty = self.out.egr_duty;
         let s = &mut self.state;
         let running = s.rpm > 0.0;
 
@@ -3004,7 +3087,9 @@ impl EngineSim {
             (Some(ChargedParts::Pass(parts)), InductionState::Charged(c)) => {
                 // The cylinders draw the manifold's air, not the ACT sensor's lagging reading.
                 let a = AirOut { map_ratio: &mut s.map_ratio, cyl_air_kgh: &mut s.cyl_air_kgh, airflow_kgh: &mut s.airflow_kgh, act_c: s.intake_c, rpm: s.rpm };
-                breathe_charged(cfg, ctl.throttle, valve, parts, c, a, dt, running)
+                // The engine's EGR at the regulator's duty (shut where the ledger names none).
+                let egr = cfg.egr.as_ref().map(|d| (d, egr_duty));
+                breathe_charged(cfg, ctl.throttle, valve, parts, c, egr, a, dt, running)
             }
             (Some(ChargedParts::Roots { parts, belt_efficiency }), InductionState::Roots(st)) => {
                 let air = (soaked_air_c(ctl.ambient_c, s.ect_c, s.cyl_air_kgh, running), ctl.ambient_c);
@@ -3122,8 +3207,9 @@ impl EngineSim {
         let (rpm_now, map_now) = (s.rpm, s.map_ratio);
         let load_now = if s.rpm > 0.0 { s.cyl_air_kgh / 3.6 / (s.rpm / 120.0) / (crate::cycle::TorqueMap::RHO_STD * cfg.geometry.displacement_l) } else { 0.0 };
         let tmap = cfg.torque_map.as_deref();
-        // A cold engine and cold air burn slower: the map at the file's burn multiplier.
-        let burn = cfg.cold_burn.map_or(1.0, |c| c.k(s.ect_c, s.intake_c));
+        // A cold engine and cold air burn slower, and so does a charge diluted by recirculated
+        // exhaust: the map at the burn multiplier.
+        let burn = burn_multiplier(cfg, s, load_now);
         let mbt = tmap.map_or_else(|| mbt_deg(charged, map_now), |m| m.mbt(rpm_now, load_now, burn));
         let tpg_best = tmap.map_or(cfg.torque_per_gram, |m| m.torque_per_gram(rpm_now, load_now, mbt, burn));
         let spark_eff = |a: f64| match tmap {
@@ -3669,6 +3755,14 @@ impl EngineSim {
                 input.put(cpu, (u32::from(counts) * (u32::from(input.max_counts()) + 1) / 1024) as u16);
             }
         }
+        // The EGR feedback (`[plant.inputs] egr`): the engine's sensor on the recirculation's
+        // pressures (`[egr] feedback` and `[egr.sensor]`). Not driven on an engine with no `[egr]`.
+        if let (Some((pin, _)), Some(def), InductionState::Charged(ch)) = (inp.egr, self.cfg.egr.as_ref(), &s.induction) {
+            if let Some(input) = AnalogIn::of(pin) {
+                let volts = def.sensor_volts(&ch.egr.last, self.cfg.baro_kpa * 1e3);
+                input.put(cpu, crate::ledger::TransmissionInputs::volts_counts(volts, input));
+            }
+        }
         // Switches the driver works (`[plant.inputs] switches`).
         for &(pin, control) in &inp.switches {
             let on = match control {
@@ -4093,11 +4187,11 @@ mod tests {
         let gufb = LedgerRef::new(crate::library::tests::gufb().clone()).unwrap();
         let mut e = EngineSim::new(EngineConfig::for_ledger(gufb).unwrap()).with_induction(parts);
         let baro = e.cfg.baro_kpa * 1e3;
-        e.state.induction = InductionState::Charged(ChargedState { p_af: 90e3, p_im: 40e3 });
+        e.state.induction = InductionState::Charged(ChargedState { p_af: 90e3, p_im: 40e3, ..ChargedState::at_rest(baro) });
         let mut cpu = crate::machine_with_rom(&[0xFF; 0x8000]).unwrap();
         e.key_off(&mut cpu);
         assert_eq!(e.state.induction, InductionState::Charged(ChargedState::at_rest(baro)));
-        e.state.induction = InductionState::Charged(ChargedState { p_af: 90e3, p_im: 40e3 });
+        e.state.induction = InductionState::Charged(ChargedState { p_af: 90e3, p_im: 40e3, ..ChargedState::at_rest(baro) });
         e.attached = true;
         e.last_state = u64::MAX;
         e.update(&mut cpu);

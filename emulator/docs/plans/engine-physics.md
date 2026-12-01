@@ -580,6 +580,30 @@ routines read (`rated-pct`, `rpm rated`, `hold rated`).
 
 The runners' effect on breathing is not modelled (no sourced VE against rpm for either position).
 
+**The engine file's `[egr]`** (plan `bob-plant-models.md` piece 2; all four keys and three curves or
+none; it needs the file's `[induction]` and is refused beside a `[boost]`; the ledger's
+`[plant.inputs] egr` names the module's feedback input and regulator output):
+
+| Key | Unit | What |
+|---|---|---|
+| `feedback` | `"dpfe"` or `"pfe"` | What the sensor reads: the drop across the metering orifice (exhaust less tube), or the tube's pressure above ambient |
+| `orifice_area` | area | The metering orifice's effective area, C_d·A, at `gas_temp` |
+| `response` | s | The time constant of the valve's vacuum behind the regulator's duty |
+| `gas_temp` | temperature | The recirculated gas's temperature at the orifice and the valve |
+| `[egr.valve_area]` | curve, duty (1) to area | The valve's effective area against the regulator's duty, area not falling |
+| `[egr.sensor]` | curve, pressure to V | The feedback sensor's output against the pressure it reads (0-5 V) |
+| `[egr.back_pressure]` | curve, mass flow to pressure | The exhaust's pressure above ambient where the tube leaves it, against the cylinders' fresh air (2 to 16 points) |
+
+The plant (`induction::EgrPath`): the exhaust at the back-pressure, the orifice (C_d·A·√(2ρΔp), ρ the
+exhaust at `gas_temp`) and the valve (a compressible orifice, choked at high vacuum) in series, solved
+for the tube's pressure each step. The flow enters the manifold volume; the manifold keeps a burned-gas
+share by first-order mixing; the cylinders' air is what they draw less that share, and the air meter
+sees air alone. The torque map is read at the cold burn's multiplier times the dilution's
+(`cycle::dilution_burn`: the flame speed's `1 − 2.06·x^0.77` term), so an engine with `[egr]` builds the
+map's burn axis. Not modelled: the charge heated by the recirculated gas, and the exhaust flow it takes
+from the pipe. The back-pressure curve sets the exhaust's pressure ahead of the orifice only; the
+engine's pumping keeps `[induction] exhaust_backpressure`.
+
 **The engine file's `[thermal]`** (RUTH R11, `research/05-hardware-io/ataff-definition/r11-plant-physics.md`
 section 3): what the coolant warms, one lump: `coolant_volume` (L, the engine's side of a shut
 thermostat), `oil_volume` (L), `metal_mass` (kg), `metal_specific_heat` (J/kg/K). Without it the

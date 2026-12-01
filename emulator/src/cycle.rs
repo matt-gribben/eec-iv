@@ -367,7 +367,25 @@ fn s_lam(phi: f64, t_u: f64, p_atm: f64, xd: f64) -> f64 {
     let s0 = (bm + bphi * (phi - phim).powi(2)).max(0.02);
     let alpha = 2.18 - 0.8 * (phi - 1.0);
     let beta = -0.16 + 0.22 * (phi - 1.0);
-    s0 * (t_u / 298.0).powf(alpha) * p_atm.max(0.05).powf(beta) * (1.0 - 2.06 * xd.max(0.0).powf(0.77)).max(0.05)
+    s0 * (t_u / 298.0).powf(alpha) * p_atm.max(0.05).powf(beta) * dilution_factor(xd)
+}
+
+/// The laminar flame speed's dilution term (Metghalchi & Keck, in [`s_lam`]): `1 − 2.06·x^0.77`
+/// for a burned-gas mass fraction `x` of the charge, at least 0.05.
+pub fn dilution_factor(x: f64) -> f64 {
+    (1.0 - 2.06 * x.max(0.0).powf(0.77)).max(0.05)
+}
+
+/// The burn multiplier (the burn angle's ratio, [`TorqueMap::BURN`]'s axis) of a charge whose
+/// burned-gas fraction rises from `xr` (the residual the burn is referenced to) to `xr + extra`
+/// (recirculated exhaust): the flame speed's dilution term alone, through the burn angle's
+/// `(S_L,ref / S_L)^burn_exp` ([`Model::burn_exp`]). INFERENCE: the temperature and pressure the
+/// extra gas brings to the charge are not in it, only its dilution of the flame.
+pub fn dilution_burn(xr: f64, extra: f64) -> f64 {
+    if extra <= 0.0 {
+        return 1.0;
+    }
+    (dilution_factor(xr) / dilution_factor(xr + extra)).powf(Model::default().burn_exp)
 }
 
 /// Heat released relative to the stoichiometric charge's fuel: lean 1/λ; rich `1 + 0.5r − 2r²`,
@@ -533,6 +551,9 @@ pub struct TorqueMap {
     egt: Vec<f64>,
     /// MBT at each [burn][rpm][load], degrees.
     mbt: Vec<f64>,
+    /// The residual fractions the map burns with, (idle, wide open), linear in load between 0.15
+    /// and 0.85 ([`TorqueMap::residual_at`]).
+    residual: (f64, f64),
 }
 
 impl std::fmt::Debug for TorqueMap {
@@ -587,7 +608,27 @@ impl TorqueMap {
             egt.extend(g);
             mbt.extend(m);
         }
-        TorqueMap { burn: burn.to_vec(), tpg, xb, egt, mbt }
+        TorqueMap { burn: burn.to_vec(), tpg, xb, egt, mbt, residual }
+    }
+
+    /// The residual fraction the map's charge at `load` burns with: the idle figure up to load
+    /// 0.15, the wide-open one from 0.85, linear between ([`TorqueMap::slice`]).
+    pub fn residual_at(&self, load: f64) -> f64 {
+        let k = ((load - 0.15) / 0.7).clamp(0.0, 1.0);
+        self.residual.0 + (self.residual.1 - self.residual.0) * k
+    }
+
+    /// Whether the map holds burn multipliers other than the warm engine's (`[1.0]`).
+    pub fn has_burn_axis(&self) -> bool {
+        self.burn.len() > 1
+    }
+
+    /// The burn multiplier of recirculated exhaust making up `share` of the gas the cylinders draw
+    /// at `load` ([`dilution_burn`] on the map's own residual): the fresh charge's share of the
+    /// cylinder, 1 − residual, carries it.
+    pub fn egr_burn(&self, load: f64, share: f64) -> f64 {
+        let xr = self.residual_at(load);
+        dilution_burn(xr, (1.0 - xr) * share.clamp(0.0, 1.0))
     }
 
     /// One burn multiplier's sweeps: torque per gram, burned fraction at EVO and blowdown

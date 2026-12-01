@@ -8398,6 +8398,29 @@ reference = [0, 128]
 label     = "FACT"
 src       = "trace/p17.md section 2: in P the shift pattern lookup (table.t_213c, 6 columns, 8:2906) lands on row 7 at a whole position; the table routine 8:2919-8:2948 also reads the next row and column with zero weight (trace/p11.md section 7), so these bytes of row 8 are read (read watch at 8:2932 in a warm idle in P, scratch run w1) and never change the result. Not a calibration value of their own"
 
+[scalar.s_2fac]
+addr      = "1:0x2FAC"
+name      = "Cells read past the fixed limit-cycle HEGO delay table at high load"
+width     = "byte"
+signed    = false
+count     = 2
+scale     = 1
+unit      = ""
+reference = [12, 16]
+label     = "FACT"
+src       = "Build B2 (plan bob-plant-models.md piece 2), a drive with a kickdown on the plant's EGR model: table.t_2fa8 (2 columns, 8:4F98-8:4FB7) lands on row 1 at a whole position once its row curve 1:2F88 tops at 256 (load 0.6 and above); the table routine 8:2919-8:2948 also reads the next row and column with zero weight (trace/p11.md section 7), so these two bytes of row 2 are read (read watch: 'Read of 1:2FAD at 8:2932') and never change the result. Not a calibration value of their own; what the 64 bytes 1:2FAC-1:2FEB hold is not traced (nothing else reads them)"
+
+[scalar.s_3f71]
+addr      = "1:0x3F71"
+name      = "Cell read past the purge vapour retention table at its last row"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 85
+label     = "FACT"
+src       = "Build B2 (plan bob-plant-models.md piece 2), the automatic drive of tests/exit_complete.rs on the plant's EGR model: table.t_3f30 (8 x 8, 8:AC2B) lands on row 7 at a whole position (its row curve 1:3E50 tops at 1792) between columns 1 and 2; the table routine 8:2919-8:2948 also reads the next row with zero weight (trace/p11.md section 7), so row 8's column 1 is read (read heat: 1:3F69-1:3F6A and this byte, with scalar.s_3f72 the column 2 neighbour) and never changes the result. Not a calibration value of its own"
+
 [scalar.s_249f]
 addr      = "1:0x249F"
 name      = "Cells read past the idle valve air table"
@@ -27957,7 +27980,7 @@ koeo_ad_counts = { v = [["tp", 176], ["ect", 623], ["act", 623], ["vcal", 512], 
 injector_banks = { v = [0, 0, 0, 1, 1, 1], label = "INFERENCE", src = "research/05-hardware-io/abar0-definition/README.md section 3: bank bytes 1:2E3F = 00 00 00 02 02 02 (FACT bytes, FTE1's layout just before the firing table 1:2E47); one fuel bank per group is INFERENCE" }
 isc_flow       = { v = [[0.1992, 0.0], [0.3906, 0.0224], [0.4492, 0.1044], [0.5117, 0.2762], [0.6406, 0.5522], [0.6992, 0.7388], [0.7383, 0.8431], [0.8086, 0.888], [0.9102, 1.0], [0.9883, 1.0]], label = "INFERENCE", src = "ROM bytes (FACT): table 1:3550 row 0 (duty x 256: the byte x 256 x 1:263A = 0x8000 >> 16 plus 1:263C = 0 into the duty word 0x0104, 0x8000 = 100 %, 8:A092-8:A0C8) at the valve air of its columns, function 1:341E = 0, 123, 573, 1516, 3031, 4055, 4628, 4874, 5489, then 65535 for the last column (a cap, not a valve air: taken as the full flow of column 8). INFERENCE: the valve passes what the module takes it to pass, so the flow share at each duty is the column air over column 8's (RUTH's method)" }
 driven_hsi     = { v = ["pip", "cid", "idm", "vss", "tss"], label = "INFERENCE", src = "HSI mask 0xFD (8:22E6): the plant drives PIP, the cam signal, IDM, the road speed on HSI5 (a pulse resting low, vss_pulse_us) and the turbine speed on HSI3 from the gearbox" }
-driven_ad      = { v = ["vcal", "vpwr", "tp", "maf", "ect", "act", "ego1", "ego2", "ego3", "ego4", "range", "tft", "epc_monitor"], label = "INFERENCE", src = "the inputs above; the rear oxygen sensors from the plant's downstream lambda (plant.inputs ego_post_tau_s); the range sensor, oil temperature and EPC monitor from the gearbox ([plant.transmission]). Not driven: A/D 12, the EGR feedback (signal.dpfe): the plant has no EGR flow model (blocker), so it reads the undriven 512 counts" }
+driven_ad      = { v = ["vcal", "vpwr", "tp", "maf", "ect", "act", "ego1", "ego2", "ego3", "ego4", "range", "tft", "epc_monitor", "dpfe"], label = "INFERENCE", src = "the inputs above; the rear oxygen sensors from the plant's downstream lambda (plant.inputs ego_post_tau_s); the range sensor, oil temperature and EPC monitor from the gearbox ([plant.transmission]); A/D 12, the EGR feedback (signal.dpfe), from the engine's EGR model and its DPFE ([egr] of the engine file, plant.inputs egr)" }
 pips_per_rev   = { v = 3, label = "INFERENCE", src = "one PIP per cylinder event (scalar.pipsc): 6 per cycle" }
 vss_pulse_us   = { v = 1, label = "INFERENCE", src = "research/05-hardware-io/abar0-definition/r-transmission.md section 4: EXIT counts a road-speed pulse for every HSI capture taken while HSI5 reads high, whichever pin moved (1:616E-1:61A2), and makes its speed from that count over the time between the first and last of them (8:3CF2-8:3E4A), so it needs one capture with HSI5 high per sensor cycle: a pulse shorter than the gap to the next capture of another pin (FACT for the need). What gives it on the board (a one-shot after the sensor, or the HSI unit flagging the pin that moved) is UNKNOWN; PLACEHOLDER: 1 us is a stand-in for a pulse no other capture shares: with about 1000 captures a second from the other pins at 2500 rpm a PIP or IDM edge falls inside about one pulse in 1000 and adds a count to the raw speed 0x130E for one task pass (at 10 us and 5 us spikes of up to 20 % came every second or two of a pull, run t11-vss); the filtered speed 0x1312 that EXIT uses (its high byte 0x1313 the road speed byte) follows the plant within 3 % (tests/exit_trans.rs)" }
 
@@ -27971,6 +27994,7 @@ ego_counts_per_volt  = { v = 204.6, label = "INFERENCE", src = "README section 7
 monitors             = { v = [["ss1_monitor", "ss1", 0, 0], ["ss2_monitor", "ss2", 0, 0], ["ss3_monitor", "ss3", 0, 0], ["ss4_monitor", "ss4", 0, 0], ["tcc_monitor", "tcc", 0, 0], ["fp_monitor", "fp", 0, 0], ["fp_feed_monitor", "fp", 1, 0], ["purge_monitor", "purge", 1, 1], ["heater_mon_11", "hego_heat_f", 1, 0], ["heater_mon_21", "hego_heat_f", 1, 0], ["heater_mon_12", "hego_heat_r", 1, 0], ["heater_mon_22", "hego_heat_r", 1, 0]], label = "INFERENCE", src = "research/05-hardware-io/abar0-definition/r-transmission.md section 5: each monitor must read clear with its solenoid on and set with it off (8:C040-8:C1AC, FACT), and the converter clutch's set with its duty at 0 (8:D953-8:D974, FACT): a low-side driver's line pulled up through the coil, read with the driver on as its duty's majority level (INFERENCE for a pulsed output: EXIT checks the clutch's line only at duty 0); with the coil disconnected the line reads clear (INFERENCE: the module's own bias holds an open line at the on level, which is how an open coil fails the off-state check and sets P0750-P0765). The pump, purge and heater rows (2026-12-01): the levels the code expects with the output set and clear are FACT (trace/p08.md sections 2-3: the pump relay monitor 0 with the pump on, the feed monitor 1, the purge line 1 at full duty and 0 at none; trace/p14.md section 13: each heater line 1 with its HSO set and 0 with it clear, so the plant's on, the pin set, reads 1); the open-circuit levels are INFERENCE (the purge, p08's reading) or PLACEHOLDER (the pump and heater lines 0: the code does not show the input bias, and an open line fails either way)" }
 switches             = { v = [["brake", "brake"], ["ac_demand", "ac"], ["ps_switch", "steering"]], label = "INFERENCE", src = "trace/p13.md: LSI B bit 0 (brake, raw 1 active) and bit 4 (A/C demand, raw 1 active) follow the driver's pedal and A/C control; trace/p08.md section 5: the window byte 0x0F30 bit 0 (debounced straight into Rac bit 0, 1:6473-1:648F; raw 1 adds idle air) follows the steering load; the active levels are FACT (8:311A, 8:E56A, 1:6478), the switches' identities INFERENCE" }
 held                 = { v = [["fan_switch", 1], ["winter_mode", 1], ["perf_mode", 1]], label = "INFERENCE", src = "the mode switch left in Normal and the A/C pressure switch open, as a car is driven: each line is active at raw 0 (trace/p13.md; trace/p10.md section 7: LSI B bits 1 and 7 inverted into Raa, LSI A bit 0 straight into Rab), so an open switch reads 1 (INFERENCE: a switch to ground with a pull-up). Before 2026-12-01 the expander's loopback left them at 0, active: EXIT started in 2nd (winter mode), ran both fans and swapped its performance and normal shift tables every A/D pass" }
+egr                  = { v = [["dpfe", "egr_vr"]], label = "INFERENCE", src = "trace/p06.md sections 1-2: A/D 12 (signal.dpfe) is the EGR system's delta-pressure feedback and DCO1 (signal.egr_vr, the duty word 0x0164 through 8:E8BF, capped at 1:3B66 = 90 %) its vacuum regulator; the plant recirculates exhaust through the engine file's [egr] at the regulator's duty and drives A/D 12 with its DPFE. Run in tests/exit_egr.rs" }
 ego_post_tau_s       = { v = 2.0, label = "INFERENCE", src = "a catalyst holding the upstream limit cycle to a small swing about lambda 1: FTE1's figure (CDAN4-1ade4466 ledger), EXIT being CDAN lineage; not measured for the BOB's catalysts (PLACEHOLDER for the time constant)" }
 
 [plant.transmission]
