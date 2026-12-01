@@ -73,6 +73,48 @@ fn every_naturally_aspirated_engine_file_gives_its_intake() {
     }
 }
 
+/// A file without `[induction.throttle_area]` breathes through the legacy opening law bit for
+/// bit: the engine files that give none read none, and the BOB file with its curve taken out
+/// gives `a_leak + a_idle x valve + a_throttle x throttle^1.5` exactly at every opening, and the
+/// same steady pressures as that law (the curve's last point is that law's wide-open area). With
+/// the curve the plate is the curve's.
+#[test]
+fn a_file_without_the_throttle_area_breathes_as_before() {
+    for id in ENGINES {
+        let def = IntakeDef::from_doc(&doc(id)).unwrap().unwrap();
+        assert!(def.throttle_area.is_none(), "{id}");
+    }
+    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("definitions/engines/ford-cosworth-bob-2.9-24v.toml");
+    let text = std::fs::read_to_string(&path).unwrap();
+    let mut skip = false;
+    let without: String = text
+        .lines()
+        .filter(|l| {
+            if l.starts_with('[') {
+                skip = l.starts_with("[induction.throttle_area]");
+            }
+            !skip
+        })
+        .map(|l| format!("{l}\n"))
+        .collect();
+    let with = ChargedParts::intake(&IntakeDef::from_doc(&Doc::parse(&text, "with").unwrap()).unwrap().unwrap(), 2.935);
+    let legacy = ChargedParts::intake(&IntakeDef::from_doc(&Doc::parse(&without, "without").unwrap()).unwrap().unwrap(), 2.935);
+    assert!(with.throttle_area.is_some() && legacy.throttle_area.is_none());
+    assert_eq!(Passthrough { throttle_area: None, ..with }, legacy, "nothing else moves with the curve");
+    for i in 0..=20 {
+        let throttle = f64::from(i) / 20.0;
+        for idle in [0.0, 0.37, 1.0] {
+            let c = Conditions { p_amb: P_AMB, t_amb: 293.15, t_cool: 293.15, throttle, idle, rpm: 2500.0 };
+            let law = legacy.a_leak + legacy.a_idle * idle + legacy.a_throttle * throttle.powf(1.5);
+            assert_eq!(legacy.inlet_area(&c).to_bits(), law.to_bits(), "{throttle} {idle}");
+            let curve = with.a_leak + with.a_idle * idle + with.throttle_area.unwrap().at(throttle);
+            assert_eq!(with.inlet_area(&c).to_bits(), curve.to_bits(), "{throttle} {idle}");
+        }
+    }
+    let wot = Conditions { p_amb: P_AMB, t_amb: 303.15, t_cool: 303.15, throttle: 1.0, idle: 0.0, rpm: 4300.0 };
+    assert_eq!(with.steady(&wot), legacy.steady(&wot), "the same wide-open area");
+}
+
 /// The intake keys come all together, and not beside a `[boost]`.
 #[test]
 fn intake_keys_are_all_or_none() {

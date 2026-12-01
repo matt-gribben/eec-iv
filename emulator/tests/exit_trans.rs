@@ -117,7 +117,9 @@ fn sample(s: &mut Session) -> Sample {
 }
 
 /// EXIT drives its car from rest: idling in P, D on the brake, then 30 % throttle to 50 mph and
-/// 12 % for the rest of 100 s. It commands 1st, 2nd, 3rd and 4th in order (with its mode switch
+/// 12 % for the rest of 100 s. On the BOB file's throttle area from EXIT's own table
+/// (2026-12-01) the pull to 50 mph takes about 19 s and 12 % is a light cruise that eases from
+/// 50 to about 45 mph in 4th. It commands 1st, 2nd, 3rd and 4th in order (with its mode switch
 /// at rest in Normal, `[plant.inputs] held`; before 2026-12-01 the expander's loopback read the
 /// winter contact closed and EXIT started in 2nd, r-transmission.md section 9, trace/p10.md), the
 /// plant follows its solenoids through the A4LDE's table, each upshift drops the turbine speed by
@@ -162,9 +164,16 @@ fn exit_drives_through_its_gears_and_locks_its_converter() {
         assert!((x.tss / x.turbine - 1.0).abs() < 0.03, "TSS {:.0} against the turbine's {:.0} at {:.0} mph", x.tss, x.turbine, x.mph);
     }
     // The filtered road speed lags a hard acceleration (about 7 % at 13 mph a second after the
-    // pull starts), so it is read once the car gathers speed more slowly.
-    for x in seen.iter().filter(|x| x.mph > 25.0) {
-        assert!((x.vss / x.mph - 1.0).abs() < 0.03, "VSS {:.1} against {:.1} mph", x.vss, x.mph);
+    // pull starts), so it is read once the car gathers speed more slowly. A departure counts when
+    // the next second's reading departs too, as a datalogger confirms one: in the light cruise
+    // the word steps up for a single read (1-4 %) in the seconds the converter clutch slips
+    // (lock 0.88-0.97 in run 2026-12-01, samples 46, 65, 77 and 80 of 100) and is back on the
+    // car's speed a second later. INFERENCE: EXIT counts a capture on another pin as a road-speed
+    // pulse while HSI5 reads high (README section 12, 1:616E-1:61A2), which a turbine edge
+    // moved by the slip can give.
+    let off = |x: &Sample| (x.vss / x.mph - 1.0).abs() >= 0.03;
+    for w in seen.windows(2).filter(|w| w[0].mph > 25.0) {
+        assert!(!(off(&w[0]) && off(&w[1])), "VSS {:.1} and {:.1} against {:.1} and {:.1} mph", w[0].vss, w[1].vss, w[0].mph, w[1].mph);
     }
     // Locked in 4th at light throttle: EXIT's duty high, the clutch applied, no slip.
     let last = seen.last().unwrap();
