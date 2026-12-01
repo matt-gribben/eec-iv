@@ -2692,7 +2692,10 @@ them the engine cannot be cranked) and the port fuel film (`[plant.fuel_vapour_s
 `[plant.fuel_film_tau]`, `[plant.fuel_film_unburned]`: all three curves or none; without them
 every gram burns in the charge it was injected for) with, optional, the film's pulse-mass
 saturation (`[plant.fuel_pulse_saturation]` and its warm bounds `fuel_pulse_saturation_full` and
-`fuel_pulse_saturation_none`: all three or none, and only with the film). They are engine and fuel properties, not
+`fuel_pulse_saturation_none`: all three or none, and only with the film; `fuel_pulse_saturation_on`,
+`delivery` (the default: on the mass the port receives, before the film's split) or `charge` (on
+what reaches the cylinder in a charge, the vapour share and the film's outflow), only with the
+curve). They are engine and fuel properties, not
 the strategy's: the same curves serve every strategy that runs the engine.
 
 **The plant's injectors.** An engine with a compiled row keeps that row's injectors. One without

@@ -848,10 +848,12 @@ fn the_plant_reads_its_inertia_from_the_engine_file() {
     assert_eq!(eec_emu::engine::INERTIA_STAND_IN_KGM2, 0.25);
 }
 
-/// Build B4 (exit-cold-stall.md section 5): every engine file carries the same pulse-mass
-/// saturation, Qi Ma 2005 Fig. 5.6's gamma (g against degC) acting in full to 25 degC and not
-/// from 30, as `[oil]` is carried, since no engine's own is known. The curve needs its bounds and
-/// the film, and the bounds need the curve, each refusal naming the key.
+/// Build B4 (exit-cold-stall.md section 5): every engine file carries a pulse-mass saturation
+/// acting in full to 25 degC and not from 30. The files with no module film trace carry Qi Ma 2005
+/// Fig. 5.6's gamma (g against degC), as `[oil]` is carried, since no engine's own is known; build
+/// B5 refitted it, with each engine's own module film in, for the 5.0 (A9L) and the Duratec (RUTH)
+/// (module-film-models.md section 6; exit-cold-stall/refit_gamma_b5.py). The curve needs its
+/// bounds and the film, and the bounds need the curve, each refusal naming the key.
 #[test]
 fn every_engine_file_carries_mas_pulse_saturation() {
     let plant = |text: &str, id: &str| Doc::parse(text, id).and_then(|d| PlantDef::from_doc(&d));
@@ -860,9 +862,13 @@ fn every_engine_file_carries_mas_pulse_saturation() {
         let p = plant(&read(&format!("engines/{id}.toml")), id).unwrap_or_else(|r| panic!("{r}"));
         let s = p.fuel_film.and_then(|f| f.pulse_saturation).unwrap_or_else(|| panic!("{id} has no pulse saturation"));
         let g: Vec<f64> = s.gamma.y.iter().map(|y| (y * 1e6).round()).collect();
-        assert_eq!(g, [500.0, 500.0, 500.0, 400.0, 350.0, 300.0, 250.0, 200.0, 200.0, 200.0], "{id}");
         let c: Vec<f64> = s.gamma.x.iter().map(|x| (x - 273.15).round()).collect();
-        assert_eq!(c, [-30.0, -25.0, -20.0, -15.0, -10.0, -5.0, 0.0, 25.0, 30.0, 40.0], "{id}");
+        let (want_c, want_g): (&[f64], &[f64]) = match id {
+            "ford-302-ho-1989" => (&[-25.0, -20.0, -15.0, 10.0, 25.0, 30.0, 40.0], &[51.0, 56.0, 67.0, 82.0, 535.0, 535.0, 535.0]),
+            "ford-duratec-2.5-24v-v6" => (&[-25.0, -20.0, -15.0, 10.0, 25.0, 30.0, 40.0], &[51.0, 57.0, 65.0, 94.0, 136.0, 136.0, 136.0]),
+            _ => (&[-30.0, -25.0, -20.0, -15.0, -10.0, -5.0, 0.0, 25.0, 30.0, 40.0], &[500.0, 500.0, 500.0, 400.0, 350.0, 300.0, 250.0, 200.0, 200.0, 200.0]),
+        };
+        assert_eq!((c.as_slice(), g.as_slice()), (want_c, want_g), "{id}");
         assert_eq!((s.full_c, s.none_c), (25.0, 30.0), "{id}");
     }
     let base = read("engines/ford-302-ho-1989.toml");
@@ -894,11 +900,13 @@ fn every_engine_file_carries_mas_pulse_saturation() {
 /// Darnton found unaccounted for in a -15 degC start (S-DAR97 Fig. 4.3(b): 33 % at -15, 19 % at 1,
 /// 9.5 % at 16 degC). With the pulse-mass saturation that loss is the saturation's share of DAR's
 /// own pulse (about 36 mg) plus the used share's (1 - v) u; at 16 degC the saturation alone
-/// already exceeds DAR's figure by 0.9 points and u is 0.
+/// already exceeds DAR's figure by 0.9 points and u is 0. The files whose cold film is their own
+/// module's (build B5: the 5.0, the Duratec) carry the loss in the refitted saturation instead,
+/// with u 0 below 16 degC (`module_film_engines_take_their_cold_film_from_their_module`).
 #[test]
 fn every_engine_files_steady_cold_loss_is_darntons() {
     use eec_emu::defs::PlantDef;
-    let ids = ["ford-302-ho-1989", "ford-cologne-4.0-ohv-1993", "ford-cosworth-boa-2.9-24v", "ford-cosworth-bob-2.9-24v", "ford-cosworth-bob-2.9-24v-vis-switch", "ford-cosworth-yb-2.0-turbo", "ford-duratec-2.5-24v-v6", "ford-essex-3.8-sc-1994", "ford-modular-4.6-sohc-2v"];
+    let ids = ["ford-cologne-4.0-ohv-1993", "ford-cosworth-boa-2.9-24v", "ford-cosworth-bob-2.9-24v", "ford-cosworth-bob-2.9-24v-vis-switch", "ford-cosworth-yb-2.0-turbo", "ford-essex-3.8-sc-1994", "ford-modular-4.6-sohc-2v"];
     let m = 0.036;
     for id in ids {
         let p = PlantDef::from_doc(&Doc::parse(&read(&format!("engines/{id}.toml")), id).unwrap()).unwrap();
@@ -908,6 +916,43 @@ fn every_engine_files_steady_cold_loss_is_darntons() {
             let used = film.saturation_at(c).map_or(1.0, |(g, w)| 1.0 - w * std::f64::consts::FRAC_2_PI * (m / g).atan());
             let loss = (1.0 - used) + used * (1.0 - v) * u;
             assert!((loss - dar).abs() <= tol, "{id} at {c} degC: steady loss {loss:.3}, DAR {dar}");
+        }
+    }
+}
+
+/// Build B5 (plan bob-plant-models.md answer 13; module-film-models.md sections 1.4, 3.3 and 6): the
+/// 5.0's and the Duratec's port film below 30 degC is their own module's (A9L, RUTH) mapped onto the
+/// plant's law at the module's after-start idle; the saturation refitted with it carries the whole
+/// cold loss, so u is 0 below 16 degC; from 30 degC up every film value is as before, so warm runs
+/// are unchanged.
+#[test]
+fn module_film_engines_take_their_cold_film_from_their_module() {
+    use eec_emu::defs::PlantDef;
+    let film = |id: &str| PlantDef::from_doc(&Doc::parse(&read(&format!("engines/{id}.toml")), id).unwrap()).unwrap().fuel_film.unwrap();
+    let near = |a: f64, b: f64| (a - b).abs() < 1e-9;
+    // (coolant, v, tau below fuel_film_ref_rpm) at the module's own idle points.
+    for (id, points) in [
+        ("ford-302-ho-1989", [(-17.5, 0.85, 2.94), (-4.4, 0.80, 3.14), (2.3, 0.77, 3.22), (22.1, 0.76, 3.51)]),
+        ("ford-duratec-2.5-24v-v6", [(-17.6, 0.535, 1.93), (-5.4, 0.405, 2.07), (1.4, 0.37, 1.92), (21.1, 0.295, 1.86)]),
+    ] {
+        let f = film(id);
+        for (c, v, tau) in points {
+            let (fv, ftau, _) = f.at(c, 500.0);
+            assert!(near(fv, v) && near(ftau, tau), "{id} at {c} degC: v {fv}, tau {ftau}");
+        }
+        for c in [-30.0, -20.0, -7.0, 0.0, 15.0] {
+            assert_eq!(f.at(c, 500.0).2, 0.0, "{id}: u at {c} degC");
+        }
+        // From 30 degC up: the general film at 30 and 40 degC (S-COL96; the 5.0 keeps it above too),
+        // RUTH's own above 30 degC as before; u as every file's.
+        let general = film("ford-cologne-4.0-ohv-1993");
+        for c in [30.0, 31.0, 40.0, 60.0, 88.0] {
+            let (v, tau, u) = f.at(c, 1000.0);
+            let g = general.at(c, 1000.0);
+            if id == "ford-302-ho-1989" || c <= 30.0 {
+                assert_eq!((v, tau), (g.0, g.1), "{id} at {c} degC");
+            }
+            assert_eq!(u, g.2, "{id} at {c} degC");
         }
     }
 }

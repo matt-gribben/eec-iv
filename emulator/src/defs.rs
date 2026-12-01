@@ -1668,6 +1668,12 @@ impl FuelFilm {
     pub fn saturation_at(&self, c: f64) -> Option<(f64, f64)> {
         self.pulse_saturation.as_ref().and_then(|p| p.at(c))
     }
+
+    /// The pulse-mass saturation acts on the charge (what reaches the cylinder), not on the
+    /// delivery ([`PulseSaturation::on_charge`]).
+    pub fn saturation_on_charge(&self) -> bool {
+        self.pulse_saturation.as_ref().is_some_and(|p| p.on_charge)
+    }
 }
 
 /// Pulse-mass saturation (Qi Ma, *Model based control and efficient calibration for crank-to-run
@@ -1679,7 +1685,9 @@ impl FuelFilm {
 /// is gone). T is the coolant, Ma's ECT (his gamma and UFF20 are "ECT dependent scalar
 /// functions", p. 54). The term acts in full at and below `full_c` and fades in a straight line
 /// to nothing at `none_c` (Ma p. 129: negligible where his UFF20 reaches 1), so at and above
-/// `none_c` a port receives exactly as without it.
+/// `none_c` a port receives exactly as without it. With `on_charge` the same law acts on the fuel
+/// that reaches the cylinder in a charge (the vapour share and the film's outflow) instead of on
+/// the delivery: the cylinder burns at most (2/pi) gamma whatever reaches it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PulseSaturation {
     /// gamma(T): the saturating mass, kg, against coolant in kelvin (the file writes g against
@@ -1689,6 +1697,13 @@ pub struct PulseSaturation {
     pub full_c: f64,
     /// `plant.fuel_pulse_saturation_none`, degC: at and above it the term does not act.
     pub none_c: f64,
+    /// `plant.fuel_pulse_saturation_on`: where the term acts. `delivery` (the default, build B4):
+    /// on the mass the port receives between two charges, before the film's split, as Ma wrote
+    /// Eq. 2.18 on the raw injected mass. `charge` (build B5): on what reaches the cylinder in a
+    /// charge, the vapour share of the deliveries and the film's outflow alike, so the film fills
+    /// from every gram injected and the loss is the cylinder's (Ma pp. 52-54: the burned mass
+    /// saturates; module-film-models.md section 6).
+    pub on_charge: bool,
 }
 
 impl PulseSaturation {
@@ -1696,6 +1711,8 @@ impl PulseSaturation {
     pub const CURVE: &'static str = "plant.fuel_pulse_saturation";
     /// The keys of its two warm bounds.
     pub const BOUNDS: [&'static str; 2] = ["plant.fuel_pulse_saturation_full", "plant.fuel_pulse_saturation_none"];
+    /// The key of where it acts ([`PulseSaturation::on_charge`]).
+    pub const ON: &'static str = "plant.fuel_pulse_saturation_on";
 
     /// (gamma in grams, the share of the term that acts) at coolant `c` degC; `None` at and above
     /// `none_c`, where the term does not act.
@@ -1711,13 +1728,26 @@ impl PulseSaturation {
     fn read(n: &mut Need, doc: &Doc) -> Option<PulseSaturation> {
         let has_curve = doc.curve_def(Self::CURVE).is_some();
         let bounds = Self::BOUNDS.iter().filter(|p| doc.field(p).is_some()).count();
-        if !has_curve && bounds == 0 {
+        if !has_curve && bounds == 0 && doc.field(Self::ON).is_none() {
             return None;
         }
         if !has_curve {
-            n.pr.add(Self::CURVE, "its warm bounds are given without it: give the curve or neither bound");
+            if doc.field(Self::ON).is_some() {
+                n.pr.add(Self::ON, "names where plant.fuel_pulse_saturation acts, so it needs the curve");
+            }
+            if bounds > 0 {
+                n.pr.add(Self::CURVE, "its warm bounds are given without it: give the curve or neither bound");
+            }
             return None;
         }
+        let on_charge = match n.opt_string(Self::ON).as_deref() {
+            None | Some("delivery") => false,
+            Some("charge") => true,
+            Some(other) => {
+                n.pr.add(Self::ON, format!("'{other}' is not delivery or charge"));
+                false
+            }
+        };
         let gamma = n.file_curve(Self::CURVE, "K", "kg");
         let full_c = n.verbatim(Self::BOUNDS[0], Some("degC"));
         let none_c = n.verbatim(Self::BOUNDS[1], Some("degC"));
@@ -1732,7 +1762,7 @@ impl PulseSaturation {
         if full_c.is_finite() && none_c.is_finite() && none_c <= full_c {
             n.pr.add(Self::BOUNDS[1], "must be above plant.fuel_pulse_saturation_full");
         }
-        Some(PulseSaturation { gamma: gamma?, full_c, none_c })
+        Some(PulseSaturation { gamma: gamma?, full_c, none_c, on_charge })
     }
 }
 
@@ -4008,7 +4038,7 @@ S-A = "x"
     #[test]
     fn the_pulse_saturation_fades_out_at_its_warm_bounds() {
         let gamma = Curve { origin: Origin::Model, label: Label::Inference, x_unit: "K".into(), y_unit: "kg".into(), x: vec![263.15, 268.15, 298.15], y: vec![3.5e-4, 3.0e-4, 2.0e-4] };
-        let sat = PulseSaturation { gamma, full_c: 25.0, none_c: 30.0 };
+        let sat = PulseSaturation { gamma, full_c: 25.0, none_c: 30.0, on_charge: false };
         let at = |c: f64| sat.at(c).map(|(g, w)| ((g * 1e3).round() / 1e3, w));
         assert_eq!(at(-30.0), Some((0.35, 1.0)), "held past the coldest point");
         assert_eq!(at(-7.0), Some((0.32, 1.0)));
