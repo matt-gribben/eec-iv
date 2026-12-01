@@ -307,10 +307,10 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 | Banks | 1 (56 KB image) | FACT | CAT |
 | Checksum | 2000-dffe @37e0 sums to zero | FACT | CAT, GOLD |
 | Ignition | EDIS-6: type byte [0xD6F4] = 4; SAW on HSO 5 | FACT | CALR, G1, BOA |
-| DCL / CART | the code of ANY1's 19200 group (start-up CCR store at 0x2158, Go CART store at 0x4D1C, aligned with ANY1's 0x2158 and 0x4D86) | INFERENCE | DCL, BOA |
+| DCL / CART | on, 19200 design (X1L's DCL code at moved addresses): start-up CCR 0x98 at 0x2158 (UART, 2400), Go CART CCR 0x93 at 0x4D1C; command table 0x51B1 | FACT | DCL |
 | DUCE | none | INFERENCE | DCL, BOA |
 | PATS | none on the 1GAA and BABY cars of one field report | FACT | G1 |
-| Emulator support | verified ledger, ported from ANY1 (58665f2f) by matching code: definition (its lookups confirmed on 1GAA), cal, labels, key cycle with KAM 0x0700-0x07FF, self-test codes decoded from STO on HSO 9 (fast-block digits sent second, third, first), the KOEO bench (A/C held low, the PFE input inside its window, the EDIS 64 us key-on IDM pulse, OCC on the pump, purge, EGR, converter clutch and 3-4 shift outputs; KOEO passes 111 once the driver switch on port 0x0930 bit 3 is worked at the test's prompt, and sends 576 when it is not) and the dashboard; on its own engine, the BOA, it starts, idles at about 720 rpm and closes the loop with lambda within 1 % of 1; the start phase from its own flags and closed-loop chain | FACT | BOA |
+| Emulator support | verified ledger, complete to agent-tools.md section 6 (research/05-hardware-io/boa-definition/COMPLETE.md): every lookup, scalar and flag its code reads defined and traced (no lookup undefined after the census and every routine, every calibration read inside an entry, no read heat left outside the ROM checksum), ported from ANY1 (58665f2f) and then traced code area by code area; cal, labels, key cycle with KAM 0x0700-0x07FF, self-test (KOEO on the bench and the car, the kickdown prompt answered; KOER), stored codes (obd), wire faults on every external analogue input with the code each sets, the DCL link at 19200 (handshake, PIDs, codes, KOEO and KOER over DCL, the scan tool), the dashboard, bench, engine and phase; on its own engine, the BOA, with the A4LD automatic, it starts, idles at about 720 rpm, closes the loop, shifts 3-4 and locks the converter. Open items are listed in COMPLETE.md section 6 | FACT | BOA |
 
 - Added 2026-11-30 from an owner-supplied image [OWN30]; the first public-corpus BOA image.
 - Ported from ANY1 (58665f2f): 93 % of the walked code aligns in order (research/05-hardware-io/boa-definition/GTAS4.md).
@@ -338,10 +338,10 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 | Banks | 1 (56 KB image) | FACT | CAT |
 | Checksum | 2000-dffe @38b6 sums to zero | FACT | CAT, GOLD |
 | Ignition | EDIS-6: type byte [0xD81C] = 4; SAW on HSO 5 | FACT | CALR, G1, BABYT |
-| DCL / CART | the code of ANY1's 19200 group, as 1GAA's (start-up CCR store at 0x217E, Go CART store at 0x4DFA, aligned with 1GAA's 0x2158 and 0x4D1C) | INFERENCE | DCL, BABYT |
+| DCL / CART | on, 19200 design (1GAA's DCL code at moved addresses): start-up CCR store at 0x217E, Go CART at 0x4DFA; command table 0x528F | FACT | DCL |
 | DUCE | none | INFERENCE | DCL, BABYT |
 | PATS | none on the 1GAA and BABY cars of one field report | FACT | G1 |
-| Emulator support | verified ledger, ported from GTAS4 (1GAA) by matching code: definition (its lookups confirmed on BABY), cal, labels, key cycle with KAM 0x0700-0x07FF, self-test codes decoded from STO on HSO 9 (fast-block digits sent second, third, first), the KOEO bench as 1GAA's (KOEO passes 111 once the driver switch on port 0x0930 bit 3 is worked at the test's prompt, and sends 576 when it is not) and the dashboard; on its own engine, the BOA, it starts, idles at about 720 rpm and closes the loop with lambda within 1 % of 1; the start phase from its own flags and closed-loop chain | FACT | BABYT |
+| Emulator support | verified ledger, complete to agent-tools.md section 6 (research/05-hardware-io/boa-definition/COMPLETE.md): GTAS4's entries ported by matching code and placed on BABY's own bytes, and BABY's additions (the latched alternate mode, the open-loop lambda floor) traced; cal, labels, key cycle with KAM 0x0700-0x07FF, self-test (KOEO with the kickdown prompt answered; KOER), stored codes (obd), wire faults on every external analogue input, the DCL link at 19200, the dashboard, bench, engine and phase; on the BOA with the A4LD it starts, idles, closes the loop and shifts as 1GAA. Open items are listed in COMPLETE.md section 6 | FACT | BABYT |
 
 - Added 2026-11-30 from an owner-supplied image [OWN30]; the first public-corpus BOA image.
 - Its code is a revision of GTAS4's (1GAA): 98 % of its walked code aligns with 1GAA's in order, at moved addresses, and 97 % of its calibration bytes are 1GAA's in order [BABYT].

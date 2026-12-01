@@ -40,32 +40,38 @@ evidence and its own blockers), the runs in [`runs/<package>/`](./runs/).
    areas; its reference re-read from BABY's bytes. Twelve placements were corrected by hand where
    the site misleads (tables read from one shared call site; BABY's alternate idle constants,
    BABY.md §3, read at the aligned instructions; a moved inline call), each checked in BABY's code.
-   Then BABY's own additions were defined ([`fragments/baby-additions.notes.md`](./fragments/)).
+   Then BABY's own additions were defined ([`fragments/baby-additions.notes.md`](./fragments/baby-additions.notes.md),
+   [`fragments/baby-p9-fix.notes.md`](./fragments/baby-p9-fix.notes.md)).
 
 ## 2. Results
 
 | | 1GAA before | 1GAA after | BABY before | BABY after |
 |---|---|---|---|---|
 | tables | 9 | 40 | 9 | 40 |
-| curves | 18 | 115 | 18 | 115 |
-| scalars | 41 | 715 | 41 | 715 |
+| curves | 18 | 115 | 18 | 122 |
+| scalars | 41 | 787 | 41 | 844 |
 | flags | 0 | 4 | 0 | 4 |
-| RAM | 55 | 151 | 55 | 151 |
+| RAM | 55 | 151 | 55 | 159 |
 | axes | 7 | 29 | 7 | 29 |
-| signals | 38 (none wired) | 38, 8 wired | 38 | 38, 8 wired |
+| signals | 38, none wired | 44, 8 wired | 38, none wired | 44, 8 wired |
+| DCL | none | [dcl], 17 commands, 16 error bits, 36 PIDs | none | the same at BABY's addresses |
 
-(Counts at the merge, before p9 and the pins; the ledgers and `emulator/bench/tests/boa_complete.rs`
-are the record.)
+BABY's extra curves, scalars and RAM are its own: the latched alternate mode (six curves, its
+values and flags), the open-loop lambda floor 0xD7F0, and the inline-argument blocks of its
+continuous self-test, which BABY's program database does not walk (1GAA's does, so there they
+count as call arguments).
 
-- **Undefined after every routine:** 0 on 1GAA for all 17 conditions (run with the merged ledger;
-  `boa_complete.rs`, `no_lookup_is_undefined_after_any_routine`).
+- **Undefined after every routine:** 0 on both images for all 17 conditions
+  (`emulator/bench/tests/boa_complete.rs`, `no_lookup_is_undefined_after_any_routine`).
+- **Read heat:** none left on either image outside the ROM checksum's pass in KOEO
+  ([`tools/heat_left.py`](./tools/heat_left.py) on the sweep of every condition).
 - **Census:** every row defined; three gated rows have no address because the code computes it in
   registers (1GAA 0x292A: the HEGO delay tables by bank, both defined; 0x7ED0/0x7EE3: a 2 x 2 copy
   of the KAM adaptive cells, RAM).
 - **Calibration reads** (`cal_reads`, 707 on 1GAA with R7E): every one inside an entry.
 - **Wire faults:** every `expect` code is set by its fault (`each_wire_fault_sets_its_code`),
   KOEO and continuous for ECT, ACT, TP, MAF, PFE, NDS; KOER for the oxygen sensors (§5).
-- **reverify:** passes (879 checks at the merge).
+- **reverify:** passes (951 checks on 1GAA, 1015 on BABY).
 
 ## 3. Generic changes this work needed
 
@@ -122,3 +128,16 @@ Each package's notes list its own with what was tried; the main ones:
    on VPWR at 0 posts 513).
 9. **Scan tool KOEO over DCL at 19200** needs 91 blocks against the session's bound of 60
    (`DEFAULT_DCL_KOEO_BLOCKS`); `dcl_koeo` with a larger bound and the scan tool at 9600 work.
+10. **Pins whose role the code cannot settle** (fragments/pins.notes.md): what HSO 0 drives (both
+    command paths calibrated off), which switches are on port 0x0930 bits 0, 2, 5 and port 0x092F
+    bit 1, and the power-steering role of BIDI 0 (A9L's name; INFERENCE).
+11. **HSO event records:** only each record's command byte is traced (p9, baby-p9-fix).
+12. **BABY's latched mode:** what it is for is UNKNOWN (its mechanics are FACT); whether its VSS
+    count 0x04C4-0x04C6 restarts at each key-on is INFERENCE; the second KAM-pair clear at 0x4870
+    is not traced.
+13. **BABY's program database does not walk its continuous self-test code** (1GAA's does, through
+    a jump table): its inline-argument blocks show as data there and are defined as entries; the
+    walk itself is not changed.
+14. **Text of ported entries:** BABY's ported `src` texts have their addresses moved, but where a
+    text gives base-plus-offset arithmetic the offsets are 1GAA's.
+
