@@ -1,0 +1,14 @@
+{"cmd":"load","path":"../../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd":"plant","plant":"engine"}
+{"cmd":"routine","text":"ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 20\nbrake 100\nlever D\nwait 3\nbrake 0\nthrottle 100\nwait 45\n","max_seconds":200}
+{"cmd":"engine"}
+{"cmd":"read","addr":"0x130C","len":2}
+{"cmd":"read","addr":"0x1200","len":12}
+{"cmd":"read","addr":"0x00E7","len":1}
+{"cmd":"break","addr":"8:0x9D2A","log":"t {t} tpm {byte[0xA6]} rpm4 {word[0x10C]} des {byte[0x280]} floor {R3c} held {word[0x278]} gearspd {word[0x118E]} spd {byte[0x130D]} gear {byte[0x1201]} range {byte[0x1203]} mult {word[0x11D2]} re7 {byte[0xE7]}"}
+{"cmd":"break","addr":"8:0x9D9C","log":"dp store {R2c} floor {R2a}"}
+{"cmd":"engine","throttle":0}
+{"cmd":"run","seconds":4}
+{"cmd":"engine"}
+{"cmd":"debug_log","last":200}
+{"cmd":"unbreak"}

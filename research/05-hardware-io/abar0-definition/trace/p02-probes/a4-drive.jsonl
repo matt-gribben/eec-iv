@@ -1,0 +1,29 @@
+{"cmd":"load","path":"../../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd":"plant","plant":"engine"}
+{"cmd":"track_writes","on":true}
+{"cmd":"routine","text":"ambient 20\nwarmup 1\nengine-temp 88\nwait 1\n","max_seconds":5}
+{"cmd":"last_writer","addr":"0x142C","len":1}
+{"cmd":"read","addr":"0x142C","len":1}
+{"cmd":"read","addr":"0x006B","len":1}
+{"cmd":"routine","text":"start\nwait 20\nbrake 100\nlever D\nwait 3\n","max_seconds":40}
+{"cmd":"read","addr":"0x00AA","len":4}
+{"cmd":"read","addr":"0x00D4","len":2}
+{"cmd":"read","addr":"0x0057","len":1}
+{"cmd":"routine","text":"brake 0\nthrottle 30\nwait 12\n","max_seconds":20}
+{"cmd":"read","addr":"0x00AA","len":4}
+{"cmd":"read","addr":"0x125A","len":2}
+{"cmd":"read","addr":"0x129A","len":2}
+{"cmd":"read","addr":"0x130A","len":6}
+{"cmd":"read","addr":"0x1312","len":2}
+{"cmd":"read","addr":"0x1220","len":4}
+{"cmd":"read","addr":"0x1203","len":1}
+{"cmd":"read","addr":"0x1269","len":1}
+{"cmd":"read","addr":"0x1430","len":16}
+{"cmd":"read","addr":"0x00D4","len":2}
+{"cmd":"engine"}
+{"cmd":"routine","text":"throttle 0\nbrake 100\nwait 15\n","max_seconds":20}
+{"cmd":"read","addr":"0x1430","len":4}
+{"cmd":"read","addr":"0x00D4","len":2}
+{"cmd":"read","addr":"0x00AA","len":4}
+{"cmd":"read","addr":"0x130A","len":6}
+{"cmd":"engine"}

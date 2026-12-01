@@ -140,3 +140,94 @@ already is.
 - **Debugger cost:** a watchpoint costs about 10-15 % of run speed, read heat about 5-8 %, and
   nothing armed costs nothing. Remove what you no longer need (`unwatch`, `track_reads` off).
 - **Long runs:** use release builds. Engine routines run at roughly 20x real time on A9L.
+
+## 6. A complete ledger: the definition of done
+
+A "full" or "complete" ledger means every item below holds on its reference image, and each is
+proved by a test. An agent asked for a full ledger does not stop at a port of a sibling's entries
+or at the entries one drive happened to read: it works this list to the end. An item it cannot
+close is a **blocker**: listed in its report with what was tried, never reported as done.
+(Owner, 2026-12-01.)
+
+### 6.1 Every table, curve, scalar and flag the code reads is defined
+
+1. **Read everything.** Run the census on every condition the strategy has:
+   - 8061: `census` on its bench conditions and with `plant: "engine"`;
+   - 8065: `census` with `plant: "engine"`;
+   - then each built-in routine that applies, from a fresh load each time: `koeo`, `key-start`,
+     `cold-start`, `hot-restart`, `city-drive`, `highway`, `wot-pull`, `zero-to-sixty`,
+     `dyno-sweep`, `koer`, `stall` and `flood-clear`. Use `wire-fault-koeo` where the
+     strategy has faults.
+   - After each, `{"cmd":"undefined"}` must list nothing. A lookup it lists is defined, not
+     skipped.
+2. **Gated lookups.** The census's gated rows (lookups no condition reached) are defined too:
+   trace the gate (`xrefs`, `function`), put the engine where the gate opens (a cold start, an
+   overheat the plant can really reach, a fault, KOER), and define what it reads. One the plant
+   cannot reach physically is defined statically from the code, with the gate's reason in its
+   `src`.
+3. **Every byte read.** `track_reads` on through the runs above, then
+   `{"cmd":"read_heat","undefined":true}`: every calibration run it lists becomes a table, curve,
+   scalar or flag. `cal_reads` gives the static list of calibration reads for the same check.
+4. **Each entry is traced, not placeholder-named.**
+   - A name from what the code does with it, never "Unidentified", "Table 1:213C" or
+     "Input at 0x0024".
+   - A group.
+   - Each axis's input traced to its RAM variable (a `[ram]` entry with its own name, unit and
+     scale), with the axis in units (`axis`).
+   - The output's unit and scale from the code's use of it, or a `probe` / `sweep` measurement
+     attached with `attach_evidence`.
+   - A sibling strategy's ledger or a third-party definition (XDF, spreadsheet, SAD file) may
+     propose a name; the trace confirms it. A role the trace cannot settle is a blocker, labelled
+     UNKNOWN in the ledger and listed in the report.
+5. **Copy rules.** No address, register, run name or strategy name in any name, axis name or
+   `used_when`; every axis name has a glossary definition. `cargo test --release -p eec-ui --
+   copy_lint glossary` passes.
+
+### 6.2 Every pin is a wired signal, and every input can take a fault
+
+1. **Every pin the code uses has a `[signals]` entry** (ledger-format.md §4.11). That means
+   every A/D channel it reads, every HSI input, every output (LSO, HSO, DCO, port, device and
+   expander bits) and every switch input, each traced to the code that reads or drives it (the
+   A/D list, the HSI mask and handlers, the output writers).
+2. **Every analogue input carries its wiring** for the faults framework (`faults.md` §1.1,
+   §2.3):
+   - its `class` (thermistor, ratiometric, absolute);
+   - its `open`, `short_ground` and `short_vref` levels, traced from the module's input
+     network where the code shows it (a range test's thresholds) or labelled;
+   - `expect`, the code its range test sets, from the code.
+   - `{"cmd":"fault_targets"}` lists every input. `fault_add` of an open and a short on each one
+     makes the strategy set the `expect` code, shown by a test (RUTH's `r13-sensor-faults.md`
+     and EXIT's `wire_faults_on_the_thermistors_record_their_codes` are the pattern).
+3. **Every output has its load and monitor** where the module watches it: the OCC models on an
+   8061 bench, `[plant.inputs] monitors` on an 8065 expander. The connector-unplugged condition
+   (`automatics.md` §6) is listed for every gearbox signal.
+4. **The plant drives every input** the engine and vehicle give (`driven_ad`, `driven_hsi`, the
+   gearbox roles), or the ledger says in `src` why an input is held and which real condition
+   holds it.
+
+### 6.3 Every profile the strategy has is declared and proved
+
+Declare each capability the code supports, and prove each with a test, as GUFB, ANY1, RUTH and
+EXIT were:
+- definition, cal and labels;
+- key cycle and KAM;
+- self-test (KOEO and KOER on the bench and the engine), or stored codes with the scan link;
+- dashboard, with every reading role;
+- bench, engine and phase;
+- PATS, DCL, scan, faults, transmission and HLOS where the strategy has them;
+- code descriptions (`[codes]`).
+
+The plant files (engine, vehicle, transmission) the profile links are written or corrected with
+sources, never tuned to pass.
+
+### 6.4 The tests that prove it
+
+A complete ledger's test file asserts at least:
+- `undefined` is empty after each routine of §6.1;
+- every analogue input has `class` and its three levels;
+- each wire fault sets its `expect` code;
+- the profile tests of §6.3;
+- `reverify` passes.
+
+The UI suite (`cargo test --release -p eec-ui`) passes with the ledger loaded, as well as the core
+and bench suites.

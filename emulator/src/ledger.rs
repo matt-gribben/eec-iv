@@ -418,21 +418,33 @@ impl Pin {
             Pin::DevBit { addr, ch, bit } => Pin::device_byte(bus, addr, ch) >> bit & 1 == 1,
             Pin::Reg { addr } => Pin::register_byte(bus, addr) != 0,
             Pin::LsoX { reg, bit } => Pin::expander_bit(bus, reg, bit, true),
-            // The HSO output pins 0-9, as the commands drive them (`Periph::hso_fire`).
-            Pin::Hso(n) => n <= 9 && bus.periph.hso_pins >> n & 1 == 1,
+            // The HSO output pins 0-9, as the commands drive them (`Periph::hso_fire`); on an
+            // 8065 also 10-15, the expander's HSO pins A-F (`Ext65::hso_exp`).
+            Pin::Hso(n) => Pin::hso_level(bus, n),
+            _ => false,
+        }
+    }
+
+    /// An HSO channel's level: 0-9 from the HSO unit's pins, 10-15 from an 8065 expander's HSO
+    /// pins A-F (the commands 0x0A-0x0F set and clear them, `bus65` `hso_execute`; EXIT's HEGO
+    /// heaters on 11 and 15, its A/C clutch on 13). Low on an 8061, which has no 10-15.
+    fn hso_level(bus: &Bus, n: u8) -> bool {
+        match n {
+            0..=9 => bus.periph.hso_pins >> n & 1 == 1,
+            10..=15 => bus.x65.as_deref().is_some_and(|x| x.hso_exp >> (n - 10) & 1 == 1),
             _ => false,
         }
     }
 
     /// The pin as the module sees it now, without side effects (EEC-V V4h, the Pinout tab): a
-    /// level for a digital pin (an HSO channel's only 0-9, as [`Pin::output_on`]; a port as the
+    /// level for a digital pin (an HSO channel's 0-15, as [`Pin::output_on`]; a port as the
     /// bus reads it), the counts an A/D channel converts (a held channel's hold, 10 bits) or a
     /// converter channel carries, a duty for a DUCE or device channel.
     pub fn reading(self, bus: &Bus) -> PinReading {
         let p = &bus.periph;
         match self {
             Pin::Hsi(n) => PinReading::Level(p.hsi_pins() >> n & 1 == 1),
-            Pin::Hso(n) => PinReading::Level(n <= 9 && p.hso_pins >> n & 1 == 1),
+            Pin::Hso(n) => PinReading::Level(Pin::hso_level(bus, n)),
             Pin::Lso(n) => PinReading::Level(p.lso >> n & 1 == 1),
             Pin::Bidi(n) => PinReading::Level(p.bidir_out >> n & 1 == 1),
             Pin::PortIn { addr, bit } | Pin::PortOut { addr, bit } => PinReading::Level(bus.peek8(addr) >> bit & 1 == 1),
@@ -1416,16 +1428,20 @@ pub enum DriverControl {
     /// A kickdown switch at the accelerator's end of travel: on with the pedal on the floor
     /// (the throttle wide open).
     Kickdown,
+    /// A power-steering pressure switch: on while the driver steers against a load (the
+    /// engine control `steer`, which loads the engine through the pump).
+    Steering,
 }
 
 impl DriverControl {
-    pub const NAMES: [&'static str; 3] = ["brake", "ac", "kickdown"];
+    pub const NAMES: [&'static str; 4] = ["brake", "ac", "kickdown", "steering"];
 
     pub fn parse(s: &str) -> Option<DriverControl> {
         match s {
             "brake" => Some(DriverControl::Brake),
             "ac" => Some(DriverControl::Ac),
             "kickdown" => Some(DriverControl::Kickdown),
+            "steering" => Some(DriverControl::Steering),
             _ => None,
         }
     }
@@ -7086,11 +7102,13 @@ impl<'t> Walker<'t> {
                         }
                         // Not in the DUCE/HLOS window, which answers from its registers.
                         Some(p @ Pin::PortIn { addr, .. }) if !crate::bus65::DUCE_HLOS_WINDOW.contains(&addr) => (0..=1).contains(v).then_some(p),
+                        // A switch line behind an 8065's expander, at its rest level.
+                        Some(p @ Pin::LsiX { .. }) => (0..=1).contains(v).then_some(p),
                         _ => None,
                     };
                     match ok {
                         Some(p) => out.push((p, *v as u16)),
-                        None => w.add(format!("plant.inputs.{key}"), *at, format!("{n}: a signal on an ad or ext pin named in plant.driven_ad (counts in its range), or on a port_in pin (0 or 1)")),
+                        None => w.add(format!("plant.inputs.{key}"), *at, format!("{n}: a signal on an ad or ext pin named in plant.driven_ad (counts in its range), or on a port_in or lsi_x pin (0 or 1)")),
                     }
                 }
                 out
@@ -7165,13 +7183,15 @@ impl<'t> Walker<'t> {
             }
             let ac_clutch = clutch.first().copied();
             let fans = out_levels(self, "fans", &i_fans);
-            // Switches: a port_in bit, or a bit of the expander's switch inputs (port_in at LSI B,
-            // 0x0017, on a machine whose `expander` names the inputs command), by a control.
+            // Switches: a port_in bit, a bit of the expander's switch inputs (port_in at LSI B,
+            // 0x0017, on a machine whose `expander` names the inputs command), or a bit of an
+            // expander input register the loopback answers (lsi_x), by a control.
             let mut switches: Vec<(Pin, DriverControl)> = Vec::new();
             for (names, _, at) in i_switches.iter().flatten() {
                 let (n, c) = (&names[0], &names[1]);
                 let pin = sig(n).map(|s| s.pin).filter(|p| match *p {
                     Pin::PortIn { addr, .. } => !crate::bus65::DUCE_HLOS_WINDOW.contains(&addr),
+                    Pin::LsiX { .. } => true,
                     _ => false,
                 });
                 let taken = fpm_sig.as_deref() == Some(n.as_str()) || seen_held.contains(n);
@@ -7180,7 +7200,7 @@ impl<'t> Walker<'t> {
                         seen_held.push(n.clone());
                         switches.push((pin, control));
                     }
-                    _ => self.add("plant.inputs.switches", *at, format!("{n}: a port_in signal the plant does not drive already (at 0x0017 with a [machine] expander inputs entry), worked by one of {}", DriverControl::NAMES.join(", "))),
+                    _ => self.add("plant.inputs.switches", *at, format!("{n}: a port_in or lsi_x signal the plant does not drive already (port_in at 0x0017 with a [machine] expander inputs entry), worked by one of {}", DriverControl::NAMES.join(", "))),
                 }
             }
             // Monitors: an expander input bit (lsi_x) or an input port bit, watching an output signal.
@@ -8426,8 +8446,10 @@ impl<'t> Walker<'t> {
             Some("fuel") => Group::Fuel,
             Some("air") => Group::Air,
             Some("sensor") => Group::Sensor,
+            Some("transmission") => Group::Transmission,
+            Some("diagnostics") => Group::Diagnostics,
             Some(o) => {
-                self.add(format!("{path}.group"), line_of(t, "group").unwrap_or(line), format!("group is spark, fuel, air or sensor, not {o:?}"));
+                self.add(format!("{path}.group"), line_of(t, "group").unwrap_or(line), format!("group is spark, fuel, air, sensor, transmission or diagnostics, not {o:?}"));
                 Group::Sensor
             }
             None => Group::Sensor,

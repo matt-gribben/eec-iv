@@ -1,0 +1,1759 @@
+# p06: bank 8 code 8:6000-8:6FFF (EGR feedback, EGR regulator, EGR monitor, intake tuning valve,
+# coil-fault cylinder cut, load-step output, distance mode, torque-reduction spark limit).
+# Evidence: research/05-hardware-io/abar0-definition/trace/p06.md and trace/p06-probes/.
+
+[ram.r_117a]
+name   = "EGR feedback reading, filtered"
+addr   = "0x117A"
+width  = "word"
+signed = false
+scale  = "1/64"
+unit   = "counts"
+label  = "FACT"
+src    = "8:60C1-8:60CF: the A/D 12 word 0x01BE (Rbf as a word) through the filter 8:28A8 with time constant 1:3B84 into 0x117A, unless cranking with Re3 bit 4 set; seeded from 1:3B6A at boot (8:21E0). Ranged for P1400 / P1401 (8:64B6-8:64DB). Run w1-egr: 32768 (512 counts, A/D 12 is not driven by the plant). research/05-hardware-io/abar0-definition/trace/p06.md section 1"
+
+[ram.r_083e]
+name   = "EGR feedback zero, learned at idle"
+addr   = "0x083E"
+width  = "word"
+signed = false
+scale  = "1/64"
+unit   = "counts"
+label  = "FACT"
+src    = "8:6040-8:6069: filtered towards the feedback reading (time constant 1:3B86) while Rcc bit 1 (closed throttle, rpm within 1:3B78 of the desired idle, EGR off past 1:253C, time since start past the delay less 1:2531) holds; reset to 1:3B6A on a feedback circuit fault or lost KAM, to the crank zero 0x0840 while the excess-flow fault holds (Rdc bit 0). Kept memory ([R8a+be]). Run d2-egr-drive: 7040 at start, 32768 once learned. research/05-hardware-io/abar0-definition/trace/p06.md section 1"
+
+[ram.r_0840]
+name   = "EGR feedback zero, learned while cranking"
+addr   = "0x0840"
+width  = "word"
+signed = false
+scale  = "1/64"
+unit   = "counts"
+label  = "FACT"
+src    = "8:608E-8:60B7: filtered towards the feedback reading (time constant 1:3B88) while cranking (Rdd bit 7) with Re3 bit 4 clear; reset to 1:3B6A on a feedback circuit fault or lost KAM. Kept memory ([R8a+c0]). Run w1-egr: 31073 after the crank. research/05-hardware-io/abar0-definition/trace/p06.md section 1"
+
+[ram.r_1176]
+name         = "EGR feedback pressure"
+addr         = "0x1176"
+width        = "word"
+signed       = true
+scale        = 1
+unit         = ""
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "8:6145-8:617E: (reading/2 - idle zero/2) x 1:3B8C (-1.144) through 8:6243 (clamped by 1:3B72 / 1:3B70), halved, subtracted from 0x131E (or from 0 while R62 bit 6 is set, as it is here), filtered with 1:3B80: 0.286 x (reading - idle zero) in A/D words with R62 bit 6 set. Twice it is the input of the flow curve 1:3D4C. Run w1-egr: 7360 = 0.286 x (32768 - 7040). The physical pressure unit of the sensor is not traced. research/05-hardware-io/abar0-definition/trace/p06.md section 1"
+
+[ram.r_1172]
+name         = "Measured EGR flow"
+addr         = "0x1172"
+width        = "word"
+signed       = false
+scale        = "1/32"
+unit         = ""
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "8:6182-8:61CA: 1:3D4C(2 x feedback pressure) x 1:57E2(barometric ratio) >> 15, while Rdb bit 6 is clear, the feedback pressure is above 0 and the timer 0x166E is at most 1:253C (else 0). 32 counts per count of the air charge rate 0x0102: 8:6283 adds 0x1172 / 32 to 0x0102 into 0x1162 (the charge with its EGR) and 8:62A1 makes the EGR share of it. research/05-hardware-io/abar0-definition/trace/p06.md section 1"
+
+[ram.r_1164]
+name         = "Desired EGR mass"
+addr         = "0x1164"
+width        = "word"
+signed       = false
+scale        = "1/32"
+unit         = ""
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "8:5FDA-8:5FEE (p05's EGR enable task): air charge rate 0x0102 x desired rate D (0x1167) / (400 - D) through 8:5C1A / 8:5C49 with exponent 11, that is x 32 (FACT arithmetic of 8:5C49: result = P / D x 2^(16 - R3d)); compared >> 5 with 1:3B7E / 1:3B7C here (8:60EB-8:6103). Run d1-drive: 18073 with D = 35 and 0x0102 = 5890 (5890 x 35 / 365 = 565 = 18073 / 32). research/05-hardware-io/abar0-definition/trace/p06.md section 1"
+
+[ram.r_1166]
+name         = "Measured EGR rate"
+addr         = "0x1166"
+width        = "byte"
+signed       = false
+scale        = 0.25
+unit         = "%"
+label        = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src          = "8:6292-8:62BD: 0x1172 x 100 / (0x1172 / 32 + 0x0102) through 8:5C1A / 8:5C49 (exponent 11, so x 32), high byte after rounding, filtered with 1:3B6C: 400 x EGR / (air + EGR), 0.25 % a count, the scale of the desired rate D (8:5FE2: D / (400 - D)). Read by the inferred manifold pressure (8:4424) and the exclusion test 8:6A78. research/05-hardware-io/abar0-definition/trace/p06.md section 2"
+
+[ram.r_1174]
+name   = "EGR feedback reading wanted"
+addr   = "0x1174"
+width  = "word"
+signed = false
+scale  = "1/64"
+unit   = "counts"
+label  = "FACT"
+src    = "8:61CE-8:6228: 1:3D7C(desired EGR mass) x 0x7780 / barometric word 0x0836 (the desired feedback pressure at this barometric pressure), filtered with 1:3B82 into 0x1178, x 1:3B7A (-0.874, the inverse of 1:3B8C) plus the idle zero: the A/D reading the desired EGR should give. Run d2-egr-drive: 52520 with the desired mass 20344. research/05-hardware-io/abar0-definition/trace/p06.md section 2"
+
+[ram.r_0164]
+name         = "EGR regulator duty"
+addr         = "0x0164"
+width        = "word"
+signed       = false
+scale        = "100/32768"
+unit         = "%"
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "8:63F5-8:63FF: the controller output through the tester-override helper 8:DC89 into R65 as a word (0x0164); 8:6CC5 sends it to DCO1 through 8:E8BF (README section 6). 0x8000 while the self-test drives outputs on (Rbf bit 7), 0 when EGR flow is not measured. Run d2-egr-drive: 29491 (90 %, the cap 1:3B66) with EGR commanded and no feedback. research/05-hardware-io/abar0-definition/trace/p06.md section 2"
+
+[ram.r_131e]
+name         = "Inferred exhaust back pressure"
+addr         = "0x131E"
+width        = "word"
+signed       = false
+scale        = "1/1744"
+unit         = "inHg"
+label        = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE" }
+src          = "8:6106-8:612E: 1:3D24(air charge rate) x 239 / 1:3D1A(barometric pressure). Divided by 0xDA (218) it is added to the manifold vacuum 0x1322 (1/8 inHg) into 0x1323 (8:67EF-8:680F), so a count is 1/1744 inHg (INFERENCE from that sum). Run w1-egr: 0 at idle, about 5000 at 6300 rpm in P. research/05-hardware-io/abar0-definition/trace/p06.md section 1"
+
+[ram.r_1323]
+name         = "EGR valve pressure drop, filtered"
+addr         = "0x1323"
+width        = "byte"
+signed       = false
+scale        = 0.125
+unit         = "inHg"
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:67EF-8:680F: (0x131E / 218 + manifold vacuum 0x1322) filtered with 1:3B9A; 0x1322 = kept barometric byte less the inferred manifold pressure 0x1321 (8:446A-8:4475), 1/8 inHg. The input of 1:2E4F and 1:2E59. Run w1-egr: 157 at idle (0x131E 0), 140 at 6300 rpm (117 + 5000 / 218). research/05-hardware-io/abar0-definition/trace/p06.md section 2"
+
+[ram.r_0102]
+name         = "Air charge rate"
+addr         = "0x0102"
+width        = "word"
+signed       = false
+scale        = 1
+unit         = ""
+label        = "FACT"
+src          = "R3 as a word: cylinders x air per PIP x rpm >> 15 (8:43B1-8:43C9); the input of 1:3D24, the base of the EGR share (8:6283) and of the desired EGR mass (8:5FDA). Unit not traced (r-definition.md section 1.5). research/05-hardware-io/abar0-definition/trace/p06.md section 1"
+
+[ram.r_0059_b5]
+name  = "EGR flow measured"
+addr  = "0x0059"
+bit   = 5
+label = "FACT"
+src   = "Set at 8:613E when R58 bit 0 (desired EGR mass past 1:3B7E), R59 bit 6 (EGR enabled, 8:5EE6) and Rdd bit 4 (feedback reading seen below 1:3B76) all hold; cleared at 8:6132 each pass. Gates the desired-reading path (8:61D0), the regulator (8:62CD) and P1403 (8:673C). Run d2-egr-drive: R59 = 0xE2 at 15 % throttle. research/05-hardware-io/abar0-definition/trace/p06.md section 1"
+
+[ram.r_0059_b3]
+name  = "Throttle above the intake tuning curve"
+addr  = "0x0059"
+bit   = 3
+label = "FACT"
+src   = "8:6CDF-8:6CFB: set while the throttle above closed (0x00A4) is above 1:22D0(rpm), cleared once it is below that less 1:22AA. Run d1-drive: set at 30 % throttle from 3000 rpm, clear at 2400 rpm and at 15 %. research/05-hardware-io/abar0-definition/trace/p06.md section 5"
+
+[ram.r_00a4]
+name         = "Throttle above closed"
+addr         = "0x00A4"
+width        = "word"
+signed       = false
+scale        = "1/64"
+unit         = "counts"
+label        = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src          = "8:3B67-8:3B6F: R9 word less Rb word, floored at 0. Run d1-drive: 0 closed, 13888 at 30 %, 37056 at 80 %, 6976 at 15 %. The A/D-word scale follows the throttle words (INFERENCE). research/05-hardware-io/abar0-definition/trace/p06.md section 5"
+
+[ram.r_12c8]
+name   = "Intake tuning valve state"
+addr   = "0x12C8"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "8:6DA2-8:6DF6: one of 1:22AD-1:22B3 by the rpm band; 2 or 3 set R61 bit 4 (LSO A bit 4, 1:6419), 1 or 3 set Rda bit 0 (HSO channel 14 level 0x2E / 0x0E through 8:279E, 8:29B9-8:29C2). Run d1-drive: 2 with R61 = 0x90 from 3000 to 3375 rpm at 30-80 % throttle, 0 from 3495 rpm. research/05-hardware-io/abar0-definition/trace/p06.md section 5"
+
+[ram.r_12c4]
+name   = "Cylinders cut for a coil fault"
+addr   = "0x12C4"
+width  = "word"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "8:6DFA-8:6E63: two cylinder numbers (low byte, high byte) from 1:31F2-1:31F9 by the first coil record holding a fault; the injector scheduler skips a cylinder that matches either while Re2 bit 2 is set (1:7468-1:7475, R67 bit 7). research/05-hardware-io/abar0-definition/trace/p06.md section 6"
+
+[ram.r_136e]
+name         = "Spark ceiling"
+addr         = "0x136E"
+width        = "word"
+signed       = true
+scale        = 0.25
+unit         = "° BTDC"
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "Written by 8:7007 (8:6FB4) and 1:7A79 (1:79DB); 1:6C4E-1:6C63 limits the spark word to it while R5D bit 2 is set or 1:30CD is not 0. research/05-hardware-io/abar0-definition/trace/p06.md section 7"
+
+[ram.r_1600]
+name   = "Torque-reduction request time"
+addr   = "0x1600"
+width  = "word"
+signed = false
+scale  = "1/1024"
+unit   = "s"
+label  = "FACT"
+src    = "The 1/1024 s timer at the head of the timer table 1:5FE3 (1:8EC4-1:8F47, decoded); cleared at 8:6F12 while R65 bit 1 (HSI2 low, 1:6B1C) is clear. Runs only with 1:30CD not 0 and 1:22B8 = 0 (off here). Run w2-timers: 1024 a second. research/05-hardware-io/abar0-definition/trace/p06.md section 7"
+
+[ram.r_130c]
+name         = "Vehicle speed, fine"
+addr         = "0x130C"
+width        = "word"
+signed       = false
+scale        = "1/512"
+unit         = "mph"
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "Written by the speed task (8:3D77); run d1-drive: twice 0x130E (mph x 256, r-transmission.md section 4) at every sample, so mph x 512. The input of the distance count 8:6EAF. research/05-hardware-io/abar0-definition/trace/p06.md section 8"
+
+[ram.r_1562]
+name   = "Distance count"
+addr   = "0x1562"
+width  = "word"
+signed = false
+count  = 2
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "8:6EAF-8:6EC9: a 32-bit sum (0x1562 low, 0x1564 high) of loop time 0x025C (1/1024 s) x 0x130C (mph x 512) / 3600; the high word counts 1/8 mile (run d1-drive: 7 counts in 35 s at about 95 mph). Cleared at boot (8:220E -> 8:6EDC). research/05-hardware-io/abar0-definition/trace/p06.md section 8"
+
+[ram.r_0450]
+name         = "Intake air temperature at the hose test"
+addr         = "0x0450"
+width        = "byte"
+signed       = true
+scale        = 2
+unit         = "°F"
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "Copied from the filtered air temperature 0x044F (1:3100 filter of the ACT byte, 8:6489-8:6497) when the hose test starts (8:65FB-8:6605); below 1:3106 it withholds P0401, P1405 and P1406 (8:6B42-8:6B72) and drops hose results (8:6648). research/05-hardware-io/abar0-definition/trace/p06.md section 3"
+
+[ram.r_1566]
+name   = "EGR test records"
+addr   = "0x1566"
+width  = "byte"
+signed = false
+count  = 27
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "Nine records of three bytes (flags; fail time; test time, both in 1/8 s): 0x1566 P0401, 0x1569 P0402, 0x156C P1400, 0x156F P1401, 0x1572 P1403, 0x1575 P1405, 0x1578 P1406, 0x157B P1408, 0x157E P1409 (reported by 8:6B31). Flag bit 7 passed this pass, 6 tested, 5 fault, 4 counting up (8:69E0-8:6A71); 8:699D adds the elapsed 1/8 s (0x166D) to the times. Run d2-egr-drive: 0xC0 on the circuit tests, no fault. research/05-hardware-io/abar0-definition/trace/p06.md section 3"
+
+[ram.r_16f3]
+name   = "Time the feedback has been off its zero"
+addr   = "0x16F3"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "s"
+label  = "FACT"
+src    = "1 s timer (table 1:5FE3) that counts while Rcc bit 1 is clear; cleared at 8:608A while the reading is within 1:2536 of the idle zero. Run w1-egr / d2-egr-drive: rises 1 a second, 0 after a warm idle. research/05-hardware-io/abar0-definition/trace/p06.md section 1"
+
+[ram.r_166e]
+name   = "Time since EGR flow measurement"
+addr   = "0x166E"
+width  = "byte"
+signed = false
+scale  = 0.125
+unit   = "s"
+label  = "FACT"
+src    = "1/8 s timer (table 1:5FE3), cleared at 8:6141 while R59 bit 5 is set. Run d2-egr-drive: 0-1 with EGR flowing, 160 after 20 s of idle. research/05-hardware-io/abar0-definition/trace/p06.md section 1"
+
+[ram.r_1689]
+name   = "Time with EGR off"
+addr   = "0x1689"
+width  = "byte"
+signed = false
+scale  = 0.125
+unit   = "s"
+label  = "FACT"
+src    = "1/8 s timer (table 1:5FE3), cleared at 8:644B while R59 bit 6 (EGR enabled) is set. Run w2-timers: 8 a second. research/05-hardware-io/abar0-definition/trace/p06.md section 3"
+
+[ram.r_16b6]
+name   = "Time since start"
+addr   = "0x16B6"
+width  = "word"
+signed = false
+scale  = 1
+unit   = "s"
+label  = "FACT"
+src    = "1 s timer (table 1:5FE3), cleared while cranking (8:5E62). Run w2-timers: 1 a second after the start. research/05-hardware-io/abar0-definition/trace/p06.md section 1"
+
+[ram.r_12ca]
+name   = "EGR delay after start"
+addr   = "0x12CA"
+width  = "byte"
+signed = false
+scale  = 8
+unit   = "s"
+label  = "FACT"
+src    = "8:5E66-8:5E7B (p05's task): a curve of a filtered temperature term; EGR stays off while 8 x it is not below the time since start (8:5ED4-8:5EDF), so 8 s a count (FACT arithmetic). Run d1-drive: 8 (64 s) warm. research/05-hardware-io/abar0-definition/trace/p06.md section 1"
+
+[ram.r_1520]
+name         = "Air charge change, relative"
+addr         = "0x1520"
+width        = "word"
+signed       = false
+scale        = "1/65536"
+unit         = ""
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:67BE-8:67E3: |0x0294 - 0x0112| x 65536 / 0x0112, the change of the air word per pass relative to its value; with rpm above 1:3B94 and this below 1:2532 Rcc bit 3 (steady) is set. research/05-hardware-io/abar0-definition/trace/p06.md section 3"
+
+[scalar.s_2531]
+name         = "Idle zero learning lead before the EGR start delay"
+addr         = "1:0x2531"
+width        = "byte"
+signed       = false
+scale        = 8
+unit         = "s"
+reference    = 5
+label        = "FACT"
+field_labels = { unit = "INFERENCE" }
+src          = "8:5FFF-8:6011: time since start (0x16B6) x 1 must reach (EGR delay 0x12CA less this) x 8 before the idle zero 0x083E is learned: 5 = 40 s before EGR can come on. research/05-hardware-io/abar0-definition/trace/p06.md section 1"
+
+[scalar.s_253c]
+name      = "Time after EGR flow before the feedback zero is learned"
+addr      = "1:0x253C"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 10
+label     = "FACT"
+src       = "Against the 1/8 s timer 0x166E (cleared while EGR flow is measured): above it the idle zero may be learned (8:6013-8:601C) and the hose test may run (8:6611, with 0x1689); at or below it the flow is computed (8:6187-8:6190). 10 = 1.25 s. research/05-hardware-io/abar0-definition/trace/p06.md sections 1, 3"
+
+[scalar.s_3b78]
+name      = "Speed above desired idle that ends idle zero learning"
+addr      = "1:0x3B78"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 200
+label     = "FACT"
+src       = "8:601E-8:602D: rpm word against desired idle x 64 plus this; below it Rcc bit 1 (learn the idle zero) is set. 200 = 50 rpm. research/05-hardware-io/abar0-definition/trace/p06.md section 1"
+
+[scalar.s_3b86]
+name         = "EGR feedback idle zero filter time constant"
+addr         = "1:0x3B86"
+width        = "word"
+signed       = false
+scale        = "1/1024"
+unit         = "s"
+reference    = 11
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "8:605B-8:6066: the time constant of filter 8:28A8 (coefficient loop time 0x025C / (this + 0x025C), 8:28E1-8:28FD; 0x025C is the loop time in 1/1024 s, 1:8E6F-1:8E7F) for 0x083E. 11 = 0.011 s. research/05-hardware-io/abar0-definition/trace/p06.md section 1"
+
+[scalar.s_2536]
+name      = "EGR feedback band about the idle zero"
+addr      = "1:0x2536"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "counts"
+reference = 320
+label     = "FACT"
+src       = "8:606D-8:608A: while the filtered reading is within this of the idle zero 0x083E the 1 s timer 0x16F3 is cleared. 320 = 5 counts. research/05-hardware-io/abar0-definition/trace/p06.md section 1"
+
+[scalar.s_3b88]
+name         = "EGR feedback crank zero filter time constant"
+addr         = "1:0x3B88"
+width        = "word"
+signed       = false
+scale        = "1/1024"
+unit         = "s"
+reference    = 102
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "8:60A9-8:60B4: time constant of filter 8:28A8 for the crank zero 0x0840. 102 = 0.10 s. research/05-hardware-io/abar0-definition/trace/p06.md section 1"
+
+[scalar.s_3b84]
+name         = "EGR feedback reading filter time constant"
+addr         = "1:0x3B84"
+width        = "word"
+signed       = false
+scale        = "1/1024"
+unit         = "s"
+reference    = 11
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "8:60C1-8:60CC: time constant of filter 8:28A8 from the A/D 12 word into 0x117A. 11 = 0.011 s. research/05-hardware-io/abar0-definition/trace/p06.md section 1"
+
+[scalar.s_3b76]
+name      = "EGR feedback reading that shows the sensor fitted"
+addr      = "1:0x3B76"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "counts"
+reference = 64640
+label     = "FACT"
+src       = "8:60D3-8:60DD: below it Rdd bit 4 is set (the reading has been seen inside the converter's range), which R59 bit 5 needs (8:613B). 64640 = 1010 counts. research/05-hardware-io/abar0-definition/trace/p06.md section 1"
+
+[scalar.s_3b74]
+name      = "EGR feedback reading that clears the sensor-fitted flag"
+addr      = "1:0x3B74"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "counts"
+reference = 65472
+label     = "FACT"
+src       = "8:60E2-8:60E8: above it Rdd bit 4 is cleared; 65472 = 1023 counts, above which no reading can go, so the flag once set stays set. research/05-hardware-io/abar0-definition/trace/p06.md section 1"
+
+[scalar.s_3b7e]
+name         = "Desired EGR mass that starts the flow measurement"
+addr         = "1:0x3B7E"
+width        = "word"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 61
+label        = "FACT"
+src          = "8:60EB-8:60FB: desired EGR mass 0x1164 >> 5 (air charge rate counts) at or above it sets R58 bit 0, which R59 bit 5 (EGR flow measured) needs. 61. research/05-hardware-io/abar0-definition/trace/p06.md section 1"
+
+[scalar.s_3b7c]
+name         = "Desired EGR mass that ends the flow measurement"
+addr         = "1:0x3B7C"
+width        = "word"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 51
+label        = "FACT"
+src          = "8:60FD-8:6103: 0x1164 >> 5 below it clears R58 bit 0. 51. research/05-hardware-io/abar0-definition/trace/p06.md section 1"
+
+[scalar.s_3b8c]
+name      = "EGR feedback pressure gain"
+addr      = "1:0x3B8C"
+width     = "word"
+signed    = true
+scale     = "1/16384"
+unit      = ""
+reference = 46793
+label     = "FACT"
+src       = "8:6145-8:615B: (reading/2 - idle zero/2) x this through 8:6243 (high word << 2): -18743 = -1.144; the minus makes the pressure rise with the reading once subtracted from 0 (8:6165). 1:3B7A is its inverse (-0.874, product 0.9997). research/05-hardware-io/abar0-definition/trace/p06.md section 1"
+
+[scalar.s_3b80]
+name         = "EGR feedback pressure filter time constant"
+addr         = "1:0x3B80"
+width        = "word"
+signed       = false
+scale        = "1/1024"
+unit         = "s"
+reference    = 0
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "8:6173-8:617E: time constant of the signed filter 8:28B2 into 0x1176; 0 (no filtering). research/05-hardware-io/abar0-definition/trace/p06.md section 1"
+
+[scalar.s_3b82]
+name         = "Wanted EGR feedback pressure filter time constant"
+addr         = "1:0x3B82"
+width        = "word"
+signed       = false
+scale        = "1/1024"
+unit         = "s"
+reference    = 11
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "8:61F6-8:6201: time constant of the signed filter 8:28B2 into 0x1178 (the wanted pressure). 11 = 0.011 s. research/05-hardware-io/abar0-definition/trace/p06.md section 2"
+
+[scalar.s_3b7a]
+name      = "EGR feedback reading per wanted pressure"
+addr      = "1:0x3B7A"
+width     = "word"
+signed    = true
+scale     = "1/16384"
+unit      = ""
+reference = 51218
+label     = "FACT"
+src       = "8:6205-8:6228: 0x1178 x this through 8:6245 (high word << 2, no clamp) plus the idle zero / 2, doubled: the wanted reading 0x1174. -14318 = -0.874, the inverse of 1:3B8C. research/05-hardware-io/abar0-definition/trace/p06.md section 2"
+
+[scalar.s_3b72]
+name      = "EGR feedback pressure term, lower clamp"
+addr      = "1:0x3B72"
+width     = "word"
+signed    = true
+scale     = 1
+unit      = ""
+reference = 34816
+label     = "FACT"
+src       = "8:6266-8:6275 (8:6243 with R38 = 0): the scaled pressure term is held at or above it before it is halved into the feedback pressure (8:615D) or kept as the wanted pressure (8:61F1). -30720. research/05-hardware-io/abar0-definition/trace/p06.md section 1"
+
+[scalar.s_3b70]
+name      = "EGR feedback pressure term, upper clamp"
+addr      = "1:0x3B70"
+width     = "word"
+signed    = true
+scale     = 1
+unit      = ""
+reference = 30720
+label     = "FACT"
+src       = "8:6276-8:6282: the scaled pressure term is held at or below it. 30720. research/05-hardware-io/abar0-definition/trace/p06.md section 1"
+
+[scalar.s_3b6c]
+name         = "Measured EGR rate filter time constant"
+addr         = "1:0x3B6C"
+width        = "word"
+signed       = false
+scale        = "1/1024"
+unit         = "s"
+reference    = 102
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "8:62AF-8:62BD: time constant of filter 8:28A8 into the measured EGR rate 0x1166. 102 = 0.10 s. research/05-hardware-io/abar0-definition/trace/p06.md section 2"
+
+[scalar.s_3b64]
+name      = "EGR regulator weight of the error two passes back"
+addr      = "1:0x3B64"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = ""
+reference = 540
+label     = "FACT"
+src       = "8:62F4-8:6308: 8:6407(this, 0x1170, 10) = this x error two passes back / 1024 added to the error 0x116C. 540 = 0.527. research/05-hardware-io/abar0-definition/trace/p06.md section 2"
+
+[scalar.s_3b62]
+name      = "EGR regulator weight of the last error"
+addr      = "1:0x3B62"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = ""
+reference = 1485
+label     = "FACT"
+src       = "8:630A-8:6319: this x the last error 0x116E / 1024 subtracted from the sum. 1485 = 1.450. research/05-hardware-io/abar0-definition/trace/p06.md section 2"
+
+[scalar.s_3b68]
+name      = "EGR regulator gain"
+addr      = "1:0x3B68"
+width     = "word"
+signed    = true
+scale     = "1/128"
+unit      = ""
+reference = 64487
+label     = "FACT"
+src       = "8:631B-8:6343: the error sum x this, asr 7, saturated: -1049 = -8.20 duty counts per error count (error in A/D words / 8: actual less wanted reading, 8:622E-8:623E). research/05-hardware-io/abar0-definition/trace/p06.md section 2"
+
+[scalar.s_3b60]
+name      = "EGR regulator weight of the last output"
+addr      = "1:0x3B60"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = ""
+reference = 190
+label     = "FACT"
+src       = "8:6346-8:6377: output = this x last output 0x1168 / 1024 + (1024 - this) x the one before 0x116A / 1024 + the gain term. 190 = 0.186. research/05-hardware-io/abar0-definition/trace/p06.md section 2"
+
+[scalar.s_3b66]
+name         = "EGR regulator maximum duty"
+addr         = "1:0x3B66"
+width        = "word"
+signed       = false
+scale        = "100/32768"
+unit         = "%"
+reference    = 29491
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "8:638B-8:63A9: the output is held below this less the offset 1:2E4F x 256, so the duty (output + offset) tops out at it. 29491 = 90 %. Run d2-egr-drive: the duty 0x0164 sat at 29491 with EGR commanded and the feedback still. research/05-hardware-io/abar0-definition/trace/p06.md section 2"
+
+[scalar.s_3100]
+name         = "Intake air temperature filter time constant for the EGR test"
+addr         = "1:0x3100"
+width        = "word"
+signed       = false
+scale        = "1/1024"
+unit         = "s"
+reference    = 307
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "8:6489-8:6497: time constant of the signed filter 8:28B2 from the ACT byte into 0x044F. 307 = 0.30 s. research/05-hardware-io/abar0-definition/trace/p06.md section 3"
+
+[scalar.s_55ec]
+name      = "EGR feedback circuit low limit"
+addr      = "1:0x55EC"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "counts"
+reference = 640
+label     = "FACT"
+src       = "8:64B6-8:64C5: a filtered reading below it fails record 0x156C (P1400) through 8:6A17, else it passes. 640 = 10 counts. research/05-hardware-io/abar0-definition/trace/p06.md section 3"
+
+[scalar.s_55ea]
+name      = "EGR feedback circuit high limit"
+addr      = "1:0x55EA"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "counts"
+reference = 64960
+label     = "FACT"
+src       = "8:64D0-8:64DB: a filtered reading above it fails record 0x156F (P1401). 64960 = 1015 counts. research/05-hardware-io/abar0-definition/trace/p06.md section 3"
+
+[scalar.s_55f2]
+name      = "EGR feedback low-circuit test time limit"
+addr      = "1:0x55F2"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 32
+label     = "FACT"
+src       = "Record 0x156C's limit (index 0x24 + Rfe in 8:69E0 / 8:6A17 / 8:6A49): the fault latches when its fail time passes the limit x 1:253A / 256; the excess-flow test waits until its test time passes it (8:6504-8:650C). 32 = 4 s. research/05-hardware-io/abar0-definition/trace/p06.md section 3"
+
+[scalar.s_55f3]
+name      = "EGR feedback high-circuit test time limit"
+addr      = "1:0x55F3"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 32
+label     = "FACT"
+src       = "Record 0x156F's limit (index 0x25); the excess-flow test waits until its test time passes it (8:650E-8:6516). 32 = 4 s. research/05-hardware-io/abar0-definition/trace/p06.md section 3"
+
+[scalar.s_2534]
+name      = "Excess EGR flow limit above the crank zero"
+addr      = "1:0x2534"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "counts"
+reference = 7680
+label     = "FACT"
+src       = "8:651D-8:6533: at idle with the circuit tests passed, a reading above the crank zero 0x0840 plus this fails record 0x1569 (P0402). 7680 = 120 counts. research/05-hardware-io/abar0-definition/trace/p06.md section 3"
+
+[scalar.s_3106]
+name         = "Least intake air temperature for the EGR flow and hose codes"
+addr         = "1:0x3106"
+width        = "byte"
+signed       = true
+scale        = 2
+unit         = "°F"
+reference    = 16
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "Against 0x0450 (ACT at the hose test): below it P0401, P1405 and P1406 are not reported (8:6B42-8:6B72, 8:6BAB-8:6BE4), a P0401 fault is marked for retest (8:6544-8:654E) and hose results are dropped (8:6648-8:6685). 16 = 32 °F. research/05-hardware-io/abar0-definition/trace/p06.md section 3"
+
+[scalar.s_55f5]
+name      = "Upstream hose test time limit"
+addr      = "1:0x55F5"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 16
+label     = "FACT"
+src       = "Record 0x1575's limit (index 0x27, P1405); its test time past it ends the hose tests (8:6561), lets P1403 run (8:676C) and completes the monitor (8:6AAB). 16 = 2 s. research/05-hardware-io/abar0-definition/trace/p06.md section 3"
+
+[scalar.s_55f6]
+name      = "Downstream hose test time limit"
+addr      = "1:0x55F6"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 16
+label     = "FACT"
+src       = "Record 0x1578's limit (index 0x28, P1406); with 1:55F5 it ends the hose tests (8:656B, 8:6711, 8:6776). 16 = 2 s. research/05-hardware-io/abar0-definition/trace/p06.md section 3"
+
+[scalar.s_55f1]
+name      = "Excess EGR flow test time limit"
+addr      = "1:0x55F1"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 48
+label     = "FACT"
+src       = "Record 0x1569's limit (index 0x23, P0402); the hose tests (8:6583), the self-test step (8:689E) and P1408 (8:6926) wait until its test time passes it. 48 = 6 s. research/05-hardware-io/abar0-definition/trace/p06.md section 3"
+
+[scalar.s_55e8]
+name         = "Least exhaust back pressure for the hose test"
+addr         = "1:0x55E8"
+width        = "word"
+signed       = false
+scale        = "1/1744"
+unit         = "inHg"
+reference    = 1280
+label        = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src          = "8:65A8-8:65B0: the inferred back pressure 0x131E below it stops the hose test. 1280 = 0.73 inHg. research/05-hardware-io/abar0-definition/trace/p06.md section 3"
+
+[scalar.s_3b92]
+name         = "Highest air charge rate for the hose test"
+addr         = "1:0x3B92"
+width        = "word"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 6144
+label        = "FACT"
+src          = "8:65B2-8:65B9: the air charge rate 0x0102 above it stops the hose test. 6144. research/05-hardware-io/abar0-definition/trace/p06.md section 3"
+
+[scalar.s_3b98]
+name      = "Hose test lead before the EGR start delay"
+addr      = "1:0x3B98"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 20
+label     = "FACT"
+src       = "8:65C1-8:65D2: the hose test waits until the time since start reaches 8 x 0x12CA less this. 20 s. research/05-hardware-io/abar0-definition/trace/p06.md section 3"
+
+[scalar.s_253d]
+name      = "Longest time off the feedback zero for the hose and self-test steps"
+addr      = "1:0x253D"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 20
+label     = "FACT"
+src       = "Against the 1 s timer 0x16F3: above it the hose test (8:65D4-8:65DD) and P1408 (8:692C-8:6935) are not run. 20 s. research/05-hardware-io/abar0-definition/trace/p06.md section 3"
+
+[scalar.s_55e4]
+name         = "Downstream hose test: highest feedback pressure with EGR off"
+addr         = "1:0x55E4"
+width        = "word"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 512
+label        = "FACT"
+src          = "8:661C-8:662A: with EGR off past 1:253C and back pressure present, a feedback pressure 0x1176 above it fails record 0x1578 (P1406). 512. research/05-hardware-io/abar0-definition/trace/p06.md section 3"
+
+[scalar.s_55e6]
+name         = "Upstream hose test: lowest feedback pressure with EGR off"
+addr         = "1:0x55E6"
+width        = "word"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 512
+label        = "FACT"
+src          = "8:6635-8:6645: the negated feedback pressure at or above it (the pressure at or below -512) fails record 0x1575 (P1405). 512. research/05-hardware-io/abar0-definition/trace/p06.md section 3"
+
+[scalar.s_3b96]
+name      = "Time before a cold low-flow fault is retested"
+addr      = "1:0x3B96"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 600
+label     = "FACT"
+src       = "8:66C7-8:66D1: with a P0401 fault seen below 1:3106 (0x1566 bit 2), the 1 s timer 0x16B4 past it clears the hose results and marks P0401 for retest (0x1566 bit 3). 600 s. research/05-hardware-io/abar0-definition/trace/p06.md section 3"
+
+[scalar.s_55f8]
+name      = "EGR regulator circuit test time limit"
+addr      = "1:0x55F8"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 32
+label     = "FACT"
+src       = "Record 0x157E's limit (P1409); its test time 0x1580 past it lets P1403 (8:6780) and P1408 (8:691C) run and completes the monitor (8:6AD9). 32 = 4 s. Run w2-timers: 0x1580 rises 8 a second. research/05-hardware-io/abar0-definition/trace/p06.md section 3"
+
+[scalar.s_3b9c]
+name      = "Reversed hose test: drop below the idle zero"
+addr      = "1:0x3B9C"
+width     = "word"
+signed    = true
+scale     = "1/64"
+unit      = "counts"
+reference = 65472
+label     = "FACT"
+src       = "8:678D-8:67A1: idle zero less this (sb2w, carry tested) must not exceed the reading, else record 0x1572 (P1403) fails; with -64 the subtraction borrows for any zero below 65472 and the test always passes (FACT arithmetic): off in this calibration. research/05-hardware-io/abar0-definition/trace/p06.md section 3"
+
+[scalar.s_3ba6]
+name      = "EGR flow test vacuum window, lower bound"
+addr      = "1:0x3BA6"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "inHg"
+reference = 48
+label     = "FACT"
+src       = "8:67A3-8:67B8: Rcc bit 2 is set while the manifold vacuum 0x1322 is above this and below 1:3BA5; 48 = 6 inHg. research/05-hardware-io/abar0-definition/trace/p06.md section 3"
+
+[scalar.s_3ba5]
+name      = "EGR flow test vacuum window, upper bound"
+addr      = "1:0x3BA5"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "inHg"
+reference = 0
+label     = "FACT"
+src       = "8:67B1-8:67B8: 0 here, so the window is empty, Rcc bit 2 is never set and the P0401 flow test (8:6813) does not run (FACT arithmetic). research/05-hardware-io/abar0-definition/trace/p06.md section 3"
+
+[scalar.s_3b94]
+name      = "Least rpm for the EGR flow test"
+addr      = "1:0x3B94"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 0
+label     = "FACT"
+src       = "8:67D3-8:67D7: the rpm word below it with a steady air charge (0x1520 below 1:2532) sets Rcc bit 3; at 0 no rpm is below it, so the flow test never runs (FACT arithmetic). research/05-hardware-io/abar0-definition/trace/p06.md section 3"
+
+[scalar.s_2532]
+name      = "Steady air charge limit for the EGR flow test"
+addr      = "1:0x2532"
+width     = "word"
+signed    = false
+scale     = "1/65536"
+unit      = ""
+reference = 2621
+label     = "FACT"
+src       = "8:67D9-8:67E0: the relative change 0x1520 below it is steady. 2621 = 0.04. research/05-hardware-io/abar0-definition/trace/p06.md section 3"
+
+[scalar.s_3b9a]
+name         = "EGR valve pressure drop filter time constant"
+addr         = "1:0x3B9A"
+width        = "word"
+signed       = false
+scale        = "1/1024"
+unit         = "s"
+reference    = 102
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "8:6801-8:680F: time constant of filter 8:28A8 into 0x1323. 102 = 0.10 s. research/05-hardware-io/abar0-definition/trace/p06.md section 3"
+
+[scalar.s_55f4]
+name      = "Reversed hose test time limit"
+addr      = "1:0x55F4"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 0
+label     = "FACT"
+src       = "Record 0x1572's limit (index 0x26, P1403); the flow test waits until P1403's test time passes it (8:6839-8:6841). 0. research/05-hardware-io/abar0-definition/trace/p06.md section 3"
+
+[scalar.s_55ee]
+name         = "Least regulator duty for a low EGR flow fault"
+addr         = "1:0x55EE"
+width        = "word"
+signed       = false
+scale        = "100/32768"
+unit         = "%"
+reference    = 14418
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "8:6875-8:687B: a feedback pressure below 64 x 1:2E59 fails record 0x1566 (P0401) only while the duty 0x0164 is above this. 14418 = 44 %. research/05-hardware-io/abar0-definition/trace/p06.md section 3"
+
+[scalar.s_3ba3]
+name         = "Desired idle during the self-test EGR step"
+addr         = "1:0x3BA3"
+width        = "byte"
+signed       = false
+scale        = 8
+unit         = "rpm"
+reference    = 200
+label        = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE" }
+src          = "8:68A4-8:68B3: loaded into 0x040A when the self-test reaches step 0x0A (0x040B) with the excess-flow test run; 8:9824-8:987C takes 0x040A as the desired idle in 8 rpm (halved into 0x0280, 16 rpm) while Rc0 bit 5 is set; 8:A3AD ramps it down by 1:56C0 to 1:56BF. 200 = 1600 rpm. research/05-hardware-io/abar0-definition/trace/p06.md section 3"
+
+[scalar.s_55f7]
+name      = "Self-test EGR flow test time limit"
+addr      = "1:0x55F7"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 32
+label     = "FACT"
+src       = "Record 0x157B's limit (index 0x29, P1408); its test time 0x157D past it ends the self-test EGR step (8:68D8-8:68E8, 0x040B = 0x0B). 32 = 4 s. research/05-hardware-io/abar0-definition/trace/p06.md section 3"
+
+[scalar.s_253b]
+name      = "Settling time before the self-test EGR flow test"
+addr      = "1:0x253B"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 16
+label     = "FACT"
+src       = "8:6937-8:6940: the 1/8 s timer 0x166A (cleared at the step's start, 8:68B3) must reach it before P1408 is tested. 16 = 2 s. research/05-hardware-io/abar0-definition/trace/p06.md section 3"
+
+[scalar.s_55e2]
+name         = "Self-test least EGR feedback pressure"
+addr         = "1:0x55E2"
+width        = "word"
+signed       = true
+scale        = 1
+unit         = ""
+reference    = 576
+label        = "FACT"
+src          = "8:6946-8:6954: in the self-test EGR step a feedback pressure 0x1176 below it fails record 0x157B (P1408). 576. research/05-hardware-io/abar0-definition/trace/p06.md section 3"
+
+[scalar.s_2539]
+name      = "EGR test fault clear fraction"
+addr      = "1:0x2539"
+width     = "byte"
+signed    = false
+scale     = "1/256"
+unit      = ""
+reference = 26
+label     = "FACT"
+src       = "8:69F7-8:6A08 and 8:6A59-8:6A6A: a record's fault bit 5 clears when its fail time is below limit x this / 256. 26 = 0.10. research/05-hardware-io/abar0-definition/trace/p06.md section 3"
+
+[scalar.s_253a]
+name      = "EGR test fault set fraction"
+addr      = "1:0x253A"
+width     = "byte"
+signed    = false
+scale     = "1/256"
+unit      = ""
+reference = 128
+label     = "FACT"
+src       = "8:6A30-8:6A41: a failing record's fault bit 5 is set when its fail time is above limit x this / 256. 128 = 0.5. research/05-hardware-io/abar0-definition/trace/p06.md section 3"
+
+[scalar.s_3ba1]
+name      = "Measured EGR rate that blocks the EGR monitor"
+addr      = "1:0x3BA1"
+width     = "byte"
+signed    = false
+scale     = 0.25
+unit      = "%"
+reference = 255
+label     = "FACT"
+src       = "8:6A78-8:6A81: a measured rate 0x1166 at or above it sets Rcc bit 7 (monitor blocked; the 1 s timer 0x16BE counts while it or bit 4 is set). 255 = 63.75 %, never reached. research/05-hardware-io/abar0-definition/trace/p06.md section 3"
+
+[scalar.s_3ba0]
+name      = "Barometric pressure above which the air temperature window applies"
+addr      = "1:0x3BA0"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "inHg"
+reference = 255
+label     = "FACT"
+src       = "8:6A83-8:6A8C: with the kept barometric byte below it the monitor is not blocked; at or above it the air temperature must be inside 1:3B9E-1:3B9F. 255 = 31.875 inHg, so never. research/05-hardware-io/abar0-definition/trace/p06.md section 3"
+
+[scalar.s_3b9f]
+name         = "Air temperature window top for the EGR monitor"
+addr         = "1:0x3B9F"
+width        = "byte"
+signed       = true
+scale        = 2
+unit         = "°F"
+reference    = 127
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "8:6A8E-8:6A93: ACT byte below it does not block. 127 = 254 °F. research/05-hardware-io/abar0-definition/trace/p06.md section 3"
+
+[scalar.s_3b9e]
+name         = "Air temperature window bottom for the EGR monitor"
+addr         = "1:0x3B9E"
+width        = "byte"
+signed       = true
+scale        = 2
+unit         = "°F"
+reference    = 129
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "8:6A95-8:6A9A: ACT byte at or below it blocks (Rcc bit 7). -127 = -254 °F. research/05-hardware-io/abar0-definition/trace/p06.md section 3"
+
+[scalar.s_3b8e]
+name         = "EGR monitor running time that completes it"
+addr         = "1:0x3B8E"
+width        = "word"
+signed       = false
+scale        = 1
+unit         = "s"
+reference    = 0
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:6AA7-8:6AB9: once the upstream hose test has run past 1:55F5, the 1 s timer 0x16BE (EGR on or blocked) above it sets Rc2 bit 6; otherwise every test's time must pass its limit (8:6ABB-8:6AE2). 0. research/05-hardware-io/abar0-definition/trace/p06.md section 3"
+
+[scalar.s_3ba2]
+name      = "Reset the EGR tests after the first fault"
+addr      = "1:0x3BA2"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "8:6B07-8:6B1A: not 0: on the first fault (Rc8 bit 0) with 0x1569 bit 2 clear every record is reset (8:6C8D) and the bit set. 0 = off. research/05-hardware-io/abar0-definition/trace/p06.md section 3"
+
+[scalar.s_55f0]
+name      = "Low EGR flow test time limit"
+addr      = "1:0x55F0"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 0
+label     = "FACT"
+src       = "Record 0x1566's limit (index 0x22, P0401); 8:6B1F-8:6B29 clears 0x1569 bit 2 once P0401's test time passes it. 0. research/05-hardware-io/abar0-definition/trace/p06.md section 3"
+
+[scalar.s_3b90]
+name      = "EGR faults reported as P0400"
+addr      = "1:0x3B90"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "8:6B31-8:6C16: bit n set reports test n (0 P0401, 1 P0402, 2 P1400, 3 P1401, 4 P1403, 5 P1405, 6 P1406, 7 P1408, 8 P1409) as P0400 (record 0x098C, 8:6C72) in place of its own code; 0 = every test its own code. research/05-hardware-io/abar0-definition/trace/p06.md section 3"
+
+[scalar.s_22aa]
+name         = "Intake tuning throttle hysteresis"
+addr         = "1:0x22AA"
+width        = "word"
+signed       = false
+scale        = "1/64"
+unit         = "counts"
+reference    = 1920
+label        = "FACT"
+field_labels = { unit = "INFERENCE" }
+src          = "8:6CF0-8:6CFB: R59 bit 3 clears once the throttle above closed is below 1:22D0(rpm) less this. 1920 = 30 counts. research/05-hardware-io/abar0-definition/trace/p06.md section 5"
+
+[scalar.s_228f]
+name         = "Intake tuning air temperature window bottom, switching on"
+addr         = "1:0x228F"
+width        = "byte"
+signed       = true
+scale        = 2
+unit         = "°F"
+reference    = 5
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "8:6CFE-8:6D0A: Rda bit 7 is set with the ACT byte above it and below 1:2290. 5 = 10 °F. research/05-hardware-io/abar0-definition/trace/p06.md section 5"
+
+[scalar.s_2290]
+name         = "Intake tuning air temperature window top, switching on"
+addr         = "1:0x2290"
+width        = "byte"
+signed       = true
+scale        = 2
+unit         = "°F"
+reference    = 95
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "8:6D04-8:6D0A: 95 = 190 °F. research/05-hardware-io/abar0-definition/trace/p06.md section 5"
+
+[scalar.s_228e]
+name         = "Intake tuning air temperature window bottom, switching off"
+addr         = "1:0x228E"
+width        = "byte"
+signed       = true
+scale        = 2
+unit         = "°F"
+reference    = 0
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "8:6D0F-8:6D1B: below it Rda bit 7 clears. 0 = 0 °F. research/05-hardware-io/abar0-definition/trace/p06.md section 5"
+
+[scalar.s_228d]
+name         = "Intake tuning air temperature window top, switching off"
+addr         = "1:0x228D"
+width        = "byte"
+signed       = true
+scale        = 2
+unit         = "°F"
+reference    = 100
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "8:6D15-8:6D1B: above it Rda bit 7 clears. 100 = 200 °F. research/05-hardware-io/abar0-definition/trace/p06.md section 5"
+
+[scalar.s_2293]
+name         = "Intake tuning coolant window bottom, switching on"
+addr         = "1:0x2293"
+width        = "byte"
+signed       = true
+scale        = 2
+unit         = "°F"
+reference    = 50
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "8:6D1E-8:6D2A: Rda bit 6 is set with the ECT byte above it and below 1:2294. 50 = 100 °F. research/05-hardware-io/abar0-definition/trace/p06.md section 5"
+
+[scalar.s_2294]
+name         = "Intake tuning coolant window top, switching on"
+addr         = "1:0x2294"
+width        = "byte"
+signed       = true
+scale        = 2
+unit         = "°F"
+reference    = 125
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "8:6D24-8:6D2A: 125 = 250 °F. research/05-hardware-io/abar0-definition/trace/p06.md section 5"
+
+[scalar.s_2292]
+name         = "Intake tuning coolant window bottom, switching off"
+addr         = "1:0x2292"
+width        = "byte"
+signed       = true
+scale        = 2
+unit         = "°F"
+reference    = 45
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "8:6D2F-8:6D3B: below it Rda bit 6 clears. 45 = 90 °F. research/05-hardware-io/abar0-definition/trace/p06.md section 5"
+
+[scalar.s_2291]
+name         = "Intake tuning coolant window top, switching off"
+addr         = "1:0x2291"
+width        = "byte"
+signed       = true
+scale        = 2
+unit         = "°F"
+reference    = 125
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "8:6D35-8:6D3B: above it Rda bit 6 clears. 125 = 250 °F. research/05-hardware-io/abar0-definition/trace/p06.md section 5"
+
+[scalar.s_2298]
+name      = "Intake tuning first band top, falling"
+addr      = "1:0x2298"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 7800
+label     = "FACT"
+src       = "8:6D3E-8:6D9F: Rda bit 5 (rpm below the first band top) is set below this; 7800 = 1950 rpm. research/05-hardware-io/abar0-definition/trace/p06.md section 5"
+
+[scalar.s_2296]
+name      = "Intake tuning first band top, rising"
+addr      = "1:0x2296"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 8000
+label     = "FACT"
+src       = "8:6D3E-8:6D9F: Rda bit 5 (rpm below the first band top) is cleared above this; 8000 = 2000 rpm. research/05-hardware-io/abar0-definition/trace/p06.md section 5"
+
+[scalar.s_229c]
+name      = "Intake tuning second band top, falling"
+addr      = "1:0x229C"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 13400
+label     = "FACT"
+src       = "8:6D3E-8:6D9F: Rda bit 4 (rpm below the second band top) is set below this; 13400 = 3350 rpm. research/05-hardware-io/abar0-definition/trace/p06.md section 5"
+
+[scalar.s_229a]
+name      = "Intake tuning second band top, rising"
+addr      = "1:0x229A"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 13600
+label     = "FACT"
+src       = "8:6D3E-8:6D9F: Rda bit 4 (rpm below the second band top) is cleared above this; 13600 = 3400 rpm. research/05-hardware-io/abar0-definition/trace/p06.md section 5"
+
+[scalar.s_22a0]
+name      = "Intake tuning third band top, falling"
+addr      = "1:0x22A0"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 19900
+label     = "FACT"
+src       = "8:6D3E-8:6D9F: Rda bit 3 (rpm below the third band top) is set below this; 19900 = 4975 rpm. research/05-hardware-io/abar0-definition/trace/p06.md section 5"
+
+[scalar.s_229e]
+name      = "Intake tuning third band top, rising"
+addr      = "1:0x229E"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 20100
+label     = "FACT"
+src       = "8:6D3E-8:6D9F: Rda bit 3 (rpm below the third band top) is cleared above this; 20100 = 5025 rpm. research/05-hardware-io/abar0-definition/trace/p06.md section 5"
+
+[scalar.s_22a4]
+name      = "Intake tuning fourth band top, falling"
+addr      = "1:0x22A4"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 24200
+label     = "FACT"
+src       = "8:6D3E-8:6D9F: Rda bit 2 (rpm below the fourth band top) is set below this; 24200 = 6050 rpm. research/05-hardware-io/abar0-definition/trace/p06.md section 5"
+
+[scalar.s_22a2]
+name      = "Intake tuning fourth band top, rising"
+addr      = "1:0x22A2"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 24400
+label     = "FACT"
+src       = "8:6D3E-8:6D9F: Rda bit 2 (rpm below the fourth band top) is cleared above this; 24400 = 6100 rpm. research/05-hardware-io/abar0-definition/trace/p06.md section 5"
+
+[scalar.s_22a8]
+name      = "Intake tuning fifth band top, falling"
+addr      = "1:0x22A8"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 28000
+label     = "FACT"
+src       = "8:6D3E-8:6D9F: Rda bit 1 (rpm below the fifth band top) is set below this; 28000 = 7000 rpm. research/05-hardware-io/abar0-definition/trace/p06.md section 5"
+
+[scalar.s_22a6]
+name      = "Intake tuning fifth band top, rising"
+addr      = "1:0x22A6"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 28000
+label     = "FACT"
+src       = "8:6D3E-8:6D9F: Rda bit 1 (rpm below the fifth band top) is cleared above this; 28000 = 7000 rpm. research/05-hardware-io/abar0-definition/trace/p06.md section 5"
+
+[scalar.s_22ad]
+name      = "Intake tuning valve state off the high-throttle window"
+addr      = "1:0x22AD"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "8:6DA2-8:6DD6: the state 0x12C8 taken outside R59 bit 3 with Rda bits 6 and 7 (8:6DA2-8:6DAC); 0 off, 1 HSO channel 14 (Rda bit 0), 2 LSO A bit 4 (R61 bit 4), 3 both (8:6DDA-8:6DF6). 0 here. Run d1-drive: state 2 at 3000-3375 rpm with the throttle above the curve. research/05-hardware-io/abar0-definition/trace/p06.md section 5"
+
+[scalar.s_22ae]
+name      = "Intake tuning valve state below the first band top"
+addr      = "1:0x22AE"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "8:6DA2-8:6DD6: the state 0x12C8 taken Rda bit 5 (below 1950 rpm); 0 off, 1 HSO channel 14 (Rda bit 0), 2 LSO A bit 4 (R61 bit 4), 3 both (8:6DDA-8:6DF6). 0 here. Run d1-drive: state 2 at 3000-3375 rpm with the throttle above the curve. research/05-hardware-io/abar0-definition/trace/p06.md section 5"
+
+[scalar.s_22af]
+name      = "Intake tuning valve state in the second band"
+addr      = "1:0x22AF"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 2
+label     = "FACT"
+src       = "8:6DA2-8:6DD6: the state 0x12C8 taken Rda bit 4 (1950-3350 rpm); 0 off, 1 HSO channel 14 (Rda bit 0), 2 LSO A bit 4 (R61 bit 4), 3 both (8:6DDA-8:6DF6). 2 here. Run d1-drive: state 2 at 3000-3375 rpm with the throttle above the curve. research/05-hardware-io/abar0-definition/trace/p06.md section 5"
+
+[scalar.s_22b0]
+name      = "Intake tuning valve state in the third band"
+addr      = "1:0x22B0"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "8:6DA2-8:6DD6: the state 0x12C8 taken Rda bit 3 (3350-4975 rpm); 0 off, 1 HSO channel 14 (Rda bit 0), 2 LSO A bit 4 (R61 bit 4), 3 both (8:6DDA-8:6DF6). 0 here. Run d1-drive: state 2 at 3000-3375 rpm with the throttle above the curve. research/05-hardware-io/abar0-definition/trace/p06.md section 5"
+
+[scalar.s_22b1]
+name      = "Intake tuning valve state in the fourth band"
+addr      = "1:0x22B1"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 2
+label     = "FACT"
+src       = "8:6DA2-8:6DD6: the state 0x12C8 taken Rda bit 2 (4975-6050 rpm); 0 off, 1 HSO channel 14 (Rda bit 0), 2 LSO A bit 4 (R61 bit 4), 3 both (8:6DDA-8:6DF6). 2 here. Run d1-drive: state 2 at 3000-3375 rpm with the throttle above the curve. research/05-hardware-io/abar0-definition/trace/p06.md section 5"
+
+[scalar.s_22b2]
+name      = "Intake tuning valve state in the fifth band"
+addr      = "1:0x22B2"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "8:6DA2-8:6DD6: the state 0x12C8 taken Rda bit 1 (6050-7000 rpm); 0 off, 1 HSO channel 14 (Rda bit 0), 2 LSO A bit 4 (R61 bit 4), 3 both (8:6DDA-8:6DF6). 0 here. Run d1-drive: state 2 at 3000-3375 rpm with the throttle above the curve. research/05-hardware-io/abar0-definition/trace/p06.md section 5"
+
+[scalar.s_22b3]
+name      = "Intake tuning valve state above the fifth band"
+addr      = "1:0x22B3"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "8:6DA2-8:6DD6: the state 0x12C8 taken no band bit (above 7000 rpm); 0 off, 1 HSO channel 14 (Rda bit 0), 2 LSO A bit 4 (R61 bit 4), 3 both (8:6DDA-8:6DF6). 0 here. Run d1-drive: state 2 at 3000-3375 rpm with the throttle above the curve. research/05-hardware-io/abar0-definition/trace/p06.md section 5"
+
+[scalar.s_31f1]
+name      = "Cylinder cut on an ignition coil fault"
+addr      = "1:0x31F1"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "8:6DFA-8:6DFF: 0 skips the task (Re2 bit 2 and 0x12C4 stay clear); 1 here. research/05-hardware-io/abar0-definition/trace/p06.md section 6"
+
+[scalar.s_31f2]
+name      = "Cylinder cut for a coil A fault, first"
+addr      = "1:0x31F2"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "8:6DFA-8:6E53: with record 0x093A (P0351) pending (bit 7) this cylinder number goes to 0x12C4 (low byte) and Re2 bit 2 is set; the injector scheduler skips it (1:7468-1:7475). 0 here: no cylinder is cut. research/05-hardware-io/abar0-definition/trace/p06.md section 6"
+
+[scalar.s_31f3]
+name      = "Cylinder cut for a coil A fault, second"
+addr      = "1:0x31F3"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "8:6DFA-8:6E53: with record 0x093A (P0351) pending (bit 7) this cylinder number goes to 0x12C4 high byte (0x12C5) and Re2 bit 2 is set; the injector scheduler skips it (1:7468-1:7475). 0 here: no cylinder is cut. research/05-hardware-io/abar0-definition/trace/p06.md section 6"
+
+[scalar.s_31f4]
+name      = "Cylinder cut for a coil B fault, first"
+addr      = "1:0x31F4"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "8:6DFA-8:6E53: with record 0x093C (P0352) pending (bit 7) this cylinder number goes to 0x12C4 (low byte) and Re2 bit 2 is set; the injector scheduler skips it (1:7468-1:7475). 0 here: no cylinder is cut. research/05-hardware-io/abar0-definition/trace/p06.md section 6"
+
+[scalar.s_31f5]
+name      = "Cylinder cut for a coil B fault, second"
+addr      = "1:0x31F5"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "8:6DFA-8:6E53: with record 0x093C (P0352) pending (bit 7) this cylinder number goes to 0x12C4 high byte (0x12C5) and Re2 bit 2 is set; the injector scheduler skips it (1:7468-1:7475). 0 here: no cylinder is cut. research/05-hardware-io/abar0-definition/trace/p06.md section 6"
+
+[scalar.s_31f6]
+name      = "Cylinder cut for a coil C fault, first"
+addr      = "1:0x31F6"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "8:6DFA-8:6E53: with record 0x093E (P0353) pending (bit 7) this cylinder number goes to 0x12C4 (low byte) and Re2 bit 2 is set; the injector scheduler skips it (1:7468-1:7475). 0 here: no cylinder is cut. Coil C needs more than 4 cylinders (1:30EF, 8:6E31), coil D exactly 8 (8:6E47). research/05-hardware-io/abar0-definition/trace/p06.md section 6"
+
+[scalar.s_31f7]
+name      = "Cylinder cut for a coil C fault, second"
+addr      = "1:0x31F7"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "8:6DFA-8:6E53: with record 0x093E (P0353) pending (bit 7) this cylinder number goes to 0x12C4 high byte (0x12C5) and Re2 bit 2 is set; the injector scheduler skips it (1:7468-1:7475). 0 here: no cylinder is cut. Coil C needs more than 4 cylinders (1:30EF, 8:6E31), coil D exactly 8 (8:6E47). research/05-hardware-io/abar0-definition/trace/p06.md section 6"
+
+[scalar.s_31f8]
+name      = "Cylinder cut for a coil D fault, first"
+addr      = "1:0x31F8"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "8:6DFA-8:6E53: with record 0x0940 (P0354) pending (bit 7) this cylinder number goes to 0x12C4 (low byte) and Re2 bit 2 is set; the injector scheduler skips it (1:7468-1:7475). 0 here: no cylinder is cut. Coil C needs more than 4 cylinders (1:30EF, 8:6E31), coil D exactly 8 (8:6E47). research/05-hardware-io/abar0-definition/trace/p06.md section 6"
+
+[scalar.s_31f9]
+name      = "Cylinder cut for a coil D fault, second"
+addr      = "1:0x31F9"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "8:6DFA-8:6E53: with record 0x0940 (P0354) pending (bit 7) this cylinder number goes to 0x12C4 high byte (0x12C5) and Re2 bit 2 is set; the injector scheduler skips it (1:7468-1:7475). 0 here: no cylinder is cut. Coil C needs more than 4 cylinders (1:30EF, 8:6E31), coil D exactly 8 (8:6E47). research/05-hardware-io/abar0-definition/trace/p06.md section 6"
+
+[scalar.s_35ba]
+name         = "Load-step output enable"
+addr         = "1:0x35BA"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 0
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:6E64-8:6E69: 0 skips the task; 0 here. When on, a load step sets R81 bits 6 and 5 and clears 0x11D6, and the tick 1:63A4-1:63ED rewrites the custom chip's register 0x0E or 0x0F (0x27 / 0x07, then 0x0E / 0x0F) every 10 ticks. What that output does is UNKNOWN. research/05-hardware-io/abar0-definition/trace/p06.md section 9"
+
+[scalar.s_35b4]
+name         = "Load rise per pass that triggers the load-step output"
+addr         = "1:0x35B4"
+width        = "word"
+signed       = false
+scale        = "1/32768"
+unit         = ""
+reference    = 6554
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:6E7A-8:6E86: load 0x01A4 less its last value 0x11D4 at or above it triggers. 6554 = 0.20. research/05-hardware-io/abar0-definition/trace/p06.md section 9"
+
+[scalar.s_35b6]
+name         = "Load fall per pass that triggers the load-step output"
+addr         = "1:0x35B6"
+width        = "word"
+signed       = false
+scale        = "1/32768"
+unit         = ""
+reference    = 32768
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:6E88-8:6E8F: the negated change at or above it triggers. 32768 = 1.0. research/05-hardware-io/abar0-definition/trace/p06.md section 9"
+
+[scalar.s_35b8]
+name         = "Throttle while cranking that triggers the load-step output"
+addr         = "1:0x35B8"
+width        = "word"
+signed       = false
+scale        = "1/64"
+unit         = "counts"
+reference    = 41600
+label        = "FACT"
+field_labels = { name = "INFERENCE", unit = "INFERENCE" }
+src          = "8:6E99-8:6E9E: while cranking the throttle above closed 0x00A4 above it triggers. 41600 = 650 counts. research/05-hardware-io/abar0-definition/trace/p06.md section 9"
+
+[scalar.s_311c]
+name         = "Distance that ends the kept alternate-curve mode"
+addr         = "1:0x311C"
+width        = "word"
+signed       = false
+scale        = 0.125
+unit         = "mi"
+reference    = 16
+label        = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE" }
+src          = "8:6EAF-8:6EDB: the high word of the distance count 0x1564 above it clears the kept word 0x075C and Reb bit 0; while 0x075C passes its check Reb bit 0 selects alternate fuel curves (8:46A2 1:296E or 1:25AA, 8:5411 1:25CA or 1:2DAC). 16 = 2 miles. Run d1-drive: the count rose 1 per 1/8 mile. That the mode is an assembly-plant mode is INFERENCE (0x075C is only ever cleared or decremented by the module, 8:2211, 8:2795, 8:6ED3). research/05-hardware-io/abar0-definition/trace/p06.md section 8"
+
+[scalar.s_5874]
+name         = "Longest torque-reduction request before its fault"
+addr         = "1:0x5874"
+width        = "word"
+signed       = false
+scale        = "1/1024"
+unit         = "s"
+reference    = 60000
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:6F98-8:6FAE: the request timer 0x1600 above it reports record 0x0A42 (P1769) through 8:80D7. 60000 = 58.6 s. The task runs only with 1:30CD not 0 and 1:22B8 = 0 (off here). research/05-hardware-io/abar0-definition/trace/p06.md section 7"
+
+[scalar.s_5876]
+name         = "Request passes past the retard time before the fault"
+addr         = "1:0x5876"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 0
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:6FA3-8:6FAE: the count 0x1375 (every other pass while the request holds past 1:5872, 8:6F71-8:6F94) above it reports P1769. 0. research/05-hardware-io/abar0-definition/trace/p06.md section 7"
+
+[scalar.s_4270]
+name         = "Shift spark ceiling off"
+addr         = "1:0x4270"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 0
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:6FBA-8:6FC5: with R5D bit 2 set and this = 1 the ceiling 0x136E is not recomputed. 0 here. That R5D is the gearbox's shift state is INFERENCE (its writers are the transmission code 8:E3E0-8:E552). research/05-hardware-io/abar0-definition/trace/p06.md section 7"
+
+[scalar.s_4272]
+name         = "Shift spark ceiling term floor"
+addr         = "1:0x4272"
+width        = "word"
+signed       = true
+scale        = "1/128"
+unit         = "°"
+reference    = 0
+label        = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE" }
+src          = "8:6FE5-8:6FF1: with R5D bit 0 clear the term 1:3AFA(0x03C5 / 0x03CC) is floored at it before Re3 (word) is added and the sum asr 5 goes to 0x136E (1/4 degree). 0. research/05-hardware-io/abar0-definition/trace/p06.md section 7"
+
+[scalar.s_4274]
+name         = "Shift spark ceiling term floor, second mode"
+addr         = "1:0x4274"
+width        = "word"
+signed       = true
+scale        = "1/128"
+unit         = "°"
+reference    = 62720
+label        = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE" }
+src          = "8:6FF3-8:6FFC: with R5D bit 0 set the term is floored at it. -2816 = -22 degrees. research/05-hardware-io/abar0-definition/trace/p06.md section 7"
+
+[function.f_3d1a]
+addr         = "1:0x3D1A"
+name         = "Exhaust back pressure divisor vs barometric pressure"
+group        = "air"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "Barometric pressure"
+x_scale      = 0.125
+x_unit       = "inHg"
+y_scale      = 0.125
+y_unit       = "inHg"
+y_decimals   = 3
+reference    = [[255, 255], [196, 213], [162, 185], [0, 64]]
+label        = "FACT"
+field_labels = { y_scale = "INFERENCE", y_unit = "INFERENCE", x_scale = "INFERENCE" }
+src          = "8:6106 (inline FC A1 37 08 after 8:27BE): input the kept barometric byte 0x0837; the inferred back pressure 0x131E = 1:3D24 x 239 / Y (8:610D-8:612E), so Y acts as an absolute pressure against 29.875 inHg (INFERENCE). Read in every census condition. research/05-hardware-io/abar0-definition/trace/p06.md section 1"
+
+[function.f_3d24]
+addr         = "1:0x3D24"
+name         = "Exhaust back pressure vs air charge rate"
+group        = "air"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Air charge rate"
+x_scale      = 1
+x_unit       = ""
+y_scale      = "1/1744"
+y_unit       = "inHg"
+y_decimals   = 3
+reference    = [[65535, 15821], [20480, 15821], [16384, 10150], [12288, 6784], [8192, 3379], [6144, 2202], [4096, 1574], [2048, 691], [1024, 0], [0, 0]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "8:6115 (inline 06 A2 02 01 after 8:2821): input 0x0102; Y x 239 / 1:3D1A into 0x131E, which / 218 is added to the manifold vacuum in 1/8 inHg (8:67EF-8:680F). Run w1-egr: 0x131E 0 at idle, about 5000 at 6300 rpm. research/05-hardware-io/abar0-definition/trace/p06.md section 1"
+
+[function.f_57e2]
+addr         = "1:0x57E2"
+name         = "EGR flow correction vs barometric pressure"
+group        = "air"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Barometric pressure, scaled"
+x_scale      = 0.00182343
+x_unit       = "inHg"
+y_scale      = "1/32768"
+y_unit       = ""
+y_decimals   = 4
+reference    = [[65535, 65533], [44973, 54289], [36700, 49042], [26214, 41448], [13107, 29308], [5243, 18537], [2621, 13106], [1311, 9322], [262, 4668], [0, 0]]
+label        = "FACT"
+field_labels = { x_scale = "INFERENCE" }
+src          = "8:61AB (inline 14 E2 34 00 after 8:2821): input R34 = barometric word (0x0837:0x0836) / 956 (8:6197-8:61A7), 16384 at 29.875 inHg; the flow 0x1172 = 1:3D4C x Y >> 15 (8:61BF-8:61C7). Y is 65536 x sqrt(X / 65536) at every pair (FACT arithmetic), an orifice-flow density correction (INFERENCE), RUTH's 1:2088. Read in engine-purge. research/05-hardware-io/abar0-definition/trace/p06.md section 1"
+
+[function.f_3d4c]
+addr         = "1:0x3D4C"
+name         = "EGR flow vs feedback pressure"
+group        = "air"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "EGR feedback pressure x 2"
+x_scale      = 1
+x_unit       = ""
+y_scale      = "1/32"
+y_unit       = ""
+y_decimals   = 1
+reference    = [[65535, 29491], [26880, 29491], [20480, 27853], [15104, 24576], [3328, 11469], [2048, 9830], [1280, 6881], [128, 4096], [0, 0]]
+label        = "FACT"
+src          = "8:61B8 (inline 2E A2 42 00 after 8:2821): input R42 = 2 x feedback pressure 0x1176 (8:61B5); Y x 1:57E2 >> 15 is the measured flow 0x1172, 32 counts a count of air charge rate (8:6283). RUTH's 1:4A6C. 1:3D7C is its exact inverse. Read in engine-purge. research/05-hardware-io/abar0-definition/trace/p06.md section 1"
+
+[function.f_3d7c]
+addr         = "1:0x3D7C"
+name         = "Feedback pressure for the desired EGR mass"
+group        = "air"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Desired EGR mass"
+x_scale      = 1
+x_unit       = ""
+y_scale      = 1
+y_unit       = ""
+y_decimals   = 0
+reference    = [[65535, 65280], [29491, 65280], [29491, 26880], [27853, 20480], [24576, 15104], [11469, 3328], [9830, 2048], [6881, 1280], [4096, 128], [0, 0]]
+label        = "FACT"
+src          = "8:61D3 (inline 5E A2 64 11 after 8:2821): input the desired EGR mass 0x1164; Y x 0x7780 / barometric word 0x0836 (8:61DA-8:61DE), halved, is the wanted feedback pressure (0x1178 -> 0x1174). The pairs are 1:3D4C's swapped (FACT). RUTH's 1:4A9C. Run d2-egr-drive: desired mass 20344 gave the wanted reading 52520. research/05-hardware-io/abar0-definition/trace/p06.md section 2"
+
+[function.f_2e4f]
+addr         = "1:0x2E4F"
+name         = "EGR regulator duty offset vs valve pressure drop"
+group        = "air"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "EGR valve pressure drop"
+x_scale      = 0.125
+x_unit       = "inHg"
+y_scale      = 0.78125
+y_unit       = "%"
+y_decimals   = 1
+reference    = [[255, 38], [144, 38], [96, 45], [0, 67]]
+label        = "FACT"
+field_labels = { y_scale = "INFERENCE" }
+src          = "8:6384 (inline AF 49 23 13 after 8:27BE): input 0x1323; Y x 256 is added to the controller output to make the duty 0x0164 (8:63D9-8:63F2) and bounds the output to [-Y x 256, 1:3B66 - Y x 256] (8:638B-8:63B7): 0x8000 = 100 %, so 0.78 % a count. RUTH's 1:2C45. Read in engine-purge. research/05-hardware-io/abar0-definition/trace/p06.md section 2"
+
+[function.f_2e59]
+addr         = "1:0x2E59"
+name         = "EGR flow test: least feedback pressure vs valve pressure drop"
+group        = "diagnostics"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "EGR valve pressure drop"
+x_scale      = 0.125
+x_unit       = "inHg"
+y_scale      = 64
+y_unit       = ""
+y_decimals   = 0
+reference    = [[255, 2], [48, 2], [0, 0]]
+label        = "INFERENCE"
+src          = "8:682B (inline B9 49 23 13 after 8:27BE): input 0x1323, Y into 0x1320; 64 x Y against the feedback pressure 0x1176 decides P0401 (8:6866-8:687D). Gated: runs only with Rcc bits 2 and 3, which this calibration never sets (1:3BA5 = 0, 1:3B94 = 0), so no run reads it; pairs read from the image to the X-minimum pair. RUTH's 1:2C4F. research/05-hardware-io/abar0-definition/trace/p06.md section 3"
+
+[function.f_22d0]
+addr         = "1:0x22D0"
+name         = "Throttle above closed for the intake tuning valve vs RPM"
+group        = "air"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "RPM"
+x_scale      = 0.25
+x_unit       = "rpm"
+y_scale      = "1/64"
+y_unit       = "counts"
+y_decimals   = 1
+reference    = [[65535, 26880], [14000, 26880], [12000, 9600], [10000, 20480], [0, 20480]]
+label        = "FACT"
+field_labels = { y_unit = "INFERENCE" }
+src          = "8:6CDF (inline 48 20 0C 01 after 8:2821): input the rpm word 0x010C; the throttle above closed 0x00A4 above Y sets R59 bit 3 (8:6CE6-8:6CEE), which with the temperature windows lets the rpm bands set the valve state 0x12C8. The task runs while 1:22AC is not 0. Run d1-drive: 13888 above Y at 3000 rpm (9600), below it at 2400 rpm (20480). research/05-hardware-io/abar0-definition/trace/p06.md section 5"
+
+[axis.t_3656_rows]
+name   = "Load"
+unit   = ""
+values = [0.398, 0.602, 0.699, 0.797, 1.0]
+source = "function.f_3962"
+label  = "INFERENCE"
+src    = "8:6F2C-8:6F69: the row position is the byte 0x0286 = 1:3962(load high byte 0x01A5) (1:A25F-1:A26A); inverted: row 0 at 51/128, 1 at 77/128, 2 at 89.5/128, 3 at 102/128, 4 at 128/128 of a full load (0x01A4 = 0x8000). The curve tops at row 4, so 5 rows (FACT). research/05-hardware-io/abar0-definition/trace/p06.md section 7"
+
+[axis.t_3656_cols]
+name   = "RPM"
+unit   = "rpm"
+values = [1024, 1824, 2624, 3424, 4224, 6016]
+source = "function.f_39a6"
+label  = "INFERENCE"
+src    = "8:6F2C-8:6F69: the column position is the byte 0x0289 = 1:39A6(rpm high byte 0x010D, rpm / 64) (1:A239-1:A245); inverted: column 0 at 16, 4 at 66 and 5 at 94 (x 64 rpm), linear between. research/05-hardware-io/abar0-definition/trace/p06.md section 7"
+
+[axis.t_3674_rows]
+name   = "Load"
+unit   = ""
+values = [0.398, 0.602, 0.699, 0.797, 1.0]
+source = "function.f_3962"
+label  = "INFERENCE"
+src    = "8:6F2C-8:6F69: the row position is the byte 0x0286 = 1:3962(load high byte 0x01A5) (1:A25F-1:A26A); inverted: row 0 at 51/128, 1 at 77/128, 2 at 89.5/128, 3 at 102/128, 4 at 128/128 of a full load (0x01A4 = 0x8000). The curve tops at row 4, so 5 rows (FACT). research/05-hardware-io/abar0-definition/trace/p06.md section 7"
+
+[axis.t_3674_cols]
+name   = "RPM"
+unit   = "rpm"
+values = [1024, 1824, 2624, 3424, 4224, 6016]
+source = "function.f_39a6"
+label  = "INFERENCE"
+src    = "8:6F2C-8:6F69: the column position is the byte 0x0289 = 1:39A6(rpm high byte 0x010D, rpm / 64) (1:A239-1:A245); inverted: column 0 at 16, 4 at 66 and 5 at 94 (x 64 rpm), linear between. research/05-hardware-io/abar0-definition/trace/p06.md section 7"
+
+[axis.t_3692_rows]
+name   = "Load"
+unit   = ""
+values = [0.398, 0.602, 0.699, 0.797, 1.0]
+source = "function.f_3962"
+label  = "INFERENCE"
+src    = "8:6F2C-8:6F69: the row position is the byte 0x0286 = 1:3962(load high byte 0x01A5) (1:A25F-1:A26A); inverted: row 0 at 51/128, 1 at 77/128, 2 at 89.5/128, 3 at 102/128, 4 at 128/128 of a full load (0x01A4 = 0x8000). The curve tops at row 4, so 5 rows (FACT). research/05-hardware-io/abar0-definition/trace/p06.md section 7"
+
+[axis.t_3692_cols]
+name   = "RPM"
+unit   = "rpm"
+values = [1024, 1824, 2624, 3424, 4224, 6016]
+source = "function.f_39a6"
+label  = "INFERENCE"
+src    = "8:6F2C-8:6F69: the column position is the byte 0x0289 = 1:39A6(rpm high byte 0x010D, rpm / 64) (1:A239-1:A245); inverted: column 0 at 16, 4 at 66 and 5 at 94 (x 64 rpm), linear between. research/05-hardware-io/abar0-definition/trace/p06.md section 7"
+
+[table.t_3656]
+addr         = "1:0x3656"
+name         = "Spark ceiling during the torque-reduction request, second selection"
+group        = "spark"
+signed       = true
+scale        = 0.5
+unit         = "°"
+decimals     = 1
+rows         = "t_3656_rows"
+cols         = "t_3656_cols"
+used_when    = "While the torque-reduction request input is active, up to the retard time after it began"
+label        = "INFERENCE"
+field_labels = { name = "INFERENCE", scale = "INFERENCE", used_when = "INFERENCE" }
+src          = "8:6F4B-8:6F56 (8:2901, signed 4.4 positions, 6 columns): into 0x1370; 1:7A37 takes it as the ceiling while R65 bit 0 is set. The ceiling 0x136E = max(2 x cell, last spark 0x1126 less 1:586E/1:586F) limits the spark word at 1:6C4E-1:6C63 (1/4 degree), so a cell is 1/2 degree (the recovery cell 1/4). Every cell is 120 (60 degrees) / 20 here: no limit. The request is HSI2 held low (R65 bit 1, 1:6B1C), timed by 0x1600 against 1:5872; R65 bit 0 compares 0x0292 x 1:5870 >> 7 with 0x00AE (1:79E8-1:7A0F). Gated: the task needs 1:30CD not 0 (00 here), so no run reads it. That the request comes from a traction control is INFERENCE only. research/05-hardware-io/abar0-definition/trace/p06.md section 7"
+
+[table.t_3674]
+addr         = "1:0x3674"
+name         = "Spark ceiling during the torque-reduction request"
+group        = "spark"
+signed       = true
+scale        = 0.5
+unit         = "°"
+decimals     = 1
+rows         = "t_3674_rows"
+cols         = "t_3674_cols"
+used_when    = "While the torque-reduction request input is active, up to the retard time after it began"
+label        = "INFERENCE"
+field_labels = { name = "INFERENCE", scale = "INFERENCE", used_when = "INFERENCE" }
+src          = "8:6F34-8:6F3F (8:2901): into 0x1371; 1:7A4A takes it while R65 bit 0 is clear. The ceiling 0x136E = max(2 x cell, last spark 0x1126 less 1:586E/1:586F) limits the spark word at 1:6C4E-1:6C63 (1/4 degree), so a cell is 1/2 degree (the recovery cell 1/4). Every cell is 120 (60 degrees) / 20 here: no limit. The request is HSI2 held low (R65 bit 1, 1:6B1C), timed by 0x1600 against 1:5872; R65 bit 0 compares 0x0292 x 1:5870 >> 7 with 0x00AE (1:79E8-1:7A0F). Gated: the task needs 1:30CD not 0 (00 here), so no run reads it. That the request comes from a traction control is INFERENCE only. research/05-hardware-io/abar0-definition/trace/p06.md section 7"
+
+[table.t_3692]
+addr         = "1:0x3692"
+name         = "Spark ceiling recovery step after the torque-reduction request"
+group        = "spark"
+signed       = false
+scale        = 0.25
+unit         = "°"
+decimals     = 1
+rows         = "t_3692_rows"
+cols         = "t_3692_cols"
+used_when    = "After the torque-reduction request ends or its retard time runs out"
+label        = "INFERENCE"
+field_labels = { name = "INFERENCE", scale = "INFERENCE", used_when = "INFERENCE" }
+src          = "8:6F62-8:6F6D (8:2906, unsigned): into 0x1374; 1:7A22-1:7A30 adds it to the ceiling 0x136E each pass after the request, up to 240 (60 degrees). The ceiling 0x136E = max(2 x cell, last spark 0x1126 less 1:586E/1:586F) limits the spark word at 1:6C4E-1:6C63 (1/4 degree), so a cell is 1/2 degree (the recovery cell 1/4). Every cell is 120 (60 degrees) / 20 here: no limit. The request is HSI2 held low (R65 bit 1, 1:6B1C), timed by 0x1600 against 1:5872; R65 bit 0 compares 0x0292 x 1:5870 >> 7 with 0x00AE (1:79E8-1:7A0F). Gated: the task needs 1:30CD not 0 (00 here), so no run reads it. That the request comes from a traction control is INFERENCE only. research/05-hardware-io/abar0-definition/trace/p06.md section 7"

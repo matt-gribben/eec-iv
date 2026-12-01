@@ -1,0 +1,11 @@
+{"cmd":"plant","plant":"engine"}
+{"cmd":"routine","text":"ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 20\nbrake 100\nlever D\nwait 3\nbrake 0\nthrottle 30\nwait 24\nthrottle 12\nwait 15\n","max_seconds":600}
+{"cmd":"axis","addr":"1:0x4DE0"}
+{"cmd":"watch","addr":"1:0x4088","len":10,"on":"read"}
+{"cmd":"routine","text":"throttle 0\nwait 3\nthrottle 40\nwait 1\n","max_seconds":30}
+{"cmd":"run","seconds":5}
+{"cmd":"stack"}
+{"cmd":"eval","expr":"byte[0x1201]"}
+{"cmd":"eval","expr":"byte[0x1209]"}
+{"cmd":"run","seconds":5}
+{"cmd":"eval","expr":"pc"}

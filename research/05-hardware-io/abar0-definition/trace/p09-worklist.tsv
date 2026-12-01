@@ -1,0 +1,80 @@
+addr	kind	needs	ledger id	name now	width	signed	sites	functions	census
+1:0x3BCF	scalar	define scalar			byte	False	8:0x9C00	8:0x9B19	
+1:0x3BE0	scalar	define scalar			word	False	8:0x9C05	8:0x9B19	
+1:0x3BCE	scalar	define scalar			byte	False	8:0x9C16	8:0x9B19	
+1:0x3BDE	scalar	define scalar			word	False	8:0x9C1B	8:0x9B19	
+1:0x3DF2	function	trace role	function.f_3df2	Unidentified fuel curve 85			8:0x9C3A,8:0x9C5A		read=False conditions= dims= region=Rfa+0x2D4
+1:0x3BE2	scalar	define scalar			word	False	8:0x9C44	8:0x9B19	
+1:0x3BE6	scalar	define scalar			byte	False	8:0x9C61	8:0x9B19	
+1:0x3BE4	scalar	define scalar			word	False	8:0x9C74	8:0x9B19	
+1:0x3BC4	scalar	define scalar			word	False	8:0x9C79	8:0x9B19	
+1:0x3BEA	scalar	define scalar			word	False	8:0x9C92	8:0x9B19	
+1:0x3BE8	scalar	define scalar			word	False	8:0x9C9C	8:0x9B19	
+1:0x358C	function	trace role	function.f_358c	Unidentified fuel curve 59			8:0x9CB1	8:0x9B19	read=True conditions=engine-part,engine-purge,engine-wot,engine-decel,engine-koer dims=word pairs region=Rf6+0x4C6
+1:0x35A8	function	trace role	function.f_35a8	Unidentified fuel curve 60			8:0x9CBB	8:0x9B19	read=True conditions=engine-part,engine-purge,engine-wot,engine-decel,engine-koer dims=byte pairs region=Rf6+0x4E2
+1:0x3BCA	scalar	define scalar			byte	False	8:0x9CF6	8:0x9B19	
+1:0x3E14	function	trace role	function.f_3e14	Unidentified fuel curve 87			8:0x9D08	8:0x9B19	read=False conditions= dims= region=Rfa+0x2F6
+1:0x34E8	function	trace role	function.f_34e8	Unidentified fuel curve 58			8:0x9D23	8:0x9B19	read=False conditions= dims= region=Rf6+0x422
+1:0x316C	scalar	define scalar			word	False	8:0x9D30	8:0x9B19	
+1:0x316A	scalar	define scalar			word	False	8:0x9D43	8:0x9B19	
+1:0x3454	function	trace role	function.f_3454	Unidentified fuel curve 54			8:0x9D51	8:0x9B19	read=True conditions=engine-part,engine-purge,engine-wot,engine-decel,engine-koer dims=word pairs region=Rf6+0x38E
+1:0x3490	function	trace role	function.f_3490	Unidentified fuel curve 55			8:0x9D86	8:0x9B19	read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-koer dims=word pairs region=Rf6+0x3CA
+1:0x31AC	scalar	define scalar			byte	False	8:0x9DE4	8:0x9DA1	
+1:0x316E	scalar	define scalar			word	False	8:0x9DF5	8:0x9DA1	
+1:0x317A	scalar	define scalar			word	False	8:0x9E0A	8:0x9DA1	
+1:0x3170	scalar	define scalar			word	False	8:0x9E1A	8:0x9DA1	
+1:0x317C	scalar	define scalar			byte	False	8:0x9E36	8:0x9DA1	
+1:0x30CA	scalar	define scalar			word	False	8:0x9E3E	8:0x9DA1	
+1:0x317D	scalar	define scalar			byte	False	8:0x9E4E	8:0x9DA1	
+1:0x31B2	scalar	define scalar			word	False	8:0x9E75,8:0x9E86	8:0x9E68	
+1:0x31B4	scalar	define scalar			byte	False	8:0x9E7C	8:0x9E68	
+1:0x31A4	scalar	define scalar			byte	False	8:0x9E9B,8:0x9FE1,8:0xA248	8:0x9E68,8:0xA185	
+1:0x31AE	scalar	define scalar			word	False	8:0x9EAA	8:0x9E68	
+1:0x3168	scalar	define scalar			word	False	8:0x9EC9,8:0xA06E,8:0xA075	8:0x9E68,8:0xA030,8:0xA04D	
+1:0x3162	scalar	define scalar			word	False	8:0x9EDC,8:0x9F45,8:0x9F4C,8:0x9FA1,8:0xA161	8:0x9E68,8:0xA0DD	
+1:0x31B0	scalar	define scalar			word	False	8:0x9EEB	8:0x9E68	
+1:0x3134	scalar	define scalar			byte	False	8:0x9EF6,8:0xA118	8:0x9E68,8:0xA0DD	
+1:0x3164	scalar	define scalar			word	False	8:0x9F53,8:0x9F5A,8:0x9FA8,8:0xA152	8:0x9E68,8:0xA0DD	
+1:0x2ECE	function	trace role	function.f_2ece	Unidentified fuel curve 37			8:0x9FF1	8:0x9E68	read=True conditions=engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-koer dims=word pairs x signed y signed region=Rf4+0xA2E
+1:0x2EAE	function	trace role	function.f_2eae	Unidentified fuel curve 36			8:0xA006	8:0x9E68	read=True conditions=engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-koer dims=word pairs x signed y signed region=Rf4+0xA0E
+1:0x34E0	function	trace role	function.f_34e0	Curve of Barometric pressure 4			8:0xA04D	8:0xA030,8:0xA04D	read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-koer dims=byte pairs region=Rf6+0x41A
+1:0x3166	scalar	define scalar			word	False	8:0xA063	8:0xA030,8:0xA04D	
+1:0x341E	function	check	function.isc_air_col	Desired valve air to idle duty column			8:0xA07E	8:0xA030,8:0xA04D	read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-koer dims=word pairs region=Rf6+0x358
+1:0x33FE	function	trace role	function.isc_row	Idle duty row curve			8:0xA088	8:0xA030,8:0xA04D	read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-koer dims=word pairs region=Rf6+0x338
+1:0x263A	scalar	define scalar			word	False	8:0xA09F	8:0xA030,8:0xA04D	
+1:0x263C	scalar	define scalar			word	False	8:0xA0A7	8:0xA030,8:0xA04D	
+1:0x3174	scalar	define scalar			word	False	8:0xA0F9	8:0xA0DD	
+1:0x317E	scalar	define scalar			word	False	8:0xA108	8:0xA0DD	
+1:0x3180	scalar	define scalar			byte	False	8:0xA12E	8:0xA0DD	
+1:0x569E	scalar	define scalar			byte	False	8:0xA191	8:0xA185	
+1:0x56A2	scalar	define scalar			byte	False	8:0xA198,8:0xA205	8:0xA185	
+1:0x3BA7	scalar	define scalar			byte	False	8:0xA1C9	8:0xA185	
+1:0x3BA8	scalar	define scalar			byte	False	8:0xA1E2	8:0xA185	
+1:0x3BA9	scalar	define scalar			byte	False	8:0xA1FB	8:0xA185	
+1:0x56A0	scalar	define scalar			word	False	8:0xA231	8:0xA185	
+1:0x3123	scalar	define scalar			byte	False	8:0xA266	8:0xA25E	
+1:0x3121	scalar	define scalar			byte	False	8:0xA26C	8:0xA25E	
+1:0x3124	scalar	define scalar			byte	False	8:0xA277	8:0xA25E	
+1:0x3122	scalar	define scalar			byte	False	8:0xA27D	8:0xA25E	
+1:0x56AC	scalar	define scalar			word	False	8:0xA2A2,8:0xA2B5,8:0xA2D2,8:0xA2E5	8:0xA25E	
+1:0x310C	scalar	define scalar			byte	False	8:0xA2FD	8:0xA25E	
+1:0x56C6	scalar	define scalar			byte	False	8:0xA39B,8:0xA813	8:0xA25E,8:0xA804	
+1:0x56C0	scalar	define scalar			byte	False	8:0xA3B1	8:0xA25E	
+1:0x56BF	scalar	define scalar			byte	False	8:0xA3BA,8:0xA3C1	8:0xA25E	
+1:0x56A4	scalar	define scalar			word	False	8:0xA400,8:0xA46A,8:0xA5AA	8:0xA25E	
+1:0x56BD	scalar	define scalar			byte	False	8:0xA44C,8:0xA6F7,8:0xA730	8:0xA25E,8:0xA6ED,8:0xA729	
+1:0x323E	function	trace role	function.f_323e	Unidentified fuel curve 44			8:0xA45E	8:0xA25E	read=False conditions= dims= region=Rf6+0x178
+1:0x324A	function	trace role	function.f_324a	Unidentified fuel curve 45			8:0xA49D	8:0xA25E	read=False conditions= dims= region=Rf6+0x184
+1:0x56AE	scalar	define scalar			word	False	8:0xA514,8:0xA540	8:0xA25E	
+1:0x56B4	scalar	define scalar			word	False	8:0xA555,8:0xA55C,8:0xA5FD,8:0xA60B,8:0xA612	8:0xA25E	
+1:0x56B0	scalar	define scalar			word	False	8:0xA5B5	8:0xA25E	
+1:0x56B6	scalar	define scalar			word	False	8:0xA5D7	8:0xA25E	
+1:0x56A6	scalar	define scalar			word	False	8:0xA5E2,8:0xA5F6,8:0xA62F,8:0xA643,8:0xA785,8:0xA799,8:0xA922,8:0xA934,8:0xA9AE,8:0xA9C2	8:0xA25E,8:0xA770,8:0xA8C5,8:0xA9A7	
+1:0x56B8	scalar	define scalar			word	False	8:0xA604	8:0xA25E	
+1:0x56C1	scalar	define scalar			byte	False	8:0xA651	8:0xA25E	
+1:0x56C3	scalar	define scalar			byte	False	8:0xA671	8:0xA25E	
+1:0x56BE	scalar	define scalar			byte	False	8:0xA70D,8:0xA742,8:0xA882	8:0xA6ED,8:0xA729,8:0xA804	
+1:0x56BC	scalar	define scalar			byte	False	8:0xA7A7	8:0xA770	
+1:0x56C4	scalar	define scalar			byte	False	8:0xA7B2	8:0xA770	
+1:0x56C5	scalar	define scalar			byte	False	8:0xA7E5,8:0xA82C	8:0xA7CB,8:0xA804	
+1:0x3550	table	check	table.isc_duty	Idle air duty vs desired valve air			8:0xA095	8:0xA030,8:0xA04D	read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-koer dims=10 cols x >=6 rows seen, byte region=Rf6+0x48A

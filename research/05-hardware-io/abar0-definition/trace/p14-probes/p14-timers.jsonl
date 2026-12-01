@@ -1,0 +1,11 @@
+{"cmd":"run","seconds":1.0}
+{"cmd":"watch","addr":"0x1608","len":2,"on":"write"}
+{"cmd":"run","seconds":0.5}
+{"cmd":"stack"}
+{"cmd":"unwatch"}
+{"cmd":"eval","expr":"word[0x1608]"}
+{"cmd":"run","seconds":1.0}
+{"cmd":"eval","expr":"word[0x1608]"}
+{"cmd":"eval","expr":"byte[0x168B]"}
+{"cmd":"eval","expr":"word[0x1600]"}
+{"cmd":"eval","expr":"t"}

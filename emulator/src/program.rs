@@ -956,6 +956,11 @@ impl Program {
             }
             for x in acc.iter().filter(|x| x.write) {
                 let lo = match x.loc {
+                    // On an 8065 a word (or double-word) direct access to an odd register goes to
+                    // RAM under the word-direct rule (the emulator's default `odd_bank`: R95 as a
+                    // word is 0x0194), not to the register file, so it is not a write of the
+                    // register (EXIT's R94 base beside a word store to R95).
+                    Place::Reg(r) if w.banked && x.size >= 2 && r & 1 == 1 => continue,
                     Place::Reg(r) => r as u16,
                     // An absolute operand on the register file ([R0+f8]).
                     Place::Mem(a) => match resolve(a, &BTreeMap::new()) {

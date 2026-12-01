@@ -1,0 +1,5 @@
+{"cmd":"plant","plant":"engine"}
+{"cmd":"routine","text":"ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 20\n","max_seconds":60}
+{"cmd":"axis","addr":"1:0x3526"}
+{"cmd":"routine","text":"brake 100\nlever D\nwait 5\n","max_seconds":60}
+{"cmd":"axis","addr":"1:0x34FC"}

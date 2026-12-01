@@ -1,0 +1,26 @@
+{"cmd":"load","path":"../../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd":"plant","plant":"engine"}
+{"cmd":"routine","text":"ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 45\n","max_seconds":120}
+{"cmd":"engine"}
+{"cmd":"read","addr":"0x0264","len":16}
+{"cmd":"read","addr":"0x0276","len":14}
+{"cmd":"read","addr":"0x114C","len":2}
+{"cmd":"read","addr":"0x1180","len":4}
+{"cmd":"read","addr":"0x1190","len":2}
+{"cmd":"read","addr":"0x11AC","len":4}
+{"cmd":"read","addr":"0x0848","len":10}
+{"cmd":"read","addr":"0x0104","len":2}
+{"cmd":"read","addr":"0x01A4","len":2}
+{"cmd":"read","addr":"0x0108","len":4}
+{"cmd":"read","addr":"0x130C","len":2}
+{"cmd":"read","addr":"0x167F","len":1}
+{"cmd":"read","addr":"0x1650","len":2}
+{"cmd":"read","addr":"0x16A7","len":1}
+{"cmd":"read","addr":"0x00A6","len":1}
+{"cmd":"read","addr":"0x00A3","len":1}
+{"cmd":"read","addr":"0x0055","len":2}
+{"cmd":"read","addr":"0x118E","len":2}
+{"cmd":"break","addr":"8:0x9E68","log":"t {t} st {byte[0x281]} des {byte[0x280]} rpm4 {word[0x10C]} err {sword[0x27C]} ferr {sword[0x27A]} dp {word[0x264]} i {sword[0x11AE]} p {sword[0x1180]} d {sword[0x1182]} air {word[0x268]} va {word[0x114C]} duty {word[0x104]} c7f {byte[0x167F]} c50 {word[0x1650]} a7 {byte[0x16A7]} dt {word[0x25C]} base {word[0x26A]} kam {word[0x848]} {word[0x84A]} {word[0x84C]} {word[0x84E]} idx {byte[0x282]} n70 {word[0x270]}"}
+{"cmd":"run","seconds":3}
+{"cmd":"debug_log","last":40}
+{"cmd":"unbreak"}

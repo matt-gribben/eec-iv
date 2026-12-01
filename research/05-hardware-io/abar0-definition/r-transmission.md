@@ -57,7 +57,7 @@ into the ledger 2026-12-01 with the gearbox (sections 8-10), which also gives th
 - TSS, FACT: HSI3. The handler 1:65B3 times the input's period, one edge a cycle (it returns while HSI3 reads high), into 0x129A (5.33 us ticks,
   saturating at 0xFA00) and clears the no-edge timer 0x164F; run t2-vss: 937 at 200 Hz, 469 at 400 Hz.
   1:6B59-1:6B72 makes a speed of 60 x 187500 / (period x [Rfc+5A]) with 1:3FCA = 8 (pulses a revolution of the
-  shaft it reads: INFERENCE). P0715 (record 0x0920, 8:39F2) when the timer passes 1:5728 ([Rfe+15A]).
+  shaft it reads: INFERENCE). P0715 (record 0x0920, 8:39F2) when the timer passes 1:5729 = 5 s with the turbine speed 0x125A below 1:5726 (200 rpm) in a drive range; 1:5728 is the engine-running self-test's limit (corrected 2026-12-01, trace/p02.md).
 - VSS, FACT for the path: HSI5, captured on rising edges only (0x1A = 0x20, 8:22E9). The HSI loop stamps 0x1306
   then 0x1304 while HSI5 reads high and counts R6E (1:616E-1:61A2); the speed task 8:3CAD-8:3E79 turns the stamps
   into 0x130E / 0x130A / 0x1300 through 0x5B8DE100 / [Rfe+126] (1:56F4 = 8000, pulses a mile by INFERENCE, RUTH's
@@ -130,7 +130,9 @@ into the ledger 2026-12-01 with the gearbox (sections 8-10), which also gives th
   06 (no range window gives it) adds D everywhere. Other patterns are used outside the table: 1:40A3 = 0 with
   [0x0424] bit 4 (8:BDFB-8:BE0A), 1:40A2 = 0x0F in a timed 1st-gear case (8:BE3C-8:BE5D), 1:4098 = 2 or
   1:2082 = 7 while the timer 0x1642 runs (8:BE8B-8:BEA7), and 1:4094-1:4097 (6, 7, 3, 0) ORed in during a
-  2-3 / 3-2 (8:BED5-8:BF38). The gear codes are FACT from the road run: the plant in the table's gear for
+  2-3 / 3-2 (8:BED5-8:BF38). (Corrected 2026-12-01, trace/p11.md: 1:4094-1:4098 hold 02 04 02 01 06; the 6, 7, 3, 0
+  are 1:409C-1:409F; range code 06 is the substitute 8:377B writes on a range fault with the speed sensor failed
+  or the mode latch set.) The gear codes are FACT from the road run: the plant in the table's gear for
   each commanded code agrees with EXIT's turbine and road speed readings (section 10). `a4lde.toml` takes
   the table rows as its shift table (INFERENCE that the box gives those gears; the other patterns hold).
 - FACT (2026-12-01): the EPC output is the byte register 0x0F63: the command 0x120B (written 1:953D) goes to
@@ -187,7 +189,8 @@ vehicle files and the ledger's gearbox follow (sections 8-10).
   0x1256 is below it, the first pass sets Rb4 bit 4 and later ones add [1:561D] = 2 to 0x12C7 (P1747 record
   0x0916 at [1:561B] = 250, 1:96B9); a pass at or above it after one below adds [1:561E] = 2 to 0x12C6 (P1746
   0x0A16 at [1:561C] = 100); otherwise both count down. It runs with R61 bit 0 clear, the supply byte at least
-  [1:4113], within [1:4128] of 0x118D, and the timer 0x16CE past [Rfc+5] (1:95A2-1:95DD).
+  [1:4113], within [1:4128] of 0x118D, and the timer 0x164E (not 0x16CE: [R9c+ce] is a negative offset; 1/1024 s,
+  trace/p15.md) past [Rfc+5] (1:95A2-1:95DD).
 - INFERENCE: A/D 3 carries the EPC solenoid's low side through a divider, as FTE1's `epc_monitor` does on its
   converter channel 9: the slope of 216 words per supply count is 54 counts per volt, 0.264 of the battery at
   the pin, FTE1's gain; the ledger's `pressure_sense_gain` = 0.2639 and `pressure_amps_per_count` = 0.00713 (101
@@ -206,8 +209,10 @@ vehicle files and the ledger's gearbox follow (sections 8-10).
   at 8:2FDD-8:2FF6 from Raa bit 7, the debounced LSI B bit 7 inverted (Raa = LSI B ^ 0x82, 1:6452-1:6470).
   Under the loopback rule LSI B reads 0 outside a converter command, so the input reads active (Rbc = 0x10 in
   D at rest, run t13-start-gear).
-- UNKNOWN: what the switch on LSI B bit 7 is (a mode or winter switch, the Scorpio's E/S selector?) and its
-  level at rest; LSI B bit 1 (Raa bit 1, R67 bit 4) beside it likewise. A search found no Scorpio source for a
+- Settled 2026-12-01 (trace/p10.md section 7): LSI B bit 7 is the winter contact of a Performance / Normal /
+  Winter mode switch (P1768's input), active low, with the performance contact on LSI A bit 0; the ledger holds
+  both at their open (rest) level, and EXIT then starts in 1st. Before: what the switch on LSI B bit 7 is and its
+  level at rest were UNKNOWN; LSI B bit 1 (Raa bit 1, R67 bit 4) beside it likewise. A search found no Scorpio source for a
   winter mode (2026-12-01). The plant leaves the loopback's level; in 1 EXIT commands 1st (code 2, A and D).
 
 ## 10. On the plant: the A4LDE (2026-12-01)

@@ -1,0 +1,44 @@
+{"cmd": "set_lsi", "lsi_model": "loopback"}
+{"cmd": "set_transponder", "transponder": "valid"}
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 30\n"}
+{"cmd": "unbreak"}
+{"cmd": "break", "addr": "8:0x27C6", "condition": "R36 == 0x39B4 || R36 == 0x3A18 || R36 == 0x3A26 || R36 == 0x51FA || R36 == 0x2FEC || R36 == 0x4E10"}
+{"cmd": "break", "addr": "8:0x2829", "condition": "R36 == 0x39B4 || R36 == 0x3A18 || R36 == 0x3A26 || R36 == 0x51FA || R36 == 0x2FEC || R36 == 0x4E10"}
+{"cmd": "break", "addr": "8:0x2919", "condition": "R3c == 0x39D0 || R3c == 0x3A30"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unbreak"}
+{"cmd": "break", "addr": "8:0x27C6", "condition": "R36 == 0x39B4 || R36 == 0x3A18 || R36 == 0x3A26 || R36 == 0x51FA || R36 == 0x4E10"}
+{"cmd": "break", "addr": "8:0x2829", "condition": "R36 == 0x39B4 || R36 == 0x3A18 || R36 == 0x3A26 || R36 == 0x51FA || R36 == 0x4E10"}
+{"cmd": "break", "addr": "8:0x2919", "condition": "R3c == 0x39D0 || R3c == 0x3A30"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unbreak"}
+{"cmd": "break", "addr": "8:0x27C6", "condition": "R36 == 0x39B4 || R36 == 0x3A18 || R36 == 0x3A26 || R36 == 0x4E10"}
+{"cmd": "break", "addr": "8:0x2829", "condition": "R36 == 0x39B4 || R36 == 0x3A18 || R36 == 0x3A26 || R36 == 0x4E10"}
+{"cmd": "break", "addr": "8:0x2919", "condition": "R3c == 0x39D0 || R3c == 0x3A30"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unbreak"}
+{"cmd": "break", "addr": "8:0x27C6", "condition": "R36 == 0x39B4 || R36 == 0x3A18 || R36 == 0x3A26 || R36 == 0x4E10"}
+{"cmd": "break", "addr": "8:0x2829", "condition": "R36 == 0x39B4 || R36 == 0x3A18 || R36 == 0x3A26 || R36 == 0x4E10"}
+{"cmd": "break", "addr": "8:0x2919", "condition": "R3c == 0x39D0"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unbreak"}
+{"cmd": "break", "addr": "8:0x27C6", "condition": "R36 == 0x39B4 || R36 == 0x3A18 || R36 == 0x4E10"}
+{"cmd": "break", "addr": "8:0x2829", "condition": "R36 == 0x39B4 || R36 == 0x3A18 || R36 == 0x4E10"}
+{"cmd": "break", "addr": "8:0x2919", "condition": "R3c == 0x39D0"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unbreak"}
+{"cmd": "break", "addr": "8:0x27C6", "condition": "R36 == 0x39B4 || R36 == 0x4E10"}
+{"cmd": "break", "addr": "8:0x2829", "condition": "R36 == 0x39B4 || R36 == 0x4E10"}
+{"cmd": "break", "addr": "8:0x2919", "condition": "R3c == 0x39D0"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unbreak"}
+{"cmd": "break", "addr": "8:0x27C6", "condition": "R36 == 0x4E10"}
+{"cmd": "break", "addr": "8:0x2829", "condition": "R36 == 0x4E10"}
+{"cmd": "break", "addr": "8:0x2919", "condition": "R3c == 0x39D0"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unbreak"}
+{"cmd": "break", "addr": "8:0x27C6", "condition": "R36 == 0x4E10"}
+{"cmd": "break", "addr": "8:0x2829", "condition": "R36 == 0x4E10"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unbreak"}

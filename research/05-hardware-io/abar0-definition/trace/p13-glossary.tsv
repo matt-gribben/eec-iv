@@ -1,0 +1,3 @@
+Line pressure demand	Line pressure demand\nThe pressure the automatic gearbox control asks of its line pressure solenoid for the present gear and load.
+Converter clutch apply command	Converter clutch apply command\nHow firmly the slip control wants the torque converter clutch applied, before it becomes a solenoid duty.
+Expected turbine speed	Expected turbine speed\nThe turbine speed the commanded gear gives at the present output shaft speed.

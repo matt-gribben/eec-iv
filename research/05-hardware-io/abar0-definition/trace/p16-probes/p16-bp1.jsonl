@@ -1,0 +1,221 @@
+{"cmd": "set_lsi", "lsi_model": "loopback"}
+{"cmd": "set_transponder", "transponder": "valid"}
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 30\n"}
+{"cmd": "unbreak"}
+{"cmd": "break", "addr": "8:0x27C6", "condition": "R36 == 0x39B4 || R36 == 0x3A18 || R36 == 0x3A26 || R36 == 0x51FA || R36 == 0x4AC8 || R36 == 0x4ADC || R36 == 0x4B04 || R36 == 0x4B18 || R36 == 0x4B40 || R36 == 0x4B54 || R36 == 0x4BCC || R36 == 0x4BE0 || R36 == 0x4D20 || R36 == 0x4D34 || R36 == 0x4D5C || R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4 || R36 == 0x2358 || R36 == 0x2752 || R36 == 0x4560 || R36 == 0x4624 || R36 == 0x4668 || R36 == 0x46C0 || R36 == 0x47A4 || R36 == 0x47CC || R36 == 0x4312"}
+{"cmd": "break", "addr": "8:0x2829", "condition": "R36 == 0x39B4 || R36 == 0x3A18 || R36 == 0x3A26 || R36 == 0x51FA || R36 == 0x4AC8 || R36 == 0x4ADC || R36 == 0x4B04 || R36 == 0x4B18 || R36 == 0x4B40 || R36 == 0x4B54 || R36 == 0x4BCC || R36 == 0x4BE0 || R36 == 0x4D20 || R36 == 0x4D34 || R36 == 0x4D5C || R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4 || R36 == 0x2358 || R36 == 0x2752 || R36 == 0x4560 || R36 == 0x4624 || R36 == 0x4668 || R36 == 0x46C0 || R36 == 0x47A4 || R36 == 0x47CC || R36 == 0x4312"}
+{"cmd": "break", "addr": "8:0x2919", "condition": "R3c == 0x39D0 || R3c == 0x3A30 || R3c == 0x49E5 || R3c == 0x4A16"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unbreak"}
+{"cmd": "break", "addr": "8:0x27C6", "condition": "R36 == 0x39B4 || R36 == 0x3A18 || R36 == 0x3A26 || R36 == 0x51FA || R36 == 0x4AC8 || R36 == 0x4ADC || R36 == 0x4B04 || R36 == 0x4B18 || R36 == 0x4B40 || R36 == 0x4B54 || R36 == 0x4BCC || R36 == 0x4BE0 || R36 == 0x4D20 || R36 == 0x4D34 || R36 == 0x4D5C || R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4 || R36 == 0x2752 || R36 == 0x4560 || R36 == 0x4624 || R36 == 0x4668 || R36 == 0x46C0 || R36 == 0x47A4 || R36 == 0x47CC || R36 == 0x4312"}
+{"cmd": "break", "addr": "8:0x2829", "condition": "R36 == 0x39B4 || R36 == 0x3A18 || R36 == 0x3A26 || R36 == 0x51FA || R36 == 0x4AC8 || R36 == 0x4ADC || R36 == 0x4B04 || R36 == 0x4B18 || R36 == 0x4B40 || R36 == 0x4B54 || R36 == 0x4BCC || R36 == 0x4BE0 || R36 == 0x4D20 || R36 == 0x4D34 || R36 == 0x4D5C || R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4 || R36 == 0x2752 || R36 == 0x4560 || R36 == 0x4624 || R36 == 0x4668 || R36 == 0x46C0 || R36 == 0x47A4 || R36 == 0x47CC || R36 == 0x4312"}
+{"cmd": "break", "addr": "8:0x2919", "condition": "R3c == 0x39D0 || R3c == 0x3A30 || R3c == 0x49E5 || R3c == 0x4A16"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unbreak"}
+{"cmd": "break", "addr": "8:0x27C6", "condition": "R36 == 0x39B4 || R36 == 0x3A18 || R36 == 0x3A26 || R36 == 0x51FA || R36 == 0x4AC8 || R36 == 0x4ADC || R36 == 0x4B04 || R36 == 0x4B18 || R36 == 0x4B40 || R36 == 0x4B54 || R36 == 0x4BCC || R36 == 0x4BE0 || R36 == 0x4D20 || R36 == 0x4D34 || R36 == 0x4D5C || R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4 || R36 == 0x4560 || R36 == 0x4624 || R36 == 0x4668 || R36 == 0x46C0 || R36 == 0x47A4 || R36 == 0x47CC || R36 == 0x4312"}
+{"cmd": "break", "addr": "8:0x2829", "condition": "R36 == 0x39B4 || R36 == 0x3A18 || R36 == 0x3A26 || R36 == 0x51FA || R36 == 0x4AC8 || R36 == 0x4ADC || R36 == 0x4B04 || R36 == 0x4B18 || R36 == 0x4B40 || R36 == 0x4B54 || R36 == 0x4BCC || R36 == 0x4BE0 || R36 == 0x4D20 || R36 == 0x4D34 || R36 == 0x4D5C || R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4 || R36 == 0x4560 || R36 == 0x4624 || R36 == 0x4668 || R36 == 0x46C0 || R36 == 0x47A4 || R36 == 0x47CC || R36 == 0x4312"}
+{"cmd": "break", "addr": "8:0x2919", "condition": "R3c == 0x39D0 || R3c == 0x3A30 || R3c == 0x49E5 || R3c == 0x4A16"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unbreak"}
+{"cmd": "break", "addr": "8:0x27C6", "condition": "R36 == 0x39B4 || R36 == 0x3A18 || R36 == 0x3A26 || R36 == 0x4AC8 || R36 == 0x4ADC || R36 == 0x4B04 || R36 == 0x4B18 || R36 == 0x4B40 || R36 == 0x4B54 || R36 == 0x4BCC || R36 == 0x4BE0 || R36 == 0x4D20 || R36 == 0x4D34 || R36 == 0x4D5C || R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4 || R36 == 0x4560 || R36 == 0x4624 || R36 == 0x4668 || R36 == 0x46C0 || R36 == 0x47A4 || R36 == 0x47CC || R36 == 0x4312"}
+{"cmd": "break", "addr": "8:0x2829", "condition": "R36 == 0x39B4 || R36 == 0x3A18 || R36 == 0x3A26 || R36 == 0x4AC8 || R36 == 0x4ADC || R36 == 0x4B04 || R36 == 0x4B18 || R36 == 0x4B40 || R36 == 0x4B54 || R36 == 0x4BCC || R36 == 0x4BE0 || R36 == 0x4D20 || R36 == 0x4D34 || R36 == 0x4D5C || R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4 || R36 == 0x4560 || R36 == 0x4624 || R36 == 0x4668 || R36 == 0x46C0 || R36 == 0x47A4 || R36 == 0x47CC || R36 == 0x4312"}
+{"cmd": "break", "addr": "8:0x2919", "condition": "R3c == 0x39D0 || R3c == 0x3A30 || R3c == 0x49E5 || R3c == 0x4A16"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unbreak"}
+{"cmd": "break", "addr": "8:0x27C6", "condition": "R36 == 0x39B4 || R36 == 0x3A18 || R36 == 0x3A26 || R36 == 0x4AC8 || R36 == 0x4ADC || R36 == 0x4B04 || R36 == 0x4B18 || R36 == 0x4B40 || R36 == 0x4B54 || R36 == 0x4BCC || R36 == 0x4BE0 || R36 == 0x4D20 || R36 == 0x4D34 || R36 == 0x4D5C || R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4 || R36 == 0x4560 || R36 == 0x4624 || R36 == 0x4668 || R36 == 0x46C0 || R36 == 0x47A4 || R36 == 0x47CC || R36 == 0x4312"}
+{"cmd": "break", "addr": "8:0x2829", "condition": "R36 == 0x39B4 || R36 == 0x3A18 || R36 == 0x3A26 || R36 == 0x4AC8 || R36 == 0x4ADC || R36 == 0x4B04 || R36 == 0x4B18 || R36 == 0x4B40 || R36 == 0x4B54 || R36 == 0x4BCC || R36 == 0x4BE0 || R36 == 0x4D20 || R36 == 0x4D34 || R36 == 0x4D5C || R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4 || R36 == 0x4560 || R36 == 0x4624 || R36 == 0x4668 || R36 == 0x46C0 || R36 == 0x47A4 || R36 == 0x47CC || R36 == 0x4312"}
+{"cmd": "break", "addr": "8:0x2919", "condition": "R3c == 0x39D0 || R3c == 0x49E5 || R3c == 0x4A16"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unbreak"}
+{"cmd": "break", "addr": "8:0x27C6", "condition": "R36 == 0x39B4 || R36 == 0x3A18 || R36 == 0x4AC8 || R36 == 0x4ADC || R36 == 0x4B04 || R36 == 0x4B18 || R36 == 0x4B40 || R36 == 0x4B54 || R36 == 0x4BCC || R36 == 0x4BE0 || R36 == 0x4D20 || R36 == 0x4D34 || R36 == 0x4D5C || R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4 || R36 == 0x4560 || R36 == 0x4624 || R36 == 0x4668 || R36 == 0x46C0 || R36 == 0x47A4 || R36 == 0x47CC || R36 == 0x4312"}
+{"cmd": "break", "addr": "8:0x2829", "condition": "R36 == 0x39B4 || R36 == 0x3A18 || R36 == 0x4AC8 || R36 == 0x4ADC || R36 == 0x4B04 || R36 == 0x4B18 || R36 == 0x4B40 || R36 == 0x4B54 || R36 == 0x4BCC || R36 == 0x4BE0 || R36 == 0x4D20 || R36 == 0x4D34 || R36 == 0x4D5C || R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4 || R36 == 0x4560 || R36 == 0x4624 || R36 == 0x4668 || R36 == 0x46C0 || R36 == 0x47A4 || R36 == 0x47CC || R36 == 0x4312"}
+{"cmd": "break", "addr": "8:0x2919", "condition": "R3c == 0x39D0 || R3c == 0x49E5 || R3c == 0x4A16"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unbreak"}
+{"cmd": "break", "addr": "8:0x27C6", "condition": "R36 == 0x39B4 || R36 == 0x4AC8 || R36 == 0x4ADC || R36 == 0x4B04 || R36 == 0x4B18 || R36 == 0x4B40 || R36 == 0x4B54 || R36 == 0x4BCC || R36 == 0x4BE0 || R36 == 0x4D20 || R36 == 0x4D34 || R36 == 0x4D5C || R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4 || R36 == 0x4560 || R36 == 0x4624 || R36 == 0x4668 || R36 == 0x46C0 || R36 == 0x47A4 || R36 == 0x47CC || R36 == 0x4312"}
+{"cmd": "break", "addr": "8:0x2829", "condition": "R36 == 0x39B4 || R36 == 0x4AC8 || R36 == 0x4ADC || R36 == 0x4B04 || R36 == 0x4B18 || R36 == 0x4B40 || R36 == 0x4B54 || R36 == 0x4BCC || R36 == 0x4BE0 || R36 == 0x4D20 || R36 == 0x4D34 || R36 == 0x4D5C || R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4 || R36 == 0x4560 || R36 == 0x4624 || R36 == 0x4668 || R36 == 0x46C0 || R36 == 0x47A4 || R36 == 0x47CC || R36 == 0x4312"}
+{"cmd": "break", "addr": "8:0x2919", "condition": "R3c == 0x39D0 || R3c == 0x49E5 || R3c == 0x4A16"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unbreak"}
+{"cmd": "break", "addr": "8:0x27C6", "condition": "R36 == 0x4AC8 || R36 == 0x4ADC || R36 == 0x4B04 || R36 == 0x4B18 || R36 == 0x4B40 || R36 == 0x4B54 || R36 == 0x4BCC || R36 == 0x4BE0 || R36 == 0x4D20 || R36 == 0x4D34 || R36 == 0x4D5C || R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4 || R36 == 0x4560 || R36 == 0x4624 || R36 == 0x4668 || R36 == 0x46C0 || R36 == 0x47A4 || R36 == 0x47CC || R36 == 0x4312"}
+{"cmd": "break", "addr": "8:0x2829", "condition": "R36 == 0x4AC8 || R36 == 0x4ADC || R36 == 0x4B04 || R36 == 0x4B18 || R36 == 0x4B40 || R36 == 0x4B54 || R36 == 0x4BCC || R36 == 0x4BE0 || R36 == 0x4D20 || R36 == 0x4D34 || R36 == 0x4D5C || R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4 || R36 == 0x4560 || R36 == 0x4624 || R36 == 0x4668 || R36 == 0x46C0 || R36 == 0x47A4 || R36 == 0x47CC || R36 == 0x4312"}
+{"cmd": "break", "addr": "8:0x2919", "condition": "R3c == 0x39D0 || R3c == 0x49E5 || R3c == 0x4A16"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unbreak"}
+{"cmd": "break", "addr": "8:0x27C6", "condition": "R36 == 0x4AC8 || R36 == 0x4ADC || R36 == 0x4B04 || R36 == 0x4B18 || R36 == 0x4B40 || R36 == 0x4B54 || R36 == 0x4BCC || R36 == 0x4BE0 || R36 == 0x4D20 || R36 == 0x4D34 || R36 == 0x4D5C || R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4 || R36 == 0x4560 || R36 == 0x4624 || R36 == 0x4668 || R36 == 0x46C0 || R36 == 0x47A4 || R36 == 0x47CC || R36 == 0x4312"}
+{"cmd": "break", "addr": "8:0x2829", "condition": "R36 == 0x4AC8 || R36 == 0x4ADC || R36 == 0x4B04 || R36 == 0x4B18 || R36 == 0x4B40 || R36 == 0x4B54 || R36 == 0x4BCC || R36 == 0x4BE0 || R36 == 0x4D20 || R36 == 0x4D34 || R36 == 0x4D5C || R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4 || R36 == 0x4560 || R36 == 0x4624 || R36 == 0x4668 || R36 == 0x46C0 || R36 == 0x47A4 || R36 == 0x47CC || R36 == 0x4312"}
+{"cmd": "break", "addr": "8:0x2919", "condition": "R3c == 0x49E5 || R3c == 0x4A16"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unbreak"}
+{"cmd": "break", "addr": "8:0x27C6", "condition": "R36 == 0x4AC8 || R36 == 0x4ADC || R36 == 0x4B04 || R36 == 0x4B18 || R36 == 0x4B40 || R36 == 0x4B54 || R36 == 0x4BCC || R36 == 0x4BE0 || R36 == 0x4D20 || R36 == 0x4D34 || R36 == 0x4D5C || R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4 || R36 == 0x4560 || R36 == 0x4624 || R36 == 0x4668 || R36 == 0x46C0 || R36 == 0x47A4 || R36 == 0x47CC"}
+{"cmd": "break", "addr": "8:0x2829", "condition": "R36 == 0x4AC8 || R36 == 0x4ADC || R36 == 0x4B04 || R36 == 0x4B18 || R36 == 0x4B40 || R36 == 0x4B54 || R36 == 0x4BCC || R36 == 0x4BE0 || R36 == 0x4D20 || R36 == 0x4D34 || R36 == 0x4D5C || R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4 || R36 == 0x4560 || R36 == 0x4624 || R36 == 0x4668 || R36 == 0x46C0 || R36 == 0x47A4 || R36 == 0x47CC"}
+{"cmd": "break", "addr": "8:0x2919", "condition": "R3c == 0x49E5 || R3c == 0x4A16"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unbreak"}
+{"cmd": "break", "addr": "8:0x27C6", "condition": "R36 == 0x4AC8 || R36 == 0x4ADC || R36 == 0x4B04 || R36 == 0x4B18 || R36 == 0x4B40 || R36 == 0x4B54 || R36 == 0x4BCC || R36 == 0x4BE0 || R36 == 0x4D20 || R36 == 0x4D34 || R36 == 0x4D5C || R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4 || R36 == 0x4624 || R36 == 0x4668 || R36 == 0x46C0 || R36 == 0x47A4 || R36 == 0x47CC"}
+{"cmd": "break", "addr": "8:0x2829", "condition": "R36 == 0x4AC8 || R36 == 0x4ADC || R36 == 0x4B04 || R36 == 0x4B18 || R36 == 0x4B40 || R36 == 0x4B54 || R36 == 0x4BCC || R36 == 0x4BE0 || R36 == 0x4D20 || R36 == 0x4D34 || R36 == 0x4D5C || R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4 || R36 == 0x4624 || R36 == 0x4668 || R36 == 0x46C0 || R36 == 0x47A4 || R36 == 0x47CC"}
+{"cmd": "break", "addr": "8:0x2919", "condition": "R3c == 0x49E5 || R3c == 0x4A16"}
+{"cmd": "routine", "text": "brake 100\nlever D\nwait 1\nbrake 0\nthrottle 30\n"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unbreak"}
+{"cmd": "break", "addr": "8:0x27C6", "condition": "R36 == 0x4AC8 || R36 == 0x4ADC || R36 == 0x4B04 || R36 == 0x4B18 || R36 == 0x4B40 || R36 == 0x4B54 || R36 == 0x4BCC || R36 == 0x4BE0 || R36 == 0x4D20 || R36 == 0x4D34 || R36 == 0x4D5C || R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4 || R36 == 0x4624 || R36 == 0x4668 || R36 == 0x46C0 || R36 == 0x47A4"}
+{"cmd": "break", "addr": "8:0x2829", "condition": "R36 == 0x4AC8 || R36 == 0x4ADC || R36 == 0x4B04 || R36 == 0x4B18 || R36 == 0x4B40 || R36 == 0x4B54 || R36 == 0x4BCC || R36 == 0x4BE0 || R36 == 0x4D20 || R36 == 0x4D34 || R36 == 0x4D5C || R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4 || R36 == 0x4624 || R36 == 0x4668 || R36 == 0x46C0 || R36 == 0x47A4"}
+{"cmd": "break", "addr": "8:0x2919", "condition": "R3c == 0x49E5 || R3c == 0x4A16"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unbreak"}
+{"cmd": "break", "addr": "8:0x27C6", "condition": "R36 == 0x4AC8 || R36 == 0x4ADC || R36 == 0x4B04 || R36 == 0x4B18 || R36 == 0x4B40 || R36 == 0x4B54 || R36 == 0x4BCC || R36 == 0x4BE0 || R36 == 0x4D20 || R36 == 0x4D34 || R36 == 0x4D5C || R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4 || R36 == 0x4624 || R36 == 0x4668 || R36 == 0x47A4"}
+{"cmd": "break", "addr": "8:0x2829", "condition": "R36 == 0x4AC8 || R36 == 0x4ADC || R36 == 0x4B04 || R36 == 0x4B18 || R36 == 0x4B40 || R36 == 0x4B54 || R36 == 0x4BCC || R36 == 0x4BE0 || R36 == 0x4D20 || R36 == 0x4D34 || R36 == 0x4D5C || R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4 || R36 == 0x4624 || R36 == 0x4668 || R36 == 0x47A4"}
+{"cmd": "break", "addr": "8:0x2919", "condition": "R3c == 0x49E5 || R3c == 0x4A16"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unbreak"}
+{"cmd": "break", "addr": "8:0x27C6", "condition": "R36 == 0x4AC8 || R36 == 0x4ADC || R36 == 0x4B04 || R36 == 0x4B18 || R36 == 0x4B40 || R36 == 0x4B54 || R36 == 0x4BCC || R36 == 0x4BE0 || R36 == 0x4D20 || R36 == 0x4D34 || R36 == 0x4D5C || R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4 || R36 == 0x4668 || R36 == 0x47A4"}
+{"cmd": "break", "addr": "8:0x2829", "condition": "R36 == 0x4AC8 || R36 == 0x4ADC || R36 == 0x4B04 || R36 == 0x4B18 || R36 == 0x4B40 || R36 == 0x4B54 || R36 == 0x4BCC || R36 == 0x4BE0 || R36 == 0x4D20 || R36 == 0x4D34 || R36 == 0x4D5C || R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4 || R36 == 0x4668 || R36 == 0x47A4"}
+{"cmd": "break", "addr": "8:0x2919", "condition": "R3c == 0x49E5 || R3c == 0x4A16"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unbreak"}
+{"cmd": "break", "addr": "8:0x27C6", "condition": "R36 == 0x4AC8 || R36 == 0x4ADC || R36 == 0x4B04 || R36 == 0x4B18 || R36 == 0x4B40 || R36 == 0x4B54 || R36 == 0x4BCC || R36 == 0x4BE0 || R36 == 0x4D20 || R36 == 0x4D34 || R36 == 0x4D5C || R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4 || R36 == 0x4668"}
+{"cmd": "break", "addr": "8:0x2829", "condition": "R36 == 0x4AC8 || R36 == 0x4ADC || R36 == 0x4B04 || R36 == 0x4B18 || R36 == 0x4B40 || R36 == 0x4B54 || R36 == 0x4BCC || R36 == 0x4BE0 || R36 == 0x4D20 || R36 == 0x4D34 || R36 == 0x4D5C || R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4 || R36 == 0x4668"}
+{"cmd": "break", "addr": "8:0x2919", "condition": "R3c == 0x49E5 || R3c == 0x4A16"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unbreak"}
+{"cmd": "break", "addr": "8:0x27C6", "condition": "R36 == 0x4AC8 || R36 == 0x4ADC || R36 == 0x4B04 || R36 == 0x4B18 || R36 == 0x4B40 || R36 == 0x4B54 || R36 == 0x4BCC || R36 == 0x4BE0 || R36 == 0x4D20 || R36 == 0x4D34 || R36 == 0x4D5C || R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4"}
+{"cmd": "break", "addr": "8:0x2829", "condition": "R36 == 0x4AC8 || R36 == 0x4ADC || R36 == 0x4B04 || R36 == 0x4B18 || R36 == 0x4B40 || R36 == 0x4B54 || R36 == 0x4BCC || R36 == 0x4BE0 || R36 == 0x4D20 || R36 == 0x4D34 || R36 == 0x4D5C || R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4"}
+{"cmd": "break", "addr": "8:0x2919", "condition": "R3c == 0x49E5 || R3c == 0x4A16"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unbreak"}
+{"cmd": "break", "addr": "8:0x27C6", "condition": "R36 == 0x4AC8 || R36 == 0x4ADC || R36 == 0x4B04 || R36 == 0x4B18 || R36 == 0x4B54 || R36 == 0x4BCC || R36 == 0x4BE0 || R36 == 0x4D20 || R36 == 0x4D34 || R36 == 0x4D5C || R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4"}
+{"cmd": "break", "addr": "8:0x2829", "condition": "R36 == 0x4AC8 || R36 == 0x4ADC || R36 == 0x4B04 || R36 == 0x4B18 || R36 == 0x4B54 || R36 == 0x4BCC || R36 == 0x4BE0 || R36 == 0x4D20 || R36 == 0x4D34 || R36 == 0x4D5C || R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4"}
+{"cmd": "break", "addr": "8:0x2919", "condition": "R3c == 0x49E5 || R3c == 0x4A16"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unbreak"}
+{"cmd": "break", "addr": "8:0x27C6", "condition": "R36 == 0x4ADC || R36 == 0x4B04 || R36 == 0x4B18 || R36 == 0x4B54 || R36 == 0x4BCC || R36 == 0x4BE0 || R36 == 0x4D20 || R36 == 0x4D34 || R36 == 0x4D5C || R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4"}
+{"cmd": "break", "addr": "8:0x2829", "condition": "R36 == 0x4ADC || R36 == 0x4B04 || R36 == 0x4B18 || R36 == 0x4B54 || R36 == 0x4BCC || R36 == 0x4BE0 || R36 == 0x4D20 || R36 == 0x4D34 || R36 == 0x4D5C || R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4"}
+{"cmd": "break", "addr": "8:0x2919", "condition": "R3c == 0x49E5 || R3c == 0x4A16"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unbreak"}
+{"cmd": "break", "addr": "8:0x27C6", "condition": "R36 == 0x4ADC || R36 == 0x4B04 || R36 == 0x4B18 || R36 == 0x4B54 || R36 == 0x4BCC || R36 == 0x4BE0 || R36 == 0x4D34 || R36 == 0x4D5C || R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4"}
+{"cmd": "break", "addr": "8:0x2829", "condition": "R36 == 0x4ADC || R36 == 0x4B04 || R36 == 0x4B18 || R36 == 0x4B54 || R36 == 0x4BCC || R36 == 0x4BE0 || R36 == 0x4D34 || R36 == 0x4D5C || R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4"}
+{"cmd": "break", "addr": "8:0x2919", "condition": "R3c == 0x49E5 || R3c == 0x4A16"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unbreak"}
+{"cmd": "break", "addr": "8:0x27C6", "condition": "R36 == 0x4ADC || R36 == 0x4B04 || R36 == 0x4B18 || R36 == 0x4B54 || R36 == 0x4BE0 || R36 == 0x4D34 || R36 == 0x4D5C || R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4"}
+{"cmd": "break", "addr": "8:0x2829", "condition": "R36 == 0x4ADC || R36 == 0x4B04 || R36 == 0x4B18 || R36 == 0x4B54 || R36 == 0x4BE0 || R36 == 0x4D34 || R36 == 0x4D5C || R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4"}
+{"cmd": "break", "addr": "8:0x2919", "condition": "R3c == 0x49E5 || R3c == 0x4A16"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unbreak"}
+{"cmd": "break", "addr": "8:0x27C6", "condition": "R36 == 0x4ADC || R36 == 0x4B18 || R36 == 0x4B54 || R36 == 0x4BE0 || R36 == 0x4D34 || R36 == 0x4D5C || R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4"}
+{"cmd": "break", "addr": "8:0x2829", "condition": "R36 == 0x4ADC || R36 == 0x4B18 || R36 == 0x4B54 || R36 == 0x4BE0 || R36 == 0x4D34 || R36 == 0x4D5C || R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4"}
+{"cmd": "break", "addr": "8:0x2919", "condition": "R3c == 0x49E5 || R3c == 0x4A16"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unbreak"}
+{"cmd": "break", "addr": "8:0x27C6", "condition": "R36 == 0x4ADC || R36 == 0x4B18 || R36 == 0x4B54 || R36 == 0x4BE0 || R36 == 0x4D34 || R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4"}
+{"cmd": "break", "addr": "8:0x2829", "condition": "R36 == 0x4ADC || R36 == 0x4B18 || R36 == 0x4B54 || R36 == 0x4BE0 || R36 == 0x4D34 || R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4"}
+{"cmd": "break", "addr": "8:0x2919", "condition": "R3c == 0x49E5 || R3c == 0x4A16"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "routine", "text": "throttle 100\n"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "routine", "text": "throttle 0\n"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unbreak"}
+{"cmd": "break", "addr": "8:0x27C6", "condition": "R36 == 0x4ADC || R36 == 0x4B18 || R36 == 0x4BE0 || R36 == 0x4D34 || R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4"}
+{"cmd": "break", "addr": "8:0x2829", "condition": "R36 == 0x4ADC || R36 == 0x4B18 || R36 == 0x4BE0 || R36 == 0x4D34 || R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4"}
+{"cmd": "break", "addr": "8:0x2919", "condition": "R3c == 0x49E5 || R3c == 0x4A16"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unbreak"}
+{"cmd": "break", "addr": "8:0x27C6", "condition": "R36 == 0x4B18 || R36 == 0x4BE0 || R36 == 0x4D34 || R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4"}
+{"cmd": "break", "addr": "8:0x2829", "condition": "R36 == 0x4B18 || R36 == 0x4BE0 || R36 == 0x4D34 || R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4"}
+{"cmd": "break", "addr": "8:0x2919", "condition": "R3c == 0x49E5 || R3c == 0x4A16"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unbreak"}
+{"cmd": "break", "addr": "8:0x27C6", "condition": "R36 == 0x4B18 || R36 == 0x4BE0 || R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4"}
+{"cmd": "break", "addr": "8:0x2829", "condition": "R36 == 0x4B18 || R36 == 0x4BE0 || R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4"}
+{"cmd": "break", "addr": "8:0x2919", "condition": "R3c == 0x49E5 || R3c == 0x4A16"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "routine", "text": "brake 100\n"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unbreak"}
+{"cmd": "break", "addr": "8:0x27C6", "condition": "R36 == 0x4B18 || R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4"}
+{"cmd": "break", "addr": "8:0x2829", "condition": "R36 == 0x4B18 || R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4"}
+{"cmd": "break", "addr": "8:0x2919", "condition": "R3c == 0x49E5 || R3c == 0x4A16"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unbreak"}
+{"cmd": "break", "addr": "8:0x27C6", "condition": "R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4"}
+{"cmd": "break", "addr": "8:0x2829", "condition": "R36 == 0x4D70 || R36 == 0x4CA8 || R36 == 0x4CE4"}
+{"cmd": "break", "addr": "8:0x2919", "condition": "R3c == 0x49E5 || R3c == 0x4A16"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unbreak"}
+{"cmd": "break", "addr": "8:0x27C6", "condition": "R36 == 0x4CA8 || R36 == 0x4CE4"}
+{"cmd": "break", "addr": "8:0x2829", "condition": "R36 == 0x4CA8 || R36 == 0x4CE4"}
+{"cmd": "break", "addr": "8:0x2919", "condition": "R3c == 0x49E5 || R3c == 0x4A16"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "routine", "text": "lever P\n"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}

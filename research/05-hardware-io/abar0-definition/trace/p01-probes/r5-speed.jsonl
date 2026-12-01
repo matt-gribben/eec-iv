@@ -1,0 +1,11 @@
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 20\nbrake 100\nlever D\nwait 3\nbrake 0\nthrottle 30\nwait 15\n", "max_seconds": 60}
+{"cmd": "eval", "expr": "t"}
+{"cmd": "eval", "expr": "byte[0x1313]"}
+{"cmd": "eval", "expr": "byte[0x130D]"}
+{"cmd": "engine"}
+{"cmd": "routine", "text": "throttle 12\nwait 10\n", "max_seconds": 20}
+{"cmd": "eval", "expr": "t"}
+{"cmd": "eval", "expr": "byte[0x1313]"}
+{"cmd": "eval", "expr": "byte[0x130D]"}
+{"cmd": "engine"}

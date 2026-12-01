@@ -1,0 +1,7 @@
+{"cmd":"load","path":"../../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd":"inspect","addr":"1:0x3222"}
+{"cmd":"inspect","addr":"1:0x582A"}
+{"cmd":"inspect","addr":"1:0x3F76"}
+{"cmd":"inspect","addr":"1:0x564A"}
+{"cmd":"inspect","addr":"1:0x5694"}
+{"cmd":"inspect","addr":"1:0x569B"}

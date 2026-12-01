@@ -1,0 +1,24 @@
+{"cmd": "load", "path": "../../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 5\n", "max_seconds": 20}
+{"cmd": "track_writes", "on": true}
+{"cmd": "run", "seconds": 2}
+{"cmd": "last_writer", "addr": "0x16CD", "len": 1}
+{"cmd": "last_writer", "addr": "0x166A", "len": 1}
+{"cmd": "last_writer", "addr": "0x16A4", "len": 1}
+{"cmd": "last_writer", "addr": "0x16A8", "len": 1}
+{"cmd": "last_writer", "addr": "0x16E7", "len": 1}
+{"cmd": "last_writer", "addr": "0x16EF", "len": 1}
+{"cmd": "last_writer", "addr": "0x0402", "len": 1}
+{"cmd": "last_writer", "addr": "0x16BC", "len": 1}
+{"cmd": "last_writer", "addr": "0x16CC", "len": 1}
+{"cmd": "last_writer", "addr": "0x00B1", "len": 1}
+{"cmd": "last_writer", "addr": "0x00B2", "len": 1}
+{"cmd": "last_writer", "addr": "0x16B8", "len": 1}
+{"cmd": "last_writer", "addr": "0x1665", "len": 1}
+{"cmd": "last_writer", "addr": "0x16E5", "len": 1}
+{"cmd": "last_writer", "addr": "0x113A", "len": 1}
+{"cmd": "routine", "text": "throttle 100\nwait 2\nthrottle 0\nwait 1\n", "max_seconds": 10}
+{"cmd": "last_writer", "addr": "0x16A8", "len": 1}
+{"cmd": "last_writer", "addr": "0x16E5", "len": 1}
+{"cmd": "last_writer", "addr": "0x16A5", "len": 1}

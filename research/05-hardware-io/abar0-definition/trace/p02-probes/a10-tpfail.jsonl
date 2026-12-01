@@ -1,0 +1,23 @@
+{"cmd":"load","path":"../../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd":"plant","plant":"engine"}
+{"cmd":"routine","text":"ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 30\n","max_seconds":40}
+{"cmd":"read_word","addr":"0x0108"}
+{"cmd":"read_word","addr":"0x010A"}
+{"cmd":"read_word","addr":"0x00A4"}
+{"cmd":"read_word","addr":"0x01AE"}
+{"cmd":"read_word","addr":"0x0102"}
+{"cmd":"fault_add","spec":"tp counts 1023"}
+{"cmd":"run","seconds":3}
+{"cmd":"read","addr":"0x00DB","len":1}
+{"cmd":"read","addr":"0x0910","len":6}
+{"cmd":"read_word","addr":"0x0102"}
+{"cmd":"read_word","addr":"0x0108"}
+{"cmd":"read_word","addr":"0x010A"}
+{"cmd":"routine","text":"throttle 30\nwait 1\n","max_seconds":5}
+{"cmd":"watch","addr":"1:0x3222","len":28,"on":"read"}
+{"cmd":"run","seconds":2}
+{"cmd":"unwatch"}
+{"cmd":"read_word","addr":"0x0102"}
+{"cmd":"read_word","addr":"0x0108"}
+{"cmd":"read_word","addr":"0x010A"}
+{"cmd":"engine"}

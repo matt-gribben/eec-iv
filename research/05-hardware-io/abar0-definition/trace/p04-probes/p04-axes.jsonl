@@ -1,0 +1,11 @@
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 20\nstart\nwait 40\nwarmup 20\nwait 60\nwarmup 1\nwait 20\nbrake 100\nlever D\nwait 3\nbrake 0\nthrottle 20\nwait 20\nhold-speed 65\nthrottle 30\nwait 20\nhold-speed off\nthrottle 100\nwait 4\nthrottle 0\nwait 6\n", "max_seconds": 600}
+{"cmd": "axis", "addr": "1:0x2A3C"}
+{"cmd": "axis", "addr": "1:0x29EC"}
+{"cmd": "axis", "addr": "1:0x299C"}
+{"cmd": "axis", "addr": "1:0x2AE0"}
+{"cmd": "axis", "addr": "1:0x2B00"}
+{"cmd": "axis", "addr": "1:0x2B20"}
+{"cmd": "axis", "addr": "1:0x33B8"}
+{"cmd": "axis", "addr": "1:0x2FA8"}
+{"cmd": "lookups"}

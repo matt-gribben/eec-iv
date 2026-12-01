@@ -1,0 +1,6 @@
+{"cmd":"load","path":"../../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd":"plant","plant":"engine"}
+{"cmd":"track_reads","on":true}
+{"cmd":"routine","text":"ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 20\nbrake 100\nlever N\nwait 2\nlever R\nwait 3\nlever N\nwait 2\nlever D\nwait 3\nbrake 0\nthrottle 30\nwait 25\nthrottle 0\nwait 15\nbrake 60\nwait 10\nlever 2\nwait 3\nlever 1\nwait 3\n","max_seconds":300}
+{"cmd":"undefined"}
+{"cmd":"read_heat","undefined":true}

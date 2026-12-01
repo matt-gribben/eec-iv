@@ -1,0 +1,3 @@
+Modulation phase	Modulation phase\nWhere a test modulation of the mixture is within its half cycle, 0 to 180 degrees.
+Coolant and air temperature at start	Coolant and air temperature at start\nThe coolant temperature at start, moved towards the air temperature at start by a weight.
+Calculated load value	Calculated load value\nThe engine load the ECU reports to a scan tool, 100 % at full load.

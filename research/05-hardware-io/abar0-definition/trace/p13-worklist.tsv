@@ -1,0 +1,139 @@
+addr	kind	needs	ledger id	name now	width	signed	sites	functions	census
+1:0x4194	scalar	define scalar			word	False	8:0xD803,8:0xD80A	8:0xD107,8:0xD7DB	
+1:0x418A	scalar	define scalar			word	False	8:0xD816	8:0xD107,8:0xD7DB	
+1:0x4196	scalar	define scalar			word	False	8:0xD821	8:0xD107,8:0xD7DB	
+1:0x3FDC	scalar	define scalar			word	False	8:0xD8C7	8:0xD8AF	
+1:0x441E	function	define new lookup					8:0xD8CE	8:0xD8AF	read=False conditions= dims= region=Rfc+0x4AE
+1:0x3FDE	scalar	define scalar			word	False	8:0xD8DF	8:0xD8AF	
+1:0x41F0	scalar	define scalar			word	False	8:0xD8F2	8:0xD8F2	
+1:0x41EE	scalar	define scalar			word	False	8:0xD8F7	8:0xD8F2	
+1:0x5669	scalar	define scalar			byte	False	8:0xD966	8:0xD94B	
+1:0x5666	scalar	define scalar			byte	False	8:0xD981	8:0xD981	
+1:0x5667	scalar	define scalar			byte	False	8:0xD9C4	8:0xD9AA	
+1:0x566B	scalar	define scalar			byte	False	8:0xD9E2	8:0xD9D3	
+1:0x5664	scalar	define scalar			word	False	8:0xD9FA,8:0xDA55	8:0xD9D3	
+1:0x566D	scalar	define scalar			byte	False	8:0xDA12	8:0xD9D3	
+1:0x5660	scalar	define scalar			word	False	8:0xDA32	8:0xD9D3	
+1:0x5662	scalar	define scalar			word	False	8:0xDA48,8:0xDA97	8:0xD9D3	
+1:0x566E	scalar	define scalar			byte	False	8:0xDA5A	8:0xD9D3	
+1:0x566A	scalar	define scalar			byte	False	8:0xDA6A	8:0xD9D3	
+1:0x566F	scalar	define scalar			byte	False	8:0xDA78	8:0xD9D3	
+1:0x566C	scalar	define scalar			byte	False	8:0xDA90	8:0xD9D3	
+1:0x5668	scalar	define scalar			byte	False	8:0xDAC5	8:0xDAC5	
+1:0x4183	scalar	define scalar			byte	False	8:0xDAF0	8:0xDAE4	
+1:0x41FC	scalar	define scalar			word	False	8:0xDB01,8:0xDBAB	8:0xDAE4	
+1:0x4184	scalar	define scalar			byte	False	8:0xDB29	8:0xDAE4	
+1:0x41F8	scalar	define scalar			word	False	8:0xDB3E	8:0xDAE4	
+1:0x4186	scalar	define scalar			byte	False	8:0xDB52	8:0xDAE4	
+1:0x565E	scalar	define scalar			word	False	8:0xDB5C	8:0xDAE4	
+1:0x41F4	scalar	define scalar			word	False	8:0xDB69	8:0xDAE4	
+1:0x4185	scalar	define scalar			byte	False	8:0xDB7B	8:0xDAE4	
+1:0x41FA	scalar	define scalar			word	False	8:0xDBB8	8:0xDAE4	
+1:0x41F6	scalar	define scalar			word	False	8:0xDC37	8:0xDAE4	
+1:0x41F2	scalar	define scalar			word	False	8:0xDC49	8:0xDAE4	
+1:0x4182	scalar	define scalar			byte	False	8:0xDC71	8:0xDAE4	
+1:0x415D	scalar	define scalar			byte	False	8:0xDE15	8:0xDDF9	
+1:0x415F	scalar	define scalar			byte	False	8:0xDE1C	8:0xDDF9	
+1:0x4188	scalar	define scalar			word	False	8:0xDE27	8:0xDDF9	
+1:0x415E	scalar	define scalar			byte	False	8:0xDE2E	8:0xDDF9	
+1:0x4160	scalar	define scalar			byte	False	8:0xDE35	8:0xDDF9	
+None	table	define new lookup (address from caller)					8:0xDE85	8:0xDDF9	
+1:0x4202	scalar	define scalar			word	False	8:0xDE97	8:0xDDF9	
+1:0x4200	scalar	define scalar			word	False	8:0xDEA3	8:0xDDF9	
+1:0x419E	scalar	define scalar			word	False	8:0xDEB3,8:0xDF00	8:0xDDF9	
+1:0x419C	scalar	define scalar			word	False	8:0xDED0	8:0xDDF9	
+1:0x419A	scalar	define scalar			word	False	8:0xDED8	8:0xDDF9	
+1:0x420E	scalar	define scalar			word	False	8:0xDF25	8:0xDF21	
+1:0x420C	scalar	define scalar			word	False	8:0xDF3F	8:0xDF21	
+1:0x41C4	scalar	define scalar			word	False	8:0xDF56	8:0xDF21	
+1:0x4210	scalar	define scalar			word	False	8:0xDF82,8:0xDFA2	8:0xDF21	
+1:0x4214	scalar	define scalar			word	False	8:0xDF89	8:0xDF21	
+1:0x4218	scalar	define scalar			word	False	8:0xDF92	8:0xDF21	
+1:0x4216	scalar	define scalar			word	False	8:0xDFA9	8:0xDF21	
+1:0x421A	scalar	define scalar			word	False	8:0xDFB2	8:0xDF21	
+1:0x420A	scalar	define scalar			word	False	8:0xDFC2	8:0xDF21	
+1:0x4176	scalar	define scalar			byte	False	8:0xDFD7	8:0xDF21	
+1:0x4171	scalar	define scalar			byte	False	8:0xE005	8:0xDF21	
+1:0x416A	scalar	define scalar			byte	False	8:0xE028	8:0xDF21	
+1:0x41FE	scalar	define scalar			word	False	8:0xE057	8:0xDF21	
+1:0x4181	scalar	define scalar			byte	False	8:0xE062	8:0xDF21	
+1:0x4206	scalar	define scalar			word	False	8:0xE079	8:0xDF21	
+1:0x41EA	scalar	define scalar			word	False	8:0xE082	8:0xDF21	
+1:0x417F	scalar	define scalar			byte	False	8:0xE104	8:0xDF21	
+1:0x417E	scalar	define scalar			byte	False	8:0xE118	8:0xDF21	
+1:0x4170	scalar	define scalar			byte	False	8:0xE11F	8:0xDF21	
+1:0x417D	scalar	define scalar			byte	False	8:0xE12D	8:0xDF21	
+1:0x416F	scalar	define scalar			byte	False	8:0xE134	8:0xDF21	
+1:0x416E	scalar	define scalar			byte	False	8:0xE140	8:0xDF21	
+1:0x417C	scalar	define scalar			byte	False	8:0xE14D	8:0xDF21	
+1:0x4180	scalar	define scalar			byte	False	8:0xE15D	8:0xDF21	
+1:0x4234	scalar	define scalar			word	False	8:0xE211	8:0xE20E	
+1:0x41C6	scalar	define scalar			word	False	8:0xE287	8:0xE25D	
+1:0x41C8	scalar	define scalar			word	False	8:0xE2A4	8:0xE25D	
+1:0x41CA	scalar	define scalar			word	False	8:0xE2AB	8:0xE25D	
+1:0x41CC	scalar	define scalar			word	False	8:0xE2B3	8:0xE25D	
+1:0x4204	scalar	define scalar			word	False	8:0xE2C3	8:0xE25D	
+1:0x41EC	scalar	define scalar			byte	False	8:0xE2DF	8:0xE25D	
+1:0x4192	scalar	define scalar			word	False	8:0xE2F8	8:0xE25D	
+1:0x4198	scalar	define scalar			word	False	8:0xE318	8:0xE25D	
+1:0x41D2	scalar	define scalar			word	False	8:0xE37E	8:0xE25D	
+1:0x41D0	scalar	define scalar			word	False	8:0xE388	8:0xE25D	
+1:0x4276	scalar	define scalar			byte	False	8:0xE3CF	8:0xE3BB	
+1:0x427A	scalar	define scalar			word	False	8:0xE3EE	8:0xE3BB	
+1:0x4278	scalar	define scalar			byte	False	8:0xE3F9	8:0xE3BB	
+1:0x4277	scalar	define scalar			byte	False	8:0xE406	8:0xE3BB	
+1:0x43EA	function	define new lookup					8:0xE466	8:0xE3BB	read=False conditions= dims= region=Rfc+0x47A
+1:0x4382	function	define new lookup					8:0xE471	8:0xE3BB	read=False conditions= dims= region=Rfc+0x412
+1:0x4265	scalar	define scalar			byte	False	8:0xE4AD	8:0xE3BB	
+1:0x4266	scalar	define scalar			byte	False	8:0xE4B7	8:0xE3BB	
+1:0x4267	scalar	define scalar			byte	False	8:0xE4C7	8:0xE3BB	
+1:0x4271	scalar	define scalar			byte	False	8:0xE51E	8:0xE3BB	
+1:0x572F	scalar	define scalar			byte	False	8:0xE588	8:0xE56A	
+1:0x31BB	scalar	define scalar			byte	False	8:0xE59D	8:0xE595	
+1:0x31BA	scalar	define scalar			byte	False	8:0xE5A9	8:0xE595	
+1:0x31C4	scalar	define scalar			word	False	8:0xE5B3	8:0xE595	
+1:0x31C2	scalar	define scalar			word	False	8:0xE5BF	8:0xE595	
+1:0x31C0	scalar	define scalar			word	False	8:0xE5C9	8:0xE595	
+1:0x31BE	scalar	define scalar			word	False	8:0xE5D5	8:0xE595	
+1:0x31BD	scalar	define scalar			byte	False	8:0xE5DF,8:0xE600	8:0xE595	
+1:0x31CA	scalar	define scalar			word	False	8:0xE5F1	8:0xE595	
+1:0x31CC	scalar	define scalar			byte	False	8:0xE607	8:0xE595	
+1:0x31CE	scalar	define scalar			word	False	8:0xE622	8:0xE595	
+1:0x31C6	scalar	define scalar			byte	False	8:0xE63E	8:0xE595	
+1:0x31BC	scalar	define scalar			byte	False	8:0xE648	8:0xE595	
+1:0x31CD	scalar	define scalar			byte	False	8:0xE656	8:0xE595	
+1:0x31C8	scalar	define scalar			word	False	8:0xE666	8:0xE666	
+1:0x31D0	scalar	define scalar			byte	False	8:0xE68B,8:0xE728	8:0xE67F,8:0xE6DB	
+1:0x2640	scalar	define scalar			byte	False	8:0xE6A9	8:0xE67F	
+1:0x31B6	scalar	define scalar			word	False	8:0xE6AE	8:0xE67F	
+1:0x2641	scalar	define scalar			byte	False	8:0xE6B5	8:0xE67F	
+1:0x31B8	scalar	define scalar			word	False	8:0xE6BA	8:0xE67F	
+1:0x31E3	scalar	define scalar			byte	False	8:0xE6E2	8:0xE6DB	
+1:0x31E2	scalar	define scalar			byte	False	8:0xE6EE	8:0xE6DB	
+1:0x31E5	scalar	define scalar			byte	False	8:0xE711	8:0xE6DB	
+1:0x31E4	scalar	define scalar			byte	False	8:0xE71D	8:0xE6DB	
+1:0x31DC	scalar	define scalar			byte	False	8:0xE759	8:0xE6DB	
+1:0x31E0	scalar	define scalar			byte	False	8:0xE764	8:0xE6DB	
+1:0x31DE	scalar	define scalar			word	False	8:0xE76E	8:0xE6DB	
+1:0x31E1	scalar	define scalar			byte	False	8:0xE779	8:0xE6DB	
+1:0x31DB	scalar	define scalar			byte	False	8:0xE780	8:0xE6DB	
+1:0x31DA	scalar	define scalar			byte	False	8:0xE78C	8:0xE6DB	
+1:0x31D7	scalar	define scalar			byte	False	8:0xE797	8:0xE6DB	
+1:0x31D4	scalar	define scalar			word	False	8:0xE7AF	8:0xE6DB	
+1:0x31D9	scalar	define scalar			byte	False	8:0xE7B6,8:0xE7C8	8:0xE6DB	
+1:0x31E6	scalar	define scalar			byte	False	8:0xE7CF	8:0xE6DB	
+1:0x31D6	scalar	define scalar			byte	False	8:0xE7E3	8:0xE6DB	
+1:0x4392	function	trace role	function.f_4392	Unidentified fuel curve 96			8:0xE48A		read=False conditions= dims= region=Rfc+0x422
+1:0x43A2	function	trace role	function.f_43a2	Unidentified fuel curve 97			8:0xE493		read=False conditions= dims= region=Rfc+0x432
+1:0x43B2	function	trace role	function.f_43b2	Unidentified fuel curve 98			8:0xE456		read=False conditions= dims= region=Rfc+0x442
+1:0x43CE	function	trace role	function.f_43ce	Unidentified fuel curve 99			8:0xE47A		read=False conditions= dims= region=Rfc+0x45E
+1:0x4990	function	trace role	function.f_4990	Unidentified fuel curve 121			8:0xD82A		read=False conditions= dims= region=Rfc+0xA20
+1:0x49A8	function	trace role	function.f_49a8	Unidentified fuel curve 122			8:0xD858		read=False conditions= dims= region=Rfc+0xA38
+1:0x4A47	function	trace role	function.f_4a47	Unidentified fuel curve 123			8:0xD842		read=False conditions= dims= region=Rfc+0xAD7
+1:0x4A54	function	trace role	function.f_4a54	Unidentified fuel curve 124			8:0xD865		read=False conditions= dims= region=Rfc+0xAE4
+1:0x4A9C	function	trace role	function.f_4a9c	Unidentified fuel curve 125			8:0xDE60		read=False conditions= dims= region=Rfc+0xB2C
+1:0x4D84	function	trace role	function.f_4d84	Unidentified fuel curve 138			8:0xDE6A		read=False conditions= dims= region=Rfc+0xE14
+1:0x4DB0	function	trace role	function.f_4db0	Unidentified fuel curve 139			8:0xD882		read=False conditions= dims= region=Rfc+0xE40
+1:0x4DC8	function	trace role	function.f_4dc8	Unidentified fuel curve 140			8:0xD894		read=False conditions= dims= region=Rfc+0xE58
+1:0x4088	heat run	find the reader (pointer read, 8 bytes to 1:0x408F)					8:0xE3C4	8:0xE3BB	
+1:0x4DE0	table	trace role	table.t_4de0	Unidentified fuel table 49			8:0xD872	8:0xD107,8:0xD7DB	read=False conditions= dims= region=Rfc+0xE70

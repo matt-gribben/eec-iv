@@ -770,7 +770,7 @@ fn cal_curves_equal_the_old_stub() {
 #[test]
 fn cal_resolves_through_the_registry() {
     let views = common::library().cal_ledgers();
-    assert_eq!(views.iter().map(|v| v.strategy).collect::<Vec<_>>(), ["50a1cbf8", "58665f2f", "7af4e252", "CZAW0-e708e5b1", "GHAJ0", "GTAS4", "GUFB"], "the ledgers that declare cal");
+    assert_eq!(views.iter().map(|v| v.strategy).collect::<Vec<_>>(), ["50a1cbf8", "58665f2f", "7af4e252", "ABAR0", "CZAW0-e708e5b1", "GHAJ0", "GTAS4", "GUFB"], "the ledgers that declare cal");
     let refs: Vec<&eec_emu::defs::Ledger> = views.iter().collect();
     let a = defs_set().build("a9l-stock", &refs).unwrap();
     let b = defs_set().build("a9l-stock", &[&common::gufb_cal()]).unwrap();

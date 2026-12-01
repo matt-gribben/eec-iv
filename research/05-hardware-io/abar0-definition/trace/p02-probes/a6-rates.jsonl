@@ -1,0 +1,15 @@
+{"cmd":"load","path":"../../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd":"plant","plant":"engine"}
+{"cmd":"routine","text":"ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 30\n","max_seconds":40}
+{"cmd":"read","addr":"0x00C5","len":1}
+{"cmd":"break","addr":"8:0x2FFA","log":"act"}
+{"cmd":"break","addr":"8:0x318A","log":"ect"}
+{"cmd":"break","addr":"8:0x3382","log":"maf"}
+{"cmd":"break","addr":"8:0x35E9","log":"range"}
+{"cmd":"break","addr":"8:0x385A","log":"tot"}
+{"cmd":"break","addr":"8:0x3999","log":"tss"}
+{"cmd":"break","addr":"8:0x3A41","log":"tp"}
+{"cmd":"break","addr":"8:0x3819","log":"drive"}
+{"cmd":"run","seconds":1}
+{"cmd":"debug_log"}
+{"cmd":"fault_targets"}

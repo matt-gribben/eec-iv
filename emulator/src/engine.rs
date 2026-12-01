@@ -3573,7 +3573,19 @@ impl EngineSim {
             match pin {
                 Pin::Ad(n) => AnalogIn::Ad(n as usize).put(cpu, v),
                 Pin::Ext(n) => AnalogIn::Ext(n as usize).put(cpu, v),
+                // A switch line behind an 8065's expander: LSI B as `port_in` (as the driver's
+                // switches are) or any LSI register bit as `lsi_x`.
+                Pin::PortIn { addr, bit } if addr == crate::bus65::LSI_B => {
+                    if let Some(x) = cpu.bus.x65.as_deref_mut() {
+                        x.expander.inputs = x.expander.inputs & !(1 << bit) | u8::from(v != 0) << bit;
+                    }
+                }
                 Pin::PortIn { addr, bit } => cpu.bus.set_input_bit(addr, bit, v != 0),
+                Pin::LsiX { reg, bit } => {
+                    if let Some(x) = cpu.bus.x65.as_deref_mut() {
+                        x.drive_lsi(usize::from(reg), bit, Some(v != 0));
+                    }
+                }
                 _ => {}
             }
         }
@@ -3625,6 +3637,7 @@ impl EngineSim {
                 crate::ledger::DriverControl::Brake => self.ctl.brake > 0.0,
                 crate::ledger::DriverControl::Ac => self.ctl.ac,
                 crate::ledger::DriverControl::Kickdown => self.ctl.throttle >= 1.0,
+                crate::ledger::DriverControl::Steering => self.ctl.steer,
             };
             match pin {
                 // A bit of the switch inputs behind an 8065's expander.
@@ -3634,6 +3647,12 @@ impl EngineSim {
                     }
                 }
                 Pin::PortIn { addr, bit } => cpu.bus.set_input_bit(addr, bit, on),
+                // A bit of an expander input register the loopback answers.
+                Pin::LsiX { reg, bit } => {
+                    if let Some(x) = cpu.bus.x65.as_deref_mut() {
+                        x.drive_lsi(usize::from(reg), bit, Some(on));
+                    }
+                }
                 _ => {}
             }
         }

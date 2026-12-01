@@ -1,0 +1,16 @@
+{"cmd":"plant","plant":"engine"}
+{"cmd":"track_reads","on":true}
+{"cmd":"routine","text":"ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 5\n"}
+{"cmd":"read_heat","lo":"1:0x3D00","hi":"1:0x3D1F"}
+{"cmd":"routine","text":"wait 25\n"}
+{"cmd":"read_heat","lo":"1:0x3D00","hi":"1:0x3D1F"}
+{"cmd":"routine","text":"brake 100\nlever D\nwait 3\n"}
+{"cmd":"read_heat","lo":"1:0x3D00","hi":"1:0x3D1F"}
+{"cmd":"routine","text":"brake 0\nthrottle 30\nwait 15\n"}
+{"cmd":"read_heat","lo":"1:0x3D00","hi":"1:0x3D1F"}
+{"cmd":"routine","text":"throttle 100\nwait 8\n"}
+{"cmd":"read_heat","lo":"1:0x3D00","hi":"1:0x3D1F"}
+{"cmd":"routine","text":"throttle 0\nwait 15\n"}
+{"cmd":"read_heat","lo":"1:0x3D00","hi":"1:0x3D1F"}
+{"cmd":"routine","text":"brake 60\nwait 15\n"}
+{"cmd":"read_heat","lo":"1:0x3D00","hi":"1:0x3D1F"}

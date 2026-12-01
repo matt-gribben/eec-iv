@@ -1,0 +1,195 @@
+#! drop scalar.s_4162
+#! drop scalar.s_4052
+#! drop scalar.s_4141
+[function.f_3afa]
+addr         = "1:0x3AFA"
+name         = "Spark ceiling during a gear shift"
+group        = "spark"
+width        = "word"
+x_signed     = false
+y_signed     = true
+x_name       = "Shift progress"
+x_scale      = "1/8192"
+x_unit       = ""
+y_scale      = "1/128"
+y_unit       = "° BTDC"
+y_decimals   = 2
+reference    = [[65535, 0], [32768, 0], [32768, 65216], [31752, 64576], [30966, 64256], [28672, 63616], [25330, 62976], [18022, 61696], [0, 57344]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_scale = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "trace/p17.md section 1: 8:6FB4 (called from the gearbox task 8:AEB0) sets the spark ceiling 0x136E = (this curve on (0x03C5 << 13) / 0x03CC, floored at 1:4272 or with R5D bit 0 at 1:4274, plus the Re3 word) asr 5 unless R5D bit 2 is set with 1:4270 = 1 (trace/p06.md section 7, FACT); 0x136E is the spark limit in 0.25 degree (240 = 60 degrees, trace/p14.md), so the Y counts 1/128 degree (INFERENCE). The input is 0x03C5 over 0x03CC x 8192: 0x03CC is the measured shift time (8:CD2D-8:CE2B, trace/p13.md blocker 2) and 0x03C5 the time into the shift (INFERENCE), so 8192 is a shift's own length; UNKNOWN until 0x03C5 is traced (blocker). Pairs read from the image to the X-minimum pair (FACT)"
+
+[scalar.s_216d]
+addr      = "1:0x216D"
+name      = "Cells read past the shift solenoid pattern table in Park"
+width     = "byte"
+signed    = false
+count     = 2
+scale     = 1
+unit      = ""
+reference = [0, 128]
+label     = "FACT"
+src       = "trace/p17.md section 2: in P the shift pattern lookup (table.t_213c, 6 columns, 8:2906) lands on row 7 at a whole position; the table routine 8:2919-8:2948 also reads the next row and column with zero weight (trace/p11.md section 7), so these bytes of row 8 are read (read watch at 8:2932 in a warm idle in P, scratch run w1) and never change the result. Not a calibration value of their own"
+
+[scalar.s_249f]
+addr      = "1:0x249F"
+name      = "Cells read past the idle valve air table"
+width     = "byte"
+signed    = false
+count     = 2
+scale     = 1
+unit      = ""
+reference = [255, 198]
+label     = "FACT"
+src       = "trace/p17.md section 2: table.t_243c has 9 rows (its row curve 1:2344 tops at 8.0, trace/p01.md section 7); at the top row the table routine also reads row 9 with zero weight (trace/p11.md section 7), which starts here, the byte before the Rf4 base 1:24A0, and runs on into it. Read in every routine's read heat, never weighted"
+
+[scalar.s_24a3]
+addr      = "1:0x24A3"
+name      = "Cell read past the idle valve air table, column 4"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "trace/p17.md section 2: as scalar.s_249f: row 9 column 4 of table.t_243c (0x243C + 9 x 11 + 4), read with zero weight at the top row and column 4 or 5 (drives in read heat, 21 reads); trace/p16.md took it for a row of the table by inference"
+
+[scalar.s_37e0]
+addr      = "1:0x37E0"
+name      = "Row read past the borderline spark adder table"
+width     = "byte"
+signed    = false
+count     = 7
+scale     = 1
+unit      = ""
+reference = [0, 0, 0, 0, 0, 0, 0]
+label     = "FACT"
+src       = "trace/p17.md section 2: table.t_37c2 has 5 rows of 6 (trace/p15.md section 9); at its top row (lambda 1.0) the routine 8:2901 also reads row 5 with zero weight (read watch at 8:2932 under 1:A450 / 1:A445, the spark task, scratch run w1). The seventh byte is the next column of that row, read with it"
+
+[scalar.s_392b]
+addr      = "1:0x392B"
+name      = "Row read past the tip-in spark table"
+width     = "byte"
+signed    = false
+count     = 3
+scale     = 1
+unit      = ""
+reference = [0, 0, 0]
+label     = "FACT"
+src       = "trace/p17.md section 2: table.t_390d has 5 rows of 6 (trace/p15.md section 9); at its top row the table routine reads row 5 (0x390D + 30) with zero weight"
+
+[scalar.s_3a76]
+addr      = "1:0x3A76"
+name      = "Cells read past the spark term table by corrected load"
+width     = "byte"
+signed    = false
+count     = 2
+scale     = 1
+unit      = ""
+reference = [0, 0]
+label     = "FACT"
+src       = "trace/p17.md section 2: table.t_3a54 has 5 rows of 6 (trace/p16.md section 4); at its top row the table routine reads row 5 (0x3A54 + 30, columns 4 and 5 here) with zero weight"
+
+[function.f_3ad0]
+addr         = "1:0x3AD0"
+name         = "Spark term by output shaft speed above the road speed limit"
+group        = "spark"
+width        = "word"
+x_signed     = false
+y_signed     = true
+x_name       = "Output shaft speed"
+x_scale      = 0.25
+x_unit       = "rpm"
+y_scale      = "1/128"
+y_unit       = "° BTDC"
+y_decimals   = 2
+reference    = [[65535, 0], [0, 0]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "trace/p17.md section 2: a gated lookup the census lists (call site 1:A6AD): `rombank 8; call 281C` (word curve, Y signed) with the inline curve word 0x8514 (Rf8 + 0x514 = 1:3AD0) on the word 0x1214 (the output shaft speed, rpm x 4), read in the spark task only while Re5 bit 2 (the road speed above 160 mph) is set (1:A6AA). Flat 0 in this calibration (pairs read from the image to the X-minimum pair). Its Y joins the spark sum in the same task as 1:3AB2's terms, so 1/128 degree by INFERENCE; the census's neighbour read of table 1:3AB2's row 5 lands on its first bytes"
+
+[scalar.s_4050]
+name         = "Time in gear after an upshift step"
+addr         = "1:0x4050"
+width        = "word"
+signed       = false
+count        = 2
+scale        = "1/1024"
+unit         = "s"
+reference    = [1536, 1536]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "trace/p11.md section 5 and trace/p17.md section 3: the step-time list 1:404C-1:4053 read at 8:BCD5 (`ldw R2a,[R2e+dc]`, R2e = Rfc + the gear code less 4 on a downshift step, as is on an upshift): 1:4050 into 2nd and 1:4052 into 3rd after an upshift step, into the timer 0x163C (1/1024 s; run w2-timers: 0x163C = 1536 after the 2-3); 8:BCDE compares the time chosen with it and on a match starts 0x163E from 1:5702. Replaces p16's blocker entry for 1:4050 and p11's single word at 1:4052"
+
+[scalar.s_3d0a]
+name      = "Cells read past the second purge pressure table"
+addr      = "1:0x3D0A"
+width     = "byte"
+signed    = false
+count     = 2
+scale     = 1
+unit      = ""
+reference = [0, 0]
+label     = "FACT"
+src       = "trace/p17.md section 2 and trace/p10.md section 13: table.t_3cb2 (10 columns by 8 rows, 1:3CB2-1:3D01) at its top row (load 0.8 and above through 1:21FA) makes the table routine read the next row with zero weight; at column 8 that is 1:3D02 + 8 and + 9, past the curve 1:3D02 that sits there (its slot repeats its last pair to 1:3D19, INFERENCE)"
+
+[ram.r_00a6]
+name   = "Throttle mode"
+addr   = "0x00A6"
+width  = "byte"
+signed = true
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "trace/p17.md section 4 and trace/p15.md: Ra6, written at 8:2A71-8:2A7F from the throttle word Ra4 against 1:3B26-1:3B2A: 0xFF (-1) closed, 0 part, 1 wide open (run m1-flags), so signed (the phase reader's closed and wide-open tests compare its sign); R54 bit 0 set with 1"
+
+[ram.r_1618]
+name   = "Time since power-up"
+addr   = "0x1618"
+width  = "word"
+signed = false
+scale  = "1/1024"
+unit   = "s"
+label  = "FACT"
+src    = "trace/p01.md sections 1 and 11, trace/p14.md section 11: a word timer of the timer table 1:5FE3 counting up at the 1/1024 s tick (trace/p16.md section 7), preset from 1:30EC at power-up (8:222E) and never cleared after; the bus task (1:7B3C) and the PATS machine (8:70A5, 8:70FB) wait for it to pass 1:30DE (0.34 s); run r3-timers. The phase profile's power-up timer (trace/p17.md section 4)"
+
+[ram.r_00db]
+name   = "Sensor fault flags"
+addr   = "0x00DB"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "trace/p02.md section 1: Rdb bit 7 ECT, bit 5 ACT, bit 4 TP, bit 3 MAF, bit 2 TOT, each set with its range records while the sensor is failed and its substitute in use; bits 0 and 1 the fuel system faults that refill the adaptive tables (trace/p14.md section 14)"
+
+[ram.r_0054_b3]
+name  = "Warm-up cycle counted"
+addr  = "0x0054"
+bit   = 3
+label = "FACT"
+src   = "trace/p17.md section 4: 8:56C4-8:56E6: once per power-up (R54 bit 3 clear, not underspeed) a start coolant 0x0069 below 1:574F and a coolant 0x006A at or above 1:574E set R54 bit 3 and add one to the warm-up count 0x0844 (trace/p05.md; the OBD warm-up cycle by INFERENCE)"
+
+[scalar.s_8_4072]
+name      = "Time with no PIP before a stall is declared"
+addr      = "8:0x4072"
+region    = "code"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 819
+label     = "FACT"
+src       = "trace/p17.md section 4: the immediate of `cmpw R26,333` at 8:4071 against the time since the last PIP 0x1608 ([R9c+88], 1/1024 s, cleared by the PIP handler 1:6816); at or past it 8:4077-8:4091 clears the rpm word Rd and the engine state flags: 0.8 s"
+
+[scalar.s_8_8d5a]
+name      = "Fuel pump prime time with no PIP"
+addr      = "8:0x8D5A"
+region    = "code"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 1024
+label     = "FACT"
+src       = "trace/p17.md section 4 and trace/p08.md section 2: the immediate of `cmpw R24,400` at 8:8D59 against the time since the last PIP 0x1608: below it (and R68 bit 1 clear, PATS) the pump stays on (8:8D62 into R60 bit 3), so 1 s of prime at key-on and 1 s of run-on after the last PIP (r-obd.md section 3: off about 1.2 s after key-on with no engine)"

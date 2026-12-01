@@ -1,0 +1,1285 @@
+# p09: bank 8, 8:9C00-8:A7FF. Idle speed control (dashpot air, the idle control state, the closed-loop
+# integrator, the desired valve air and duty, the learned idle air), the idle air codes, and the
+# secondary air pump and its monitor. Evidence: trace/p09.md (sections cited per entry) and the runs in
+# trace/p09-probes/ (eec-bench --script, run from that folder).
+
+# =============================================================================== axes (rewritten)
+
+[axis.isc_duty_rows]
+name   = "Load relative to the RPM curve"
+unit   = ""
+values = [0.1, 0.2, 0.3, 0.4, 0.5, 1.0]
+source = "function.isc_row"
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "trace/p09.md section 5: the row position of table 1:3550 comes from the word curve 1:33FE (8:A088, inline 38 63 90 11) on 0x1190, which 8:A030-8:A049 writes as load x 32768 / curve 1:266C (rpm) x 239 / kept BP (8:A0CC); the curve reaches row 0 at 3277, row 4 at 16384 and row 5 at 32768, so rows 1-3 fall at 6554, 9830, 13107: 0.1 to 0.5 and 1.0 of the load the rpm curve gives (FACT arithmetic). Run q1-idle: 0x1190 = 8078 (0.25) at warm idle, the row position 1.46"
+
+[axis.isc_duty_cols]
+name   = "Desired valve air"
+unit   = "lb/min"
+values = [0.0, 0.03, 0.1399, 0.3701, 0.74, 0.99, 1.1299, 1.1899, 1.3401, 16.0]
+source = "function.isc_air_col"
+label  = "INFERENCE"
+src    = "trace/p09.md section 5: the column position of table 1:3550 comes from the word curve 1:341E (8:A07E, inline 58 63 4C 11) on the desired valve air 0x114C; the curve reaches column n at 0, 123, 573, 1516, 3031, 4055, 4628, 4874, 5489 and column 9 only at 65535 (FACT, ROM bytes); in lb/min at 1/4096 lb/min a count (INFERENCE: the unit of 0x0268, which matches the plant's idle air flow in run q1-idle, section 4). Before 2026-12-01 this axis was 'Column index' with the index only"
+
+# =============================================================================== table (rewritten)
+
+[table.isc_duty]
+addr         = "1:0x3550"
+name         = "Idle air duty vs desired valve air"
+group        = "air"
+signed       = false
+scale        = 0.390625
+unit         = "%"
+decimals     = 1
+rows         = "isc_duty_rows"
+cols         = "isc_duty_cols"
+used_when    = "Every pass, into the idle air valve's duty"
+label        = "FACT"
+field_labels = { rows = "INFERENCE", cols = "INFERENCE", name = "INFERENCE", used_when = "INFERENCE" }
+src          = "trace/p09.md section 5: 8:A092-8:A09A `ldzbw R38,a; ad3w R3c,Rf6,48a; call 2918` (10 columns), row position from 1:33FE on 0x1190, column position from 1:341E on 0x114C; the byte x 256 x 1:263A (0x8000) >> 16 + 1:263C (0), clamped at 0x8000, through the tester-override helper 8:DC89 into the duty word 0x0104 (8:A09F-8:A0C8), which 8:A254 sends to DCO0 (README section 6). 0x8000 is 100 %, so a cell is 1/256 of full duty (FACT arithmetic). 6 rows: the row curve stops at row 5 and curve 1:358C follows the 60 bytes. Run q1-idle: duty 0x1980 = 51 x 128, the column-0 cell (51) of rows 1 and 2. That DCO0 drives the idle air valve is INFERENCE (README section 6)"
+
+# =============================================================================== curves
+
+[function.isc_row]
+addr         = "1:0x33FE"
+name         = "Idle duty row vs relative load"
+group        = "air"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Load relative to the RPM curve"
+x_scale      = "1/32768"
+x_unit       = ""
+y_scale      = "1/256"
+y_unit       = "row"
+y_decimals   = 2
+reference    = [[65535, 1280], [32768, 1280], [16384, 1024], [3277, 0], [0, 0]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE" }
+src          = "trace/p09.md section 5: called at 8:A088 (inline 38 63 90 11: Rf6 + 0x338, input 0x1190); its Y goes to R36, the row position of the table call 8:A09A. 0x1190 = load (0x01A4) x 32768 / curve 1:266C on the rpm word, x 239 / kept BP 0x0837 (8:A030-8:A049, 8:A0CC-8:A0DC), FACT; run q1-idle: 0x1190 = 8078 = 5978 x 32768 / 24248. That this is the manifold-to-ambient pressure ratio the valve's flow depends on is INFERENCE (load over its full-throttle value at this rpm and BP)"
+
+[function.isc_air_col]
+addr         = "1:0x341E"
+name         = "Desired valve air to idle duty column"
+group        = "air"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Desired valve air"
+x_scale      = "1/4096"
+x_unit       = "lb/min"
+y_scale      = "1/256"
+y_unit       = "column"
+y_decimals   = 2
+reference    = [[65535, 2304], [5489, 2048], [4874, 1792], [4628, 1536], [4055, 1280], [3031, 1024], [1516, 768], [573, 512], [123, 256], [0, 0]]
+label        = "FACT"
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE" }
+src          = "trace/p09.md section 5: called at 8:A07E (inline 58 63 4C 11: Rf6 + 0x358, input 0x114C); its Y goes to R34, the column position of the table call 8:A09A. 0x114C is the desired valve air: 0x0268 less curve 1:34E0 x 16 less 1:3166, x 239 / BP, floored at 1:3168 (8:A04D-8:A07A), FACT. 1/4096 lb/min is INFERENCE (A9L's unit; the desired idle air 0x0268 = 1762 at warm idle against the plant's 12.8 kg/h, run q1-idle, section 4)"
+
+[function.f_3df2]
+addr         = "1:0x3DF2"
+name         = "Shift dashpot target after a downshift from 4th"
+group        = "air"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "Vehicle speed, slow filter"
+x_scale      = 0.5
+x_unit       = "mph"
+y_scale      = 0.0078125
+y_unit       = "lb/min"
+y_decimals   = 3
+reference    = [[255, 0], [0, 0]]
+label        = "INFERENCE"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_scale = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "trace/p09.md section 2.1: read at 8:9C3A and 8:9C5A (inline D4 A2 01 13: Rfa + 0x2D4, input 0x1301) when, at closed throttle on the pass a shift is commanded (Ra6 bit 7, Rb9 bit 0), the gear before the shift 0x1209 is 8 (4th) and the new gear 0x1201 is 6 with range code 06 (8:9C30-8:9C38), or 4 with range code 02 or 04 (8:9C4B-8:9C58, then x 1:3BE6 x 2 / 256); the byte goes to 0x115F, whose value x 32 is the target the dashpot air 0x0264 is filtered to while the timer 0x1620 runs (8:9D6A-8:9D81). FACT: the curve is flat at 0 in this image (2 pairs), so the step adds nothing; not read in any run (a 4-3 coast in D, run q4-coast-shifts, takes neither branch: range code 08). 0x1301 is the slow-filtered road speed (8:3D7B-8:3D8D), 2 counts a mph like 0x130D (run q2-dashpot: 93 at 47 mph, INFERENCE for 0x1301's scale)"
+
+[function.f_358c]
+addr         = "1:0x358C"
+name         = "Part-throttle dashpot air limit vs RPM above idle"
+group        = "air"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "RPM above desired idle"
+x_scale      = 0.25
+x_unit       = "rpm"
+y_scale      = "1/4096"
+y_unit       = "lb/min"
+y_decimals   = 3
+reference    = [[65535, 3277], [8000, 3277], [4000, 1229], [2000, 348], [0, 348]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "trace/p09.md section 2.2: read at 8:9CB1 (inline C6 64 24 00: Rf6 + 0x4C6, input R24 = rpm word less desired idle x 64, clamped at 0, 8:9B36-8:9B42) when the throttle is not closed (Ra6 bit 7 clear); its Y x curve 1:35A8 >> 7, capped at 0x1FD7 (8:9CC2-8:9CCE), is the cap on the part-throttle dashpot air (8:9D5C-8:9D61). Run q2-dashpot at 25 % throttle: rpm x 4 = 9759, desired 46: R28 = 2670 = the curve at 6815 x 128 / 128, and 0x0264 sat at that cap (2666-2729). The air unit is 0x0264's (section 4)"
+
+[function.f_35a8]
+addr         = "1:0x35A8"
+name         = "Part-throttle dashpot limit multiplier vs road speed"
+group        = "air"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "Vehicle speed, high byte"
+x_scale      = 0.5
+x_unit       = "mph"
+y_scale      = 0.0078125
+y_unit       = ""
+y_decimals   = 2
+reference    = [[255, 128], [10, 128], [5, 90], [0, 90]]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "trace/p09.md section 2.2: read at 8:9CBB (inline E2 64 0D 13: Rf6 + 0x4E2, input 0x130D) right after curve 1:358C; the product >> 7 (8:9CC2-8:9CC5), so 128 = 1.0 (FACT arithmetic): the cap is 0.70 of the curve below 2.5 mph and 1.0 from 5 mph. 0x130D is road speed at 2 counts a mph (run q2-dashpot: 93-96 at 46-48 mph; it is also x 206 / 256 into the J1979 speed byte at 8:91C5, km/h)"
+
+[function.f_3e14]
+addr         = "1:0x3E14"
+name         = "In-gear dashpot air floor"
+group        = "air"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "In-gear RPM above desired idle"
+x_scale      = 0.25
+x_unit       = "rpm"
+y_scale      = "1/4096"
+y_unit       = "lb/min"
+y_decimals   = 3
+reference    = [[65535, 819], [8000, 819], [2800, 410], [0, 410]]
+label        = "INFERENCE"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "trace/p09.md section 2.3: read at 8:9D08 (inline F6 A2 40 00: Rfa + 0x2F6, input R40 = 0x118E less desired idle x 64, clamped at 0, 8:9CFD-8:9D06), x 0x11D2 >> 15 (the gear multiplier, 1:3BE8 / 1:3BEA), into R2a, the floor under the dashpot air (8:9D94-8:9D99). Taken only with Re7 bit 4 (road speed at or above 1:22CC = 200, 100 mph, 8:95CD-8:95E7), an automatic (1:30D7 > 3), and range 06 below 3rd or range 08 below 4th (or 4th with 1:3BCA set), 8:9CD7-8:9CFB. 0x118E is 0x1214 x 0x1230 >> 14, filtered (8:95EA-8:9601): rpm x 4 the gearbox's output turns the engine at (run q2-dashpot: 7527 against 7575 coasting in 4th). Not read in any run: above 100 mph the box is in 4th (run q3-fast-coast)"
+
+[function.f_34e8]
+addr         = "1:0x34E8"
+name         = "Dashpot air floor vs held RPM above idle"
+group        = "air"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Held RPM above desired idle"
+x_scale      = 0.25
+x_unit       = "rpm"
+y_scale      = "1/4096"
+y_unit       = "lb/min"
+y_decimals   = 3
+reference    = [[65535, 3686], [13200, 3686], [3600, 0], [0, 0]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "trace/p09.md section 2.3: read at 8:9D23 (inline 22 64 40 00: Rf6 + 0x422 = 1:34E8, input R40 = 0x0278 less desired idle x 64, clamped at 0, 8:9D18-8:9D21) when Re7 bit 4 is set (road speed at or above 100 mph) and the in-gear branch is not taken (a manual, 4th in D); the Y is the floor R2a under the dashpot air 0x0264 (8:9D94-8:9D9C). 0x0278 takes the rpm word off closed throttle and, at closed throttle, only when rpm falls (8:9605-8:9622). Run q3-fast-coast: throttle closed at 122 mph in 4th, floor 3686 at held 18115 and 3144 at held 14734 = (11790 - 3600) x 3686 / 9600, 0x0264 stored at the floor"
+
+[function.f_3454]
+addr         = "1:0x3454"
+name         = "Part-throttle dashpot air vs RPM above idle"
+group        = "air"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "RPM above desired idle"
+x_scale      = 0.25
+x_unit       = "rpm"
+y_scale      = "1/4096"
+y_unit       = "lb/min"
+y_decimals   = 3
+reference    = [[65535, 8192], [28000, 8192], [4000, 1229], [0, 328]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "trace/p09.md section 2.2: read at 8:9D51 (inline 8E 63 24 00: Rf6 + 0x38E, input R24 = rpm word less desired idle x 64, clamped at 0) off closed throttle; R2c = its Y + (filtered throttle 0x026E less closed throttle 0x010A less 1:316C) x 1:316A >> 14, capped by curve 1:358C x 1:35A8 (8:9D30-8:9D61), into the dashpot air 0x0264. Run q2-dashpot: 2046 + 1324 at 25 % throttle, above the cap 2670, so 0x0264 held the cap"
+
+[function.f_3490]
+addr         = "1:0x3490"
+name         = "Dashpot air decay step"
+group        = "air"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Dashpot air"
+x_scale      = "1/4096"
+x_unit       = "lb/min"
+y_scale      = "1/4096"
+y_unit       = "lb/min"
+y_decimals   = 4
+reference    = [[65535, 82], [8192, 82], [819, 20], [123, 12], [8, 8], [0, 4]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "trace/p09.md section 2.4: read at 8:9D86 (inline CA 63 64 02: Rf6 + 0x3CA, input 0x0264) at closed throttle while the shift timer 0x1620 is 0; 0x0264 less the Y, clamped at 0 and not below the floor R2a, is the new dashpot air (8:9D8D-8:9D9C): a step a pass of the idle task (about 40 ms, the loop time 0x025C = 40-45 at 1/1024 s, run q1-idle). Run q2-dashpot: 0x0264 fell 2729 to 39 in 6 s after the throttle closed, by 35 a pass near 2600 and 23 near 1200, the curve's values"
+
+[function.f_2ece]
+addr         = "1:0x2ECE"
+name         = "Idle proportional air vs RPM error"
+group        = "air"
+width        = "word"
+x_signed     = true
+y_signed     = true
+x_name       = "Idle RPM error"
+x_scale      = 0.25
+x_unit       = "rpm"
+y_scale      = "1/4096"
+y_unit       = "lb/min"
+y_decimals   = 3
+reference    = [[32767, 0], [32768, 0]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "trace/p09.md section 4: read at 8:9FF1 (stub 8:2817, signed X and Y; inline 2E 4A 7C 02: Rf4 + 0xA2E, input 0x027C = desired idle x 64 less the rpm word, 8:9A9A-8:9AA4) when the idle control state 0x0281 is above 0 and 0x16A7 has passed 1:31A4; the Y goes to 0x1180 and is added to the desired idle air 0x0268 (8:9FF8-8:A02B). FACT: flat at 0 in this image (two pairs), so the idle loop has no proportional term; run q1-idle: 0x1180 = 0 at warm idle"
+
+[function.f_2eae]
+addr         = "1:0x2EAE"
+name         = "Idle rate air vs change of RPM error"
+group        = "air"
+width        = "word"
+x_signed     = true
+y_signed     = true
+x_name       = "Change of idle RPM error"
+x_scale      = 0.25
+x_unit       = "rpm"
+y_scale      = "1/4096"
+y_unit       = "lb/min"
+y_decimals   = 3
+reference    = [[32767, 0], [32768, 0]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "trace/p09.md section 4: read at 8:A006 (stub 8:2817; inline 0E 4A 34 00: Rf4 + 0xA0E, input R34 = 0x117E, the lagged error 8:9AC0-8:9ADA, less 0x027C, 8:9FFE-8:A002) beside curve 1:2ECE; the Y goes to 0x1182 and into 0x0268 (8:A00D-8:A014). FACT: flat at 0 in this image, so the loop has no rate term; run q1-idle: 0x1182 = 0"
+
+[function.f_34e0]
+addr         = "1:0x34E0"
+name         = "Idle air reduction vs barometric pressure"
+group        = "air"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "Barometric pressure"
+x_scale      = 0.125
+x_unit       = "inHg"
+y_scale      = 0.00390625
+y_unit       = "lb/min"
+y_decimals   = 3
+reference    = [[255, 0], [128, 26], [0, 26]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE" }
+src          = "trace/p09.md section 5: read at 8:A04D (inline 1A 64 37 08: Rf6 + 0x41A, input the kept BP 0x0837); the Y x 16 is subtracted from the desired idle air 0x0268 before the closed-plate allowance 1:3166 (8:A054-8:A06A), so it is in 1/256 lb/min (0x0268's unit x 16). 0 at 31.9 inHg, 26 (0.10 lb/min) at 16 inHg and below; 3 at the 29.875 inHg default. Why the air is cut at altitude is INFERENCE (less air through the closed plate is not subtracted here: 1:3166 is)"
+
+[function.f_323e]
+addr         = "1:0x323E"
+name         = "Secondary air start delay vs start coolant"
+group        = "air"
+width        = "byte"
+x_signed     = true
+y_signed     = false
+x_name       = "Start ECT"
+x_scale      = 2
+x_unit       = "°F"
+y_scale      = 1
+y_unit       = "s"
+y_decimals   = 0
+reference    = [[127, 8], [50, 8], [45, 20], [30, 20], [10, 10], [128, 10]]
+label        = "INFERENCE"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE", y_unit = "INFERENCE" }
+src          = "trace/p09.md section 8.2: read at 8:A45E (stub 8:27AE, inline 78 61 69 00: Rf6 + 0x178, input 0x0069) in the secondary air task 8:A25E; the run time Rb1 (seconds since the crank flag cleared: the timer table 1:5FE3 entry for 0x16E3, 1 s, while Rdd bit 7 is clear) is compared with it (8:A465): up to it the pump stays off (8:A47C-8:A498, R61 bit 3 cleared through 8:DC89). Not reached on this image: 1:310C = 0 ends the task at 8:A2FD (section 8.1). 0x0069 is the coolant byte captured at start (8:3348, 8:337E; INFERENCE)"
+
+[function.f_324a]
+addr         = "1:0x324A"
+name         = "Secondary air end time vs start coolant"
+group        = "air"
+width        = "byte"
+x_signed     = true
+y_signed     = false
+x_name       = "Start ECT"
+x_scale      = 2
+x_unit       = "°F"
+y_scale      = 1
+y_unit       = "s"
+y_decimals   = 0
+reference    = [[127, 15], [50, 15], [45, 140], [30, 140], [10, 40], [128, 40]]
+label        = "INFERENCE"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE", y_unit = "INFERENCE" }
+src          = "trace/p09.md section 8.2: read at 8:A49D (stub 8:27AE, inline 84 61 69 00: Rf6 + 0x184, input 0x0069) once the run time Rb1 is past curve 1:323E; while Rb1 is below this curve the pump is switched on (R61 bit 3 set through 8:DC89, 8:A4B4-8:A4CA) and its circuit check 8:A6ED runs; past it the task goes to the flow test (8:A4D7). Not reached on this image (1:310C = 0, section 8.1)"
+
+# =============================================================================== scalars: dashpot (section 2)
+
+[scalar.s_3bcf]
+name      = "Shift dashpot target, 3-2 downshift"
+addr      = "1:0x3BCF"
+width     = "byte"
+signed    = false
+scale     = 0.0078125
+unit      = "lb/min"
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE" }
+src       = "trace/p09.md section 2.1: 8:9C00 `ldb R2a,[Rfa+b1]` when the old gear 0x1207 is 6 and the new 0x1201 is 4, on the branch taken only with Rd9 bit 7 (8:9B5E), into 0x115F, the dashpot target / 32 (8:9C86, 8:9D73-8:9D77). FACT: no instruction sets Rd9 bit 7 (only 8:244A-8:244D, bit 3, and the bits 1, 2, 5, 6 writers), so this branch is not taken in this image; run q4-coast-shifts: Rd9 = 0x2E at closed-throttle shifts. 0 here"
+
+[scalar.s_3be0]
+name      = "Shift dashpot time constant, 3-2 downshift"
+addr      = "1:0x3BE0"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE" }
+src       = "trace/p09.md section 2.1: 8:9C05 `ldw R2c,[Rfa+c2]` with 1:3BCF, into 0x0266 (8:9C8A), the time constant the filter 8:28A8 takes (8:9D7A-8:9D7E: k = dt / (T + dt), dt the loop time 0x025C in 1/1024 s, 1:8E6F-1:8E7F) while the timer 0x1620 runs. Same unreached branch as 1:3BCF (Rd9 bit 7). 0 here"
+
+[scalar.s_3bce]
+name      = "Shift dashpot target, 3-1 downshift"
+addr      = "1:0x3BCE"
+width     = "byte"
+signed    = false
+scale     = 0.0078125
+unit      = "lb/min"
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE" }
+src       = "trace/p09.md section 2.1: 8:9C16 `ldb R2a,[Rfa+b0]` when the old gear 0x1207 is 6 and the new 0x1201 is 2, into 0x115F; the Rd9 bit 7 branch, not taken in this image (as 1:3BCF). 0 here"
+
+[scalar.s_3bde]
+name      = "Shift dashpot time constant, 3-1 downshift"
+addr      = "1:0x3BDE"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE" }
+src       = "trace/p09.md section 2.1: 8:9C1B `ldw R2c,[Rfa+c0]` with 1:3BCE, into 0x0266, the filter time constant (as 1:3BE0); the Rd9 bit 7 branch, not taken in this image. 0 here"
+
+[scalar.s_3be2]
+name      = "Shift dashpot time constant, downshift from 4th to 3rd"
+addr      = "1:0x3BE2"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE" }
+src       = "trace/p09.md section 2.1: 8:9C44 `ldw R2c,[Rfa+c4]` when the gear before the shift 0x1209 is 8, the new gear 6 and the range code 06 (8:9C27-8:9C38), beside curve 1:3DF2; into 0x0266, the filter time constant. 0 here"
+
+[scalar.s_3be6]
+name      = "Shift dashpot target multiplier, downshift from 4th to 2nd"
+addr      = "1:0x3BE6"
+width     = "byte"
+signed    = false
+scale     = 0.0078125
+unit      = ""
+reference = 128
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p09.md section 2.1: 8:9C61 `ldb R2a,[Rfa+c8]; ml2b R2a,R3c; shlw R2a,1` (saturating at 0xFF): curve 1:3DF2 x this x 2 / 256, so 128 = 1.0 (FACT arithmetic), when 0x1209 is 8, the new gear 4 and the range code 02 or 04 (8:9C4B-8:9C58). 128 here"
+
+[scalar.s_3be4]
+name      = "Shift dashpot time constant, downshift from 4th to 2nd"
+addr      = "1:0x3BE4"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE" }
+src       = "trace/p09.md section 2.1: 8:9C74 `ldw R2c,[Rfa+c6]` with 1:3BE6, into 0x0266, the filter time constant. 0 here"
+
+[scalar.s_3bc4]
+name      = "Shift dashpot hold time, downshift from 4th"
+addr      = "1:0x3BC4"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p09.md section 2.1: 8:9C79 `ldw R2e,[Rfa+a6]` for both downshifts from 4th, into the timer 0x1620 (8:9C8E), a word that counts down in 1/1024 s (timer table 1:5FE3, section 1); while it is not 0 the dashpot air is filtered to the shift target (8:9D6A-8:9D84). 0 here, so the shift dashpot never runs"
+
+[scalar.s_3bea]
+name      = "In-gear dashpot multiplier, 3rd gear"
+addr      = "1:0x3BEA"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 32768
+label     = "FACT"
+src       = "trace/p09.md section 2.3: 8:9C92 `ldw R34,[Rfa+cc]` when the commanded gear 0x1201 is 6, into 0x11D2 (8:9CAA), which multiplies curve 1:3E14 (8:9D0F-8:9D13, >> 15: 0x8000 = 1.0). 0x8000 here"
+
+[scalar.s_3be8]
+name      = "In-gear dashpot multiplier, 2nd gear"
+addr      = "1:0x3BE8"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 32768
+label     = "FACT"
+src       = "trace/p09.md section 2.3: 8:9C9C `ldw R34,[Rfa+ca]` when the commanded gear 0x1201 is 4, into 0x11D2; any other gear takes 0x8000 (8:9CA6). 0x8000 here"
+
+[scalar.s_3bca]
+name      = "In-gear dashpot floor in 4th gear enable"
+addr      = "1:0x3BCA"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p09.md section 2.3: 8:9CF6 `cmpb R0,[Rfa+ac]` with range code 08 and gear 8: not 0 takes curve 1:3E14 (the in-gear floor) in 4th, 0 takes curve 1:34E8 (the held-rpm floor). 0 here; run q3-fast-coast took 1:34E8 in 4th"
+
+[scalar.s_316c]
+name      = "Dashpot throttle offset above closed"
+addr      = "1:0x316C"
+width     = "word"
+signed    = false
+scale     = 0.015625
+unit      = "A/D counts"
+reference = 896
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p09.md section 2.2: 8:9D30 `ad3w R38,Rb,[Rf6+a6]` (saturating): the closed-throttle reading 0x010A (the word Rb, 8:3A41-8:3B0E) plus this is subtracted from the filtered throttle 0x026E before the gain 1:316A; the throttle word is the A/D 7 word, 64 a count (README section 4). 896 = 14 counts"
+
+[scalar.s_316a]
+name      = "Dashpot air per throttle count"
+addr      = "1:0x316A"
+width     = "word"
+signed    = false
+scale     = "1/1048576"
+unit      = "lb/min"
+reference = 2097
+label     = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE" }
+src       = "trace/p09.md section 2.2: 8:9D43 `ml2w R40,[Rf6+a4]` on the throttle above closed plus 1:316C (64 a count), then >> 14 (8:9D4E `shldw R40,2`, high word), added to curve 1:3454: air (1/4096 lb/min) = counts x 64 x gain / 16384, so a count adds gain / 1048576 lb/min (0.002 at 2097). Run q2-dashpot: 10345 x 2097 >> 14 = 1324 at 25 % throttle"
+
+# =============================================================================== scalars: idle control state (section 3)
+
+[scalar.s_31ac]
+name      = "Idle control delay after the throttle closes"
+addr      = "1:0x31AC"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 8
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p09.md section 3: 8:9DE4 `ldb R34,[Rf6+e6]; cmpb R34,[R9c+ff]; jc 9e29`: the idle control state 0x0281 stays 0xFF until the timer 0x167F (1/8 s, timer table 1:5FE3; cleared off closed throttle 8:9DB0 and while the dashpot air is above 1:319C, 8:9DC7) passes this. 8 = 1 s"
+
+[scalar.s_316e]
+name      = "Idle control speed margin above desired"
+addr      = "1:0x316E"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 720
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p09.md section 3: 8:9DF5 `ad3w R3c,R44,[Rf6+a8]; cmpw Rd,R3c; jleu 9e63`: with rpm x 4 at or below desired idle x 64 + this the state 0x0281 is 1 (control at the desired speed); above it, 2 or 0xFF. 720 = 180 rpm. Run q1-idle: state 1 at 836 rpm against 736 + 180"
+
+[scalar.s_317a]
+name      = "Idle control steady time above desired speed"
+addr      = "1:0x317A"
+width     = "word"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 32
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p09.md section 3: 8:9E0A `cmpw R3c,[Rf6+b4]` on the timer 0x1650 (1/8 s; cleared when rpm moves more than 1:3170 from 0x0276, 8:9E11-8:9E25): above the margin 1:316E a state of 0xFF goes to 2 only once rpm has held steady this long (a state already 1 or 2 goes to 2 at once, 8:9E00-8:9E04). 32 = 4 s"
+
+[scalar.s_3170]
+name      = "Idle control steady speed band"
+addr      = "1:0x3170"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 128
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p09.md section 3: 8:9E1A `cmpw R3c,[Rf6+aa]` on |rpm word less 0x0276|: beyond it 0x0276 takes the rpm and the steady timer 0x1650 restarts (8:9E21-8:9E25). 128 = 32 rpm"
+
+[scalar.s_317c]
+name      = "Idle control minimum load above desired speed"
+addr      = "1:0x317C"
+width     = "byte"
+signed    = false
+scale     = 0.001953125
+unit      = ""
+reference = 82
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p09.md section 3: 8:9E36 `ldzbw R3c,[Rf6+b6]`, x 64 (8:9E58) against the load word 0x01A4 (Ra5, 8:9E5B `cmpw R3c,Ra5; jgtu 9e29`): state 2 needs load at or above it (1/32768 a count of load, so 1/512 a count here). 82 = 0.16"
+
+[scalar.s_30ca]
+name      = "Idle control load addition, auxiliary switch"
+addr      = "1:0x30CA"
+width     = "word"
+signed    = false
+scale     = 0.001953125
+unit      = ""
+reference = 36
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p09.md section 3: 8:9E3E `ad3w R3a,R3c,[Rf6+4]` then x 64 against load when R65 bit 3 is set (8:9E3B); R65 bit 3 is set at 8:4006 only when 1:30CC is not 0 and Rab bit 0 (the debounced expander input A bit 0) is clear. 1:30CC = 0 here, so the addition is never made. What the switch is (a power-steering pressure switch is the usual one) is UNKNOWN. 36 = 0.07"
+
+[scalar.s_317d]
+name      = "Idle control load addition with the A/C clutch"
+addr      = "1:0x317D"
+width     = "byte"
+signed    = false
+scale     = 0.001953125
+unit      = ""
+reference = 36
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p09.md section 3: 8:9E4E `ad2b R3c,[Rf6+b7]` (saturating) before the x 64 load compare when Re8 bit 3 is set; Re8 bit 3 is set at 8:E6D7 once the A/C clutch is permitted (Re8 bit 7, 8:E595-8:E665, with the A/C request Re8 bit 2 = Raa bit 4, whose out-of-range code is P1464, 8:E56A-8:E57D) and its delay has run (INFERENCE: the A/C clutch engaged). 36 = 0.07"
+
+# =============================================================================== scalars: integrator and desired air (section 4)
+
+[scalar.s_31b2]
+name      = "Idle integrator ceiling off idle control"
+addr      = "1:0x31B2"
+width     = "word"
+signed    = true
+scale     = "1/4096"
+unit      = "lb/min"
+reference = 819
+label     = "FACT"
+field_labels = { name = "INFERENCE", unit = "INFERENCE", scale = "INFERENCE" }
+src       = "trace/p09.md section 4: 8:9E75 `cmpw R46,[Rf6+ec]; jlt 9ea2` and 8:9E86-8:9E8B: with the state 0x0281 at 0 or 0xFF the integrator 0x11AE is cut to this when above it (if 1:31B4 is not 0). 819 = 0.20 lb/min"
+
+[scalar.s_31b4]
+name      = "Idle integrator ceiling enable"
+addr      = "1:0x31B4"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "trace/p09.md section 4: 8:9E7C `ldb R46,[Rf6+ee]; cmpb R46,R0; jleu 9ea2`: not 0 lets 1:31B2 cut the integrator off idle control. 1 here"
+
+[scalar.s_31a4]
+name      = "Idle control delay after idle speed is first reached"
+addr      = "1:0x31A4"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 32
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p09.md section 4: 8:9E9B and 8:9FE1 `cmpb R34,[Rf6+de]` on 0x16A7, a 1/8 s timer that counts while R55 bit 3 is set (timer table 1:5FE3; R55 bit 3 is set at 8:9B15 once rpm first falls to within 1:311A / 1:31AA of desired after the start and cleared on cranking, 8:2A09): until 0x16A7 passes this the integrator and the proportional and rate terms are held; also 8:A248 for the idle time count 0x160C. 32 = 4 s"
+
+[scalar.s_31ae]
+name      = "Idle integral time, speed above desired"
+addr      = "1:0x31AE"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 307
+label     = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE" }
+src       = "trace/p09.md section 4: 8:9EAA `ldw R32,[Rf6+e8]` when the error 0x027A is negative (rpm above desired); the step is (dt << 16) / this (8:9F15-8:9F1B, dt = 0x025C in 1/1024 s) x |error| / desired (8:9F05-8:9F0D) x the base air 0x026A (8:9F26): the integrator moves by dt / this x relative error x half the base air a pass. 307 = 0.30 s"
+
+[scalar.s_3168]
+name      = "Minimum desired valve air"
+addr      = "1:0x3168"
+width     = "word"
+signed    = false
+scale     = "1/4096"
+unit      = "lb/min"
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE" }
+src       = "trace/p09.md sections 4 and 5: 8:A06E-8:A075 floor the desired valve air 0x114C at this; 8:9EC9 `cmpw R3a,[Rf6+a2]; jgtu 9ef0`: with rpm above desired and 0x114C not above it (and Rb5 bit 2 clear) the integrator stops and Ra3 bit 7 (the overspeed condition of P1506) is set. 0 here. Run q1-idle: 0x114C = 0 at warm idle, Ra3 = 0x80, the integrator held at -860"
+
+[scalar.s_3162]
+name      = "Idle integrator and learned air maximum"
+addr      = "1:0x3162"
+width     = "word"
+signed    = true
+scale     = "1/4096"
+unit      = "lb/min"
+reference = 1638
+label     = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE" }
+src       = "trace/p09.md sections 4 and 6: 8:9EDC (rpm below desired with 0x11AE at or above it sets Ra3 bit 6, the underspeed condition of P1507), 8:9F45-8:9F4C (the integrator clamp), 8:9FA1 (a learned word above it resets the learned air, 8:FE69), 8:A161 (learning stops at it and Ra3 bit 5 is set, P1505). 1638 = 0.40 lb/min"
+
+[scalar.s_31b0]
+name      = "Idle integral time, speed below desired"
+addr      = "1:0x31B0"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 282
+label     = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE" }
+src       = "trace/p09.md section 4: 8:9EEB `ldw R32,[Rf6+ea]` when the error is positive (rpm below desired), the divisor of the step as 1:31AE. 282 = 0.28 s"
+
+[scalar.s_3134]
+name      = "Idle loop hold on purge changes"
+addr      = "1:0x3134"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p09.md sections 4 and 6: 8:9EF6 `ldb R46,[Rf6+6e]; cmpb R46,1; je 9f61`: 1 skips the integration on the pass the purge enable Red bit 7 falls (Re8 bit 0 keeps last pass's Red bit 7, 8:9F69-8:9F6F); 8:A118: not 0 stops the learning while Red bit 7 is set. Red bit 7 is set at 8:AB29 / 8:AB82 and drives the purge duty 0x134A (INFERENCE: purge on). 0 here"
+
+[scalar.s_3164]
+name      = "Idle integrator and learned air minimum"
+addr      = "1:0x3164"
+width     = "word"
+signed    = true
+scale     = "1/4096"
+unit      = "lb/min"
+reference = 63898
+label     = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE" }
+src       = "trace/p09.md sections 4 and 6: 8:9F53-8:9F5A (integrator clamp), 8:9FA8 (a learned word below it resets the learned air), 8:A152 (learning stops at it, Ra3 bit 5). 0xF99A = -1638 = -0.40 lb/min"
+
+# =============================================================================== scalars: valve air and duty (section 5)
+
+[scalar.s_3166]
+name      = "Closed throttle plate air"
+addr      = "1:0x3166"
+width     = "word"
+signed    = false
+scale     = "1/4096"
+unit      = "lb/min"
+reference = 1966
+label     = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE" }
+src       = "trace/p09.md section 5: 8:A063 `sb2w R34,[Rf6+a0]` (clamped at 0): subtracted from the desired idle air 0x0268 (less the barometric term of 1:34E0) before the x 239 / BP that makes the desired valve air 0x114C; the air the closed plate passes (INFERENCE, README section 13). 1966 = 0.48 lb/min"
+
+[scalar.s_263a]
+name      = "Idle valve duty gain"
+addr      = "1:0x263A"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 32768
+label     = "FACT"
+src       = "trace/p09.md section 5: 8:A09F `ldw R40,[Rf4+19a]; ml2w R40,R3e`: the table byte x 256 x this, high word, is the duty word (0x8000 = 100 %); 0x8000 = 1.0 maps the byte to 1/256 of full duty"
+
+[scalar.s_263c]
+name      = "Idle valve duty offset"
+addr      = "1:0x263C"
+width     = "word"
+signed    = false
+scale     = 0.0030517578125
+unit      = "%"
+reference = 0
+label     = "FACT"
+src       = "trace/p09.md section 5: 8:A0A7 `ad2w R42,[Rf4+19c]`, then the sum is capped at 0x8000 (8:A0AC-8:A0B4): added to the duty word, 0x8000 = 100 %. 0 here"
+
+# =============================================================================== scalars: learning (section 6)
+
+[scalar.s_3174]
+name      = "Idle learning speed error band"
+addr      = "1:0x3174"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 200
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p09.md section 6: 8:A0F9 `cmpw R24,[Rf6+ae]` on |0x027A| (the idle error) in state 1: beyond it the steady timer 0x1650 restarts. 200 = 50 rpm. Run q1-idle: the error 100 rpm kept 0x1650 at 0 or 1"
+
+[scalar.s_317e]
+name      = "Idle learning steady time"
+addr      = "1:0x317E"
+width     = "word"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 40
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p09.md section 6: 8:A108 `cmpw R3c,[Rf6+b8]; jnc a12a` on 0x1650 (1/8 s): learning waits until the error has stayed in the band this long. 40 = 5 s"
+
+[scalar.s_3180]
+name      = "Idle learning passes per step"
+addr      = "1:0x3180"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "passes"
+reference = 5
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p09.md section 6: 8:A12E `ldzbw R3e,[Rf6+ba]; cmpw R2c,R3e` on the pass count 0x0270 (8:A0DD-8:A0E5): every this many idle-task passes one count moves from the integrator 0x11AE into the learned word 0x0848 + 2 x mode and 0x0850 (8:A138-8:A177). 5 here"
+
+# =============================================================================== scalars: idle air codes (section 7)
+
+[scalar.s_569e]
+name      = "Idle air codes coolant minimum"
+addr      = "1:0x569E"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 125
+label     = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE" }
+src       = "trace/p09.md section 7: 8:A191 `cmpb R6a,[Rfe+d0]; jge a1c5`: with the coolant byte 0x006A at or above it the P1505 / P1506 / P1507 counts run; below it they run only if 1:56A2 is not 0. 125 = 250 °F, so with 1:56A2 = 0 the codes are out of reach on a healthy engine"
+
+[scalar.s_56a2]
+name      = "Idle air codes mode"
+addr      = "1:0x56A2"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p09.md section 7: 8:A198 `ldb R28,[Rfe+d4]`: 0 clears the three records' pending state below the coolant minimum (8:A1AB-8:A1B5, 8:827E with 0x0954, 0x0956, 0x0958); not 0 lets the counts run while Ra3 bits 5-7 are set; 8:A205-8:A20D: only 2 lets P1505 (record 0x0954) be reported. 0 here"
+
+[scalar.s_3ba7]
+name      = "Idle overspeed code time"
+addr      = "1:0x3BA7"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 255
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p09.md section 7: 8:A1C9 `cmpb R2a,[Rfa+89]` on 0x16D1 (1 s timer, cleared while Ra3 bit 7 is clear, 8:A218-8:A21B): above it, with Ra3 bit 7, record 0x0956 (P1506, idle air overspeed) is reported (8:A1D6). 255 s here"
+
+[scalar.s_3ba8]
+name      = "Idle underspeed code time"
+addr      = "1:0x3BA8"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 255
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p09.md section 7: 8:A1E2 `cmpb R2a,[Rfa+8a]` on 0x16D2 (1 s, cleared while Ra3 bit 6 is clear): above it record 0x0958 (P1507, idle air underspeed) is reported (8:A1EF). 255 s here"
+
+[scalar.s_3ba9]
+name      = "Idle learned air limit code time"
+addr      = "1:0x3BA9"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 255
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p09.md section 7: 8:A1FB `cmpb R2a,[Rfa+8b]` on 0x16D3 (1 s, cleared while Ra3 bit 5 is clear): above it, with 1:56A2 = 2, record 0x0954 (P1505, idle air at its learning limit) is reported (8:A212). 255 s here"
+
+[scalar.s_56a0]
+name      = "Idle time for the trip idle condition"
+addr      = "1:0x56A0"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 25600
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p09.md section 7: 8:A231 `cmpw R2c,[Rfe+d2]` on 0x160C (1/1024 s), which counts only at closed throttle in idle control (state 0x0281 above 0) after 1:31A4 (8:A23B-8:A24F): past it Rd4 bit 3 is set, which 8:857E needs with Rd4 bit 2, Rd5 bit 7 and the run time above 1:55F9 to set Rc2 bit 1 (INFERENCE: an OBD trip condition). 25600 = 25 s"
+
+# =============================================================================== scalars: secondary air (section 8)
+
+[scalar.s_3123]
+name      = "Secondary air hot inhibit coolant, on"
+addr      = "1:0x3123"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 127
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p09.md section 8.1: 8:A266 `cmpb R6a,[Rf6+5d]; jle a277` with 8:A26C (air temperature above 1:3121): both above set R58 bit 2, which turns the pump off (8:A443-8:A459) and keeps the pump-ready bit R9e bit 0 clear (8:A313). 127 = 254 °F, the top of the signed coolant byte: never above it"
+
+[scalar.s_3121]
+name      = "Secondary air hot inhibit air temperature, on"
+addr      = "1:0x3121"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 120
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p09.md section 8.1: 8:A26C `cmpb R6b,[Rf6+5b]; jle a277`: with the coolant above 1:3123, the intake air byte 0x006B above this sets R58 bit 2. 120 = 240 °F"
+
+[scalar.s_3124]
+name      = "Secondary air hot inhibit coolant, off"
+addr      = "1:0x3124"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 115
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p09.md section 8.1: 8:A277 `cmpb R6a,[Rf6+5e]; jlt a283`: coolant below it clears R58 bit 2. 115 = 230 °F"
+
+[scalar.s_3122]
+name      = "Secondary air hot inhibit air temperature, off"
+addr      = "1:0x3122"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 110
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p09.md section 8.1: 8:A27D `cmpb R6b,[Rf6+5c]; jge a286`: intake air below it clears R58 bit 2. 110 = 220 °F"
+
+[scalar.s_56ac]
+name      = "Secondary air test oxygen sensor filter time constant"
+addr      = "1:0x56AC"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 102
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p09.md section 8.1: 8:A2A2, 8:A2B5, 8:A2D2, 8:A2E5 `ldw R3a,[Rfe+de]; call 28a8`: the time constant of the filters 0x0392 -> 0x0454 -> 0x0456 (bank 1 upstream sensor) and 0x039A -> 0x0458 -> 0x045A (bank 2), run while the test is armed (Rc3 bit 3) or the monitor byte 0x040B is 0x1E. 102 = 0.10 s"
+
+[scalar.s_310c]
+name      = "Secondary air fitted"
+addr      = "1:0x310C"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p09.md section 8.1: 8:A2FD `cmpb R0,[Rf6+46]; jne a31b`: 0 ends the secondary air task every pass (a pending start, 0x040B = 0x1E, is answered 0x1F and the pump bits cleared, 8:A303-8:A319), so the pump output R61 bit 3, written nowhere else, is never set. R61 bit 3 gives the J1979 commanded secondary air byte (8:921C-8:9222: 1 on, 4 off). 0 here: no secondary air on this car (INFERENCE)"
+
+[scalar.s_56c6]
+name      = "Secondary air pump circuit check time"
+addr      = "1:0x56C6"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 40
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p09.md section 8.3: 8:A39B on 0x166A (1/8 s) in test step 1: past it P0412 (record 0x095E) or, with R9f bit 0, P1414 (0x0962) is reported and the test ends; 8:A813 (8:A804) on 0x1663 (1/8 s): past it with the pump output and its monitor line Ra9 bit 2 in agreement, R9f bit 0 is set. 40 = 5 s"
+
+[scalar.s_56c0]
+name      = "Secondary air test idle speed step"
+addr      = "1:0x56C0"
+width     = "byte"
+signed    = false
+scale     = 8
+unit      = "rpm"
+reference = 1
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p09.md section 8.3: 8:A3B1 `sb2b R46,[Rfe+f2]` on 0x040A each pass of test step 1, down to 1:56BF; 0x040A replaces the desired idle while Rc0 bit 5 is set (8:9824-8:9827, then >> 1 into 0x0280 at 8:9871-8:987C: 8 rpm a count). 1 = 8 rpm a pass"
+
+[scalar.s_56bf]
+name      = "Secondary air test idle speed floor"
+addr      = "1:0x56BF"
+width     = "byte"
+signed    = false
+scale     = 8
+unit      = "rpm"
+reference = 125
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p09.md section 8.3: 8:A3BA-8:A3C1 `cmpb R46,[Rfe+f1]; jc a3c6; ldb R46,[Rfe+f1]`: the floor of the stepped idle request 0x040A (8 rpm a count, section 8.3). 125 = 1000 rpm"
+
+[scalar.s_56a4]
+name      = "Secondary air test settle time"
+addr      = "1:0x56A4"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 1024
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p09.md section 8.3: 8:A400 (step 3) and 8:A5AA on the timer 0x1602 (1/1024 s, cleared when the step starts): the pump is switched and the oxygen sensors judged only after this; 8:A46A: its high byte >> 2 (1) is the margin before curve 1:323E. 1024 = 1 s"
+
+[scalar.s_56bd]
+name      = "Secondary air monitor input fitted"
+addr      = "1:0x56BD"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p09.md section 8.4: 8:A44C, 8:A6F7, 8:A730 `cmpb R0,[Rfe+ef]`: 0 skips the checks of the monitor line Rab bit 1 (the debounced expander input A bit 1) against the pump command, so P1413 and P1414 are cleared (8:A6FE, 8:A760). 0 here"
+
+[scalar.s_56ae]
+name      = "Secondary air test fuel trim steadiness limit"
+addr      = "1:0x56AE"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 3277
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p09.md section 8.2: 8:A514 and 8:A540 `cmpw R34,[Rfe+e0]; jc a574`: the test is armed only when |the word 0x01C8 x 4 + 0x8000 less 0x111A| (bank 1) and the same of 0x01CA and 0x111C (bank 2) are below it. 3277 = 0.10 at 0x8000 = 1.0. That 0x01C8 / 0x01CA are the banks' closed-loop trims and 0x111A / 0x111C their means is INFERENCE"
+
+[scalar.s_56b4]
+name      = "Secondary air test lambda command, richest"
+addr      = "1:0x56B4"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 29491
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p09.md section 8.2: 8:A555-8:A55C: the lower of the two banks' lambda commands 0x1112 / 0x1114, not below this, becomes the test lambda 0x045C (8:A561), which the fuel takes while Rc5 bit 3 is set (8:483E-8:4841); 8:A5FD-8:A612: the stepped test lambda stops here. 29491 = 0.90"
+
+[scalar.s_56b0]
+name      = "Secondary air test purge duty maximum"
+addr      = "1:0x56B0"
+width     = "word"
+signed    = false
+scale     = 0.0030517578125
+unit      = "%"
+reference = 6554
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p09.md section 8.3: 8:A5B5 `cmpw R46,[Rfe+e2]; jleu a5c9` on the purge duty word 0x134A (DCO2, README section 6; 0x8000 = 100 %): above it the oxygen sensor timers restart (8:A5BC). 6554 = 20 %"
+
+[scalar.s_56b6]
+name      = "Secondary air test lambda command, leanest"
+addr      = "1:0x56B6"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 31130
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p09.md section 8.3: 8:A5D7 `cmpw R46,[Rfe+e8]; jgtu a5fd`: with the test lambda 0x045C at or below it the oxygen sensors are judged; above it the lambda is stepped down by 1:56B8 a pass. 31130 = 0.95"
+
+[scalar.s_56a6]
+name      = "Secondary air test oxygen sensor lean threshold"
+addr      = "1:0x56A6"
+width     = "word"
+signed    = false
+scale     = 0.0009775171065493646
+unit      = "V"
+reference = 512
+label     = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE" }
+src       = "trace/p09.md section 8.3: 8:A5E2, 8:A5F6, 8:A62F, 8:A643, 8:A785, 8:A799 and 8:A922-8:A9C2 `cmpw R34,[Rfe+d8]` on the filtered upstream sensors 0x0456 and 0x045A (the second only with two banks, 1:30F0 not 1): below it a sensor reads lean. The sensor words count 1023 a volt (README section 7). 512 = 0.50 V"
+
+[scalar.s_56b8]
+name      = "Secondary air test lambda step"
+addr      = "1:0x56B8"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 66
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p09.md section 8.3: 8:A604 `sb2w R46,[Rfe+ea]`: taken off the test lambda 0x045C each pass until 1:56B4. 66 = 0.002"
+
+[scalar.s_56c1]
+name      = "Secondary air test rich time limit"
+addr      = "1:0x56C1"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 28
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p09.md section 8.3: 8:A651 `cmpb R46,[Rfe+f3]` on 0x166A (1/8 s, cleared whenever a sensor reads lean): with the pump off and the sensors not lean for longer than this, R9f bit 2 is set and the test is abandoned (8:A658, 8:A698). 28 = 3.5 s"
+
+[scalar.s_56c3]
+name      = "Secondary air test lean time"
+addr      = "1:0x56C3"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 24
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p09.md section 8.3: 8:A671 `cmpb R46,[Rfe+f5]; jnc a661` on 0x1662 (1/8 s): once the sensors have read lean for this long R9f bit 1 is set, and the pump is switched on for the flow check (8:A5C9-8:A5CF). 24 = 3 s"
+
+[scalar.s_56be]
+name      = "Secondary air monitor line fault time"
+addr      = "1:0x56BE"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 40
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p09.md section 8.4: 8:A70D (8:A6ED, pump on, monitor line Rab bit 1 clear), 8:A742 (8:A729, pump off, line set) and 8:A882 (8:A804) `cmpb R46,[Rfe+f0]` on 0x1661 (1/8 s): past it P1413 (record 0x0960) or P1414 (0x0962) is reported. 40 = 5 s"
+
+[scalar.s_56bc]
+name      = "Secondary air flow check time"
+addr      = "1:0x56BC"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 10
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p09.md section 8.3: 8:A7A7 `cmpb R46,[Rfe+ee]; jleu a7ca` on 0x16C8 (1 s, cleared when the flow check starts): the flow is judged only after this. 10 s"
+
+[scalar.s_56c4]
+name      = "Secondary air flow minimum lean time"
+addr      = "1:0x56C4"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 40
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p09.md section 8.3: 8:A7B2 `cmpb R46,[Rfe+f6]; jc a7c7` on 0x16A3 (1/8 s, counting while R9f bit 3, both sensors lean with the pump on): less than this in the check time reports P0411 (record 0x095C, secondary air flow, 8:A7C1). 40 = 5 s"
+
+[scalar.s_56c5]
+name      = "Secondary air pump output fault time"
+addr      = "1:0x56C5"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 40
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p09.md section 8.4: 8:A7E5 (8:A7CB) and 8:A82C (8:A804) `cmpb R46,[Rfe+f7]` on 0x1660 (1/8 s, cleared while the output's monitor Ra9 bit 2 reads opposite to the command R61 bit 3): past it P0412 (record 0x095E) is reported. 40 = 5 s"
+
+# =============================================================================== RAM
+
+[ram.r_0264]
+name   = "Dashpot air"
+addr   = "0x0264"
+width  = "word"
+signed = false
+scale  = "1/4096"
+unit   = "lb/min"
+label  = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src    = "trace/p09.md section 2: written only at 8:9D9C; read at 8:9FB7 (half of it into the desired idle air 0x0268), 8:9DB9, 8:98DC. Runs q2-dashpot, q3-fast-coast: preloaded off idle, decaying after the throttle closes"
+
+[ram.r_0268]
+name   = "Desired idle air"
+addr   = "0x0268"
+width  = "word"
+signed = false
+scale  = "1/4096"
+unit   = "lb/min"
+label  = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src    = "trace/p09.md section 4: written at 8:A02B: (min(0x026A, 0x3FEB) + 0x0264 / 2 + 0x11AE / 2 + learned / 2 + the proportional and rate terms) x 2. Run q1-idle: 1762 at warm idle (0.43 lb/min, 11.7 kg/h, against the plant's 12.8 kg/h)"
+
+[ram.r_114c]
+name   = "Desired valve air"
+addr   = "0x114C"
+width  = "word"
+signed = false
+scale  = "1/4096"
+unit   = "lb/min"
+label  = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src    = "trace/p09.md section 5: written at 8:A07A: 0x0268 less curve 1:34E0 x 16 less 1:3166, x 239 / BP, floored at 1:3168; the column input of the duty table (curve 1:341E). Run q1-idle: 0 at warm idle (the floor)"
+
+[ram.r_1190]
+name   = "Load relative to the RPM curve"
+addr   = "0x1190"
+width  = "word"
+signed = false
+scale  = "1/32768"
+unit   = ""
+label  = "FACT"
+src    = "trace/p09.md section 5: written at 8:A049: load 0x01A4 x 32768 / curve 1:266C on the rpm word, x 239 / kept BP (8:A0CC); the row input of the duty table (curve 1:33FE). Run q1-idle: 8078"
+
+[ram.r_0278]
+name   = "Held RPM"
+addr   = "0x0278"
+width  = "word"
+signed = false
+scale  = 0.25
+unit   = "rpm"
+label  = "FACT"
+src    = "trace/p09.md section 2.3: written at 8:9622: the rpm word off closed throttle; at closed throttle only when rpm is at or below it, or rises with 1:2066 not 0 or Re7 bit 7 and 1:30D7 = 3 (8:9605-8:9620). Run q3-fast-coast: follows rpm down after the throttle closes"
+
+[ram.r_118e]
+name   = "In-gear engine speed"
+addr   = "0x118E"
+width  = "word"
+signed = false
+scale  = 0.25
+unit   = "rpm"
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "trace/p09.md section 2.3: written at 8:9601: 0x1214 x 0x1230 >> 14 through the filter 8:28A8 with 1:3BD0 (0, no filtering). Run q2-dashpot: 7527 against rpm x 4 7575 coasting in 4th, 7296 against 9759 at 25 % throttle (converter slip). That 0x1214 is the output speed and 0x1230 the gear ratio is INFERENCE"
+
+[ram.r_130d]
+name   = "Vehicle speed, high byte"
+addr   = "0x130D"
+width  = "byte"
+signed = false
+scale  = 0.5
+unit   = "mph"
+label  = "FACT"
+src    = "trace/p09.md section 2.2: the high byte of the filtered speed word 0x130C (8:3D74-8:3D77); run q2-dashpot: 93 at 47.1 mph; x 206 / 256 into the J1979 speed byte (8:91C5-8:91CC), km/h"
+
+[ram.r_1301]
+name   = "Vehicle speed, slow filter"
+addr   = "0x1301"
+width  = "byte"
+signed = false
+scale  = 0.5
+unit   = "mph"
+label  = "FACT"
+field_labels = { scale = "INFERENCE" }
+src    = "trace/p09.md section 2.1: the high byte of 0x1300, the speed word filtered with 1:56E6 (8:3D7B-8:3D8D); run q2-dashpot: within 1 of 0x130D at a steady speed"
+
+[ram.r_027c]
+name   = "Idle RPM error"
+addr   = "0x027C"
+width  = "word"
+signed = true
+scale  = 0.25
+unit   = "rpm"
+label  = "FACT"
+src    = "trace/p09.md section 4: written at 8:9AA4: desired idle x 64 less the rpm word (positive below desired). Run q1-idle: -403 at 836 rpm against 736"
+
+[ram.r_117e]
+name   = "Idle RPM error, lagged"
+addr   = "0x117E"
+width  = "word"
+signed = true
+scale  = 0.25
+unit   = "rpm"
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "trace/p09.md section 4: written at 8:9AC4 / 8:9ADA (the previous error, through 8:28B2 when the desired idle is unchanged); 8:9FFE-8:A002 take 0x027C from it for curve 1:2EAE"
+
+[ram.r_0281]
+name   = "Idle control state"
+addr   = "0x0281"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "trace/p09.md section 3: written at 8:9DA8 (0 off closed throttle), 8:9E63 (1 at the desired speed, 2 steady above it, 0xFF closed throttle without control), 8:95C2 (0 on the crank branch). Runs: 1 at warm idle (q1-idle), 0xFF coasting (q2-dashpot)"
+
+[ram.r_11ae]
+name   = "Idle air integrator"
+addr   = "0x11AE"
+width  = "word"
+signed = true
+scale  = "1/4096"
+unit   = "lb/min"
+label  = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src    = "trace/p09.md section 4: the high word of 0x11AC-0x11AF, written at 8:9F65 and moved one count a learning step at 8:A173; clamped by 1:3162 / 1:3164. Run q1-idle: -860 at warm idle"
+
+[ram.r_0848]
+name   = "Learned idle air"
+addr   = "0x0848"
+width  = "word"
+signed = true
+count  = 4
+scale  = "1/4096"
+unit   = "lb/min"
+label  = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src    = "trace/p09.md section 6: four words, one a mode 0x0282 (bit 0 the A/C clutch, R67 bit 0; bit 1 out of drive), read at 8:9F9C into 0x0268 and stepped at 8:A16E; reset through 8:FE69 when out of 1:3164-1:3162 or the keep-alive memory is lost (R58 bit 7). Run q1-idle: 0 (no learning while the error stays outside 1:3174)"
+
+[ram.r_0069]
+name   = "Coolant temperature at start"
+addr   = "0x0069"
+width  = "byte"
+signed = true
+scale  = 2
+unit   = "°F"
+label  = "INFERENCE"
+src    = "trace/p09.md section 8.2: written at 8:3348 (from the coolant byte 0x006A) and 8:337E (from 0x143D) in 8:318A; the input of curves 1:323E and 1:324A (and 1:3446). That it holds the coolant at the start is INFERENCE from its writers"
+
+[ram.r_00b1]
+name   = "Time since start"
+addr   = "0x00B1"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "s"
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "trace/p09.md section 1: cleared while cranking (1:8B24-1:8B2E) and kept in the timer table's entry 0x16E3 (1:8EC0, 1:8F4D), which counts seconds while Rdd bit 7 is clear (table 1:5FE3)"
+
+[ram.r_040a]
+name   = "Monitor idle speed request"
+addr   = "0x040A"
+width  = "byte"
+signed = false
+scale  = 8
+unit   = "rpm"
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "trace/p09.md section 8.3: set to 1:579C by the monitor sequencer (1:90F0, 1:9167) and stepped by the secondary air test (8:A3C6); while Rc0 bit 5 is set it replaces the desired idle (8:9824-8:9827, >> 1 into 0x0280: 8 rpm a count)"
+
+[ram.r_045c]
+name   = "Secondary air test lambda"
+addr   = "0x045C"
+width  = "word"
+signed = false
+scale  = "1/32768"
+unit   = ""
+label  = "FACT"
+src    = "trace/p09.md section 8.2: written at 8:A561 / 8:A617; the fuel's lambda command while Rc5 bit 3 is set (8:483E-8:4841)"
+
+[ram.r_0456]
+name   = "Upstream oxygen sensor 1, filtered"
+addr   = "0x0456"
+width  = "word"
+signed = false
+scale  = 0.0009775171065493646
+unit   = "V"
+label  = "FACT"
+field_labels = { scale = "INFERENCE" }
+src    = "trace/p09.md section 8.1: 0x0392 (A/D 11 over VCAL, README section 7) filtered twice with 1:56AC (8:A29A-8:A2BD)"
+
+[ram.r_045a]
+name   = "Upstream oxygen sensor 2, filtered"
+addr   = "0x045A"
+width  = "word"
+signed = false
+scale  = 0.0009775171065493646
+unit   = "V"
+label  = "FACT"
+field_labels = { scale = "INFERENCE" }
+src    = "trace/p09.md section 8.1: 0x039A (A/D 4 over VCAL) filtered twice with 1:56AC (8:A2CA-8:A2ED), with two banks only"
+
+[ram.r_0061_b3]
+name  = "Secondary air pump command"
+addr  = "0x0061"
+bit   = 3
+label = "FACT"
+field_labels = { name = "INFERENCE" }
+src   = "trace/p09.md section 8.1: set and cleared only in the secondary air task (8:A33F-8:A6BC, through the tester-override helper 8:DC89 with 08 08 01); R61 goes to the expander's LSO A each tick (r-obd.md section 3); 8:921C-8:9222 writes 1 (on) or 4 (off) into the J1979 commanded secondary air byte 0x043D"

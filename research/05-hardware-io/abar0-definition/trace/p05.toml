@@ -1,0 +1,1707 @@
+# p05: bank 8, 8:5400-8:5FFF (fuel per air, injector slopes, crank fuel, transient fuel, adaptive fuel, injection timing, decel fuel cut, canister purge).
+# Evidence: research/05-hardware-io/abar0-definition/trace/p05.md; runs in trace/p05-probes/.
+
+[axis.t_2c1c_rows]
+name   = "Load"
+unit   = ""
+values = [0.2, 0.3, 0.4, 0.5, 0.625, 0.75, 0.875, 1.0]
+source = "function.f_2b7c"
+label  = "INFERENCE"
+src    = "The breakpoints where the normaliser 1:2B7C (Y in 1/256 row) reaches each whole row, inverted from its pairs; input 0x01A4 load (air per intake 0x0120 x 32768 / 1:24BC = 5541, written at 8:5A87-8:5A98); 0x8000 = 1.0. The row position goes into 0x0168 (8:5BC8) and is passed as R36 to 8:2918 at 8:5BCF and 8:5B36. research/05-hardware-io/abar0-definition/trace/p05.md section 4"
+
+[axis.t_2c1c_cols]
+name   = "ECT"
+unit   = "°F"
+values = [-30, 3.3, 36.7, 70, 98.7, 127.3, 156, 174, 192, 210]
+source = "function.f_2b70"
+label  = "INFERENCE"
+src    = "The breakpoints where the normaliser 1:2B70 (byte curve, Y in 1/16 column) reaches each whole column, inverted from its pairs; input 0x006A filtered coolant byte, 2 °F a count (p00-common r_006a). The column position is f(1:2B70) << 4 into 0x1388 (8:5BB3-8:5BBD), read as R34 by the 8.8 table routine 8:2918 at 8:5B32, 8:5B88 and 8:5BCB. research/05-hardware-io/abar0-definition/trace/p05.md section 4"
+
+[axis.t_2c6c_rows]
+name   = "Load"
+unit   = ""
+values = [0.2, 0.3, 0.4, 0.5, 0.625, 0.75, 0.875, 1.0]
+source = "function.f_2b7c"
+label  = "INFERENCE"
+src    = "As t_2c1c_rows: the row position 0x0168 from 1:2B7C, passed as R36 at 8:5B36. research/05-hardware-io/abar0-definition/trace/p05.md section 4"
+
+[axis.t_2c6c_cols]
+name   = "ECT"
+unit   = "°F"
+values = [-30, 3.3, 36.7, 70, 98.7, 127.3, 156, 174, 192, 210]
+source = "function.f_2b70"
+label  = "INFERENCE"
+src    = "The breakpoints where the normaliser 1:2B70 (byte curve, Y in 1/16 column) reaches each whole column, inverted from its pairs; input 0x006A filtered coolant byte, 2 °F a count (p00-common r_006a). The column position is f(1:2B70) << 4 into 0x1388 (8:5BB3-8:5BBD), read as R34 by the 8.8 table routine 8:2918 at 8:5B32, 8:5B88 and 8:5BCB. research/05-hardware-io/abar0-definition/trace/p05.md section 4"
+
+[axis.t_2cbc_rows]
+name   = "Load"
+unit   = ""
+values = [0.2, 0.3, 0.4, 0.5, 0.625, 0.75, 0.875, 1.0]
+source = "function.f_2b7c"
+label  = "INFERENCE"
+src    = "As t_2c1c_rows: the row position 0x0168 from 1:2B7C, passed as R36 at 8:5B36. research/05-hardware-io/abar0-definition/trace/p05.md section 4"
+
+[axis.t_2cbc_cols]
+name   = "ECT"
+unit   = "°F"
+values = [-30, 3.3, 36.7, 70, 98.7, 127.3, 156, 174, 192, 210]
+source = "function.f_2b70"
+label  = "INFERENCE"
+src    = "The breakpoints where the normaliser 1:2B70 (byte curve, Y in 1/16 column) reaches each whole column, inverted from its pairs; input 0x006A filtered coolant byte, 2 °F a count (p00-common r_006a). The column position is f(1:2B70) << 4 into 0x1388 (8:5BB3-8:5BBD), read as R34 by the 8.8 table routine 8:2918 at 8:5B32, 8:5B88 and 8:5BCB. research/05-hardware-io/abar0-definition/trace/p05.md section 4"
+
+[axis.t_2d0c_rows]
+name   = "Time since crank exit"
+unit   = "s"
+values = [0, 3, 6, 10, 16.67, 23.33, 30, 255]
+source = "function.f_21a4"
+label  = "INFERENCE"
+src    = "The breakpoints where 1:21A4 (byte curve, Y in 1/16 row) reaches each whole row, inverted from its pairs (the row position is f << 4, 8:5B82); input byte 0x00B1, seconds since crank exit (timer 0x16E3 counts 1 s while the crank flag 0x00DD bit 7 is clear, decoded from the timer list 1:5FE3 walked by 1:8E5E; the walker restores it into 0x00B1 at 1:8F4D; 1:8B2E clears it while cranking; run q3-drive: 58 at 58 s). research/05-hardware-io/abar0-definition/trace/p05.md section 4"
+
+[axis.t_2d0c_cols]
+name   = "ECT"
+unit   = "°F"
+values = [-30, 3.3, 36.7, 70, 98.7, 127.3, 156, 174, 192, 210]
+source = "function.f_2b70"
+label  = "INFERENCE"
+src    = "The breakpoints where the normaliser 1:2B70 (byte curve, Y in 1/16 column) reaches each whole column, inverted from its pairs; input 0x006A filtered coolant byte, 2 °F a count (p00-common r_006a). The column position is f(1:2B70) << 4 into 0x1388 (8:5BB3-8:5BBD), read as R34 by the 8.8 table routine 8:2918 at 8:5B32, 8:5B88 and 8:5BCB. research/05-hardware-io/abar0-definition/trace/p05.md section 4"
+
+[axis.t_2d5c_rows]
+name   = "Time since crank exit"
+unit   = "s"
+values = [0, 3, 6, 10, 16.67, 23.33, 30, 255]
+source = "function.f_21a4"
+label  = "INFERENCE"
+src    = "The breakpoints where 1:21A4 (byte curve, Y in 1/16 row) reaches each whole row, inverted from its pairs (the row position is f << 4, 8:5B82); input byte 0x00B1, seconds since crank exit (timer 0x16E3 counts 1 s while the crank flag 0x00DD bit 7 is clear, decoded from the timer list 1:5FE3 walked by 1:8E5E; the walker restores it into 0x00B1 at 1:8F4D; 1:8B2E clears it while cranking; run q3-drive: 58 at 58 s). research/05-hardware-io/abar0-definition/trace/p05.md section 4"
+
+[axis.t_2d5c_cols]
+name   = "ECT"
+unit   = "°F"
+values = [-30, 3.3, 36.7, 70, 98.7, 127.3, 156, 174, 192, 210]
+source = "function.f_2b70"
+label  = "INFERENCE"
+src    = "The breakpoints where the normaliser 1:2B70 (byte curve, Y in 1/16 column) reaches each whole column, inverted from its pairs; input 0x006A filtered coolant byte, 2 °F a count (p00-common r_006a). The column position is f(1:2B70) << 4 into 0x1388 (8:5BB3-8:5BBD), read as R34 by the 8.8 table routine 8:2918 at 8:5B32, 8:5B88 and 8:5BCB. research/05-hardware-io/abar0-definition/trace/p05.md section 4"
+
+[axis.t_2dd6_rows]
+name   = "Load"
+unit   = ""
+values = [0.335, 0.421, 0.507, 0.593, 0.679, 0.765, 0.851, 0.937]
+source = "function.f_2dbe"
+label  = "INFERENCE"
+src    = "The breakpoints where 1:2DBE (Y in 1/16 row, the 4.4 table routine 8:2906) reaches each whole row, inverted from its pairs; input 0x01A4 load (air per intake 0x0120 x 32768 / 1:24BC = 5541, written at 8:5A87-8:5A98). 8:5C83-8:5C8A. research/05-hardware-io/abar0-definition/trace/p05.md section 5"
+
+[axis.t_2dd6_cols]
+name   = "RPM"
+unit   = "rpm"
+values = [800, 1000, 1250, 1500, 1750, 2000, 2600, 3200, 4300, 5400]
+source = "function.f_21de"
+label  = "INFERENCE"
+src    = "The breakpoints where 1:21DE (Y in 1/256 column) reaches each whole column, inverted from its pairs; input 0x010C, rpm x 4 (ledger ram.rpmx4). 1:21DE is called once at 8:4197 into 0x1192 (8:419E); 8:5C8D-8:5C91 passes 0x1192 >> 4 as the 4.4 column. research/05-hardware-io/abar0-definition/trace/p05.md section 5"
+
+[axis.t_30ac_rows]
+name   = "ACT"
+unit   = "°F"
+values = [-40, 0, 100, 150, 200]
+source = "function.f_305e"
+label  = "INFERENCE"
+src    = "The breakpoints where 1:305E (word curve, x signed, Y in 1/256 row) reaches each whole row, inverted from its pairs; input the air temperature byte 0x006B sign-extended (8:549C), 2 °F a count. 5 rows: 5 x 5 = 25 bytes end at 1:30C4, before the base of Rf6 at 1:30C6 (INFERENCE by the spacing; the row curve tops out at row 4). research/05-hardware-io/abar0-definition/trace/p05.md section 3"
+
+[axis.t_30ac_cols]
+name   = "PIPs since crank start"
+unit   = "PIPs"
+values = [0, 5, 10, 15, 255]
+source = "function.f_3046"
+label  = "INFERENCE"
+src    = "The breakpoints where 1:3046 (Y in 1/256 column) reaches each whole column, inverted from its pairs; input byte 0x02A1 zero-extended (8:548E): the PIP count 0x02A0 (incremented on every PIP, saturating at 255, 1:68B7-1:68BF) copied to 0x02A1 while cranking (8:460A-8:4617). research/05-hardware-io/abar0-definition/trace/p05.md section 3"
+
+[axis.t_3c62_rows]
+name   = "Load"
+unit   = ""
+values = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.8]
+source = "function.f_21fa"
+label  = "INFERENCE"
+src    = "The breakpoints where 1:21FA (Y in 1/256 row) reaches each whole row, inverted from its pairs; input 0x01A4 load (air per intake 0x0120 x 32768 / 1:24BC = 5541, written at 8:5A87-8:5A98). 8:5F29-8:5F37 (row position into 0x0168, then R36). research/05-hardware-io/abar0-definition/trace/p05.md section 7"
+
+[axis.t_3c62_cols]
+name   = "RPM"
+unit   = "rpm"
+values = [800, 1000, 1250, 1500, 1750, 2000, 2600, 3200, 4300, 5400]
+source = "function.f_21de"
+label  = "INFERENCE"
+src    = "The breakpoints where 1:21DE (Y in 1/256 column) reaches each whole column, inverted from its pairs; input 0x010C, rpm x 4 (ledger ram.rpmx4). 1:21DE is called once at 8:4197 into 0x1192 (8:419E); 8:5F33 passes 0x1192 as the 8.8 column. research/05-hardware-io/abar0-definition/trace/p05.md section 7"
+
+[axis.t_3cb2_rows]
+name   = "Load"
+unit   = ""
+values = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.8]
+source = "function.f_21fa"
+label  = "INFERENCE"
+src    = "As t_3c62_rows (8:5F56). research/05-hardware-io/abar0-definition/trace/p05.md section 7"
+
+[axis.t_3cb2_cols]
+name   = "RPM"
+unit   = "rpm"
+values = [800, 1000, 1250, 1500, 1750, 2000, 2600, 3200, 4300, 5400]
+source = "function.f_21de"
+label  = "INFERENCE"
+src    = "The breakpoints where 1:21DE (Y in 1/256 column) reaches each whole column, inverted from its pairs; input 0x010C, rpm x 4 (ledger ram.rpmx4). 1:21DE is called once at 8:4197 into 0x1192 (8:419E); 8:5F52 passes 0x1192 as the 8.8 column. research/05-hardware-io/abar0-definition/trace/p05.md section 7"
+
+[table.t_2c1c]
+addr         = "1:0x2C1C"
+name         = "Fuel film at steady state"
+group        = "fuel"
+signed       = false
+scale        = 1
+unit         = ""
+decimals     = 0
+rows         = "t_2c1c_rows"
+cols         = "t_2c1c_cols"
+used_when    = "Engine running and past its first second out of underspeed: the transient fuel model's target film for the present charge, by load and coolant"
+label        = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src          = "8:5BB3-8:5BFE: cell (row 1:2B7C(load), column 1:2B70(ECT)) via 8:2918, x the scalar 1:2504 (= 3, 8:5BDD-8:5BE1), x 1:2BC4(RPM) x 2 >> 16 (8:5BE5-8:5BF3) into R24:R26; the high word goes to 0x0126 (8:5B1F), the film the per-event routine 1:7903 drives the film word 0x110A towards (1:7914-1:7932). At steady state 0x0110A equals 0x0126 (run q3-drive: 29 and 29 at 2600 rpm, 30 % throttle in D). Row 0 is all 0 (no film below 0.2 load). 8 rows by the spacing to 1:2C6C (FACT: 0x50 = 10 x 8). Scale: raw film counts; the film is in the transient model's own mass unit, which the trace does not settle (research/05-hardware-io/abar0-definition/trace/p05.md section 4, Blockers). research/05-hardware-io/abar0-definition/trace/p05.md section 4"
+
+[table.t_2c6c]
+addr         = "1:0x2C6C"
+name         = "Fuel film time constant, emptying"
+group        = "fuel"
+signed       = false
+scale        = "1/256"
+unit         = "s"
+decimals     = 3
+rows         = "t_2c6c_rows"
+cols         = "t_2c6c_cols"
+used_when    = "Transient fuel while the film is above its target (the charge falling): the time constant the film empties with, by load and coolant"
+label        = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src          = "8:5B46-8:5B56: chosen when the film target R26 is below the film 0x110A (8:5B46-8:5B4A, jnc to the 1:2C6C/1:2D0C pair); byte x 1:2503 (= 7, 8:5B59-8:5B5D) x 1:2BFC(RPM) >> 16 (8:5B6E-8:5B78) into 0x0124. 1:7903 divides (target - film) x 256 by 0x0124 (1:793E-1:7943) and moves the film by that rate x the PIP period x 0xB2F4 >> 17 (1:799E-1:79D6), so 0x0124 is the film time constant in 1/256 s (732.4 ticks of 5.333 us; FACT arithmetic, the tick INFERENCE as README section 2). The table's own unit is 1/256 s before the x 7 multiplier and the RPM factor (y 1/65536). Every row is equal: the load axis is unused in this calibration. research/05-hardware-io/abar0-definition/trace/p05.md section 4"
+
+[table.t_2cbc]
+addr         = "1:0x2CBC"
+name         = "Fuel film time constant, filling"
+group        = "fuel"
+signed       = false
+scale        = "1/256"
+unit         = "s"
+decimals     = 3
+rows         = "t_2cbc_rows"
+cols         = "t_2cbc_cols"
+used_when    = "Transient fuel while the film is below its target (the charge rising): the time constant the film fills with, by load and coolant"
+label        = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src          = "8:5B3C-8:5B56: the default of the pair (film target R26 at or above the film 0x110A); byte x 1:2503 (= 7) x 1:2BDC(RPM) >> 16 (8:5B59-8:5B78) into 0x0124, the film time constant as for t_2c6c. Run q3-drive: 0x0124 = 28 (0.11 s) at 2600 rpm hot. Every row is equal. research/05-hardware-io/abar0-definition/trace/p05.md section 4"
+
+[table.t_2d0c]
+addr         = "1:0x2D0C"
+name         = "Transient fuel gain, emptying"
+group        = "fuel"
+signed       = false
+scale        = "1/64"
+unit         = "ratio"
+decimals     = 2
+rows         = "t_2d0c_rows"
+cols         = "t_2d0c_cols"
+used_when    = "Transient fuel while the film is above its target: the share of the film change taken from the injected fuel, by time since crank exit and coolant"
+label        = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE", name = "INFERENCE" }
+src          = "8:5B4C, 8:5B85-8:5B92: chosen with 1:2C6C; row 1:21A4(time since crank exit) << 4, column 0x1388 (1:2B70(ECT)); byte << 8 x (0xB2F4 x PIP period >> 16) << 2 >> 16 into 0x012C (8:5B95-8:5BAF), the gain 1:7963-1:7998 multiplies the film rate by to make the transient fuel R7D:R7F (0x017C:0x017E) that 1:7184-1:71A5 adds to the fuel of each injection. Every cell is 64: 64 = 1.0 INFERENCE (the only value present). research/05-hardware-io/abar0-definition/trace/p05.md section 4"
+
+[table.t_2d5c]
+addr         = "1:0x2D5C"
+name         = "Transient fuel gain, filling"
+group        = "fuel"
+signed       = false
+scale        = "1/64"
+unit         = "ratio"
+decimals     = 2
+rows         = "t_2d5c_rows"
+cols         = "t_2d5c_cols"
+used_when    = "Transient fuel while the film is below its target: the share of the film change added to the injected fuel, by time since crank exit and coolant"
+label        = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE", name = "INFERENCE" }
+src          = "8:5B3C, 8:5B85-8:5B92: the default of the pair, used with 1:2CBC; as t_2d0c into 0x012C. Run q3-drive: 0x012C = 1005 at 2600 rpm. Every cell is 64. research/05-hardware-io/abar0-definition/trace/p05.md section 4"
+
+[table.t_2dd6]
+addr         = "1:0x2DD6"
+name         = "Injection end angle"
+group        = "fuel"
+signed       = false
+scale        = 4
+unit         = "°"
+decimals     = 0
+rows         = "t_2dd6_rows"
+cols         = "t_2dd6_cols"
+used_when    = "Engine running: where each injection ends, in crank degrees from the PIP reference plus 10 degrees, by load and RPM"
+label        = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src          = "8:5C83-8:5D13: 4.4 lookup 8:2906 (row 1:2DBE(load), column 0x1192 >> 4), + 1:279E(ECT) (signed, 8:5CA2-8:5CB0), << 7 x 1:250C (0x8000) >> 16 + 1:250A, clamp 0..0x2D00, << 2: 1/64 degree (0xB400 = 720 degrees at 8:5CFE); filtered (8:28A8, time constant 1:3BF4) into 0x0296, then (+ 0x280, mod 0xB400) x 2 / 1:3B20 (480) into the byte 0x02A2 (8:5CF7-8:5D0F), steps of 3.75 degrees (1/32 of the 120 degree PIP interval: 1:3B22 = 192 steps a cycle). 1:72B2-1:72D8 takes 0x02A2 less the pulse length in the same steps (1:725B-1:7270) as the injection start: 0x02A2 is the end. So a cell is 4 degrees and the end is cell x 4 + 10 degrees after the PIP reference. Run q1-chain: every cell 68, 0x0296 = 0x4400, 0x02A2 = 75 (281 degrees). The zero of the angle (which PIP edge, which cylinder) is not traced. 8 rows: the table ends at the injector offset curve 1:2E26 (FACT: 10 x 8 = 0x50). research/05-hardware-io/abar0-definition/trace/p05.md section 5"
+
+[table.t_30ac]
+addr         = "1:0x30AC"
+name         = "Crank fuel multiplier"
+group        = "fuel"
+signed       = false
+scale        = "1/128"
+unit         = "ratio"
+decimals     = 2
+rows         = "t_30ac_rows"
+cols         = "t_30ac_cols"
+used_when    = "While cranking (and not clearing a flood at wide-open throttle): the crank pulse multiplier, by PIPs since crank start and air temperature"
+label        = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE", rows = "INFERENCE" }
+src          = "8:5489-8:54E7 (the crank branch of the fuel task 8:53F7, taken while 0x00DD bit 7 is set): column 1:3046(0x02A1), row 1:305E(ACT), 5 columns (`ldzbw R38,5` at 8:54A9, 8:2918); the byte << 8 x 1:280C(ECT) x 1:2838(BP) / 2^20 into the crank pulse 0x029C (8:54B4-8:54E7). R54 bit 0 (throttle above 1:3B2A, set at 8:2A74) skips it and stores 0: no fuel (flood clear). Column 2 (10 PIPs) is 128 in every row, so 128 = 1.0 (INFERENCE). Run q4-cold (an experiment held at 9 PIPs, ECT and ACT 18 °F): 0x029C = 9702 against 140.8 x 4404 x 64 / 4096 = 9688 computed from the curves. research/05-hardware-io/abar0-definition/trace/p05.md section 3"
+
+[table.t_3c62]
+addr         = "1:0x3C62"
+name         = "Canister purge flow share"
+group        = "fuel"
+signed       = false
+scale        = 0.25
+unit         = "%"
+decimals     = 2
+rows         = "t_3c62_rows"
+cols         = "t_3c62_cols"
+used_when    = "Purge enabled: the purge request by load and RPM, weighted by the first barometric pressure curve (1.0 at every pressure in this calibration)"
+label        = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE", name = "INFERENCE" }
+src          = "8:5F29-8:5F4F: byte x 0x1146 (= 1:3C36(BP), written 8:2FB9-8:2FC0) via 8:6CCF (signed x, >> 7); + 1:3CB2 x 1:3C4C(BP) >> 7; x 1:3C40(ECT) x 1:3C58(ACT) >> 14; ramped in over 1:3B5B; capped by 1:3D02; x 1:3B5E + 1:3B5C into the purge byte 0x1167 (8:5F42-8:5FD6). 0x1164 = 0x0102 (air charge rate) x byte / (400 - byte) (8:5FDA-8:5FEE): read as the purge share of the total flow in 1/400 (INFERENCE: byte / (400 - byte) is purge over metered air when byte / 400 is purge over the total). Cells 0 to 40 (10 %). research/05-hardware-io/abar0-definition/trace/p05.md section 7"
+
+[table.t_3cb2]
+addr         = "1:0x3CB2"
+name         = "Canister purge flow share, second pressure table"
+group        = "fuel"
+signed       = false
+scale        = 0.25
+unit         = "%"
+decimals     = 2
+rows         = "t_3cb2_rows"
+cols         = "t_3cb2_cols"
+used_when    = "Purge enabled: the second purge request by load and RPM, weighted by the second barometric pressure curve (0 at every pressure in this calibration)"
+label        = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE", name = "INFERENCE" }
+src          = "8:5F52-8:5F71: byte x 1:3C4C(BP) >> 7 (8:6CCF), added to the 1:3C62 term; as t_3c62. 1:3C4C is 0 at every pressure, so this table adds nothing in this calibration. research/05-hardware-io/abar0-definition/trace/p05.md section 7"
+
+[function.f_25ca]
+addr          = "1:0x25CA"
+name          = "Underspeed fuel multiplier against coolant, alternate"
+group         = "fuel"
+width         = "byte"
+x_signed      = true
+y_signed      = false
+x_name        = "ECT"
+x_scale       = 2
+x_unit        = "°F"
+y_scale       = "1/64"
+y_unit        = "ratio"
+y_decimals    = 2
+reference     = [[127, 64], [75, 64], [0, 127], [128, 127]]
+label         = "FACT"
+field_labels  = { x_scale = "INFERENCE", name = "INFERENCE" }
+src           = "8:540B-8:5424: the multiplier byte R3C is 0x40 (1.0) unless the underspeed flag 0x00DD bit 2 is set; it x the fuel-off byte R44 (0x80, or 0 in a decel cut, 8:5DA5 / 8:5E13) gives R2C (0x2000 = 1.0), the first factor of each bank's fuel per air 0x016C / 0x016E (8:5433-8:5483). This curve (8:5414) when 0x00EB bit 0 is set (set 8:6EFA after a test of the word 0x075C, cleared 8:6ED8; what that bit means is UNKNOWN), else 1:2DAC. Run q4-cold: the branch at 8:541D ran (bit clear). research/05-hardware-io/abar0-definition/trace/p05.md section 1"
+
+[function.f_2dac]
+addr          = "1:0x2DAC"
+name          = "Underspeed fuel multiplier against coolant"
+group         = "fuel"
+width         = "byte"
+x_signed      = true
+y_signed      = false
+x_name        = "ECT"
+x_scale       = 2
+x_unit        = "°F"
+y_scale       = "1/64"
+y_unit        = "ratio"
+y_decimals    = 2
+reference     = [[127, 64], [75, 64], [35, 127], [128, 127]]
+label         = "FACT"
+field_labels  = { x_scale = "INFERENCE" }
+src           = "8:540B-8:5424: the multiplier byte R3C is 0x40 (1.0) unless the underspeed flag 0x00DD bit 2 is set; it x the fuel-off byte R44 (0x80, or 0 in a decel cut, 8:5DA5 / 8:5E13) gives R2C (0x2000 = 1.0), the first factor of each bank's fuel per air 0x016C / 0x016E (8:5433-8:5483). This curve (8:541D) when 0x00EB bit 0 is clear; the log point at 8:541D hit on every pass while cranking at 18 °F in run q4-cold (the crank branch falls into 8:5408). 1.0 from 150 °F, 2.0 at 70 °F and below. research/05-hardware-io/abar0-definition/trace/p05.md section 1"
+
+[function.f_3046]
+addr          = "1:0x3046"
+name          = "PIPs to crank fuel column"
+group         = "fuel"
+width         = "word"
+x_signed      = false
+y_signed      = false
+x_name        = "PIPs since crank start"
+x_scale       = 1
+x_unit        = "PIPs"
+y_scale       = "1/256"
+y_unit        = "column"
+y_decimals    = 2
+reference     = [[65535, 1024], [255, 1024], [15, 768], [0, 0]]
+label         = "FACT"
+field_labels  = {  }
+src           = "8:548E-8:5499: input 0x02A1 (zero-extended into R40, the inline input 0x0040), the PIP count copied from 0x02A0 while cranking (8:460A-8:4617; 0x02A0 counts every PIP, 1:68B7-1:68BF); the result is the 8.8 column R34 of 1:30AC. Run q4-cold: 9 PIPs. research/05-hardware-io/abar0-definition/trace/p05.md section 3"
+
+[function.f_305e]
+addr          = "1:0x305E"
+name          = "Air temperature to crank fuel row"
+group         = "fuel"
+width         = "word"
+x_signed      = true
+y_signed      = false
+x_name        = "ACT"
+x_scale       = 2
+x_unit        = "°F"
+y_scale       = "1/256"
+y_unit        = "row"
+y_decimals    = 2
+reference     = [[32767, 1024], [100, 1024], [50, 512], [0, 256], [65516, 0], [32768, 0]]
+label         = "FACT"
+field_labels  = { x_scale = "INFERENCE" }
+src           = "8:549C-8:54A6: input the air temperature byte 0x006B sign-extended into R42 (inline input 0x0042); the result is the 8.8 row R36 of 1:30AC. research/05-hardware-io/abar0-definition/trace/p05.md section 3"
+
+[function.f_280c]
+addr          = "1:0x280C"
+name          = "Crank fuel pulse against coolant"
+group         = "fuel"
+width         = "word"
+x_signed      = true
+y_signed      = false
+x_name        = "ECT"
+x_scale       = 2
+x_unit        = "°F"
+y_scale       = "1000/32768"
+y_unit        = "ms"
+y_decimals    = 2
+reference     = [[32767, 393], [80, 393], [50, 918], [20, 1311], [10, 4194], [0, 6291], [65526, 7864], [65524, 9830], [32768, 9830]]
+label         = "FACT"
+field_labels  = { x_scale = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src           = "8:54B9-8:54C6: input the coolant byte 0x006A sign-extended into R46; the 1:30AC byte << 8 x this x 1:2838(BP) / 2^20 is the crank pulse 0x029C (8:54C3-8:54E7). 0x029C is in 2^-16 s: 8:54EE-8:54F2 turns it into pulse words (10.667 us) with x 0x5B8D >> 14 (FACT arithmetic; the tick INFERENCE). With 1:30AC at 128 (1.0) and 1:2838 at 64 (1.0) the pulse is this curve x 2^-15 s: 12.0 ms hot, 192 ms at 0 °F. Run q4-cold: 9702 (148 ms) at 18 °F, 9 PIPs. research/05-hardware-io/abar0-definition/trace/p05.md section 3"
+
+[function.f_2838]
+addr          = "1:0x2838"
+name          = "Crank fuel multiplier against barometric pressure"
+group         = "fuel"
+width         = "byte"
+x_signed      = false
+y_signed      = false
+x_name        = "Barometric pressure"
+x_scale       = 0.125
+x_unit        = "inHg"
+y_scale       = "1/64"
+y_unit        = "ratio"
+y_decimals    = 2
+reference     = [[255, 64], [239, 64], [160, 43], [0, 43]]
+label         = "FACT"
+field_labels  = { x_scale = "INFERENCE", y_scale = "INFERENCE" }
+src           = "8:54CC-8:54D3: input the kept barometric pressure 0x0837 (p00-common r_0837, 8 a count); multiplies the crank pulse (8:54D3, the exponent + 4 at 8:54D6). 1.0 at 29.9 inHg and above, 0.67 at 20 inHg. research/05-hardware-io/abar0-definition/trace/p05.md section 3"
+
+[function.f_2e66]
+addr          = "1:0x2E66"
+name          = "Lambda modulation wave"
+group         = "fuel"
+width         = "word"
+x_signed      = false
+y_signed      = false
+x_name        = "Modulation phase"
+x_scale       = "180/2048"
+x_unit        = "°"
+y_scale       = "1/1024"
+y_unit        = "ratio"
+y_decimals    = 3
+reference     = [[65535, 0], [2048, 0], [1638, 602], [1331, 912], [1126, 1012], [1024, 1024], [922, 1012], [717, 912], [410, 602], [0, 0]]
+label         = "FACT"
+field_labels  = { x_scale = "INFERENCE", x_unit = "INFERENCE", name = "INFERENCE" }
+src           = "8:55F3-8:560C: input 0x1544, the phase of the modulation within a half cycle (8:55A1-8:55EF: 1:259E x the 1/1024 s timer 0x161C >> 10; a cycle ends at 0x1000, the sign flips at 0x800). The pairs are 1024 x sin(pi x phase / 2048) (410 -> 602, 717 -> 912, 922 -> 1012): a half sine. Output x the amplitude 1:259C (signed) >> 6 into 0x1546 (added to bank 1's lambda, 8:544E) and its negative into 0x1548 (bank 2), only while 0x1529 bit 7 is set (the oxygen sensor monitor 8:ED1C, records P0132/P0152). 1:259C is 0: no modulation in this calibration. research/05-hardware-io/abar0-definition/trace/p05.md section 2"
+
+[function.f_2b9c]
+addr          = "1:0x2B9C"
+name          = "Film change per air change against coolant"
+group         = "fuel"
+width         = "word"
+x_signed      = true
+y_signed      = false
+x_name        = "ECT"
+x_scale       = 2
+x_unit        = "°F"
+y_scale       = "1/65536"
+y_unit        = "ratio"
+y_decimals    = 4
+reference     = [[32767, 3548], [127, 3548], [83, 5678], [72, 5678], [59, 11355], [47, 15879], [35, 20581], [18, 18186], [65521, 20226], [32768, 20226]]
+label         = "FACT"
+field_labels  = { x_scale = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE" }
+src           = "8:5B22-8:5B2F: input the coolant byte 0x006A sign-extended (R2A); x 1:2BC4(RPM) >> 16 into 0x012E (8:5B2C-8:5B2F). 1:7907-1:792C multiplies the change of the air per intake since the background pass (0x0120 - 0x012A) by 0x012E and adds it to the film target 0x0126 (into 0x0128): the film target's change per unit change of the charge, anticipating the background pass. Run q3-drive: 0x012E = 914. research/05-hardware-io/abar0-definition/trace/p05.md section 4"
+
+[function.f_2bdc]
+addr          = "1:0x2BDC"
+name          = "Film time constant multiplier against RPM, filling"
+group         = "fuel"
+width         = "word"
+x_signed      = false
+y_signed      = false
+x_name        = "RPM"
+x_scale       = 0.25
+x_unit        = "rpm"
+y_scale       = "1/65536"
+y_unit        = "ratio"
+y_decimals    = 3
+reference     = [[65535, 4915], [4800, 4915], [4400, 8192], [4000, 9830], [3800, 14746], [3600, 16384], [3200, 24576], [0, 24576]]
+label         = "FACT"
+field_labels  = { x_scale = "INFERENCE" }
+src           = "8:5B61: input 0x010C (rpm x 4); multiplies the 1:2CBC byte x 1:2503 into the film time constant 0x0124 (8:5B75-8:5B78) when the film is below its target. research/05-hardware-io/abar0-definition/trace/p05.md section 4"
+
+[function.f_2bfc]
+addr          = "1:0x2BFC"
+name          = "Film time constant multiplier against RPM, emptying"
+group         = "fuel"
+width         = "word"
+x_signed      = false
+y_signed      = false
+x_name        = "RPM"
+x_scale       = 0.25
+x_unit        = "rpm"
+y_scale       = "1/65536"
+y_unit        = "ratio"
+y_decimals    = 3
+reference     = [[65535, 16384], [4000, 16384], [3800, 24576], [3600, 28672], [3400, 28672], [3200, 32768], [0, 49152]]
+label         = "FACT"
+field_labels  = { x_scale = "INFERENCE" }
+src           = "8:5B68-8:5B6E: input 0x010C; replaces 1:2BDC when the film target R26 is below the film 0x110A (8:5B68-8:5B6C); into 0x0124 with the 1:2C6C byte. research/05-hardware-io/abar0-definition/trace/p05.md section 4"
+
+[function.f_2bc4]
+addr          = "1:0x2BC4"
+name          = "Film multiplier against RPM"
+group         = "fuel"
+width         = "word"
+x_signed      = false
+y_signed      = false
+x_name        = "RPM"
+x_scale       = 0.25
+x_unit        = "rpm"
+y_scale       = "1/65536"
+y_unit        = "ratio"
+y_decimals    = 3
+reference     = [[65535, 19661], [20000, 19661], [12000, 13107], [4000, 9830], [3200, 8192], [0, 8192]]
+label         = "FACT"
+field_labels  = { x_scale = "INFERENCE" }
+src           = "8:5BE5-8:5BF3: input 0x010C; x the 1:2C1C byte x 1:2504 x 2 into the steady-state film 0x0126; the same result (R28) x 1:2B9C(ECT) makes 0x012E (8:5B2C). research/05-hardware-io/abar0-definition/trace/p05.md section 4"
+
+[function.f_2b70]
+addr          = "1:0x2B70"
+name          = "Coolant to transient fuel column"
+group         = "fuel"
+width         = "byte"
+x_signed      = true
+y_signed      = false
+x_name        = "ECT"
+x_scale       = 2
+x_unit        = "°F"
+y_scale       = "1/16"
+y_unit        = "column"
+y_decimals    = 2
+reference     = [[127, 144], [105, 144], [78, 96], [35, 48], [241, 0], [128, 0]]
+label         = "FACT"
+field_labels  = { x_scale = "INFERENCE" }
+src           = "8:5BB3-8:5BBD: input 0x006A; << 4 into 0x1388, the 8.8 column of 1:2C1C, 1:2C6C, 1:2CBC, 1:2D0C and 1:2D5C (8:5B32, 8:5B88, 8:5BCB). Run q3-drive: 0x1388 = 2176 (column 8.5 at 88 °C). research/05-hardware-io/abar0-definition/trace/p05.md section 4"
+
+[function.f_2b7c]
+addr          = "1:0x2B7C"
+name          = "Load to transient fuel row"
+group         = "fuel"
+width         = "word"
+x_signed      = false
+y_signed      = false
+x_name        = "Load"
+x_scale       = "1/32768"
+x_unit        = ""
+y_scale       = "1/256"
+y_unit        = "row"
+y_decimals    = 2
+reference     = [[65535, 1792], [32768, 1792], [16384, 768], [6554, 0], [0, 0]]
+label         = "FACT"
+field_labels  = { x_scale = "INFERENCE" }
+src           = "8:5BC1-8:5BC8: input 0x01A4 (load, written 8:5A98 from 0x0120 x 32768 / 1:24BC); the 8.8 row into 0x0168, R36 of 1:2C1C (8:5BCF) and of 1:2C6C / 1:2CBC (8:5B36). Run q3-drive: 0x0168 = 1330 (row 5.2) at load 0.72. research/05-hardware-io/abar0-definition/trace/p05.md section 4"
+
+[function.f_2dbe]
+addr          = "1:0x2DBE"
+name          = "Load to injection timing row"
+group         = "fuel"
+width         = "word"
+x_signed      = false
+y_signed      = false
+x_name        = "Load"
+x_scale       = "1/32768"
+x_unit        = ""
+y_scale       = "1/16"
+y_unit        = "row"
+y_decimals    = 2
+reference     = [[65535, 112], [30710, 112], [10967, 0], [0, 0]]
+label         = "FACT"
+field_labels  = { x_scale = "INFERENCE" }
+src           = "8:5C83-8:5C8A: input 0x01A4; the low byte is the 4.4 row R36 of 1:2DD6 (8:2906 at 8:5C9C). research/05-hardware-io/abar0-definition/trace/p05.md section 5"
+
+[function.f_279e]
+addr          = "1:0x279E"
+name          = "Injection end angle trim against coolant"
+group         = "fuel"
+width         = "byte"
+x_signed      = true
+y_signed      = true
+x_name        = "ECT"
+x_scale       = 2
+x_unit        = "°F"
+y_scale       = 4
+y_unit        = "°"
+y_decimals    = 0
+reference     = [[127, 0], [128, 0]]
+label         = "FACT"
+field_labels  = { x_scale = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src           = "8:5CA2-8:5CB0: input 0x006A; sign-extended and added to the 1:2DD6 byte before scaling, so one count is 4 degrees as a cell. 0 everywhere in this calibration. research/05-hardware-io/abar0-definition/trace/p05.md section 5"
+
+[function.f_31fa]
+addr          = "1:0x31FA"
+name          = "Wide-open throttle threshold against RPM"
+group         = "fuel"
+width         = "word"
+x_signed      = false
+y_signed      = false
+x_name        = "RPM"
+x_scale       = 0.25
+x_unit        = "rpm"
+y_scale       = "1/64"
+y_unit        = "counts"
+y_decimals    = 0
+reference     = [[65535, 40000], [0, 40000]]
+label         = "FACT"
+field_labels  = { x_scale = "INFERENCE", y_scale = "INFERENCE", name = "INFERENCE" }
+src           = "8:5E7F-8:5EAF: input 0x010C; the throttle above closed 0x00A4 above this + 1:3102 sets 0x1566 bit 1, at or below this clears it (8:5E86-8:5EAB); bit 1 stops canister purge (8:5EC1-8:5EC5). 0x00A4 = the throttle word 0x0108 less the learned closed throttle 0x010A, clamped at 0 (8:3B67-8:3B6F), A/D counts x 64: 0 at closed throttle, 11584 at 25 % (run q1-chain). 40000 = 625 counts above closed at every RPM. research/05-hardware-io/abar0-definition/trace/p05.md section 7"
+
+[function.f_3dac]
+addr          = "1:0x3DAC"
+name          = "Purge delay after start against start temperature"
+group         = "fuel"
+width         = "byte"
+x_signed      = true
+y_signed      = false
+x_name        = "Coolant and air temperature at start"
+x_scale       = 2
+x_unit        = "°F"
+y_scale       = 8
+y_unit        = "s"
+y_decimals    = 0
+reference     = [[127, 25], [100, 8], [75, 8], [45, 10], [30, 10], [0, 25], [231, 63], [128, 255]]
+label         = "FACT"
+field_labels  = { x_scale = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src           = "8:5E66-8:5E7B: input R42 = 0x0069 (coolant at start) blended towards 0x113C (air at start) by 1:3104 (8:28B6; 1:3104 = 0, so the coolant at start); into 0x12CA. 8:5ED4-8:5EDF: purge is allowed once the seconds since start 0x16B6 pass 0x12CA x 8. Run q5-coldrun: 0x0069 held at 34 (68 °F) while the coolant rose from 39 to 64, and 0x12CA = 10 (80 s). research/05-hardware-io/abar0-definition/trace/p05.md section 7"
+
+[function.f_21fa]
+addr          = "1:0x21FA"
+name          = "Load to purge row"
+group         = "fuel"
+width         = "word"
+x_signed      = false
+y_signed      = false
+x_name        = "Load"
+x_scale       = "1/32768"
+x_unit        = ""
+y_scale       = "1/256"
+y_unit        = "row"
+y_decimals    = 2
+reference     = [[65535, 1792], [26214, 1792], [19661, 1536], [0, 0]]
+label         = "FACT"
+field_labels  = { x_scale = "INFERENCE" }
+src           = "8:5F29-8:5F30: input 0x01A4; the 8.8 row into 0x0168, R36 of 1:3C62 (8:5F37) and 1:3CB2 (8:5F56). research/05-hardware-io/abar0-definition/trace/p05.md section 7"
+
+[function.f_3c4c]
+addr          = "1:0x3C4C"
+name          = "Second purge table weight against barometric pressure"
+group         = "fuel"
+width         = "byte"
+x_signed      = false
+y_signed      = false
+x_name        = "Barometric pressure"
+x_scale       = 0.125
+x_unit        = "inHg"
+y_scale       = "1/128"
+y_unit        = "ratio"
+y_decimals    = 2
+reference     = [[255, 0], [0, 0]]
+label         = "FACT"
+field_labels  = { x_scale = "INFERENCE", name = "INFERENCE" }
+src           = "8:5F67-8:5F71: input 0x0837; x the 1:3CB2 byte >> 7 (8:6CCF). 0 at every pressure: the second table is not used in this calibration (its partner 1:3C36 = 128 at every pressure weights 1:3C62). research/05-hardware-io/abar0-definition/trace/p05.md section 7"
+
+[function.f_3c40]
+addr          = "1:0x3C40"
+name          = "Purge multiplier against coolant"
+group         = "fuel"
+width         = "byte"
+x_signed      = true
+y_signed      = false
+x_name        = "ECT"
+x_scale       = 2
+x_unit        = "°F"
+y_scale       = "1/128"
+y_unit        = "ratio"
+y_decimals    = 2
+reference     = [[127, 0], [125, 0], [110, 127], [60, 127], [45, 0], [128, 0]]
+label         = "FACT"
+field_labels  = { x_scale = "INFERENCE", y_scale = "INFERENCE" }
+src           = "8:5F74-8:5F88: input 0x006A; x 1:3C58(ACT) x the purge request >> 14 (8:5F85-8:5F95). 127 (1.0) from 120 to 220 °F, 0 at 90 °F and below and at 250 °F and above. research/05-hardware-io/abar0-definition/trace/p05.md section 7"
+
+[function.f_3c58]
+addr          = "1:0x3C58"
+name          = "Purge multiplier against air temperature"
+group         = "fuel"
+width         = "byte"
+x_signed      = true
+y_signed      = false
+x_name        = "ACT"
+x_scale       = 2
+x_unit        = "°F"
+y_scale       = "1/128"
+y_unit        = "ratio"
+y_decimals    = 2
+reference     = [[127, 0], [70, 128], [30, 128], [0, 0], [128, 0]]
+label         = "FACT"
+field_labels  = { x_scale = "INFERENCE", y_scale = "INFERENCE" }
+src           = "8:5F7E-8:5F88: input 0x006B; as 1:3C40. 128 (1.0) from 60 to 140 °F, 0 at 0 °F and below and at 254 °F. research/05-hardware-io/abar0-definition/trace/p05.md section 7"
+
+[function.f_3d02]
+addr          = "1:0x3D02"
+name          = "Purge limit against calculated load"
+group         = "fuel"
+width         = "word"
+x_signed      = false
+y_signed      = false
+x_name        = "Calculated load value"
+x_scale       = "100/32768"
+x_unit        = "%"
+y_scale       = 0.25
+y_unit        = "%"
+y_decimals    = 2
+reference     = [[65535, 40], [0, 40]]
+label         = "FACT"
+field_labels  = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", x_name = "INFERENCE" }
+src           = "8:5FAF-8:5FBB: input 0x0250; the purge byte is limited to this (8:5FB6-8:5FBB). 0x0250 = (difference << 15) / term (8:2B4C-8:2B5F), 0x8000 = 100 %; 8:917F-8:918F scales it x 510 >> 16 into the J1979 byte 0x0430 (INFERENCE: PID 04, calculated load). Flat 40 (10 %). research/05-hardware-io/abar0-definition/trace/p05.md section 7"
+
+[scalar.s_24b4]
+name         = "Minimum injector pulse"
+addr         = "1:0x24B4"
+width        = "word"
+signed       = false
+scale        = "1000/262144"
+unit         = "ms"
+reference    = 236
+label        = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src          = "8:5520-8:5528: x 0x5B8D (23437) >> 16 into 0x0178 in pulse words (2 ticks); 1:71FC-1:7207 raises any shorter pulse to it, with the fuel 0x017A (8:558D-8:5596) recorded. 23437 / 65536 of a 10.667 us pulse word is 2^-18 s: 236 = 0.900 ms. Run q1-chain: 0x0178 = 84. research/05-hardware-io/abar0-definition/trace/p05.md section 1"
+
+[scalar.s_2514]
+name         = "Injector slope below the breakpoint"
+addr         = "1:0x2514"
+width        = "word"
+signed       = false
+scale        = "453.59237/2097152"
+unit         = "g/s"
+reference    = 17390
+label        = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src          = "8:5539-8:554C: / ((0x112E / 2 + 0x800) x 0x5B8D >> 16), normalised (8:5C4D), into 0x0172; 1:71D3-1:71E7 divides the fuel mass by 0x0172 when the mass is below the breakpoint 1:24B8 (`cmpw R4e,[Rf4+18]; jnc` keeps 0x0172). The words are RUTH's (r3-fuel-scaling.md section 1: pulse seconds = mass / (16 x slope word)); with the air charge in 2^-22 lb (1:24BC = 5541 is 0.599 g, a 489 cm3 cylinder of air: FACT arithmetic) the fuel mass is 2^-25 lb and the slope 2^-21 lb/s: 17390 = 3.761 g/s (29.8 lb/h). Run q1-chain: 0x0172 = 48627 = 17390 x 65536 / 23437 with 0x112E = 0. README section 13 reads 48627 as 2^-23 lb/s (2.629 g/s); the code gives 2^-21 lb/s x 23437 / 65536 for that word (see research/05-hardware-io/abar0-definition/trace/p05.md section 1). research/05-hardware-io/abar0-definition/trace/p05.md section 1"
+
+[scalar.s_2512]
+name         = "Injector slope above the breakpoint"
+addr         = "1:0x2512"
+width        = "word"
+signed       = false
+scale        = "453.59237/2097152"
+unit         = "g/s"
+reference    = 11824
+label        = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src          = "8:5569-8:5576: 0x0172 x this / 1:2514 into 0x0170 (the same scaling as 1:2514); 1:71DE-1:71F1 divides the fuel mass by 0x0170 and subtracts 0x0176 when the mass is at or above the breakpoint 1:24B8. 11824 = 2.557 g/s (20.3 lb/h), unit as 1:2514. Run q1-chain: 0x0170 = 33063; the pulse 0x110E = 495 x 16384 / 33063 - 41 = 204, read 204 (mass 495 above the breakpoint 257). research/05-hardware-io/abar0-definition/trace/p05.md section 1"
+
+[scalar.s_259c]
+name         = "Lambda modulation amplitude"
+addr         = "1:0x259C"
+width        = "word"
+signed       = true
+scale        = "1/2048"
+unit         = "λ"
+reference    = 0
+label        = "FACT"
+field_labels = { scale = "INFERENCE", name = "INFERENCE" }
+src          = "8:55A1, 8:55DE, 8:55FF-8:5603: R28 (signed multiply 8:55FF, its sign flipped each half cycle at 8:55DE) x 1:2E66(phase) >> 6 into 0x1546 (+, bank 1) and 0x1548 (-, bank 2), which 8:544E adds to each bank's lambda word (1/32768); the wave peaks at 1024, so one count is 16/32768 = 1/2048 lambda. Only while the oxygen sensor monitor sets 0x1529 bit 7. 0: off in this calibration. research/05-hardware-io/abar0-definition/trace/p05.md section 2"
+
+[scalar.s_259e]
+name         = "Lambda modulation frequency"
+addr         = "1:0x259E"
+width        = "word"
+signed       = false
+scale        = "1/4096"
+unit         = "Hz"
+reference    = 6144
+label        = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE", name = "INFERENCE" }
+src          = "8:55A6-8:55AF: x the timer 0x161C (counts 1/1024 s, timer list 1:5FE3) >> 10 is the phase; a cycle ends at 0x1000 (8:55BD-8:55EB, the cycle count 0x1543 incremented and the timer cleared), so 6144 = 1.5 cycles a second. Also read at 8:F7CF by the monitor. research/05-hardware-io/abar0-definition/trace/p05.md section 2"
+
+[scalar.s_3178]
+name         = "Idle fuel trim: closed-throttle limit"
+addr         = "1:0x3178"
+width        = "word"
+signed       = false
+scale        = "1/64"
+unit         = "counts"
+reference    = 832
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "The idle fuel multiplier 0x11B2 (0x400 = 1.0, 8:561F-8:56AD) multiplies each bank's fuel per air (8:543E-8:5442). It is computed while 0x0055 bit 3 (set by the idle speed code at 8:95C6 / 8:9B15) is set and either the throttle above closed 0x00A4 is at or below 1:3178 or, with the latch 0x00EA bit 3, within 1:3178 + 1:30FA, and the speed byte 0x1136 (rpm / 16) is at or below the desired idle 0x0280 + 1:31A5; else 1.0. This is the throttle limit (8:562B, 8:5641): 832 = 13 A/D counts above closed. research/05-hardware-io/abar0-definition/trace/p05.md section 6"
+
+[scalar.s_30fa]
+name         = "Idle fuel trim: throttle hysteresis"
+addr         = "1:0x30FA"
+width        = "word"
+signed       = false
+scale        = "1/64"
+unit         = "counts"
+reference    = 0
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "The idle fuel multiplier 0x11B2 (0x400 = 1.0, 8:561F-8:56AD) multiplies each bank's fuel per air (8:543E-8:5442). It is computed while 0x0055 bit 3 (set by the idle speed code at 8:95C6 / 8:9B15) is set and either the throttle above closed 0x00A4 is at or below 1:3178 or, with the latch 0x00EA bit 3, within 1:3178 + 1:30FA, and the speed byte 0x1136 (rpm / 16) is at or below the desired idle 0x0280 + 1:31A5; else 1.0. This is added to 1:3178 for the latched case (8:5630-8:563A). 0. research/05-hardware-io/abar0-definition/trace/p05.md section 6"
+
+[scalar.s_31a5]
+name      = "Idle fuel trim: RPM margin over desired idle"
+addr      = "1:0x31A5"
+width     = "byte"
+signed    = false
+scale     = 16
+unit      = "rpm"
+reference = 6
+label     = "FACT"
+src       = "The idle fuel multiplier 0x11B2 (0x400 = 1.0, 8:561F-8:56AD) multiplies each bank's fuel per air (8:543E-8:5442). It is computed while 0x0055 bit 3 (set by the idle speed code at 8:95C6 / 8:9B15) is set and either the throttle above closed 0x00A4 is at or below 1:3178 or, with the latch 0x00EA bit 3, within 1:3178 + 1:30FA, and the speed byte 0x1136 (rpm / 16) is at or below the desired idle 0x0280 + 1:31A5; else 1.0. This byte is added to the desired idle byte 0x0280 (16 rpm a count) and compared with 0x1136 = min(rpm word >> 6, 255) (8:4108-8:4116), 8:5646-8:5654: 6 = 96 rpm. research/05-hardware-io/abar0-definition/trace/p05.md section 6"
+
+[scalar.s_31a6]
+name         = "Idle fuel trim gain"
+addr         = "1:0x31A6"
+width        = "word"
+signed       = true
+scale        = "1/131072"
+unit         = "ratio"
+reference    = 0
+label        = "FACT"
+field_labels = { scale = "INFERENCE", name = "INFERENCE" }
+src          = "The idle fuel multiplier 0x11B2 (0x400 = 1.0, 8:561F-8:56AD) multiplies each bank's fuel per air (8:543E-8:5442). It is computed while 0x0055 bit 3 (set by the idle speed code at 8:95C6 / 8:9B15) is set and either the throttle above closed 0x00A4 is at or below 1:3178 or, with the latch 0x00EA bit 3, within 1:3178 + 1:30FA, and the speed byte 0x1136 (rpm / 16) is at or below the desired idle 0x0280 + 1:31A5; else 1.0. This gain (signed, 8:565D `sml2w`) x the word 0x11B0 >> 7 is subtracted from 0x400 (8:5659-8:5684), limited by 1:31A0 and 1:31A2. 0x11B0 is a filter (8:40CD-8:40E0, time constant 1:3BC0) of 0x1154, whose meaning is UNKNOWN (not traced). 0: no trim in this calibration. Scale: multiplier change per count of 0x11B0 is gain / 131072. research/05-hardware-io/abar0-definition/trace/p05.md section 6"
+
+[scalar.s_31a0]
+name      = "Idle fuel trim: highest multiplier"
+addr      = "1:0x31A0"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "ratio"
+reference = 1229
+label     = "FACT"
+src       = "The idle fuel multiplier 0x11B2 (0x400 = 1.0, 8:561F-8:56AD) multiplies each bank's fuel per air (8:543E-8:5442). It is computed while 0x0055 bit 3 (set by the idle speed code at 8:95C6 / 8:9B15) is set and either the throttle above closed 0x00A4 is at or below 1:3178 or, with the latch 0x00EA bit 3, within 1:3178 + 1:30FA, and the speed byte 0x1136 (rpm / 16) is at or below the desired idle 0x0280 + 1:31A5; else 1.0. Upper limit of the multiplier (8:5686-8:568D): 1229 = 1.20. research/05-hardware-io/abar0-definition/trace/p05.md section 6"
+
+[scalar.s_31a2]
+name      = "Idle fuel trim: lowest multiplier"
+addr      = "1:0x31A2"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "ratio"
+reference = 922
+label     = "FACT"
+src       = "The idle fuel multiplier 0x11B2 (0x400 = 1.0, 8:561F-8:56AD) multiplies each bank's fuel per air (8:543E-8:5442). It is computed while 0x0055 bit 3 (set by the idle speed code at 8:95C6 / 8:9B15) is set and either the throttle above closed 0x00A4 is at or below 1:3178 or, with the latch 0x00EA bit 3, within 1:3178 + 1:30FA, and the speed byte 0x1136 (rpm / 16) is at or below the desired idle 0x0280 + 1:31A5; else 1.0. Lower limit of the multiplier (8:5692-8:5699): 922 = 0.90. research/05-hardware-io/abar0-definition/trace/p05.md section 6"
+
+[scalar.s_574f]
+name         = "Warm-up cycle: coolant at start below"
+addr         = "1:0x574F"
+width        = "byte"
+signed       = true
+scale        = 2
+unit         = "°F"
+reference    = 60
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Adaptive fuel learning, 8:56C4-8:5961: the keep-alive cells 0x0B00 (bank 1) and 0x0B56 (bank 2), 86 bytes each, 0x80 = no correction, cell = row x 10 + column (rows 0-7 by load and RPM with a random dither of the position, 8:5728-8:575F; row 8 = the idle cells by the idle state byte 0x0282). With no underspeed, once per drive (0x0054 bit 3 latch) the warm-up count 0x0844 counts up (8:56DB-8:56E6) when the coolant at start 0x0069 is below this (8:56CA-8:56D2, signed) and the coolant 0x006A at or above 1:574E: 60 = 120 °F. The count picks the learning switches 1:2657 / 1:2656 (8:5862-8:5874). research/05-hardware-io/abar0-definition/trace/p05.md section 8"
+
+[scalar.s_574e]
+name         = "Warm-up cycle: coolant reached"
+addr         = "1:0x574E"
+width        = "byte"
+signed       = true
+scale        = 2
+unit         = "°F"
+reference    = 75
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Adaptive fuel learning, 8:56C4-8:5961: the keep-alive cells 0x0B00 (bank 1) and 0x0B56 (bank 2), 86 bytes each, 0x80 = no correction, cell = row x 10 + column (rows 0-7 by load and RPM with a random dither of the position, 8:5728-8:575F; row 8 = the idle cells by the idle state byte 0x0282). Coolant 0x006A at or above this (8:56D4-8:56D9, signed) with the start coolant below 1:574F counts a warm-up into 0x0844: 75 = 150 °F. Run q5-coldrun: 0x0844 stayed 0 with the coolant at 128 °F. research/05-hardware-io/abar0-definition/trace/p05.md section 8"
+
+[scalar.s_265a]
+name      = "Adaptive fuel: idle cells in use"
+addr      = "1:0x265A"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "Adaptive fuel learning, 8:56C4-8:5961: the keep-alive cells 0x0B00 (bank 1) and 0x0B56 (bank 2), 86 bytes each, 0x80 = no correction, cell = row x 10 + column (rows 0-7 by load and RPM with a random dither of the position, 8:5728-8:575F; row 8 = the idle cells by the idle state byte 0x0282). When this is 1 (8:56EA-8:56F2, 8:5978-8:5980), the idle fuel trim latch 0x00EA bit 3 is set and the idle state 0x0281 is 1, the idle cell (row 8, column 0x0282) is learned and applied instead of the load and RPM cells. 1: on. research/05-hardware-io/abar0-definition/trace/p05.md section 8"
+
+[scalar.s_2659]
+name         = "Adaptive fuel: idle cells when the idle flag is set"
+addr         = "1:0x2659"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 1
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Adaptive fuel learning, 8:56C4-8:5961: the keep-alive cells 0x0B00 (bank 1) and 0x0B56 (bank 2), 86 bytes each, 0x80 = no correction, cell = row x 10 + column (rows 0-7 by load and RPM with a random dither of the position, 8:5728-8:575F; row 8 = the idle cells by the idle state byte 0x0282). With 0x0056 bit 7 set (by the idle speed code, 8:95C9, 8:9800, 8:9A8A) the idle cells are used only when this is 0 (8:5700-8:5708, 8:5982-8:598A). 1. research/05-hardware-io/abar0-definition/trace/p05.md section 8"
+
+[scalar.s_264a]
+name      = "Adaptive fuel: running time before learning"
+addr      = "1:0x264A"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 0
+label     = "FACT"
+src       = "Adaptive fuel learning, 8:56C4-8:5961: the keep-alive cells 0x0B00 (bank 1) and 0x0B56 (bank 2), 86 bytes each, 0x80 = no correction, cell = row x 10 + column (rows 0-7 by load and RPM with a random dither of the position, 8:5728-8:575F; row 8 = the idle cells by the idle state byte 0x0282). Learning waits until the timer 0x16BC (1 s, counting while 0x00DD bit 0 is set: running out of underspeed, set at 1:8E36, cleared while cranking at 1:8B27) reaches this (8:5778-8:5781). Also read at 8:ABC0. 0. research/05-hardware-io/abar0-definition/trace/p05.md section 8"
+
+[scalar.s_264e]
+name      = "Adaptive fuel: row position window"
+addr      = "1:0x264E"
+width     = "word"
+signed    = false
+scale     = "1/256"
+unit      = "row"
+reference = 128
+label     = "FACT"
+src       = "Adaptive fuel learning, 8:56C4-8:5961: the keep-alive cells 0x0B00 (bank 1) and 0x0B56 (bank 2), 86 bytes each, 0x80 = no correction, cell = row x 10 + column (rows 0-7 by load and RPM with a random dither of the position, 8:5728-8:575F; row 8 = the idle cells by the idle state byte 0x0282). The cell is learned only while the row position stays within this of the one kept in 0x1120 (8:57AE-8:57BC); a larger move restarts (8:57CE). 128 = half a row. research/05-hardware-io/abar0-definition/trace/p05.md section 8"
+
+[scalar.s_2650]
+name      = "Adaptive fuel: column position window"
+addr      = "1:0x2650"
+width     = "word"
+signed    = false
+scale     = "1/256"
+unit      = "column"
+reference = 64
+label     = "FACT"
+src       = "Adaptive fuel learning, 8:56C4-8:5961: the keep-alive cells 0x0B00 (bank 1) and 0x0B56 (bank 2), 86 bytes each, 0x80 = no correction, cell = row x 10 + column (rows 0-7 by load and RPM with a random dither of the position, 8:5728-8:575F; row 8 = the idle cells by the idle state byte 0x0282). As 1:264E for the column position and 0x1122 (8:57BE-8:57CC). 64 = a quarter column. research/05-hardware-io/abar0-definition/trace/p05.md section 8"
+
+[scalar.s_2654]
+name         = "Adaptive fuel: transient fuel rate limit"
+addr         = "1:0x2654"
+width        = "word"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 13107
+label        = "FACT"
+field_labels = { unit = "INFERENCE" }
+src          = "Adaptive fuel learning, 8:56C4-8:5961: the keep-alive cells 0x0B00 (bank 1) and 0x0B56 (bank 2), 86 bytes each, 0x80 = no correction, cell = row x 10 + column (rows 0-7 by load and RPM with a random dither of the position, 8:5728-8:575F; row 8 = the idle cells by the idle state byte 0x0282). No learning while the absolute transient film rate 0x029E (written per event at 1:795A) is above this (8:57D8-8:57E6). 13107. The rate's unit is the film model's (research/05-hardware-io/abar0-definition/trace/p05.md section 4). research/05-hardware-io/abar0-definition/trace/p05.md section 8"
+
+[scalar.s_2646]
+name      = "Adaptive fuel: lowest air temperature"
+addr      = "1:0x2646"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 253
+label     = "FACT"
+src       = "Adaptive fuel learning, 8:56C4-8:5961: the keep-alive cells 0x0B00 (bank 1) and 0x0B56 (bank 2), 86 bytes each, 0x80 = no correction, cell = row x 10 + column (rows 0-7 by load and RPM with a random dither of the position, 8:5728-8:575F; row 8 = the idle cells by the idle state byte 0x0282). Learning needs the air temperature 0x006B above this (8:57E8-8:57ED, signed): 253 = -3 = -6 °F. research/05-hardware-io/abar0-definition/trace/p05.md section 8"
+
+[scalar.s_2647]
+name      = "Adaptive fuel: highest air temperature"
+addr      = "1:0x2647"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 100
+label     = "FACT"
+src       = "Adaptive fuel learning, 8:56C4-8:5961: the keep-alive cells 0x0B00 (bank 1) and 0x0B56 (bank 2), 86 bytes each, 0x80 = no correction, cell = row x 10 + column (rows 0-7 by load and RPM with a random dither of the position, 8:5728-8:575F; row 8 = the idle cells by the idle state byte 0x0282). Learning needs the air temperature 0x006B below this (8:57EF-8:57F4): 100 = 200 °F. research/05-hardware-io/abar0-definition/trace/p05.md section 8"
+
+[scalar.s_5754]
+name         = "Adaptive fuel: time-in-cell filter"
+addr         = "1:0x5754"
+width        = "word"
+signed       = false
+scale        = "1/65536"
+unit         = ""
+reference    = 2621
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Adaptive fuel learning, 8:56C4-8:5961: the keep-alive cells 0x0B00 (bank 1) and 0x0B56 (bank 2), 86 bytes each, 0x80 = no correction, cell = row x 10 + column (rows 0-7 by load and RPM with a random dither of the position, 8:5728-8:575F; row 8 = the idle cells by the idle state byte 0x0282). The byte 0x1527 is filtered towards 256 by this coefficient each pass while the cell is unchanged (8:583E-8:5856, 8:28AC), cleared when the cell changes (8:5838); 0x1527 is read at 8:8407 (another task). 2621 = 0.04 a pass. research/05-hardware-io/abar0-definition/trace/p05.md section 8"
+
+[scalar.s_2658]
+name      = "Adaptive fuel: warm-up cycles for slow learning"
+addr      = "1:0x2658"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 3
+label     = "FACT"
+src       = "Adaptive fuel learning, 8:56C4-8:5961: the keep-alive cells 0x0B00 (bank 1) and 0x0B56 (bank 2), 86 bytes each, 0x80 = no correction, cell = row x 10 + column (rows 0-7 by load and RPM with a random dither of the position, 8:5728-8:575F; row 8 = the idle cells by the idle state byte 0x0282). With fewer warm-up cycles 0x0844 than this the switch count to learn is 1:2657, else 1:2656 (8:5862-8:5874). 3. research/05-hardware-io/abar0-definition/trace/p05.md section 8"
+
+[scalar.s_2657]
+name      = "Adaptive fuel: oxygen sensor switches to learn, early"
+addr      = "1:0x2657"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "Adaptive fuel learning, 8:56C4-8:5961: the keep-alive cells 0x0B00 (bank 1) and 0x0B56 (bank 2), 86 bytes each, 0x80 = no correction, cell = row x 10 + column (rows 0-7 by load and RPM with a random dither of the position, 8:5728-8:575F; row 8 = the idle cells by the idle state byte 0x0282). The switch count (0x082C bank 1, 0x082D bank 2, counted on 0x00D6 / 0x00D7 bit 6 at 8:5804-8:581A) must reach this before a learning step while the warm-up count is below 1:2658 (8:586D, 8:5879, 8:5896). 0. research/05-hardware-io/abar0-definition/trace/p05.md section 8"
+
+[scalar.s_2656]
+name      = "Adaptive fuel: oxygen sensor switches to learn"
+addr      = "1:0x2656"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "Adaptive fuel learning, 8:56C4-8:5961: the keep-alive cells 0x0B00 (bank 1) and 0x0B56 (bank 2), 86 bytes each, 0x80 = no correction, cell = row x 10 + column (rows 0-7 by load and RPM with a random dither of the position, 8:5728-8:575F; row 8 = the idle cells by the idle state byte 0x0282). As 1:2657 once the warm-up count reaches 1:2658 (8:5874). 1. research/05-hardware-io/abar0-definition/trace/p05.md section 8"
+
+[scalar.s_264c]
+name         = "Adaptive fuel: lambda dead band"
+addr         = "1:0x264C"
+width        = "word"
+signed       = false
+scale        = "1/32768"
+unit         = "λ"
+reference    = 983
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Adaptive fuel learning, 8:56C4-8:5961: the keep-alive cells 0x0B00 (bank 1) and 0x0B56 (bank 2), 86 bytes each, 0x80 = no correction, cell = row x 10 + column (rows 0-7 by load and RPM with a random dither of the position, 8:5728-8:575F; row 8 = the idle cells by the idle state byte 0x0282). 8:58AA-8:5961: with the bank's oxygen sensor rich the cell counts down when the bank's lambda word 0x1112 / 0x1114 is at or above 1.0 + this (+ the word 0x01C8 + bank, x 4, offset 0x80 in its high byte); lean, it counts up when the lambda word is at or below 1.0 - this. A step needs twice the cell's count of 1:2EEE events, and stays within 1:2652 and 1:2653. 983 = 0.030. research/05-hardware-io/abar0-definition/trace/p05.md section 8"
+
+[scalar.s_2eee]
+name      = "Adaptive fuel cells: learning count, or the cell to share"
+addr      = "1:0x2EEE"
+width     = "byte"
+signed    = true
+count     = 86
+scale     = 1
+unit      = ""
+reference = [15, 12, 11, 9, 7, 5, 4, 3, 3, 3, 15, 12, 11, 9, 7, 5, 4, 3, 3, 3, 13, 10, 9, 8, 6, 5, 4, 3, 3, 2, 10, 8, 7, 6, 5, 4, 4, 3, 3, 2, 10, 8, 7, 6, 5, 4, 4, 3, 3, 2, 9, 7, 6, 6, 5, 4, 3, 3, 177, 177, 177, 177, 177, 177, 177, 79, 177, 177, 177, 177, 177, 177, 177, 177, 177, 177, 177, 177, 177, 177, 12, 12, 12, 12, 177, 177]
+label     = "FACT"
+src       = "Adaptive fuel learning, 8:56C4-8:5961: the keep-alive cells 0x0B00 (bank 1) and 0x0B56 (bank 2), 86 bytes each, 0x80 = no correction, cell = row x 10 + column (rows 0-7 by load and RPM with a random dither of the position, 8:5728-8:575F; row 8 = the idle cells by the idle state byte 0x0282). One byte a cell (86): positive, the events (x 2) a learning step needs (8:58DB-8:58EA, 8:592D-8:593C); negative, minus the cell whose byte is used instead (8:5A5A-8:5A70, the cell index at every read of 0x0B00 / 0x0B56) and no learning there (8:57A7-8:57AC). Rows 6-7, row 5 columns 8-9 and idle cells 4-5 share cell 79, which is itself never learned: no adaptive correction there. The heat run 1:2EEE-1:2F05 is its first 24 bytes, read through the pointer at 8:5A5D-8:5A65. research/05-hardware-io/abar0-definition/trace/p05.md section 8"
+
+[scalar.s_2506]
+name      = "Transient fuel: delay out of underspeed"
+addr      = "1:0x2506"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 1
+label     = "FACT"
+src       = "Transient fuel (8:5A71-8:5BFE, the background half; 1:7903, the per-event half). The timer 0x16CB (1 s, cleared while 0x00DD bit 2, underspeed, is set at 8:5A74) must reach this, else the transient term 0x017C:0x017E is zeroed and the per-event model stopped (0x0067 bit 5 cleared) (8:5A78-8:5ABE). 1. research/05-hardware-io/abar0-definition/trace/p05.md section 4"
+
+[scalar.s_2505]
+name      = "Transient fuel: start with the film full"
+addr      = "1:0x2505"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "Transient fuel (8:5A71-8:5BFE, the background half; 1:7903, the per-event half). On the first pass after the delay (0x0058 bit 3 clear, 8:5A9B-8:5AB1) the film 0x1108:0x110A starts at the steady-state film (8:5BB3) when this is not 0, else at 0. 1: full. research/05-hardware-io/abar0-definition/trace/p05.md section 4"
+
+[scalar.s_2501]
+name         = "Transient fuel: film kept in a decel fuel cut"
+addr         = "1:0x2501"
+width        = "byte"
+signed       = false
+scale        = "1/128"
+unit         = "ratio"
+reference    = 128
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Transient fuel (8:5A71-8:5BFE, the background half; 1:7903, the per-event half). While the decel fuel cut 0x0057 bit 1 is set the film is set to this x the steady-state film 0x0126 / 128 and the transient term zeroed (8:5ABF-8:5B05). 128 = 1.0. Run q3-drive: in the cut 0x0126 and 0x110A read 0. research/05-hardware-io/abar0-definition/trace/p05.md section 4"
+
+[scalar.s_2500]
+name      = "Transient fuel: off in idle speed control"
+addr      = "1:0x2500"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "Transient fuel (8:5A71-8:5BFE, the background half; 1:7903, the per-event half). When this is not 0 the film is held at its target and the transient term zeroed whenever the idle state byte 0x0281 is above 0 (8:5AD6-8:5ADE, 8:5AF8-8:5B0D); when 0, only while the RPM is below the desired idle by more than 1:2508 (8:5AE2-8:5AF6). 1: on. research/05-hardware-io/abar0-definition/trace/p05.md section 4"
+
+[scalar.s_2508]
+name      = "Transient fuel: RPM over desired idle to run in idle"
+addr      = "1:0x2508"
+width     = "word"
+signed    = true
+scale     = 0.25
+unit      = "rpm"
+reference = 0
+label     = "FACT"
+src       = "Transient fuel (8:5A71-8:5BFE, the background half; 1:7903, the per-event half). RPM word 0x010C less desired idle 0x0280 x 64 compared signed with this (8:5AE8-8:5AF6): below it, in idle speed control, the transient term is held off. 0. research/05-hardware-io/abar0-definition/trace/p05.md section 4"
+
+[scalar.s_2503]
+name      = "Film time constant multiplier"
+addr      = "1:0x2503"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 7
+label     = "FACT"
+src       = "Transient fuel (8:5A71-8:5BFE, the background half; 1:7903, the per-event half). The 1:2CBC or 1:2C6C byte x this (8:5B59-8:5B5D) before the RPM curve makes the film time constant 0x0124. 7. research/05-hardware-io/abar0-definition/trace/p05.md section 4"
+
+[scalar.s_2504]
+name      = "Steady-state film multiplier"
+addr      = "1:0x2504"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 3
+label     = "FACT"
+src       = "Transient fuel (8:5A71-8:5BFE, the background half; 1:7903, the per-event half). The 1:2C1C byte x this (8:5BDD-8:5BE1) before the RPM curve makes the steady-state film 0x0126. 3. research/05-hardware-io/abar0-definition/trace/p05.md section 4"
+
+[scalar.s_250c]
+name         = "Injection end angle: table gain"
+addr         = "1:0x250C"
+width        = "word"
+signed       = false
+scale        = "1/32768"
+unit         = "ratio"
+reference    = 32768
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Injection end angle 8:5C83-8:5D13 (table 1:2DD6). The table byte (+ the coolant trim) << 7 x this >> 16 (8:5CB2-8:5CB5): 0x8000 = 1.0, a cell then 4 degrees. research/05-hardware-io/abar0-definition/trace/p05.md section 5"
+
+[scalar.s_250a]
+name         = "Injection end angle: offset"
+addr         = "1:0x250A"
+width        = "word"
+signed       = true
+scale        = 0.0625
+unit         = "°"
+reference    = 0
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "Injection end angle 8:5C83-8:5D13 (table 1:2DD6). Added after the gain, before the clamp at 0x2D00 and the << 2 (8:5CB9-8:5CC1): 1/16 degree a count. 0. research/05-hardware-io/abar0-definition/trace/p05.md section 5"
+
+[scalar.s_250e]
+name         = "Injection end angle: earliest"
+addr         = "1:0x250E"
+width        = "word"
+signed       = false
+scale        = 0.015625
+unit         = "°"
+reference    = 0
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "Injection end angle 8:5C83-8:5D13 (table 1:2DD6). Floor on the angle in 1/64 degree after the << 2 (8:5CCD-8:5CDA). 0. research/05-hardware-io/abar0-definition/trace/p05.md section 5"
+
+[scalar.s_3bf4]
+name         = "Injection end angle: filter time constant"
+addr         = "1:0x3BF4"
+width        = "word"
+signed       = false
+scale        = "1/1024"
+unit         = "s"
+reference    = 109
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "Injection end angle 8:5C83-8:5D13 (table 1:2DD6). Time constant of the filter 8:28A8 on 0x0296 (8:5CE4-8:5CF3): coefficient = dt / (this + dt) with dt the loop time 0x025C in 1/1024 s (8:28E1-8:28F5; 0x025C from the timer walker 1:8E6F-1:8E7F). 109 = 0.106 s. research/05-hardware-io/abar0-definition/trace/p05.md section 5"
+
+[scalar.s_3b20]
+name         = "Injection timing step"
+addr         = "1:0x3B20"
+width        = "word"
+signed       = false
+scale        = "1/128"
+unit         = "°"
+reference    = 480
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "Injection end angle 8:5C83-8:5D13 (table 1:2DD6). The angle in 1/64 degree x 2 is divided by this into the byte 0x02A2 (8:5D08-8:5D0F), the end of injection in steps of 1/32 PIP interval (1:3B22 = 192 a cycle): 480 / 128 = 3.75 degrees a step, 120 degrees a PIP on six cylinders. research/05-hardware-io/abar0-definition/trace/p05.md section 5"
+
+[scalar.s_2522]
+name      = "Decel fuel cut: high RPM over idle, set"
+addr      = "1:0x2522"
+width     = "word"
+signed    = true
+scale     = 0.25
+unit      = "rpm"
+reference = 11000
+label     = "FACT"
+src       = "Decel fuel cut 8:5D14-8:5E1E: R44 = 0 (no fuel: the fuel per air 0x016C and the pulse go to 0) and 0x0057 bit 1 set, else R44 = 0x80. Run q3-drive: closing the throttle at 70 mph in D gave 0x0057 = 0x06, 0x016C = 0, the pulse 0 and lambda 4 on both banks. RPM terms are the rpm word 0x010C less the desired idle 0x0280 x 64 (signed, rpm x 4). Above this 0x00E6 bit 4 (high RPM) is set (8:5D27-8:5D2E): 11000 = 2750 rpm over desired idle. research/05-hardware-io/abar0-definition/trace/p05.md section 9"
+
+[scalar.s_3b50]
+name      = "Decel fuel cut: high RPM over idle, clear"
+addr      = "1:0x3B50"
+width     = "word"
+signed    = true
+scale     = 0.25
+unit      = "rpm"
+reference = 6000
+label     = "FACT"
+src       = "Decel fuel cut 8:5D14-8:5E1E: R44 = 0 (no fuel: the fuel per air 0x016C and the pulse go to 0) and 0x0057 bit 1 set, else R44 = 0x80. Run q3-drive: closing the throttle at 70 mph in D gave 0x0057 = 0x06, 0x016C = 0, the pulse 0 and lambda 4 on both banks. RPM terms are the rpm word 0x010C less the desired idle 0x0280 x 64 (signed, rpm x 4). At or below this 0x00E6 bit 4 is cleared (8:5D31-8:5D37): 6000 = 1500 rpm. research/05-hardware-io/abar0-definition/trace/p05.md section 9"
+
+[scalar.s_251a]
+name      = "Decel fuel cut: arm below load"
+addr      = "1:0x251A"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 5243
+label     = "FACT"
+src       = "Decel fuel cut 8:5D14-8:5E1E: R44 = 0 (no fuel: the fuel per air 0x016C and the pulse go to 0) and 0x0057 bit 1 set, else R44 = 0x80. Run q3-drive: closing the throttle at 70 mph in D gave 0x0057 = 0x06, 0x016C = 0, the pulse 0 and lambda 4 on both banks. RPM terms are the rpm word 0x010C less the desired idle 0x0280 x 64 (signed, rpm x 4). With load 0x01A4 at or below this and RPM over idle above 1:251E, 0x00E6 bit 3 (cut armed) is set (8:5D3A-8:5D46): 5243 = 0.16. research/05-hardware-io/abar0-definition/trace/p05.md section 9"
+
+[scalar.s_251e]
+name      = "Decel fuel cut: arm above RPM over idle"
+addr      = "1:0x251E"
+width     = "word"
+signed    = true
+scale     = 0.25
+unit      = "rpm"
+reference = 4400
+label     = "FACT"
+src       = "Decel fuel cut 8:5D14-8:5E1E: R44 = 0 (no fuel: the fuel per air 0x016C and the pulse go to 0) and 0x0057 bit 1 set, else R44 = 0x80. Run q3-drive: closing the throttle at 70 mph in D gave 0x0057 = 0x06, 0x016C = 0, the pulse 0 and lambda 4 on both banks. RPM terms are the rpm word 0x010C less the desired idle 0x0280 x 64 (signed, rpm x 4). As 1:251A (8:5D40-8:5D44): 4400 = 1100 rpm over desired idle. research/05-hardware-io/abar0-definition/trace/p05.md section 9"
+
+[scalar.s_2520]
+name      = "Decel fuel cut: disarm below RPM over idle"
+addr      = "1:0x2520"
+width     = "word"
+signed    = true
+scale     = 0.25
+unit      = "rpm"
+reference = 2000
+label     = "FACT"
+src       = "Decel fuel cut 8:5D14-8:5E1E: R44 = 0 (no fuel: the fuel per air 0x016C and the pulse go to 0) and 0x0057 bit 1 set, else R44 = 0x80. Run q3-drive: closing the throttle at 70 mph in D gave 0x0057 = 0x06, 0x016C = 0, the pulse 0 and lambda 4 on both banks. RPM terms are the rpm word 0x010C less the desired idle 0x0280 x 64 (signed, rpm x 4). Below this 0x00E6 bit 3 is cleared (8:5D49-8:5D56): 2000 = 500 rpm over desired idle. research/05-hardware-io/abar0-definition/trace/p05.md section 9"
+
+[scalar.s_251c]
+name      = "Decel fuel cut: disarm above load"
+addr      = "1:0x251C"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 32768
+label     = "FACT"
+src       = "Decel fuel cut 8:5D14-8:5E1E: R44 = 0 (no fuel: the fuel per air 0x016C and the pulse go to 0) and 0x0057 bit 1 set, else R44 = 0x80. Run q3-drive: closing the throttle at 70 mph in D gave 0x0057 = 0x06, 0x016C = 0, the pulse 0 and lambda 4 on both banks. RPM terms are the rpm word 0x010C less the desired idle 0x0280 x 64 (signed, rpm x 4). Load above this clears 0x00E6 bit 3 (8:5D50-8:5D56): 32768 = 1.0. research/05-hardware-io/abar0-definition/trace/p05.md section 9"
+
+[scalar.s_252a]
+name      = "Decel fuel cut: road speed to enable"
+addr      = "1:0x252A"
+width     = "byte"
+signed    = false
+scale     = 0.5
+unit      = "mph"
+reference = 84
+label     = "FACT"
+src       = "Decel fuel cut 8:5D14-8:5E1E: R44 = 0 (no fuel: the fuel per air 0x016C and the pulse go to 0) and 0x0057 bit 1 set, else R44 = 0x80. Run q3-drive: closing the throttle at 70 mph in D gave 0x0057 = 0x06, 0x016C = 0, the pulse 0 and lambda 4 on both banks. RPM terms are the rpm word 0x010C less the desired idle 0x0280 x 64 (signed, rpm x 4). The road speed byte 0x130D (0x130C is mph x 512: run q3-drive 35892 at 70 mph, 0x130E = 17955 = mph x 256) at or above this sets 0x00DE bit 3 (8:5D59-8:5D64), which the cut needs (8:5DAC): 84 = 42 mph. research/05-hardware-io/abar0-definition/trace/p05.md section 9"
+
+[scalar.s_3b54]
+name      = "Decel fuel cut: road speed to disable"
+addr      = "1:0x3B54"
+width     = "byte"
+signed    = false
+scale     = 0.5
+unit      = "mph"
+reference = 10
+label     = "FACT"
+src       = "Decel fuel cut 8:5D14-8:5E1E: R44 = 0 (no fuel: the fuel per air 0x016C and the pulse go to 0) and 0x0057 bit 1 set, else R44 = 0x80. Run q3-drive: closing the throttle at 70 mph in D gave 0x0057 = 0x06, 0x016C = 0, the pulse 0 and lambda 4 on both banks. RPM terms are the rpm word 0x010C less the desired idle 0x0280 x 64 (signed, rpm x 4). Below this 0x00DE bit 3 is cleared (8:5D67-8:5D6D): 10 = 5 mph. research/05-hardware-io/abar0-definition/trace/p05.md section 9"
+
+[scalar.s_2516]
+name      = "Decel fuel cut: very low load, set"
+addr      = "1:0x2516"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 983
+label     = "FACT"
+src       = "Decel fuel cut 8:5D14-8:5E1E: R44 = 0 (no fuel: the fuel per air 0x016C and the pulse go to 0) and 0x0057 bit 1 set, else R44 = 0x80. Run q3-drive: closing the throttle at 70 mph in D gave 0x0057 = 0x06, 0x016C = 0, the pulse 0 and lambda 4 on both banks. RPM terms are the rpm word 0x010C less the desired idle 0x0280 x 64 (signed, rpm x 4). Load at or below this sets 0x00DE bit 2 (8:5D70-8:5D76), which lets the cut use the shorter closed-throttle delay 1:2524 (8:5DFF): 983 = 0.03. research/05-hardware-io/abar0-definition/trace/p05.md section 9"
+
+[scalar.s_2518]
+name      = "Decel fuel cut: very low load, clear"
+addr      = "1:0x2518"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 7537
+label     = "FACT"
+src       = "Decel fuel cut 8:5D14-8:5E1E: R44 = 0 (no fuel: the fuel per air 0x016C and the pulse go to 0) and 0x0057 bit 1 set, else R44 = 0x80. Run q3-drive: closing the throttle at 70 mph in D gave 0x0057 = 0x06, 0x016C = 0, the pulse 0 and lambda 4 on both banks. RPM terms are the rpm word 0x010C less the desired idle 0x0280 x 64 (signed, rpm x 4). Load above this clears 0x00DE bit 2 (8:5D79-8:5D7F): 7537 = 0.23. research/05-hardware-io/abar0-definition/trace/p05.md section 9"
+
+[scalar.s_2528]
+name      = "Decel fuel cut: RPM per mph for a high gear, set"
+addr      = "1:0x2528"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "rpm/mph"
+reference = 40
+label     = "FACT"
+src       = "Decel fuel cut 8:5D14-8:5E1E: R44 = 0 (no fuel: the fuel per air 0x016C and the pulse go to 0) and 0x0057 bit 1 set, else R44 = 0x80. Run q3-drive: closing the throttle at 70 mph in D gave 0x0057 = 0x06, 0x016C = 0, the pulse 0 and lambda 4 on both banks. RPM terms are the rpm word 0x010C less the desired idle 0x0280 x 64 (signed, rpm x 4). The byte 0x1140 = (rpm word / 2) / 0x130D (8:3DAB-8:3DBD; run q3-drive 37 at 2607 rpm, 70 mph) at or below this sets 0x00DE bit 1 (8:5D82-8:5D89), which also allows the shorter delay 1:2524: 40. research/05-hardware-io/abar0-definition/trace/p05.md section 9"
+
+[scalar.s_3b53]
+name      = "Decel fuel cut: RPM per mph for a high gear, clear"
+addr      = "1:0x3B53"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "rpm/mph"
+reference = 45
+label     = "FACT"
+src       = "Decel fuel cut 8:5D14-8:5E1E: R44 = 0 (no fuel: the fuel per air 0x016C and the pulse go to 0) and 0x0057 bit 1 set, else R44 = 0x80. Run q3-drive: closing the throttle at 70 mph in D gave 0x0057 = 0x06, 0x016C = 0, the pulse 0 and lambda 4 on both banks. RPM terms are the rpm word 0x010C less the desired idle 0x0280 x 64 (signed, rpm x 4). 0x1140 above this clears 0x00DE bit 1 (8:5D8C-8:5D92): 45. research/05-hardware-io/abar0-definition/trace/p05.md section 9"
+
+[scalar.s_2529]
+name      = "Decel fuel cut: lowest coolant"
+addr      = "1:0x2529"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 35
+label     = "FACT"
+src       = "Decel fuel cut 8:5D14-8:5E1E: R44 = 0 (no fuel: the fuel per air 0x016C and the pulse go to 0) and 0x0057 bit 1 set, else R44 = 0x80. Run q3-drive: closing the throttle at 70 mph in D gave 0x0057 = 0x06, 0x016C = 0, the pulse 0 and lambda 4 on both banks. RPM terms are the rpm word 0x010C less the desired idle 0x0280 x 64 (signed, rpm x 4). The cut needs the coolant 0x006A at or above this (8:5DAF-8:5DB4, signed): 35 = 70 °F. research/05-hardware-io/abar0-definition/trace/p05.md section 9"
+
+[scalar.s_252b]
+name         = "Fuel cut time after leaving gear at high RPM"
+addr         = "1:0x252B"
+width        = "byte"
+signed       = false
+scale        = 0.125
+unit         = "s"
+reference    = 8
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Decel fuel cut 8:5D14-8:5E1E: R44 = 0 (no fuel: the fuel per air 0x016C and the pulse go to 0) and 0x0057 bit 1 set, else R44 = 0x80. Run q3-drive: closing the throttle at 70 mph in D gave 0x0057 = 0x06, 0x016C = 0, the pulse 0 and lambda 4 on both banks. RPM terms are the rpm word 0x010C less the desired idle 0x0280 x 64 (signed, rpm x 4). With 0x00E5 bit 7 clear, 0x00E6 bit 4 (high RPM) set and 1:30D7 at most 3, the cut is made while the timer 0x1669 (1/8 s, restarted at 8:2E65 each time 0x00E5 bit 7 changes) is below this (8:5DD8-8:5DEC). 0x00E5 bit 7 follows the range sensor 0x01C0 and the gearbox routine 8:D0BA (8:2E3E-8:2E62): INFERENCE that it means a drive range. 1:30D7 = 6, so this path is off here. 8 = 1 s. research/05-hardware-io/abar0-definition/trace/p05.md section 9"
+
+[scalar.s_252f]
+name         = "Decel fuel cut: allowed out of gear"
+addr         = "1:0x252F"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 0
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Decel fuel cut 8:5D14-8:5E1E: R44 = 0 (no fuel: the fuel per air 0x016C and the pulse go to 0) and 0x0057 bit 1 set, else R44 = 0x80. Run q3-drive: closing the throttle at 70 mph in D gave 0x0057 = 0x06, 0x016C = 0, the pulse 0 and lambda 4 on both banks. RPM terms are the rpm word 0x010C less the desired idle 0x0280 x 64 (signed, rpm x 4). With 0x00E5 bit 7 clear the cut needs this not 0 (8:5DEE-8:5DF6). 0: no decel cut out of gear (INFERENCE as 1:252B for the bit). research/05-hardware-io/abar0-definition/trace/p05.md section 9"
+
+[scalar.s_2525]
+name      = "Decel fuel cut: closed-throttle delay"
+addr      = "1:0x2525"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 0
+label     = "FACT"
+src       = "Decel fuel cut 8:5D14-8:5E1E: R44 = 0 (no fuel: the fuel per air 0x016C and the pulse go to 0) and 0x0057 bit 1 set, else R44 = 0x80. Run q3-drive: closing the throttle at 70 mph in D gave 0x0057 = 0x06, 0x016C = 0, the pulse 0 and lambda 4 on both banks. RPM terms are the rpm word 0x010C less the desired idle 0x0280 x 64 (signed, rpm x 4). The cut needs the closed-throttle timer 0x16A4 (1/8 s, counting while 0x00DD bit 6, closed throttle, is set; 1:8B49-1:8B5E) above this unless 0x00DE bit 2 or bit 1 is set (8:5DFF-8:5E0A). 0. research/05-hardware-io/abar0-definition/trace/p05.md section 9"
+
+[scalar.s_2524]
+name      = "Decel fuel cut: closed-throttle delay, low load or high gear"
+addr      = "1:0x2524"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 0
+label     = "FACT"
+src       = "Decel fuel cut 8:5D14-8:5E1E: R44 = 0 (no fuel: the fuel per air 0x016C and the pulse go to 0) and 0x0057 bit 1 set, else R44 = 0x80. Run q3-drive: closing the throttle at 70 mph in D gave 0x0057 = 0x06, 0x016C = 0, the pulse 0 and lambda 4 on both banks. RPM terms are the rpm word 0x010C less the desired idle 0x0280 x 64 (signed, rpm x 4). The cut always needs 0x16A4 above this (8:5E0C-8:5E11). 0. research/05-hardware-io/abar0-definition/trace/p05.md section 9"
+
+[flag.k_3f74_b0]
+name         = "No decel fuel cut in range position 6"
+addr         = "1:0x3F74"
+bit          = 0
+reference    = 0
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Decel fuel cut 8:5D14-8:5E1E: R44 = 0 (no fuel: the fuel per air 0x016C and the pulse go to 0) and 0x0057 bit 1 set, else R44 = 0x80. Run q3-drive: closing the throttle at 70 mph in D gave 0x0057 = 0x06, 0x016C = 0, the pulse 0 and lambda 4 on both banks. RPM terms are the rpm word 0x010C less the desired idle 0x0280 x 64 (signed, rpm x 4). Bit tests at 8:5D95-8:5DD5 of the range bytes 0x1201 and 0x1203 (8 and 8 in D at 70 mph, run q3-drive; 0x1203 keeps the last valid range code, r-transmission.md section 2, 08 = D): bit 0 when both are 6, bit 1 when 0x1201 is 6 and 0x1203 is 8, bit 2 when both are 8; a set bit stops the cut. Code 6 is no window of this range sensor (INFERENCE: a gear state the gearbox code writes). All 0. research/05-hardware-io/abar0-definition/trace/p05.md section 9"
+
+[flag.k_3f74_b1]
+name         = "No decel fuel cut in D from range position 6"
+addr         = "1:0x3F74"
+bit          = 1
+reference    = 0
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Decel fuel cut 8:5D14-8:5E1E: R44 = 0 (no fuel: the fuel per air 0x016C and the pulse go to 0) and 0x0057 bit 1 set, else R44 = 0x80. Run q3-drive: closing the throttle at 70 mph in D gave 0x0057 = 0x06, 0x016C = 0, the pulse 0 and lambda 4 on both banks. RPM terms are the rpm word 0x010C less the desired idle 0x0280 x 64 (signed, rpm x 4). Bit tests at 8:5D95-8:5DD5 of the range bytes 0x1201 and 0x1203 (8 and 8 in D at 70 mph, run q3-drive; 0x1203 keeps the last valid range code, r-transmission.md section 2, 08 = D): bit 0 when both are 6, bit 1 when 0x1201 is 6 and 0x1203 is 8, bit 2 when both are 8; a set bit stops the cut. Code 6 is no window of this range sensor (INFERENCE: a gear state the gearbox code writes). All 0. research/05-hardware-io/abar0-definition/trace/p05.md section 9"
+
+[flag.k_3f74_b2]
+name         = "No decel fuel cut in D"
+addr         = "1:0x3F74"
+bit          = 2
+reference    = 0
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Decel fuel cut 8:5D14-8:5E1E: R44 = 0 (no fuel: the fuel per air 0x016C and the pulse go to 0) and 0x0057 bit 1 set, else R44 = 0x80. Run q3-drive: closing the throttle at 70 mph in D gave 0x0057 = 0x06, 0x016C = 0, the pulse 0 and lambda 4 on both banks. RPM terms are the rpm word 0x010C less the desired idle 0x0280 x 64 (signed, rpm x 4). Bit tests at 8:5D95-8:5DD5 of the range bytes 0x1201 and 0x1203 (8 and 8 in D at 70 mph, run q3-drive; 0x1203 keeps the last valid range code, r-transmission.md section 2, 08 = D): bit 0 when both are 6, bit 1 when 0x1201 is 6 and 0x1203 is 8, bit 2 when both are 8; a set bit stops the cut. Code 6 is no window of this range sensor (INFERENCE: a gear state the gearbox code writes). All 0. research/05-hardware-io/abar0-definition/trace/p05.md section 9"
+
+[scalar.s_228a]
+name         = "Fuel used output: pulses per US gallon"
+addr         = "1:0x228A"
+width        = "word"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 47300
+label        = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE", name = "INFERENCE" }
+src          = "8:5E1F-8:5E5E: with 1:228C not 0 and the fuel-used sum 0x020C:0x020E (fuel mass of each pulse in 2^-25 lb, added at 1:7713-1:772C from pulse x slope 0x0170) past 65535, the sum is divided by 2^25 / (83 x this >> 9) and twice the quotient added to the word 0x0106, which the software timer 1:6378-1:638E counts down by toggling an output (HSO command 0x2A / 0x0A, channel 10, INFERENCE from 1:6391-1:6397). 83 / 512 = 1 / 6.17: with 6.17 lb a US gallon of petrol, 47300 x 83 / 512 = 7668 pulses a pound = 47300 a gallon (INFERENCE). A fuel flow signal for a trip computer (INFERENCE). research/05-hardware-io/abar0-definition/trace/p05.md section 10"
+
+[scalar.s_3104]
+name      = "Purge delay: air temperature weight"
+addr      = "1:0x3104"
+width     = "word"
+signed    = false
+scale     = "1/65536"
+unit      = "ratio"
+reference = 0
+label     = "FACT"
+src       = "Canister purge 8:5E5F-8:5FF2: purge on is 0x0059 bit 6 (8:5EE6), the purge byte 0x1167. The start temperature for the purge delay curve 1:3DAC is the coolant at start 0x0069 moved towards the air at start 0x113C by this (8:5E66-8:5E71, 8:28B6). 0: coolant only. research/05-hardware-io/abar0-definition/trace/p05.md section 7"
+
+[scalar.s_3102]
+name         = "Wide-open throttle hysteresis"
+addr         = "1:0x3102"
+width        = "word"
+signed       = false
+scale        = "1/64"
+unit         = "counts"
+reference    = 1280
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "Canister purge 8:5E5F-8:5FF2: purge on is 0x0059 bit 6 (8:5EE6), the purge byte 0x1167. Added to 1:31FA(RPM) to set the wide-open bit 0x1566 bit 1 (8:5E86-8:5E99): 1280 = 20 A/D counts. research/05-hardware-io/abar0-definition/trace/p05.md section 7"
+
+[scalar.s_3b5d]
+name         = "Purge mode"
+addr         = "1:0x3B5D"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 1
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Canister purge 8:5E5F-8:5FF2: purge on is 0x0059 bit 6 (8:5EE6), the purge byte 0x1167. Purge is off when this is 2 (8:5EB2-8:5EB9). 1. research/05-hardware-io/abar0-definition/trace/p05.md section 7"
+
+[scalar.s_3b5b]
+name      = "Purge ramp-in time"
+addr      = "1:0x3B5B"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 5
+label     = "FACT"
+src       = "Canister purge 8:5E5F-8:5FF2: purge on is 0x0059 bit 6 (8:5EE6), the purge byte 0x1167. After a start with the coolant at start 0x0069 at or below 1:30D0 the timer 0x16F1 (1 s, counting while 0x0054 bit 7 = purge on) is capped at this (8:5EE9-8:5F06) and the request scaled by 0x16F1 / this (8:5F9B-8:5FAC); started warmer, 0x16F1 is set to it (no ramp). 5 s. Run q5-coldrun: 0x16F1 = 5. research/05-hardware-io/abar0-definition/trace/p05.md section 7"
+
+[scalar.s_2538]
+name         = "Purge request when forced"
+addr         = "1:0x2538"
+width        = "byte"
+signed       = false
+scale        = 0.25
+unit         = "%"
+reference    = 80
+label        = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE", name = "INFERENCE" }
+src          = "Canister purge 8:5E5F-8:5FF2: purge on is 0x0059 bit 6 (8:5EE6), the purge byte 0x1167. With 0x00CC bit 6 set (8:68A4, beside 0x00C0 bit 5, from a byte 0x156B compared with 1:55F1) the purge byte is this and purge is on regardless of the other conditions (8:5EBB, 8:5F17-8:5F27). 80. Unit as 1:3C62. research/05-hardware-io/abar0-definition/trace/p05.md section 7"
+
+[scalar.s_2530]
+name         = "Purge request with the downstream sensors selected"
+addr         = "1:0x2530"
+width        = "byte"
+signed       = false
+scale        = 0.25
+unit         = "%"
+reference    = 0
+label        = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE", name = "INFERENCE" }
+src          = "Canister purge 8:5E5F-8:5FF2: purge on is 0x0059 bit 6 (8:5EE6), the purge byte 0x1167. With 0x0057 bit 7 set (cleared at 8:4E46; the bit that switches the oxygen sensor readings to A/D 14 and 15, README section 7) the purge byte is this (8:5F1F-8:5F27). 0. research/05-hardware-io/abar0-definition/trace/p05.md section 7"
+
+[scalar.s_3b5e]
+name      = "Purge request gain"
+addr      = "1:0x3B5E"
+width     = "byte"
+signed    = false
+scale     = "1/128"
+unit      = "ratio"
+reference = 128
+label     = "FACT"
+src       = "Canister purge 8:5E5F-8:5FF2: purge on is 0x0059 bit 6 (8:5EE6), the purge byte 0x1167. The limited request x this x 2 >> 8 (8:5FBE-8:5FC7): 128 = 1.0. research/05-hardware-io/abar0-definition/trace/p05.md section 7"
+
+[scalar.s_3b5c]
+name         = "Purge request offset"
+addr         = "1:0x3B5C"
+width        = "byte"
+signed       = false
+scale        = 0.25
+unit         = "%"
+reference    = 0
+label        = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src          = "Canister purge 8:5E5F-8:5FF2: purge on is 0x0059 bit 6 (8:5EE6), the purge byte 0x1167. Added after the gain, limit 255 (8:5FCA-8:5FD3). 0. research/05-hardware-io/abar0-definition/trace/p05.md section 7"
+
+[ram.r_0069]
+name         = "Coolant temperature at start"
+addr         = "0x0069"
+width        = "byte"
+signed       = true
+scale        = 2
+unit         = "°F"
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "Written from the coolant byte 0x006A during the first passes of the coolant routine (8:3348) and then held (8:337E); run q5-coldrun: 34 (68 °F) held while 0x006A rose from 39 to 64. Read by the warm-up count (8:56CA) and the purge delay (8:5E66). research/05-hardware-io/abar0-definition/trace/p05.md sections 7, 8"
+
+[ram.r_113c]
+name         = "Air temperature at start"
+addr         = "0x113C"
+width        = "byte"
+signed       = true
+scale        = 2
+unit         = "°F"
+label        = "INFERENCE"
+field_labels = { name = "INFERENCE", scale = "INFERENCE" }
+src          = "Written in the air temperature routine (8:310B, 8:3115); 34 beside the coolant at start 34 in run q5-coldrun (ACT then equal to ECT). Read at 8:45A2 and 8:5E69. research/05-hardware-io/abar0-definition/trace/p05.md section 7"
+
+[ram.r_00b1]
+name   = "Time since crank exit"
+addr   = "0x00B1"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "s"
+label  = "FACT"
+src    = "The timer 0x16E3 of the list 1:5FE3 (1 s, counting while 0x00DD bit 7 is clear), which the walker 1:8E5E saves from and restores into 0x00B1 (1:8EC0, 1:8F4D); cleared while cranking (1:8B2E). Run q3-drive: 58 at 58 s after the start. research/05-hardware-io/abar0-definition/trace/p05.md section 4"
+
+[ram.r_02a1]
+name   = "PIPs since crank start"
+addr   = "0x02A1"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "PIPs"
+label  = "FACT"
+src    = "0x02A0 counts every PIP (1:68B7-1:68BF, saturating at 255); 8:460A-8:4617 copies it into 0x02A1 while cranking. Run q4-cold: 9. research/05-hardware-io/abar0-definition/trace/p05.md section 3"
+
+[ram.r_00a4]
+name         = "Throttle above closed"
+addr         = "0x00A4"
+width        = "word"
+signed       = false
+scale        = "1/64"
+unit         = "counts"
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "8:3B67-8:3B6F: the throttle word 0x0108 less the learned closed throttle 0x010A, clamped at 0; A/D counts x 64. Run q1-chain: 0 at closed throttle, 11584 at 25 %. research/05-hardware-io/abar0-definition/trace/p05.md section 7"
+
+[ram.r_0250]
+name         = "Calculated load value"
+addr         = "0x0250"
+width        = "word"
+signed       = false
+scale        = "100/32768"
+unit         = "%"
+label        = "INFERENCE"
+field_labels = { name = "INFERENCE" }
+src          = "8:2B4C-8:2B5F: a difference << 15 over a reference, 0x8000 = 100 %; 8:917F-8:918F scales it into the J1979 byte 0x0430 (x 510 >> 16, 255 = 100 %) and the freeze frame reads it (8:768F, 8:7695). INFERENCE: J1979 PID 04. research/05-hardware-io/abar0-definition/trace/p05.md section 7"
+
+[ram.r_1544]
+name         = "Lambda modulation phase"
+addr         = "0x1544"
+width        = "word"
+signed       = false
+scale        = "180/2048"
+unit         = "°"
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "8:55A1-8:55EF: the phase within a half cycle, 0 to 0x800, of the bank-to-bank lambda modulation; the input of 1:2E66. 0 unless 0x1529 bit 7 is set. research/05-hardware-io/abar0-definition/trace/p05.md section 2"
+
+[ram.r_0120]
+name         = "Air per intake"
+addr         = "0x0120"
+width        = "word"
+signed       = false
+scale        = "453592.37/4194304"
+unit         = "mg"
+label        = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src          = "Written per PIP by 1:704A (1:7173); 8:5A87-8:5A98 makes the load 0x01A4 = this x 32768 / 1:24BC. 1:24BC = 5541 x 2^-22 lb = 0.599 g, the air of a 489 cm3 cylinder at 1.225 g/L (the engine is 2935 cm3 / 6): 2^-22 lb a count (RUTH's unit, r3-fuel-scaling.md section 3). Run q1-chain: 1011 at warm idle. research/05-hardware-io/abar0-definition/trace/p05.md section 1"
+
+[ram.r_016c]
+name         = "Fuel per air, bank 1"
+addr         = "0x016C"
+width        = "word"
+signed       = false
+scale        = "1/32768"
+unit         = "ratio"
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "8:5433-8:5483: 0x2000 (or the underspeed or cut factor) x the adaptive trim 0x082E x the idle multiplier 0x11B2 / (14.64 x 4096 x the lambda word 0x1112 + 0x1546), normalised. 1:717C-1:7181 multiplies it by the air per intake 0x0120 into the fuel mass. 2238 = 1 / 14.64 at lambda 1.0 (run q3-drive after the cut: 2238). Run q1-chain: 2007 = 2238 x 252 / 256 / 1.097. research/05-hardware-io/abar0-definition/trace/p05.md section 1"
+
+[ram.r_016e]
+name         = "Fuel per air, bank 2"
+addr         = "0x016E"
+width        = "word"
+signed       = false
+scale        = "1/32768"
+unit         = "ratio"
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "As 0x016C for bank 2 (the bank offset R26 = 2, 8:542C-8:5430 when 1:30F0 = 2). Run q1-chain: 2040. research/05-hardware-io/abar0-definition/trace/p05.md section 1"
+
+[ram.r_0366]
+name         = "Fuel mass per injection, bank 1"
+addr         = "0x0366"
+width        = "word"
+signed       = false
+scale        = "453592.37/33554432"
+unit         = "mg"
+label        = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src          = "1:717C-1:71CE: (0x016C x 0x0120 + the transient term 0x017C:0x017E - 0x1350:0x1352) << 4, high word; also written for the crank pulse at 8:5508. 2^-25 lb a count (INFERENCE, from the air unit and 0x016C). Run q1-chain: 495 = 2007 x 1011 / 4096. research/05-hardware-io/abar0-definition/trace/p05.md section 1"
+
+[ram.r_029c]
+name         = "Crank fuel pulse"
+addr         = "0x029C"
+width        = "word"
+signed       = false
+scale        = "1000/65536"
+unit         = "ms"
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "Written by the crank branch 8:5489-8:54E7; read by the injector scheduler while cranking (1:7736, 1:7771, 1:77D7) and 1:67E9. 8:54EE-8:54F2 turns it into pulse words with x 0x5B8D >> 14: 2^-16 s a count (the tick INFERENCE). Run q4-cold: 9702. research/05-hardware-io/abar0-definition/trace/p05.md section 3"
+
+[ram.r_0296]
+name         = "Injection end angle, filtered"
+addr         = "0x0296"
+width        = "word"
+signed       = false
+scale        = 0.015625
+unit         = "°"
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "8:5CDA-8:5CF3: the injection end angle in 1/64 degree after the filter 1:3BF4. Run q1-chain: 0x4400 (272 degrees + the 10 degree offset added at 8:5CF9). research/05-hardware-io/abar0-definition/trace/p05.md section 5"
+
+[ram.r_02a2]
+name         = "Injection end step"
+addr         = "0x02A2"
+width        = "byte"
+signed       = false
+scale        = 3.75
+unit         = "°"
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "8:5CF7-8:5D0F: the end of injection in 1/32 PIP interval steps (3.75 degrees on six cylinders), read by 1:72B2 to place each injection. Run q1-chain: 75. research/05-hardware-io/abar0-definition/trace/p05.md section 5"
+
+[ram.r_082e]
+name   = "Adaptive fuel trim, bank 1"
+addr   = "0x082E"
+width  = "word"
+signed = false
+scale  = "1/256"
+unit   = "ratio"
+label  = "FACT"
+src    = "8:5962-8:5A59: the interpolated cells of 0x0B00 (or the idle cell) + 0x80 (8:5A28-8:5A30); 0x0100 = 1.0. Run q1-chain: 252. research/05-hardware-io/abar0-definition/trace/p05.md section 8"
+
+[ram.r_0830]
+name   = "Adaptive fuel trim, bank 2"
+addr   = "0x0830"
+width  = "word"
+signed = false
+scale  = "1/256"
+unit   = "ratio"
+label  = "FACT"
+src    = "As 0x082E from 0x0B56 (8:5A34); copied from bank 1 with one bank (1:30F0 = 1) or 0x0842 bit 2 (8:5A38-8:5A55). research/05-hardware-io/abar0-definition/trace/p05.md section 8"
+
+[ram.r_0b00]
+name   = "Adaptive fuel cells, bank 1"
+addr   = "0x0B00"
+width  = "byte"
+signed = false
+count  = 86
+scale  = "1/256"
+unit   = "ratio"
+label  = "FACT"
+src    = "86 keep-alive bytes, 0x80 = no correction (the trim is cell + 0x80 over 256); learned by 8:58AA-8:5961; read four at a time and interpolated by the table routine 8:2918 on registers 0x0040-0x0047 (8:59A1-8:5A25: the two lookups 8:5A0C and 8:5A22 with R3C = 0x44 and 0x40, RAM, not calibration). Run q5-coldrun: cells 11, 20, 21, 30, 31 learned to 0x7F, 0x61, 0x5B, 0x7C, 0x72. research/05-hardware-io/abar0-definition/trace/p05.md section 8"
+
+[ram.r_0b56]
+name   = "Adaptive fuel cells, bank 2"
+addr   = "0x0B56"
+width  = "byte"
+signed = false
+count  = 86
+scale  = "1/256"
+unit   = "ratio"
+label  = "FACT"
+src    = "As 0x0B00 for bank 2. research/05-hardware-io/abar0-definition/trace/p05.md section 8"
+
+[ram.r_11b2]
+name   = "Idle fuel multiplier"
+addr   = "0x11B2"
+width  = "word"
+signed = false
+scale  = "1/1024"
+unit   = "ratio"
+label  = "FACT"
+src    = "8:561F-8:56AD; 0x0400 = 1.0 (run q1-chain: 1024). research/05-hardware-io/abar0-definition/trace/p05.md section 6"
+
+[ram.r_0844]
+name         = "Warm-up cycles"
+addr         = "0x0844"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Counted at 8:56DE-8:56E6 (saturating), once a drive; also written at 8:FE46. research/05-hardware-io/abar0-definition/trace/p05.md section 8"
+
+[ram.r_110a]
+name         = "Fuel film"
+addr         = "0x110A"
+width        = "word"
+signed       = false
+scale        = 1
+unit         = ""
+label        = "FACT"
+field_labels = { unit = "INFERENCE" }
+src          = "High word of the film 0x1108:0x110A, moved per event by 1:7903 (1:79AB-1:79D6) and set by 8:5A71-8:5B05. Unit the film model's, not settled. Run q3-drive: 29 at steady state. research/05-hardware-io/abar0-definition/trace/p05.md section 4"
+
+[ram.r_0126]
+name         = "Fuel film target"
+addr         = "0x0126"
+width        = "word"
+signed       = false
+scale        = 1
+unit         = ""
+label        = "FACT"
+field_labels = { unit = "INFERENCE" }
+src          = "8:5B1F: the steady-state film from 1:2C1C. Run q3-drive: 29. research/05-hardware-io/abar0-definition/trace/p05.md section 4"
+
+[ram.r_029e]
+name         = "Fuel film rate"
+addr         = "0x029E"
+width        = "word"
+signed       = true
+scale        = 1
+unit         = ""
+label        = "FACT"
+field_labels = { unit = "INFERENCE" }
+src          = "1:793E-1:795A: (film target - film) x 256 / the time constant 0x0124, signed, written per event. Run q3-drive: 0 steady, -7 in the cut. research/05-hardware-io/abar0-definition/trace/p05.md section 4"
+
+[ram.r_1167]
+name         = "Canister purge request"
+addr         = "0x1167"
+width        = "byte"
+signed       = false
+scale        = 0.25
+unit         = "%"
+label        = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src          = "8:5F0D, 8:5FD6: the purge byte (0 when purge is off); read at 8:62B2, 8:2AA7, 8:6A78 and 1:A14C. Unit as 1:3C62 (INFERENCE). research/05-hardware-io/abar0-definition/trace/p05.md section 7"

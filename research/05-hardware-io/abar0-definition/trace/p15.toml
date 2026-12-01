@@ -1,0 +1,2652 @@
+# p15: bank 1, 1:8000-1:FFFF (the engine state pass, self-tests, EPC, gear ratio monitor, spark).
+# Evidence: trace/p15.md; runs: trace/p15-probes/.
+
+[scalar.s_24d0]
+name         = "Coolant that sets the warm-engine flag"
+addr         = "1:0x24D0"
+width        = "byte"
+signed       = true
+scale        = 2
+unit         = "°F"
+reference    = 70
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "[Rf4+30] read at 1:8AF7 (cmpb R6a,[Rf4+30]; jlt): with the engine out of crank, the filtered coolant byte 0x006A at or above it sets Rdd bit 3; 70 = 140 °F at 2 °F a count. Rdd bit 3 zeroes the 1 s timer 0x16CD while clear (1:8B09), whose count past 1:24D1 sets R56 bit 2 (read by the fuel pass 8:48B1, 8:4B29) (1:8AF3, called each background pass from 8:FF4D; trace/p15.md section 1)"
+
+[scalar.s_24d2]
+name         = "Coolant below which the warm-engine flag clears"
+addr         = "1:0x24D2"
+width        = "byte"
+signed       = true
+scale        = 2
+unit         = "°F"
+reference    = 60
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "[Rf4+32] read at 1:8B00 (cmpb R6a,[Rf4+32]; jge): the coolant byte 0x006A below it, or cranking (1:8AF4), clears Rdd bit 3; 60 = 120 °F, the hysteresis of 1:24D0 (1:8AF3, called each background pass from 8:FF4D; trace/p15.md section 1)"
+
+[scalar.s_24d1]
+name      = "Warm time before the warm-run flag sets"
+addr      = "1:0x24D1"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 30
+label     = "FACT"
+src       = "[Rf4+31] read at 1:8B17 (cmpb R34,[Rf4+31]; jgtu): R56 bit 2 is set while the timer 0x16CD (1 s a count, the timer table 1:5FE3, trace/p15.md section 2; zeroed while Rdd bit 3 is clear) is above it, 30 s; run m1-flags: 0x16CD counted 30 in 30 s warm (1:8AF3, called each background pass from 8:FF4D; trace/p15.md section 1)"
+
+[scalar.s_30d6]
+name         = "Coolant that starts the time since warm-up"
+addr         = "1:0x30D6"
+width        = "byte"
+signed       = true
+scale        = 2
+unit         = "°F"
+reference    = 40
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "[Rf6+10] read at 1:8B7D (cmpb R6a,[Rf6+10]; jle): the first pass after crank with the coolant byte above it sets R54 bit 6 and zeroes Rb2, the copy of the 1 s timer 0x16E4 that counts while R54 bit 6 is set (1:8F49, timer table); 40 = 80 °F. Also read at 8:3353, 8:71E0 (a monitor result at the same coolant), 8:A4F1 (1:8AF3, called each background pass from 8:FF4D; trace/p15.md section 1)"
+
+[scalar.s_24de]
+name      = "Engine speed below which the low-speed flag sets"
+addr      = "1:0x24DE"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 3000
+label     = "FACT"
+src       = "[Rf4+3E] read at 1:8B99 (cmpw Rd,[Rf4+3e]; jc): the rpm word 0x010C below it sets Rdd bit 1; 3000 = 750 rpm. Rdd bit 1 is one of the conditions that keep the 1 s timer 0x16CC counting (1:8BAB-1:8BB4), which the closed-loop decision compares with 1:24E1 (8:4787) (1:8AF3, called each background pass from 8:FF4D; trace/p15.md section 1)"
+
+[scalar.s_3b4e]
+name      = "Engine speed above which the low-speed flag clears"
+addr      = "1:0x3B4E"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 3200
+label     = "FACT"
+src       = "[Rfa+30] read at 1:8BA2 (cmpw Rd,[Rfa+30]; jleu): the rpm word above it clears Rdd bit 1; 3200 = 800 rpm, the hysteresis of 1:24DE (1:8AF3, called each background pass from 8:FF4D; trace/p15.md section 1)"
+
+[scalar.s_30fc]
+name      = "Engine speed below which the idle flag sets"
+addr      = "1:0x30FC"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 3200
+label     = "FACT"
+src       = "[Rf6+36] read at 1:8BB8 (ldw R3c,[Rf6+36]; cmpw Rd,R3c; jc): the rpm word below it sets R54 bit 1; 3200 = 800 rpm. R54 bit 1 is a condition of the warm neutral idle flag Re6 bit 2 (1:8BE7) (1:8AF3, called each background pass from 8:FF4D; trace/p15.md section 1)"
+
+[scalar.s_30fe]
+name      = "Idle flag engine speed hysteresis"
+addr      = "1:0x30FE"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 400
+label     = "FACT"
+src       = "[Rf6+38] read at 1:8BC6 (ad2w R3c,[Rf6+38]): R54 bit 1 clears above 1:30FC plus this, 400 = 100 rpm (clears above 900 rpm) (1:8AF3, called each background pass from 8:FF4D; trace/p15.md section 1)"
+
+[scalar.s_30cf]
+name         = "Coolant above which warm idle is timed"
+addr         = "1:0x30CF"
+width        = "byte"
+signed       = true
+scale        = 2
+unit         = "°F"
+reference    = 50
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "[Rf6+9] read at 1:8BDB (cmpb R6a,[Rf6+9]; jle): with the coolant byte above it, closed throttle (Ra6 bit 7), the range in P or N (Re5 bit 7 clear) and R54 bit 1, Re6 bits 2 and 1 are set and the 1 s timer 0x16E7 counts up (timer table: up with Re6 bit 1, down with Re6 bit 0); 50 = 100 °F. Also read at 8:297F (against the start coolant R69) (1:8AF3, called each background pass from 8:FF4D; trace/p15.md section 1)"
+
+[scalar.s_3181]
+name      = "Warm idle time before the loop opens"
+addr      = "1:0x3181"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 255
+label     = "FACT"
+src       = "[Rf6+BB] read at 1:8BF3 and 8:4780: the closed-loop decision 8:4779-8:4785 forces open loop (Rcd bit 7) when Re6 bit 2 is set and the warm idle timer 0x16E7 is above it; 255 s. 1:8BF3-1:8C0C caps the timer at this plus 1:3182 (255 + 0, saturating at 255), so in this calibration the timer cannot pass it: the check is off (1:8AF3, called each background pass from 8:FF4D; trace/p15.md section 1)"
+
+[scalar.s_3182]
+name      = "Warm idle timer count above its limit"
+addr      = "1:0x3182"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 0
+label     = "FACT"
+src       = "[Rf6+BC] read at 1:8BF8 (ad2b R3c,[Rf6+bc]): added to 1:3181 to give the cap of the warm idle timer 0x16E7 (at the cap Re6 bit 1 clears and the timer stops); 0 (1:8AF3, called each background pass from 8:FF4D; trace/p15.md section 1)"
+
+[scalar.s_35c0]
+name      = "Longest tip-in time"
+addr      = "1:0x35C0"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 2
+label     = "FACT"
+src       = "[Rf8+4] read at 1:8C29 (cmpb R3c,[R9c+25]; jgtu): Reb bit 7 (load above the curve 1:3628, or wide-open throttle) is cleared, and the tip-in timer 0x16A5 held, once the timer reaches it; 2 = 0.25 s (0x16A5 counts 1/8 s up with Reb bit 7, down with Reb bit 6, timer table 1:5FE3). The timer is the input of the tip-in spark curve 1:3812 (1:8AF3, called each background pass from 8:FF4D; trace/p15.md section 1)"
+
+[scalar.s_24da]
+name      = "Relative load flag hysteresis"
+addr      = "1:0x24DA"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 66
+label     = "FACT"
+src       = "[Rf4+3A] read at 1:8C53 and 1:8C8A (sb2w R3c,[Rf4+3a]): Re6 bit 7 and Rde bit 7 (relative load 0x01AA at or above their curves) clear only when the load falls this far below the curve; 66 = 0.002 of full load (1:8AF3, called each background pass from 8:FF4D; trace/p15.md section 1)"
+
+[scalar.s_24dc]
+name      = "Overrun load hysteresis"
+addr      = "1:0x24DC"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 983
+label     = "FACT"
+src       = "[Rf4+3C] read at 1:8CB5 (ad2w R3c,[Rf4+3c]): Rde bit 6 (corrected load 0x01A8 at or below the curve 1:27F0) clears when the load rises above the curve plus this; 983 = 0.03 (1:8AF3, called each background pass from 8:FF4D; trace/p15.md section 1)"
+
+[scalar.s_2527]
+name      = "Road speed that sets the overrun speed flag"
+addr      = "1:0x2527"
+width     = "byte"
+signed    = false
+scale     = 0.5
+unit      = "mph"
+reference = 40
+label     = "FACT"
+src       = "[Rf4+87] read at 1:8CC7 (cmpb R3c,[Rf4+87]; jnc): the road speed byte 0x130D at or above it sets Rde bit 5; 40 = 20 mph. 0x130D is 0.5 mph a count: 79 at the plant's 40 mph and 124 at 62 mph (run m1-flags; J1979 PID 0D is 0x130D x 0xCE / 256 km/h at 8:91C5-8:91CC). Rde bit 5 is a condition of the long-overrun flag Re6 bit 5 (1:8AF3, called each background pass from 8:FF4D; trace/p15.md section 1)"
+
+[scalar.s_3b52]
+name      = "Road speed that clears the overrun speed flag"
+addr      = "1:0x3B52"
+width     = "byte"
+signed    = false
+scale     = 0.5
+unit      = "mph"
+reference = 30
+label     = "FACT"
+src       = "[Rfa+34] read at 1:8CD3 (cmpb R3c,[Rfa+34]; jc): the road speed byte below it clears Rde bit 5; 30 = 15 mph (1:8AF3, called each background pass from 8:FF4D; trace/p15.md section 1)"
+
+[scalar.s_2526]
+name      = "Closed-throttle time before a long overrun counts"
+addr      = "1:0x2526"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 200
+label     = "FACT"
+src       = "[Rf4+86] read at 1:8CE9 (cmpb R3c,[Rf4+86]; jnc): Re6 bit 5 is set when the closed-throttle timer 0x16A4 (1/8 s, counting while Rdd bit 6 = closed throttle; 238 after 30 s at idle in run m1-flags) has reached it with Rde bits 6 and 5; 200 = 25 s. Re6 bit 5 keeps the timer 0x1665 counting, which the closed-loop decision compares with 1:24E0 (8:4769-8:4770: open loop on a long overrun) (1:8AF3, called each background pass from 8:FF4D; trace/p15.md section 1)"
+
+[scalar.s_252e]
+name      = "Road speed that sets the high-speed flag"
+addr      = "1:0x252E"
+width     = "byte"
+signed    = false
+scale     = 0.5
+unit      = "mph"
+reference = 254
+label     = "FACT"
+src       = "[Rf4+8E] read at 1:8D01 (cmpb R3c,[Rf4+8e]; jleu): the road speed byte 0x130D above it sets R55 bit 2, which forces open loop (8:4741); 254 = 127 mph (1:8AF3, called each background pass from 8:FF4D; trace/p15.md section 1)"
+
+[scalar.s_252d]
+name      = "Road speed that clears the high-speed flag"
+addr      = "1:0x252D"
+width     = "byte"
+signed    = false
+scale     = 0.5
+unit      = "mph"
+reference = 250
+label     = "FACT"
+src       = "[Rf4+8D] read at 1:8D0D (cmpb R3c,[Rf4+8d]; jc): below it R55 bit 2 clears; 250 = 125 mph (1:8AF3, called each background pass from 8:FF4D; trace/p15.md section 1)"
+
+[scalar.s_25a2]
+name      = "Engine speed that sets the high engine speed flag"
+addr      = "1:0x25A2"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 12000
+label     = "FACT"
+src       = "[Rf4+102] read at 1:8D17 (cmpw Rd,[Rf4+102]; jnc): the rpm word at or above it sets Ree bit 6; 12000 = 3000 rpm. Ree bit 6 lets power enrichment (Ree bit 5) start without the 1:25A4 delay (1:8DAF); run m1-flags: set at 3500 rpm (1:8AF3, called each background pass from 8:FF4D; trace/p15.md section 1)"
+
+[scalar.s_25a0]
+name      = "Engine speed that clears the high engine speed flag"
+addr      = "1:0x25A0"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 11200
+label     = "FACT"
+src       = "[Rf4+100] read at 1:8D23 (cmpw Rd,[Rf4+100]; jc): below it Ree bit 6 clears; 11200 = 2800 rpm (1:8AF3, called each background pass from 8:FF4D; trace/p15.md section 1)"
+
+[scalar.s_25a9]
+name      = "Engine speed per road speed that flags a low gear"
+addr      = "1:0x25A9"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "rpm/mph"
+reference = 200
+label     = "FACT"
+src       = "[Rf4+109] read at 1:8D31 (cmpb R3c,[Rf4+109]; jnc): the ratio byte 0x1140 (rpm word / 2 over the speed byte 0x130D, 8:3DAB-8:3DBD; 66 at 2622 rpm and 39.5 mph in run m1-flags) at or above it sets Ree bit 3; 200 rpm/mph. With 1:30D7 at 4 or more Ree bit 3 becomes the low-gear flag Ree bit 4, which lets power enrichment start at once (1:8DA6) (1:8AF3, called each background pass from 8:FF4D; trace/p15.md section 1)"
+
+[scalar.s_25a8]
+name      = "Engine speed per road speed that clears the low-gear flag"
+addr      = "1:0x25A8"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "rpm/mph"
+reference = 180
+label     = "FACT"
+src       = "[Rf4+108] read at 1:8D3D (cmpb R3c,[Rf4+108]; jc): below it Ree bit 3 clears; 180 rpm/mph (1:8AF3, called each background pass from 8:FF4D; trace/p15.md section 1)"
+
+[scalar.s_30d7]
+name         = "Transmission type code"
+addr         = "1:0x30D7"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 6
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "[Rf6+11] read at 1:8D4A (cmpb R3c,4; jc): below 4 the low-gear flag Ree bit 4 comes from the gear code 0x1201 (1:8D58-1:8D6B), 4 and above from the engine speed per road speed flag Ree bit 3 (1:8D53); at 1:904B 3 or more makes the self-test require the range in P or N (record 0x0A3C, P1705). Read at 15 sites (8:2E30, 8:3C25, 8:4688, 8:9827 ...). EXIT holds 6; FTE1's 1:32F7 = 6 is tested the same way (fte1-transmission-v4r.md section 3). That it encodes the gearbox fitted is INFERENCE (1:8AF3, called each background pass from 8:FF4D; trace/p15.md section 1)"
+
+[scalar.s_25a6]
+name      = "Highest gear code counted as a low gear"
+addr      = "1:0x25A6"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "[Rf4+106] read at 1:8D5C (cmpb R3c,[Rf4+106]; jleu): when 1:30D7 is below 4, a gear code 0x1201 at or below it sets the low-gear flag Ree bit 4; 0. Not reached in EXIT (1:30D7 = 6) (1:8AF3, called each background pass from 8:FF4D; trace/p15.md section 1)"
+
+[scalar.s_25a7]
+name      = "Low gear by gear code only"
+addr      = "1:0x25A7"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "[Rf4+107] read at 1:8D66 (cmpb R0,[Rf4+107]; jne): when 1:30D7 is below 4 and Rb8 bit 1 is clear, a zero here sets the low-gear flag Ree bit 4 whatever the gear; 1 keeps it to the gear code test of 1:25A6. Not reached in EXIT (1:30D7 = 6) (1:8AF3, called each background pass from 8:FF4D; trace/p15.md section 1)"
+
+[scalar.s_25a5]
+name      = "Longest count of the high-load timer"
+addr      = "1:0x25A5"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 160
+label     = "FACT"
+src       = "[Rf4+105] read at 1:8D80 and 1:8D87: the high-load timer 0x16A8 (1/8 s, up while Ree bit 2 = wide-open throttle or warm high load is set, down otherwise; timer table) is held at it; 160 = 20 s. Run m1-flags: 24 after 3 s wide open (1:8AF3, called each background pass from 8:FF4D; trace/p15.md section 1)"
+
+[scalar.s_25a4]
+name      = "High-load time before power enrichment"
+addr      = "1:0x25A4"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 4
+label     = "FACT"
+src       = "[Rf4+104] read at 1:8D93 (cmpb R3c,[Rf4+104]; jnc): with Ree bit 2 set, the high-load timer 0x16A8 at or above it sets Ree bit 5, which forces open loop (8:4756); below it Ree bit 5 needs the low-gear flag, the high engine speed flag or Rdb bits 7 or 5 (1:8DA6-1:8DAF); 4 = 0.5 s. Run m1-flags: Ree = 0x65 after 3 s wide open (1:8AF3, called each background pass from 8:FF4D; trace/p15.md section 1)"
+
+[scalar.s_31e7]
+name      = "Time at the lambda limit before it is flagged"
+addr      = "1:0x31E7"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 15
+label     = "FACT"
+src       = "[Rf6+121] read at 1:8DB9: when the 1 s timer 0x16EF (counting while Rd6 bit 5 = bank 1 lambda command at a limit, timer table) or 0x16F0 (bank 2, Rd7 bit 5) is not below it, the kept byte 0x0842 bit 3 (bank 1) or bit 2 (bank 2) is set (1:8DDD-1:8DE6, 1:8E19-1:8E22); 15 s. 0x0842 bit 3 is read by 8:4E58, 8:596F and the self-test 8:AA74 (1:8AF3, called each background pass from 8:FF4D; trace/p15.md section 1)"
+
+[scalar.s_24f2]
+name      = "Lambda command, lower limit"
+addr      = "1:0x24F2"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = "λ"
+reference = 24576
+label     = "FACT"
+src       = "[Rf4+52] read at 1:8DC5 and 1:8E01 (cmpw R34,[Rf4+52]; je: the bank lambda word 0x1112 or 0x1114 equal to it sets Rd6 or Rd7 bit 5), and by 8:5120-8:5134, which clamps the lambda command between this and 1:24F0; 0x6000 = 0.75 (0x8000 = 1.0, the scale of ram.lambse1). Also 8:266E, 8:4A4F (1:8AF3, called each background pass from 8:FF4D; trace/p15.md section 1)"
+
+[scalar.s_24f0]
+name      = "Lambda command, upper limit"
+addr      = "1:0x24F0"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = "λ"
+reference = 40960
+label     = "FACT"
+src       = "[Rf4+50] read at 1:8DCB and 1:8E07 (je: at the limit sets Rd6 or Rd7 bit 5) and 8:5120-8:5126 (the clamp); 0xA000 = 1.25. Also 8:267C (1:8AF3, called each background pass from 8:FF4D; trace/p15.md section 1)"
+
+[scalar.s_2644]
+name         = "Coolant window, lower edge"
+addr         = "1:0x2644"
+width        = "byte"
+signed       = true
+scale        = 2
+unit         = "°F"
+reference    = 88
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "[Rf4+1A4] read at 1:8E39 (cmpb R6a,[Rf4+1a4]; jlt): out of underspeed (Rdd bit 2 clear) Rdd bit 0 is set while the coolant byte is from this to 1:2645, else cleared with the timer 0x16BC; 88 = 176 °F. 0x16BC (1 s, counting while Rdd bit 0 is set) is read by 8:5778 and 8:ABBC (1:8AF3, called each background pass from 8:FF4D; trace/p15.md section 1)"
+
+[scalar.s_2645]
+name         = "Coolant window, upper edge"
+addr         = "1:0x2645"
+width        = "byte"
+signed       = true
+scale        = 2
+unit         = "°F"
+reference    = 113
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "[Rf4+1A5] read at 1:8E40 (cmpb R6a,[Rf4+1a5]; jle): above it Rdd bit 0 clears and the timer 0x16BC is zeroed; 113 = 226 °F (1:8AF3, called each background pass from 8:FF4D; trace/p15.md section 1)"
+
+[scalar.s_5796]
+name      = "Engine-off self-test, outputs-off time"
+addr      = "1:0x5796"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 80
+label     = "FACT"
+src       = "[Rfe+1C8] read at 1:8FC9: the engine-off test state byte 0x040C (1:8F53, states 0, 0A, 0B, 14, 15, 32, 33, 5F) leaves state 14 when the 1/8 s timer 0x166A (zeroed on entry) is above it; 80 = 10 s. In state 14 Rbf bit 6 is set (Rbf = 0x56), which the output drivers read as all off (8:C020, 8:6E91 ...); run m3-koeo (31 81 at 6 s): state 14 from 7.2 s to 17.2 s (trace/p15.md section 3)"
+
+[scalar.s_5797]
+name      = "Engine-off self-test, outputs-on time"
+addr      = "1:0x5797"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 80
+label     = "FACT"
+src       = "[Rfe+1C9] read at 1:8FF2: state 32 (Rbf = 0xAA, bit 7: outputs on; the EPC command is then 1:561A, 1:94E7) lasts until the timer 0x166A is above it; 80 = 10 s. Run m3-koeo: state 32 from 17.2 s to 27.2 s, the codes answered to 33 81 at 30 s (trace/p15.md section 3)"
+
+[scalar.s_3172]
+name      = "Road speed that stops the self-test"
+addr      = "1:0x3172"
+width     = "byte"
+signed    = false
+scale     = 0.5
+unit      = "mph"
+reference = 10
+label     = "FACT"
+src       = "[Rf6+AC] read at 1:9065 (cmpb R46,[Rf6+ac]; jleu): during a self-test (Rbf bit 0) the road speed byte 0x130D above it reports record 0x0A36 (P1501) and sets Rc6 bit 1; 10 = 5 mph. Also read at 8:98F9 and 8:9DCD (trace/p15.md section 3)"
+
+[scalar.s_579c]
+name         = "Engine-running self-test idle speed"
+addr         = "1:0x579C"
+width        = "byte"
+signed       = false
+scale        = 8
+unit         = "rpm"
+reference    = 200
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "[Rfe+1CE] read at 1:90EB and 1:9162: stored into 0x040A at the test start and again in state 0B; with Rc0 bit 5 the idle code takes 0x040A as its desired speed (8:9767, 8:9827; halved at 8:977C into the 16 rpm desired-idle byte); 200 = 1600 rpm at 8 rpm a count. Run m4-koer (31 82 at warm idle): the filtered speed 0x01B0 rose from 842 to 1840 rpm and settled at 1637 rpm (trace/p15.md section 3)"
+
+[scalar.s_57a2]
+name         = "Engine-running self-test start value"
+addr         = "1:0x57A2"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 120
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "[Rfe+1D4] read at 1:90F4 (ldzbw): stored as a word into 0x0400 at the start of the engine-running test (1:90F9); nothing reads 0x0400 (program database: one access, the write; run m4-koer: 120 stays there). Its role is not settled (UNKNOWN): a blocker in trace/p15.md"
+
+[scalar.s_57a0]
+name      = "Engine-running self-test lambda command"
+addr      = "1:0x57A0"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = "λ"
+reference = 31130
+label     = "FACT"
+src       = "[Rfe+1D2] read at 1:90FD, 1:9188, 1:91BD: stored into 0x0406, which the fuel pass takes as its lambda command while Rc0 bit 7 is set (8:4835-8:4838) and which 8:E9D0-8:EC10 ramp in the test; 31130 = 0.950 (0x8000 = 1.0). Run m4-koer: 0x0406 = 31130 from the start, ramped 31258 to 35364 and back to 29684 in state 14 (trace/p15.md section 3)"
+
+[scalar.s_5798]
+name      = "Engine-running self-test, raised idle time"
+addr      = "1:0x5798"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 80
+label     = "FACT"
+src       = "[Rfe+1CA] read at 1:9124: the engine-running state byte 0x040B (1:9028) leaves state 2 when the 1/8 s timer 0x166A is above it; 80 = 10 s. Run m4-koer: state 2 from 20.7 s to 30.7 s (trace/p15.md section 3)"
+
+[scalar.s_579e]
+name      = "Engine-running self-test, lowest raised idle speed"
+addr      = "1:0x579E"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 5200
+label     = "FACT"
+src       = "[Rfe+1D0] read at 1:9138 (ldw R46,Rb1 = the word 0x01B0; cmpw; jleu): in state 3 the filtered engine speed 0x01B0 above it goes on (state 4), else record 0x09CC (P0505) is reported and the test ends (state 5A); 5200 = 1300 rpm. Run m4-koer: 0x01B0 = 6541 (1635 rpm), passed (trace/p15.md section 3)"
+
+[scalar.s_5799]
+name      = "Engine-running self-test, second raised idle time"
+addr      = "1:0x5799"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 80
+label     = "FACT"
+src       = "[Rfe+1CB] read at 1:9179: state 0C (idle raised again, Rc0 bit 5) leaves for state 14 (Rc0 bit 6, the lambda ramp) when the timer 0x166A is above it; 80 = 10 s. Run m4-koer: 38.7 s to 48.7 s (trace/p15.md section 3)"
+
+[scalar.s_579a]
+name      = "Engine-running self-test, settle time before the last step"
+addr      = "1:0x579A"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 80
+label     = "FACT"
+src       = "[Rfe+1CC] read at 1:91E6: state 3C (Rc0 low bits cleared) leaves for state 3D when the timer 0x166A is above it; 80 = 10 s. Run m4-koer: 55.7 s to 65.7 s (trace/p15.md section 3)"
+
+[scalar.s_579b]
+name      = "Engine-running self-test, last step time"
+addr      = "1:0x579B"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 48
+label     = "FACT"
+src       = "[Rfe+1CD] read at 1:9202: state 3D (Rc0 bit 2 set) leaves for 3E when the timer 0x166A is above it; 48 = 6 s; then 5A, 5F and 0, the test done. Run m4-koer: 65.7 s to 71.7 s; the whole test took 51 s (trace/p15.md section 3)"
+
+[scalar.s_57ae]
+name         = "Output test time limit"
+addr         = "1:0x57AE"
+width        = "word"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 600
+label        = "FACT"
+field_labels = { unit = "INFERENCE" }
+src          = "[Rfe+1E0] read at 1:9277 (cmpw R46,[Rfe+1e0]; jleu): during the output test (Rc1 bit 3, entered by 31 84 with the engine stopped) a word 0x0402 above it ends the test; 600. 0x0402 is only zeroed (1:929D) and compared: no instruction advances it and run m5-output-test held it at 0 for 43 s, so the limit never acts (its tick is not traced (UNKNOWN)) (trace/p15.md section 3)"
+
+[scalar.s_57a7]
+name      = "Intermittent count limit, coolant sensor"
+addr      = "1:0x57A7"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 255
+label     = "FACT"
+src       = "read at 1:930F into R42 for 1:942F: each new out-of-range event of the coolant sensor (its Rc7 bit, not set the pass before) adds 1 to its counter 0x041x (saturating at 255, the highest count kept in 0x0BAC-0x0BB0); a count above this reports record 0x0A20 (P1117) through 8:80DB (1:94B0-1:94B5). 255: the count cannot pass it, so this intermittent code is off (trace/p15.md section 4)"
+
+[scalar.s_57a6]
+name      = "Intermittent count limit, air temperature sensor"
+addr      = "1:0x57A6"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 255
+label     = "FACT"
+src       = "read at 1:9328 into R42 for 1:942F: each new out-of-range event of the air temperature sensor (its Rc7 bit, not set the pass before) adds 1 to its counter 0x041x (saturating at 255, the highest count kept in 0x0BAC-0x0BB0); a count above this reports record 0x0A1E (P1112) through 8:80DB (1:94B0-1:94B5). 255: the count cannot pass it, so this intermittent code is off (trace/p15.md section 4)"
+
+[scalar.s_57a9]
+name      = "Intermittent count limit, throttle sensor"
+addr      = "1:0x57A9"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 255
+label     = "FACT"
+src       = "read at 1:9341 into R42 for 1:942F: each new out-of-range event of the throttle sensor (its Rc7 bit, not set the pass before) adds 1 to its counter 0x041x (saturating at 255, the highest count kept in 0x0BAC-0x0BB0); a count above this reports record 0x0A22 (P1125) through 8:80DB (1:94B0-1:94B5). 255: the count cannot pass it, so this intermittent code is off (trace/p15.md section 4)"
+
+[scalar.s_57a8]
+name      = "Intermittent count limit, air meter"
+addr      = "1:0x57A8"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 255
+label     = "FACT"
+src       = "read at 1:935A into R42 for 1:942F: each new out-of-range event of the air meter (its Rc7 bit, not set the pass before) adds 1 to its counter 0x041x (saturating at 255, the highest count kept in 0x0BAC-0x0BB0); a count above this reports record 0x0A1C (P1100) through 8:80DB (1:94B0-1:94B5). 255: the count cannot pass it, so this intermittent code is off (trace/p15.md section 4)"
+
+[scalar.s_57aa]
+name      = "Intermittent count limit, road speed sensor"
+addr      = "1:0x57AA"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 255
+label     = "FACT"
+src       = "read at 1:9373 into R42 for 1:942F: each new out-of-range event of the road speed sensor (its Rc7 bit, not set the pass before) adds 1 to its counter 0x041x (saturating at 255, the highest count kept in 0x0BAC-0x0BB0); a count above this reports record 0x0A34 (P1500) through 8:80DB (1:94B0-1:94B5). 255: the count cannot pass it, so this intermittent code is off (trace/p15.md section 4)"
+
+[flag.k_577c_b0]
+name         = "Catalyst monitor supported"
+addr         = "1:0x577C"
+bit          = 0
+reference    = 0
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "[Rfe+1AE] = 0x72, read at 1:939F (ldb; jb), 8:74FB (an3b 0xD2, the completion byte), 8:78C3, 8:7926, 8:927B (8:927B-8:92A8 builds the J1979 PID 01 support bytes 0x044A and 0x044B from it) and 8:ED1C: bit 0 goes to J1979 PID 01 byte C bit 0 (8:9298 mask 0x0D). The monitor names are J1979's for those bits (INFERENCE) (trace/p15.md section 4)"
+
+[flag.k_577c_b1]
+name         = "Comprehensive component monitor supported"
+addr         = "1:0x577C"
+bit          = 1
+reference    = 1
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "[Rfe+1AE] = 0x72, read at 1:939F (ldb; jb), 8:74FB (an3b 0xD2, the completion byte), 8:78C3, 8:7926, 8:927B (8:927B-8:92A8 builds the J1979 PID 01 support bytes 0x044A and 0x044B from it) and 8:ED1C: bit 1 goes to PID 01 byte B bit 2 (8:928E). The monitor names are J1979's for those bits (INFERENCE) (trace/p15.md section 4)"
+
+[flag.k_577c_b2]
+name         = "Evaporative system monitor supported"
+addr         = "1:0x577C"
+bit          = 2
+reference    = 0
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "[Rfe+1AE] = 0x72, read at 1:939F (ldb; jb), 8:74FB (an3b 0xD2, the completion byte), 8:78C3, 8:7926, 8:927B (8:927B-8:92A8 builds the J1979 PID 01 support bytes 0x044A and 0x044B from it) and 8:ED1C: bit 2 goes to PID 01 byte C bit 2 (8:9298); 1:93B0 clears Rc8 bit 2 when it is 0. The monitor names are J1979's for those bits (INFERENCE) (trace/p15.md section 4)"
+
+[flag.k_577c_b3]
+name         = "Secondary air monitor supported"
+addr         = "1:0x577C"
+bit          = 3
+reference    = 0
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "[Rfe+1AE] = 0x72, read at 1:939F (ldb; jb), 8:74FB (an3b 0xD2, the completion byte), 8:78C3, 8:7926, 8:927B (8:927B-8:92A8 builds the J1979 PID 01 support bytes 0x044A and 0x044B from it) and 8:ED1C: bit 3 goes to PID 01 byte C bit 3 (8:9298); 1:93AA clears Rc8 bit 1 when it is 0. The monitor names are J1979's for those bits (INFERENCE) (trace/p15.md section 4)"
+
+[flag.k_577c_b4]
+name         = "Fuel system monitor supported"
+addr         = "1:0x577C"
+bit          = 4
+reference    = 1
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "[Rfe+1AE] = 0x72, read at 1:939F (ldb; jb), 8:74FB (an3b 0xD2, the completion byte), 8:78C3, 8:7926, 8:927B (8:927B-8:92A8 builds the J1979 PID 01 support bytes 0x044A and 0x044B from it) and 8:ED1C: bit 4 goes to PID 01 byte B bit 1 (8:9288). The monitor names are J1979's for those bits (INFERENCE) (trace/p15.md section 4)"
+
+[flag.k_577c_b5]
+name         = "Oxygen sensor monitors supported"
+addr         = "1:0x577C"
+bit          = 5
+reference    = 1
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "[Rfe+1AE] = 0x72, read at 1:939F (ldb; jb), 8:74FB (an3b 0xD2, the completion byte), 8:78C3, 8:7926, 8:927B (8:927B-8:92A8 builds the J1979 PID 01 support bytes 0x044A and 0x044B from it) and 8:ED1C: bit 5 goes to PID 01 byte C bits 5 and 6 (8:929C); 8:ED21 runs the oxygen sensor test only with it. The monitor names are J1979's for those bits (INFERENCE) (trace/p15.md section 4)"
+
+[flag.k_577c_b6]
+name         = "EGR monitor supported"
+addr         = "1:0x577C"
+bit          = 6
+reference    = 1
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "[Rfe+1AE] = 0x72, read at 1:939F (ldb; jb), 8:74FB (an3b 0xD2, the completion byte), 8:78C3, 8:7926, 8:927B (8:927B-8:92A8 builds the J1979 PID 01 support bytes 0x044A and 0x044B from it) and 8:ED1C: bit 6 goes to PID 01 byte C bit 7 (8:92A2); 1:93B6 clears Rc8 bit 0 when it is 0. The monitor names are J1979's for those bits (INFERENCE) (trace/p15.md section 4)"
+
+[flag.k_577c_b7]
+name         = "Misfire monitor supported"
+addr         = "1:0x577C"
+bit          = 7
+reference    = 0
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "[Rfe+1AE] = 0x72, read at 1:939F (ldb; jb), 8:74FB (an3b 0xD2, the completion byte), 8:78C3, 8:7926, 8:927B (8:927B-8:92A8 builds the J1979 PID 01 support bytes 0x044A and 0x044B from it) and 8:ED1C: bit 7 goes to PID 01 byte B bit 0 (8:9282); 1:93A4 clears Rc8 bit 3 when it is 0. The monitor names are J1979's for those bits (INFERENCE) (trace/p15.md section 4)"
+
+[scalar.s_55d0]
+name         = "Gearbox code enable"
+addr         = "1:0x55D0"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 5
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "[Rfe+2] read at 1:94CB (cmpb R34,3; jgtu) and 1:9726, and at 16 sites in bank 8 (8:352C, 8:3862, 8:C00B, 8:D908 ...): above 3 the automatic gearbox tasks run (the EPC command and test, the ratio monitor), else they are skipped; 5. r-transmission.md section 5: a transmission type byte (INFERENCE; RUTH's 1:36F4 plays that part) (trace/p15.md section 5)"
+
+[scalar.s_561a]
+name         = "EPC command in the engine-off self-test"
+addr         = "1:0x561A"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 200
+label        = "FACT"
+field_labels = { unit = "INFERENCE" }
+src          = "[Rfe+4C] read at 1:94E3: while the engine-off test is running (Rc6 bit 7) or in its outputs-on phase (Rbf bit 7) the EPC command 0x120B is this instead of the scheduled value (1:94E7-1:94EA); in the outputs-off phase (Rbf bit 6) it is 0; 200. Run m7-ratios: 0x120B reads 95-199 on a drive, 199 at idle in D. Unit as the command byte, not traced (UNKNOWN) (trace/p15.md section 5)"
+
+[scalar.s_40b8]
+name         = "EPC step hold time, falling"
+addr         = "1:0x40B8"
+width        = "word"
+signed       = false
+scale        = 1
+unit         = "ms"
+reference    = 0
+label        = "FACT"
+field_labels = { unit = "INFERENCE" }
+src          = "[Rfc+148] read at 1:9541: when the EPC command falls by more than 1:40B5, the time stamp 0x12AC-0x12AE is set this x 1500 >> 3 HSO ticks (5.33 us, so 1 ms a count) ahead (1:954E-1:9574), and while it runs Re5 bit 4 is set and 1:40B7 is taken off the command (1:9586-1:959B); 0 (trace/p15.md section 5)"
+
+[scalar.s_40ba]
+name         = "EPC step hold time, rising"
+addr         = "1:0x40BA"
+width        = "word"
+signed       = false
+scale        = 1
+unit         = "ms"
+reference    = 0
+label        = "FACT"
+field_labels = { unit = "INFERENCE" }
+src          = "[Rfc+14A] read at 1:9549: as 1:40B8 for a rise of the EPC command by more than 1:40B4; 0 (trace/p15.md section 5)"
+
+[scalar.s_40b4]
+name      = "EPC step size that starts the hold"
+addr      = "1:0x40B4"
+width     = "byte"
+signed    = false
+count     = 2
+scale     = 1
+unit      = ""
+reference = [0, 0]
+label     = "FACT"
+src       = "[R32+144] with R32 = Rfc + 0 (rise) or 1 (fall), read at 1:9558 (cmpb R34,[R32+144]; jleu): the change of the EPC command from the last pass above it starts the hold of 1:40BA (rise) or 1:40B8 (fall); 0 and 0. Indexed, so not on the worklist (found in this trace) (trace/p15.md section 5)"
+
+[scalar.s_40b7]
+name      = "EPC command reduction during a step hold"
+addr      = "1:0x40B7"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "[Rfc+147] read at 1:9594 (sb2b R24,[Rfc+147]): taken off the EPC command, floor 0, while the step hold runs (Re5 bit 4), before the command goes to the EPC register 0x0F63 (1:959D); 0 (trace/p15.md section 5)"
+
+[scalar.s_40b2]
+name      = "EPC test enable"
+addr      = "1:0x40B2"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "[Rfc+142] read at 1:95A8 (cmpb R0,[Rfc+142]; je): zero skips the EPC test (1:95E6, 1:9626); 1 (trace/p15.md section 5)"
+
+[scalar.s_4128]
+name      = "EPC test, largest command change between passes"
+addr      = "1:0x4128"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 30
+label     = "FACT"
+src       = "[Rfc+1B8] read at 1:95BB: the test runs only while the EPC command changed by no more than this since the last pass (0x118D against 0x120B, 1:95AF-1:95C0); 30 (trace/p15.md section 5)"
+
+[scalar.s_40b3]
+name      = "EPC test, lowest supply"
+addr      = "1:0x40B3"
+width     = "byte"
+signed    = false
+scale     = 0.0625
+unit      = "V"
+reference = 160
+label     = "FACT"
+src       = "[Rfc+143] read at 1:95C6 (cmpb R24,[Rfc+143]; jc): the supply byte 0x1144 (ram.vbat, 1/16 V) must be at least this; 160 = 10.0 V (trace/p15.md section 5)"
+
+[scalar.s_3f75]
+name      = "EPC test settle time"
+addr      = "1:0x3F75"
+width     = "byte"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 125
+label     = "FACT"
+src       = "[Rfc+5] read at 1:95D7: the EPC test (1:95E0-1:95E2) runs once the timer 0x164E is at least this with R61 bit 0 clear; 0x164E is a 1/1024 s timer in the table 1:5FE3 (trace/p15.md section 2), zeroed whenever a condition of 1:95A2-1:95CB fails; 125 = 0.122 s. r-transmission.md section 8 names the timer 0x16CE: [R9c+ce] is 0x1680 - 0x32 = 0x164E (trace/p15.md section 5)"
+
+[scalar.s_4124]
+name      = "EPC monitor expected at zero command"
+addr      = "1:0x4124"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 28511
+label     = "FACT"
+src       = "[Rfc+1B4] read at 1:9605: the expected EPC monitor word (into 0x151E) is this less 1:4126 x the EPC command 0x120B plus 2 x 1:4127 x (supply byte 0x1144 - 160) (1:95E6-1:9621); the monitor 0x1256 below it counts toward P1747 (1:9629); 28511 = 445.5 counts. r-transmission.md section 8 (trace/p15.md section 5)"
+
+[scalar.s_4126]
+name      = "EPC monitor fall per command count"
+addr      = "1:0x4126"
+width     = "byte"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 101
+label     = "FACT"
+src       = "[Rfc+1B6] read at 1:95F9 (ml2b R2c,R2d with the EPC command 0x120B): subtracted per command count from 1:4124; 101 = 1.58 counts (trace/p15.md section 5)"
+
+[scalar.s_4127]
+name      = "EPC monitor rise per supply count"
+addr      = "1:0x4127"
+width     = "byte"
+signed    = false
+scale     = "1/32"
+unit      = "A/D counts"
+reference = 108
+label     = "FACT"
+src       = "[Rfc+1B7] read at 1:95F1 (ml2b R2a,R2b with the supply byte less 160; then shlw 1): twice this per supply count (1/16 V) above 10 V is added; 108, so 216/64 = 3.4 counts per 1/16 V (trace/p15.md section 5)"
+
+[scalar.s_561d]
+name      = "EPC short count step"
+addr      = "1:0x561D"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 2
+label     = "FACT"
+src       = "[Rfe+4F] read at 1:9636: each test pass with the monitor below the expected level after a first low pass (Rb4 bit 4) adds this to 0x12C7, saturating; at 1:561B the record 0x0916 (P1747) is reported through 8:768F (1:96AC-1:96B9) and 0x1529 bit 2 set; Rdc bit 4 is set on these passes; 2 (trace/p15.md section 5)"
+
+[scalar.s_561e]
+name      = "EPC open count step"
+addr      = "1:0x561E"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 2
+label     = "FACT"
+src       = "[Rfe+50] read at 1:9654: a pass at or above the expected level after a low one adds this to 0x12C6; at 1:561C the record 0x0A16 (P1746) is reported through 8:80D7 (1:9685-1:968F); passes with neither count both counters down by 1 (1:9666-1:967E), and at 0 the record is passed (8:827E); 2 (trace/p15.md section 5)"
+
+[scalar.s_561c]
+name      = "EPC open count limit"
+addr      = "1:0x561C"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 100
+label     = "FACT"
+src       = "[Rfe+4E] read at 1:9689 (cmpb R42,[Rfe+4e]; jnc): 0x12C6 at or above it reports P1746 (record 0x0A16); 100 (trace/p15.md section 5)"
+
+[scalar.s_561b]
+name      = "EPC short count limit"
+addr      = "1:0x561B"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 250
+label     = "FACT"
+src       = "[Rfe+4D] read at 1:96AC (cmpb R42,[Rfe+4d]; jnc): 0x12C7 at or above it reports P1747 (record 0x0916, 8:768F) and sets 0x1529 bit 2; 250 (trace/p15.md section 5)"
+
+[scalar.s_413e]
+name         = "Gearbox input torque cut-in"
+addr         = "1:0x413E"
+width        = "word"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 6400
+label        = "FACT"
+field_labels = { unit = "INFERENCE" }
+src          = "[Rfc+1CE] read at 1:96F6 (cmpw R26,[Rfc+1ce]; jc): with the EPC short failure flag Rdc bit 4 or 0x0424 bit 4 set, the term R26 = the torque byte 0x1248 x the converter curve 1:519A on 0x1236 / 256 at or above it sets Re8 bit 4, which the PIP handler turns into an alternate-injector cut (1:68AB-1:68B4 sets Reb bit 4; 1:745A-1:745D toggles Re5 bit 1 each injection); 6400. The torque unit is not traced (UNKNOWN) (trace/p15.md section 6)"
+
+[scalar.s_42a0]
+name         = "Gearbox input torque cut-in in reverse"
+addr         = "1:0x42A0"
+width        = "word"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 3200
+label        = "FACT"
+field_labels = { unit = "INFERENCE", name = "INFERENCE" }
+src          = "[Rfc+330] read at 1:9706: with the used range code 0x1203 = 0x0C (R in the range table) Re8 bit 4 sets at or above this instead; 3200; the torque unit is UNKNOWN, as for 1:413E (trace/p15.md section 6)"
+
+[scalar.s_413c]
+name         = "Gearbox input torque cut-out"
+addr         = "1:0x413C"
+width        = "word"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 6080
+label        = "FACT"
+field_labels = { unit = "INFERENCE" }
+src          = "[Rfc+1CC] read at 1:9712 (cmpw R26,[Rfc+1cc]; jnc): out of reverse Re8 bit 4 clears below this; 6080; the torque unit is UNKNOWN, as for 1:413E (trace/p15.md section 6)"
+
+[scalar.s_429e]
+name         = "Gearbox input torque cut-out in reverse"
+addr         = "1:0x429E"
+width        = "word"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 2560
+label        = "FACT"
+field_labels = { unit = "INFERENCE", name = "INFERENCE" }
+src          = "[Rfc+32E] read at 1:9719 (cmpw R26,[Rfc+32e]; jc): in reverse Re8 bit 4 clears below this; 2560; the torque unit is UNKNOWN, as for 1:413E (trace/p15.md section 6)"
+
+[scalar.s_262c]
+name         = "Ratio monitor road speed filter"
+addr         = "1:0x262C"
+width        = "word"
+signed       = false
+scale        = "1/65536"
+unit         = ""
+reference    = 51
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "[Rf4+18C] read at 1:9737: the filter constant of 8:28A8 that makes 0x12CE from the road speed word 0x130A (mph x 512, r-transmission.md section 4); 51 (trace/p15.md section 7)"
+
+[scalar.s_4252]
+name         = "Ratio monitor turbine speed filter"
+addr         = "1:0x4252"
+width        = "word"
+signed       = false
+scale        = "1/65536"
+unit         = ""
+reference    = 51
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "[Rfc+2E2] read at 1:974D: the filter constant of 8:28A8 that makes 0x12D0 from the turbine speed 0x1298 (rpm x 4: 12607 at 3156 engine rpm in 4th, run m7-ratios); 51 (trace/p15.md section 7)"
+
+[scalar.s_4246]
+name         = "Low range ratio factor"
+addr         = "1:0x4246"
+width        = "word"
+signed       = false
+scale        = "1/16384"
+unit         = ""
+reference    = 16384
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "[Rfc+2D6] read at 1:9769, 1:9D1D and 1:9F76: with Rea bit 4 (the low-range switch, copied from Raa bit 6 at 8:B35D when 1:4250 is set) the gear ratio word and the learned final-drive factor are multiplied by it (1:9769-1:9776, 1:9D1D-1:9D2D), and 1:9F76 scales one ratio by it before comparing the two range sets; 0x4000 = 1.0 (no transfer case). INFERENCE: a transfer case low-range ratio, P1729 being Ford's 4x4 low switch code (trace/p15.md section 7)"
+
+[scalar.s_262e]
+name      = "Ratio monitor, highest road speed"
+addr      = "1:0x262E"
+width     = "word"
+signed    = false
+scale     = "1/512"
+unit      = "mph"
+reference = 51200
+label     = "FACT"
+src       = "[Rf4+18E] read at 1:9805 (cmpw R34,[Rf4+18e]; jgtu): the filtered road speed 0x12CE above it stops the ratio sample; 51200 = 100 mph (trace/p15.md section 7)"
+
+[scalar.s_2630]
+name      = "Ratio monitor, lowest road speed"
+addr      = "1:0x2630"
+width     = "word"
+signed    = false
+scale     = "1/512"
+unit      = "mph"
+reference = 3072
+label     = "FACT"
+src       = "[Rf4+190] read at 1:980C (jnc): below it no sample; 3072 = 6 mph (trace/p15.md section 7)"
+
+[scalar.s_2632]
+name      = "Ratio monitor, lowest turbine speed"
+addr      = "1:0x2632"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 1200
+label     = "FACT"
+src       = "[Rf4+192] read at 1:9817 (jnc): the filtered turbine speed 0x12D0 below it stops the sample; 1200 = 300 rpm (trace/p15.md section 7)"
+
+[scalar.s_5706]
+name      = "Ratio monitor steady time"
+addr      = "1:0x5706"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 4
+label     = "FACT"
+src       = "[Rfe+138] read at 1:9822: the 1/8 s timer 0x1687 (zeroed on every pass that does not sample, 1:9866) must reach it before a sample [0x12D4] = speed x gear ratio / turbine speed is taken (8:5C1A, 8:5C52; 1:9829-1:984D); 4 = 0.5 s. Run m7-ratios: 0x12D4 read 6330-6370 in 2nd, 3rd and 4th (trace/p15.md section 7)"
+
+[scalar.s_5708]
+name      = "Ratio sample spread before the average restarts"
+addr      = "1:0x5708"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 512
+label     = "FACT"
+src       = "[Rfe+13A] read at 1:98BC: a sample more than this from the running average of its gear (0x0522 + gear code) restarts the average and counts a bad sample (1:98C3-1:98C8, 1:98DA); 512, against samples of about 6340 (8 %) (trace/p15.md section 7)"
+
+[scalar.s_2634]
+name      = "Bad ratio samples before the ratio code"
+addr      = "1:0x2634"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 255
+label     = "FACT"
+src       = "[Rf4+194] read at 1:98ED: the count of bad samples of a gear (0x053F + gear) above it reports that gear's ratio code through 1:9F40: records 0x09D8-0x09DE (P0731-P0734) for gear codes 2, 4, 6, 8; 255 (only before a ratio is learned, Reb bit 5 clear) (trace/p15.md section 7)"
+
+[scalar.s_570e]
+name      = "Ratio samples averaged per gear"
+addr      = "1:0x570E"
+width     = "byte"
+signed    = false
+count     = 4
+scale     = 1
+unit      = ""
+reference = [6, 6, 10, 10]
+label     = "FACT"
+src       = "[R2a+13F] with R2a = Rfe + the gear (1-4), read at 1:99C3: when the sample count of a gear reaches its byte the average becomes the learned ratio of that gear (0x052C-0x0532, or 0x0534-0x053A in low range) and the pattern checks run (1:99CA-1:99E2); 6, 6, 10, 10 for 1st to 4th. Indexed, so not on the worklist (found in this trace). Run m7-ratios: learned 0x0530 (3rd) after 4 samples counted in 0x053E (trace/p15.md section 7)"
+
+[scalar.s_570a]
+name      = "Ratio match tolerance"
+addr      = "1:0x570A"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1088
+label     = "FACT"
+src       = "[Rfe+13C] read by 1:9F76/9F7B/9F89 (sb2w; negw; cmpw R3a,[Rfe+13c]): two ratio words (learned, measured, or one scaled by an expected gear-to-gear factor 0x9E14, 0x5E14, 0x2616, 0x19E9, 0x3000, 0x2B89, the A4LD ratios 2.47, 1.47, 1.00, 0.75 taken against each other) agree when within this; 1088, about 17 % of the 6340 sample (trace/p15.md section 7)"
+
+[scalar.s_570c]
+name      = "Kept ratio match tolerance"
+addr      = "1:0x570C"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1088
+label     = "FACT"
+src       = "[Rfe+13E] read at 1:9E01: once a final-drive ratio has been learned this trip (Reb bit 5), a sample within this of the kept 3rd-gear ratio 0x0864 counts a match (0x0543 + gear) and outside it a mismatch (0x0547 + gear) (1:9DED-1:9E32); 1088 (trace/p15.md section 7)"
+
+[scalar.s_4254]
+name      = "Kept ratio matches before a pass"
+addr      = "1:0x4254"
+width     = "byte"
+signed    = false
+count     = 4
+scale     = 1
+unit      = ""
+reference = [20, 20, 20, 20]
+label     = "FACT"
+src       = "[R34+2E3] with R34 = Rfc + gear (1-4), read at 1:9E49: matches of a gear (0x0543 + gear) at this count mark it passed in 0x12D9 and clear its range state (1:9E35-1:9E57, 1:9EE3); 20 each. Indexed, so not on the worklist (found in this trace) (trace/p15.md section 7)"
+
+[scalar.s_4258]
+name      = "Kept ratio mismatches before a range check"
+addr      = "1:0x4258"
+width     = "byte"
+signed    = false
+count     = 4
+scale     = 1
+unit      = ""
+reference = [30, 30, 30, 30]
+label     = "FACT"
+src       = "[R34+2E7] with R34 = Rfc + gear, read at 1:9E63: mismatches of a gear at this count run the range check 1:9E6D (only with 1:4250 set); 30 each. Indexed, so not on the worklist (found in this trace) (trace/p15.md section 7)"
+
+[scalar.s_4250]
+name         = "Low range switch fitted"
+addr         = "1:0x4250"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 0
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "[Rfc+2E0] read at 1:99E5, 1:9C30, 1:9E6D and 8:B329: zero skips the low-range switch logic (8:B329: copying Raa bit 6 into Rea bit 4) and the range checks that report record 0x0A00 (P1729, 1:9A60, 1:9EDB), and makes a ratio pattern that could be either cause report shift solenoid A at once (1:9C59-1:9C63); 0. INFERENCE: a 4x4 low range switch (P1729) (trace/p15.md section 7)"
+
+[scalar.s_2637]
+name      = "Low range mismatches before the switch code"
+addr      = "1:0x2637"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 10
+label     = "FACT"
+src       = "[Rf4+197] read at 1:9985: in the range test 1:9926 (entered only when 1:9C2C has set 0x12D6 bit 5 or 6, which needs 1:4250 set) the count 0x12DB of samples that match the other range's learned ratio at or above it sets 0x12D7 bit 7 and reports P1729 (record 0x0A00); 10 (trace/p15.md section 7)"
+
+[scalar.s_2635]
+name      = "Same range matches before the solenoid code"
+addr      = "1:0x2635"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 6
+label     = "FACT"
+src       = "[Rf4+195] read at 1:99A2: in 1:9926 the count 0x12DA of samples that match this range's learned ratio at or above it sets Ra1 bit 1 and reports shift solenoid A through 1:9C66 (P1751 or P0751); 6 (trace/p15.md section 7)"
+
+[scalar.s_2638]
+name      = "Range disagreements before the switch code"
+addr      = "1:0x2638"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 2
+label     = "FACT"
+src       = "[Rf4+198] read at 1:9A56: in 1:99E5 (with 1:4250 set) the count 0x12DD of learned ratios that disagree with the range at or above it reports P1729 (record 0x0A00, 1:9A5D-1:9A60); 2 (trace/p15.md section 7)"
+
+[scalar.s_2636]
+name      = "Kept ratio range disagreements before the switch code"
+addr      = "1:0x2636"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 2
+label     = "FACT"
+src       = "[Rf4+196] read at 1:9EC9: in 1:9E9B (from the range check 1:9E6D, with 1:4250 set) the count 0x12DE at or above it sets 0x12D7 bit 5 and reports P1729; 2 (trace/p15.md section 7)"
+
+[scalar.s_5712]
+name      = "Shift solenoid fault reported at once"
+addr      = "1:0x5712"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "[Rfe+144] read at 1:9C84, 1:9CBB, 1:9CF2: when the ratio pattern fails a shift solenoid (Ra1 bits 1, 2, 3 for A, B, C), non-zero reports P0751 / P0756 / P0761 through 8:768F, zero reports P1751 / P1756 / P1761 through 8:80D7 (1:9C66-1:9D0A); 0 (trace/p15.md section 7)"
+
+[scalar.s_3fe0]
+name      = "Nominal speed to turbine ratio"
+addr      = "1:0x3FE0"
+width     = "byte"
+signed    = false
+scale     = 64
+unit      = ""
+reference = 104
+label     = "FACT"
+src       = "[Rfc+70] read at 1:9D5C and 1:9F97: the learned 3rd-gear ratio 0x0530 x 256 / this is the final-drive factor kept in 0x0826 (0x4000 = 1.0, 1:9D52-1:9D76); 1:9F97-1:9FAA multiplies the road speed word by it and by 0x1234 (= 0x0826) into the expected turbine speed at 1:1; 104, so a learned ratio of 6656 is 1.0. Run m7-ratios: 0x0530 = 6363 (0.956). Also read at 8:3F6E, 8:B1D3, 8:D3CF (trace/p15.md section 7)"
+
+[scalar.s_424c]
+name      = "Learned final-drive factor, upper limit"
+addr      = "1:0x424C"
+width     = "word"
+signed    = false
+scale     = "1/16384"
+unit      = ""
+reference = 19661
+label     = "FACT"
+src       = "[Rfc+2DC] read at 1:9D68 (cmpw R38,[Rfc+2dc]; jgtu) and at the KAM check 8:274D: a new factor above it is not kept (and a kept 0x0826 above it at power-up re-initialises the KAM, r-obd.md section 4); 19661 = 1.2 (trace/p15.md section 7)"
+
+[scalar.s_424a]
+name      = "Learned final-drive factor, lower limit"
+addr      = "1:0x424A"
+width     = "word"
+signed    = false
+scale     = "1/16384"
+unit      = ""
+reference = 13107
+label     = "FACT"
+src       = "[Rfc+2DA] read at 1:9D6F (jnc) and 8:2746: below it not kept; 13107 = 0.8 (trace/p15.md section 7)"
+
+[scalar.s_4004]
+name         = "Expected output speed filter"
+addr         = "1:0x4004"
+width        = "word"
+signed       = false
+scale        = "1/65536"
+unit         = ""
+reference    = 205
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "[Rfc+94] read at 1:9FBC: the filter constant (8:28A8) of 0x12B4, road speed x 1:3FE0 x the final-drive factor 0x1234, the turbine speed the gearbox would have at 1:1; 205 (trace/p15.md section 8)"
+
+[scalar.s_3f9a]
+name      = "Gear ratio trim on the expected turbine speed"
+addr      = "1:0x3F9A"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 32768
+label     = "FACT"
+src       = "[Rfc+2A] read at 1:9FCE: the gear ratio word 0x1230 x this (1:9FCA-1:9FE8) times 0x12B4 gives the expected turbine speed 0x12B6; 0x8000 = 1.0. Run m7-ratios: 0x12B6 = 0.75 x 0x12B4 in 4th. Also read at 8:3F97, 8:B007, 8:B03F, 8:D3C6 (trace/p15.md section 8)"
+
+[scalar.s_4006]
+name         = "Drive torque filter"
+addr         = "1:0x4006"
+width        = "word"
+signed       = false
+scale        = "1/65536"
+unit         = ""
+reference    = 51
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "[Rfc+96] read at 1:9FF7: the filter constant (8:28B2) of 0x12B8 from half the engine torque word 0x124A (8:CD2D: the torque table at 1:53FE x the spark torque ratio 1:3AE8 less losses); 51 (trace/p15.md section 8)"
+
+[scalar.s_400c]
+name         = "Drive torque inertia gain"
+addr         = "1:0x400C"
+width        = "word"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 655
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "[Rfc+9C] read at 1:A009 (shrw 1; sml3w with 0x12B2; asrdw 11): 0x12BA = 0x12B8 less 0x12B2 x this / 4096, clamped; 655. 0x12B2 (8:AF12) is not traced: INFERENCE an acceleration term (trace/p15.md section 8)"
+
+[scalar.s_400a]
+name      = "Drive flag by torque"
+addr      = "1:0x400A"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "[Rfc+9A] read at 1:A047 (cmpb R0,[Rfc+9a]; je): non-zero takes Ra1 bit 5 (the engine driving the car, a condition of the ratio monitor 1:97DF) from the torque term 0x12BA against 1:4008; zero takes it from the throttle word Ra4 against the curve 1:400E of expected turbine speed; 1 (trace/p15.md section 8)"
+
+[scalar.s_4008]
+name         = "Drive torque threshold"
+addr         = "1:0x4008"
+width        = "word"
+signed       = true
+scale        = 1
+unit         = ""
+reference    = 2080
+label        = "FACT"
+field_labels = { unit = "INFERENCE" }
+src          = "[Rfc+98] read at 1:A052 (cmpw R24,[Rfc+98]; jle): the torque term 0x12BA above it, with Rdb bits 4 and 3, Reb bit 4 and Rec bit 2 clear, sets Ra1 bit 5; 2080. Run m7-ratios: 0x12BA 3700-4500 at 20 % throttle (Ra1 = 0x20), 1200-1600 at 10 % (Ra1 = 0); the unit of the torque term is UNKNOWN (trace/p15.md section 8)"
+
+[scalar.s_3608]
+name      = "Engine speed spark adder enable"
+addr      = "1:0x3608"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "[Rf8+4C] read at 1:A214 (cmpb R0,[Rf8+4c]; je) and 8:9142: with Rac bit 3 set and this non-zero the curve 1:383C is added to the base spark sum (1:A211-1:A226); 0, so the curve is never read (trace/p15.md section 9)"
+
+[scalar.s_3620]
+name         = "Engine speed change filter"
+addr         = "1:0x3620"
+width        = "word"
+signed       = false
+scale        = "1/65536"
+unit         = ""
+reference    = 512
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "[Rf8+64] read at 1:A27A and 8:40BB: the filter constant (8:28B2) of 0x1156 from the engine speed change the rpm routine 8:41A3 returns; 0x1157, its high byte, is the input of 1:3A90; 512. Run m8-spark: 0x1156 within -79 to +22 (trace/p15.md section 9)"
+
+[function.f_3628]
+addr         = "1:0x3628"
+name         = "Load that starts a tip-in, by engine speed"
+group        = "spark"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "RPM"
+x_scale      = 0.25
+x_unit       = "rpm"
+y_scale      = "1/32768"
+y_unit       = ""
+y_decimals   = 3
+reference    = [[65535, 0], [0, 0]]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Rf8 + 0x6C, inline after 8:2821 at 1:8C15 (input 0x010C, the rpm word): the load 0x01A4 above the curve, or wide-open throttle (R54 bit 0), sets Reb bit 7 (1:8C1E-1:8C26), which counts the tip-in timer 0x16A5 up for at most 1:35C0; otherwise, out of wide-open throttle, Reb bit 6 counts it down. The timer feeds the tip-in spark curve 1:3812. Flat 0, so any load starts it. The tip-in reading is INFERENCE (the NGV definitions name a spark tip-in retard) (trace/p15.md section 1)"
+
+[function.f_27aa]
+addr       = "1:0x27AA"
+name       = "Relative load for cold power, by coolant"
+group      = "fuel"
+width      = "word"
+x_signed   = true
+y_signed   = false
+x_name     = "ECT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = "1/32768"
+y_unit     = ""
+y_decimals = 3
+reference  = [[32767, 65208], [32768, 65208]]
+label      = "FACT"
+src        = "Rf4 + 0x30A, inline after 8:2811 (x signed) at 1:8C42, input 0x0040 = R40, the coolant byte 0x006A sign-extended at 1:8C3F: the relative load 0x01AA at or above the curve sets Re6 bit 7 (clears 1:24DA below it); Re6 bit 7 keeps the timer 0x1665 counting and the closed-loop decision opens the loop when it passes 1:24D8 (8:4760-8:4767). Flat 65208, above the 32768 the relative load is clamped to, so the flag never sets in this calibration (trace/p15.md section 1)"
+
+[function.f_27e2]
+addr       = "1:0x27E2"
+name       = "Air temperature factor of the power load line"
+group      = "fuel"
+width      = "byte"
+x_signed   = true
+y_signed   = false
+x_name     = "ACT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = "1/128"
+y_unit     = ""
+y_decimals = 3
+reference  = [[127, 128], [128, 128]]
+label      = "FACT"
+src        = "Rf4 + 0x342, inline after 8:27AE (x signed) at 1:8C61, input 0x006B: its byte times the curve 1:27C6, >> 7, is the line the relative load 0x01AA must reach to set Rde bit 7 (1:8C6A-1:8C87); flat 128 = 1.0 (trace/p15.md section 1)"
+
+[function.f_27c6]
+addr       = "1:0x27C6"
+name       = "Relative load for power enrichment, by engine speed"
+group      = "fuel"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = "1/32768"
+y_unit     = ""
+y_decimals = 3
+reference  = [[65535, 16384], [24000, 16384], [20000, 18678], [16000, 19333], [14000, 29491], [10000, 32768], [0, 32768]]
+label      = "FACT"
+src        = "Rf4 + 0x326, inline after 8:2821 at 1:8C6D (input 0x010C): times 1:27E2 / 128, the relative load 0x01AA (load over the full load at this speed and pressure, clamped at 1.0; 8:44CC-8:44F9) at or above it sets Rde bit 7 (clears 1:24DA below); with the warm-run flag R56 bit 2 that is Re6 bit 6, which sets Ree bit 2 (the high-load timer) and so power enrichment Ree bit 5 (open loop, 8:4756). 1.0 up to 2500 rpm falling to 0.5 at 6000 rpm. Run m1-flags: Rde bit 7 set wide open at 3500 rpm with 0x01AA = 32768 (trace/p15.md section 1)"
+
+[function.f_27f0]
+addr       = "1:0x27F0"
+name       = "Corrected load of a closed-throttle overrun, by engine speed"
+group      = "fuel"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = "1/32768"
+y_unit     = ""
+y_decimals = 3
+reference  = [[65535, 0], [0, 0]]
+label      = "FACT"
+src        = "Rf4 + 0x350, inline after 8:2821 at 1:8CA4 (input 0x010C): the corrected load 0x01A8 at or below it sets Rde bit 6 (clears above it plus 1:24DC), a condition of the long-overrun flag Re6 bit 5 with Rde bit 5 and 1:2526. Flat 0, so the flag sets only with no load (trace/p15.md section 1)"
+
+[function.f_400e]
+addr         = "1:0x400E"
+name         = "Throttle for the drive flag, by expected turbine speed"
+group        = "transmission"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Expected turbine speed"
+x_scale      = 0.25
+x_unit       = "rpm"
+y_scale      = 1
+y_unit       = ""
+y_decimals   = 0
+reference    = [[65535, 6400], [0, 6400]]
+label        = "FACT"
+field_labels = { y_unit = "INFERENCE" }
+src          = "Rfc + 0x9E, inline after 8:2821 at 1:A06E, input 0x0034 = R34, loaded with the expected turbine speed 0x12B6 at 1:A06A: when 1:400A is zero the throttle word Ra4 above it sets Ra1 bit 5 (1:A077-1:A07A). Not read: 1:400A = 1 takes the torque path. Flat 6400; the throttle word's unit is not traced (UNKNOWN) (trace/p15.md section 8)"
+
+[function.f_36d4]
+addr       = "1:0x36D4"
+name       = "Sea-level share of the borderline spark, by barometric pressure"
+group      = "spark"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Barometric pressure"
+x_scale    = 0.125
+x_unit     = "inHg"
+y_scale    = "1/255"
+y_unit     = ""
+y_decimals = 2
+reference  = [[255, 255], [232, 255], [200, 0], [0, 0]]
+label      = "FACT"
+src        = "Rf8 + 0x118, inline after 8:27BE at 1:A104 (input 0x0837): the borderline spark is the altitude table 1:3741 plus this share of (sea-level table 1:36DE less it) (8:28B6 with R3a = the byte x 257: 1:A10D-1:A11D); 1.0 at 29.0 inHg and above, 0 at 25 inHg and below (trace/p15.md section 9)"
+
+[function.f_36ca]
+addr         = "1:0x36CA"
+name         = "Borderline spark per EGR percent, by corrected load"
+group        = "spark"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "Corrected load"
+x_scale      = "1/128"
+x_unit       = ""
+y_scale      = "1/128"
+y_unit       = "° per %"
+y_decimals   = 3
+reference    = [[255, 0], [0, 0]]
+label        = "FACT"
+field_labels = { y_unit = "INFERENCE", x_scale = "INFERENCE" }
+src          = "Rf8 + 0x10E, inline after 8:27BE at 1:A143 (input 0x01A9, the high byte of the corrected load 0x01A8): its byte times the byte 0x1166 is added to the borderline sum (1:A14C-1:A153, 1/128 degree a count). 0x1166 is 100 x one word over another (8:6283-8:62BD) and scales the air charge at 8:4424: INFERENCE the EGR percent. Flat 0 (trace/p15.md section 9)"
+
+[function.f_36be]
+addr       = "1:0x36BE"
+name       = "Row position of the lambda spark tables"
+group      = "spark"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Lambda, byte form, or 1.0"
+x_scale    = "1/128"
+x_unit     = "λ"
+y_scale    = "1/16"
+y_unit     = "row"
+y_decimals = 2
+reference  = [[255, 64], [128, 64], [109, 48], [83, 16], [0, 0]]
+label      = "FACT"
+src        = "Rf8 + 0x102, inline after 8:27BE at 1:A164 (input 0x028A = 128, or the lambda command's high byte 0x1113 while Rde bit 4 is set: 1:A156-1:A160): the result goes to 0x0288, the row position (4.4) of the tables 1:38EF and 1:37C2 (1:A445). Rows 0-4 at lambda 0, 0.65, 0.75, 0.85, 1.0. Run m8-spark: 0x028A = 128 at idle and 2000 rpm, 101 with the command 0.79 at 3500 rpm (trace/p15.md section 9)"
+
+[function.f_3812]
+addr         = "1:0x3812"
+name         = "Tip-in spark multiplier, by tip-in time"
+group        = "spark"
+width        = "byte"
+x_signed     = false
+y_signed     = true
+x_name       = "Tip-in time"
+x_scale      = 0.125
+x_unit       = "s"
+y_scale      = "1/64"
+y_unit       = ""
+y_decimals   = 3
+reference    = [[255, 0], [0, 0]]
+label        = "FACT"
+field_labels = { y_scale = "INFERENCE" }
+src          = "Rf8 + 0x256, inline after 8:27B9 (y signed) at 1:A193 (input 0x16A5, the tip-in timer of 1:8C26, 1/8 s): the table 1:390D times this, >> 1, is added to the base spark sum in 1/128 degree (1:A190-1:A1A5); with the table in 0.25 degree, 64 = 1.0. Flat 0 (trace/p15.md section 9)"
+
+[function.f_37fe]
+addr         = "1:0x37FE"
+name         = "Base spark per EGR percent, by corrected load"
+group        = "spark"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "Corrected load"
+x_scale      = "1/128"
+x_unit       = ""
+y_scale      = "1/128"
+y_unit       = "° per %"
+y_decimals   = 3
+reference    = [[255, 26], [0, 26]]
+label        = "FACT"
+field_labels = { y_unit = "INFERENCE", x_scale = "INFERENCE" }
+src          = "Rf8 + 0x242, inline after 8:27BE at 1:A1AF (input 0x01A9): its byte times the byte 0x1166 is added to the base spark sum (1:A1B8-1:A1BF, 1/128 degree); flat 26, 0.2 degree per percent. 0x1166 as 1:36CA (EGR percent, INFERENCE); 0 on the plant (run m8-spark) (trace/p15.md section 9)"
+
+[function.f_3820]
+addr         = "1:0x3820"
+name         = "Coolant spark multiplier"
+group        = "spark"
+width        = "byte"
+x_signed     = true
+y_signed     = true
+x_name       = "ECT"
+x_scale      = 2
+x_unit       = "°F"
+y_scale      = "1/64"
+y_unit       = ""
+y_decimals   = 3
+reference    = [[127, 231], [125, 231], [98, 0], [50, 25], [0, 62], [128, 62]]
+label        = "FACT"
+field_labels = { y_scale = "INFERENCE" }
+src          = "Rf8 + 0x264, inline after 8:27B4 (both signed) at 1:A1CC (input 0x006A): the table 1:38B3 times this, >> 1, is added to the base spark sum (1:A1C2-1:A1DE); 62 below 0 °F, 25 at 100 °F, 0 at 196 °F, -25 above 250 °F (trace/p15.md section 9)"
+
+[function.f_382e]
+addr         = "1:0x382E"
+name         = "Air temperature spark multiplier"
+group        = "spark"
+width        = "byte"
+x_signed     = true
+y_signed     = true
+x_name       = "ACT"
+x_scale      = 2
+x_unit       = "°F"
+y_scale      = "1/64"
+y_unit       = ""
+y_decimals   = 3
+reference    = [[127, 199], [75, 224], [50, 249], [40, 0], [30, 9], [128, 9]]
+label        = "FACT"
+field_labels = { y_scale = "INFERENCE" }
+src          = "Rf8 + 0x272, inline after 8:27B4 at 1:A1EB (input 0x006B): the table 1:38D1 times this, >> 1, is added to the base spark sum (1:A1E1-1:A1FD); 9 below 60 °F, 0 at 80 °F, -7 at 100 °F, -32 at 150 °F, -57 above 254 °F (trace/p15.md section 9)"
+
+[function.f_380a]
+addr       = "1:0x380A"
+name       = "Spark adder by barometric pressure"
+group      = "spark"
+width      = "byte"
+x_signed   = false
+y_signed   = true
+x_name     = "Barometric pressure"
+x_scale    = 0.125
+x_unit     = "inHg"
+y_scale    = 0.25
+y_unit     = "° BTDC"
+y_decimals = 2
+reference  = [[255, 0], [0, 0]]
+label      = "FACT"
+src        = "Rf8 + 0x24E, inline after 8:27B9 (y signed) at 1:A200 (input 0x0837): sign-extended, << 5, added to the base spark sum in 1/128 degree, so 0.25 degree a count (1:A209-1:A20E). Flat 0 (trace/p15.md section 9)"
+
+[function.f_383c]
+addr       = "1:0x383C"
+name       = "Spark adder by engine speed"
+group      = "spark"
+width      = "word"
+x_signed   = false
+y_signed   = true
+x_name     = "RPM"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = 0.25
+y_unit     = "° BTDC"
+y_decimals = 2
+reference  = [[65535, 0], [0, 0]]
+label      = "FACT"
+src        = "Rf8 + 0x280, inline after 8:281C (y signed) at 1:A21A (input 0x010C): << 5 and added to the base spark sum (0.25 degree a count) only with Rac bit 3 set and 1:3608 non-zero (1:A211-1:A226). 1:3608 = 0, so never read (gated in every census condition). Flat 0 (trace/p15.md section 9)"
+
+[function.f_397a]
+addr       = "1:0x397A"
+name       = "Column position of the spark tables, by engine speed"
+group      = "spark"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = "1/256"
+y_unit     = "column"
+y_decimals = 2
+reference  = [[65535, 2560], [25000, 2560], [23000, 2304], [20400, 2048], [17200, 1792], [15200, 1536], [12800, 1024], [10000, 768], [6000, 256], [2800, 0], [0, 0]]
+label      = "FACT"
+src        = "Rf8 + 0x3BE, inline after 8:2821 at 1:A22D (input 0x010C): the result goes to the word 0x01D0 (stw R3c,Rd1), the column position (8.8) of the 11-column tables 1:3850, 1:36DE and 1:3741 (1:A406-1:A41B). Columns 0-10 at 700, 1500, 2000, 2500, 3200, 3500, 3800, 4300, 5100, 5750, 6250 rpm. Run m8-spark: 512 at 2000 rpm, 1278 at 3498 rpm (trace/p15.md section 9)"
+
+[function.f_39a6]
+addr       = "1:0x39A6"
+name       = "Column position of the small spark tables, by engine speed"
+group      = "spark"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM"
+x_scale    = 64
+x_unit     = "rpm"
+y_scale    = "1/16"
+y_unit     = "column"
+y_decimals = 2
+reference  = [[255, 80], [94, 80], [66, 64], [16, 0], [0, 0]]
+label      = "FACT"
+src        = "Rf8 + 0x3EA, inline after 8:27BE at 1:A239 (input 0x010D, the rpm word's high byte, 64 rpm a count): the result goes to 0x0289, the column position (4.4) of the 6-column spark tables (1:A422-1:A450). Columns 0-5 at 1024, 1824, 2624, 3424, 4224, 6016 rpm. Run m8-spark: 19 at 2000 rpm, 48 at 3500 rpm (trace/p15.md section 9)"
+
+[function.f_394a]
+addr       = "1:0x394A"
+name       = "Row position of the spark tables, by corrected load"
+group      = "spark"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Corrected load"
+x_scale    = "1/32768"
+x_unit     = ""
+y_scale    = "1/256"
+y_unit     = "row"
+y_decimals = 2
+reference  = [[65535, 2048], [32768, 2048], [6554, 0], [0, 0]]
+label      = "FACT"
+src        = "Rf8 + 0x38E, inline after 8:2821 at 1:A246 (input 0x01A8, the corrected load): the result goes to the word 0x01D2 (stw R3c,Rd3), the row position (8.8) of the 11-column tables (1:A40D). Rows 0-8 at load 0.2 to 1.0 in steps of 0.1. Run m8-spark: 1200 at 0x01A8 = 21916 (0.67) (trace/p15.md section 9)"
+
+[function.f_396e]
+addr       = "1:0x396E"
+name       = "Row position of the small spark tables, by corrected load"
+group      = "spark"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Corrected load"
+x_scale    = "1/128"
+x_unit     = ""
+y_scale    = "1/16"
+y_unit     = "row"
+y_decimals = 2
+reference  = [[255, 64], [128, 64], [102, 48], [77, 16], [51, 0], [0, 0]]
+label      = "FACT"
+src        = "Rf8 + 0x3B2, inline after 8:27BE at 1:A252 (input 0x01A9): the result goes to 0x0287, the row position (4.4) of the tables 1:390D, 1:38B3, 1:38D1 (1:A422), 1:37A4 and 1:35DE (1:A476). Rows 0-4 at load 0.40, 0.60, 0.70, 0.80, 1.0 (trace/p15.md section 9)"
+
+[function.f_3962]
+addr       = "1:0x3962"
+name       = "Row position of the speed-change spark table, by load"
+group      = "spark"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Load"
+x_scale    = "1/128"
+x_unit     = ""
+y_scale    = "1/16"
+y_unit     = "row"
+y_decimals = 2
+reference  = [[255, 64], [128, 64], [102, 48], [77, 16], [51, 0], [0, 0]]
+label      = "FACT"
+src        = "Rf8 + 0x3A6, inline after 8:27BE at 1:A25F (input 0x01A5, the high byte of the load 0x01A4): the result goes to 0x0286, the row position (4.4) of the table 1:3AB2 (1:A429). Rows 0-4 at load 0.40, 0.60, 0.70, 0.80, 1.0 (trace/p15.md section 9)"
+
+[function.f_3aa0]
+addr         = "1:0x3AA0"
+name         = "Spark term multiplier by engine speed per road speed"
+group        = "spark"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "Engine speed per road speed"
+x_scale      = 1
+x_unit       = "rpm/mph"
+y_scale      = "1/128"
+y_unit       = ""
+y_decimals   = 3
+reference    = [[255, 128], [0, 128]]
+label        = "FACT"
+field_labels = { y_scale = "INFERENCE" }
+src          = "Rf8 + 0x4E4, inline after 8:27BE at 1:A3DD (input 0x1140, engine speed per road speed): the table 1:3AB2 times this, >> 2, goes to the word 0x01E8 (stw R24,Re9, 1:A3ED), which no instruction reads. Flat 128 (trace/p15.md section 9)"
+
+[function.f_3a90]
+addr         = "1:0x3A90"
+name         = "Spark term multiplier by engine speed change"
+group        = "spark"
+width        = "byte"
+x_signed     = true
+y_signed     = true
+x_name       = "RPM rate"
+x_scale      = 1
+x_unit       = ""
+y_scale      = 0.0078125
+y_unit       = ""
+y_decimals   = 3
+reference    = [[127, 0], [128, 0]]
+label        = "FACT"
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE" }
+src          = "Rf8 + 0x4D4, inline after 8:27B4 (both signed) at 1:A3F0 (input 0x1157, the high byte of the filtered speed change 0x1156, 1:A276-1:A289): the table 1:3AB2 times this, >> 7, goes to the word 0x01E6 (stw R24,Re7), which 1:A0AB adds to the chosen spark. Flat 0. The speed change unit is not traced (UNKNOWN) (trace/p15.md section 9)"
+
+[function.f_35d0]
+addr       = "1:0x35D0"
+name       = "Column position of the alternative coolant spark table"
+group      = "spark"
+width      = "byte"
+x_signed   = true
+y_signed   = false
+x_name     = "ECT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = "1/16"
+y_unit     = "column"
+y_decimals = 2
+reference  = [[127, 80], [50, 64], [35, 48], [30, 32], [0, 16], [231, 0], [128, 0]]
+label      = "FACT"
+src        = "Rf8 + 0x14, inline after 8:27AE (x signed) at 1:A45F (input 0x006A): with Reb bit 0 set the result is the column position (4.4) of 1:35DE (1:A12B-1:A130, 1:A473-1:A480). Columns 0-5 at -50, 0, 60, 70, 100, 254 °F. Reb bit 0 (set at 8:6EFA by a kept count 0x075C) was clear in every run, so it is gated (trace/p15.md section 9)"
+
+[function.f_36b0]
+addr       = "1:0x36B0"
+name       = "Column position of the coolant spark table"
+group      = "spark"
+width      = "byte"
+x_signed   = true
+y_signed   = false
+x_name     = "ECT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = "1/16"
+y_unit     = "column"
+y_decimals = 2
+reference  = [[127, 80], [50, 64], [35, 48], [30, 32], [0, 16], [231, 0], [128, 0]]
+label      = "FACT"
+src        = "Rf8 + 0xF4, inline after 8:27AE (x signed) at 1:A46A (input 0x006A): with Reb bit 0 clear the result is the column position (4.4) of 1:37A4 (1:A134-1:A139, 1:A473-1:A480). Columns 0-5 at -50, 0, 60, 70, 100, 254 °F (trace/p15.md section 9)"
+
+[function.f_3ae8]
+addr         = "1:0x3AE8"
+name         = "Torque ratio, by spark retard from MBT"
+group        = "spark"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "Spark retard from MBT"
+x_scale      = 0.25
+x_unit       = "°"
+y_scale      = "1/128"
+y_unit       = ""
+y_decimals   = 3
+reference    = [[255, 70], [120, 70], [100, 85], [60, 112], [40, 121], [30, 124], [10, 128], [0, 128]]
+label        = "FACT"
+field_labels = { x_scale = "INFERENCE" }
+src          = "Rf8 + 0x52C, inline after 8:27BE at 1:A496 (input 0x0030 = R30): 8:CD2D sets R30 = the MBT spark word 0x01E2 less the spark copy 0x1126 << 5 (both 1/128 degree), 1:A487 takes R30 asr 5 (0.25 degree), clamped 0-255; the result (0x028F) scales the engine torque table into the torque word 0x124A (8:CD72-8:CDD2). 1.0 up to 2.5 degrees of retard, 0.66 at 25, 0.55 from 30. Run m8-spark: 0x01E2 = 2976 and 0x1126 = 59 at 2000 rpm give 34, and 0x028F = 123, as the curve gives (trace/p15.md section 9)"
+
+[axis.spark_alt_a_rows]
+name   = "Corrected load"
+unit   = ""
+values = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
+source = "function.f_394a"
+label  = "FACT"
+src    = "the row position is the curve 1:394A on the corrected load 0x01A8 (1:A246, stw Rd3 = 0x01D2; 1:A40D), 8.8 positions; these are the loads where it reaches each whole row (trace/p15.md section 9)"
+
+[axis.spark_alt_a_cols]
+name   = "RPM"
+unit   = "rpm"
+values = [700, 1500, 2000, 2500, 3200, 3500, 3800, 4300, 5100, 5750, 6250]
+source = "function.f_397a"
+label  = "FACT"
+src    = "the column position is the curve 1:397A on the rpm word (1:A22D, stw Rd1 = 0x01D0; 1:A40A), 8.8 positions; these are the speeds where it reaches each whole column (trace/p15.md section 9)"
+
+[table.spark_alt_a]
+addr         = "1:0x36DE"
+name         = "Borderline spark, sea level"
+group        = "spark"
+signed       = true
+scale        = 0.5
+unit         = "° BTDC"
+decimals     = 1
+rows         = "spark_alt_a_rows"
+cols         = "spark_alt_a_cols"
+used_when    = "Every pass; weighted fully at a barometric pressure of 29 inHg and above, not at all at 25 inHg and below"
+label        = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE" }
+src          = "Rf8 + 0x122 passed to the signed 8.8 lookup 8:2913 by 1:A0F0-1:A0F5 (entry 1:A406, carry set) with the columns of 1:397A and rows of 1:394A, 11 x 9; its byte and that of 1:3741 are blended by the curve 1:36D4 on barometric pressure (8:28B6, 1:A0F7-1:A11D), >> 2, so 0.5 degree a count in the 1/128 degree sum 0x01D8; the spark taken is the lower of 0x01D8 and the base sum 0x01DA (0x01DC; run m8-spark: 0x01DC = min of the two at four holds and 0x0110 = 0x01DC / 32). A lower-of-two second table blended by pressure is the knock-limited spark of Ford strategies (INFERENCE for the name). 9 rows: the row curve tops at row 8 (trace/p15.md section 9)"
+
+[axis.spark_alt_b_rows]
+name   = "Corrected load"
+unit   = ""
+values = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
+source = "function.f_394a"
+label  = "FACT"
+src    = "the row position is the curve 1:394A on the corrected load 0x01A8 (1:A246, stw Rd3 = 0x01D2; 1:A40D), 8.8 positions; these are the loads where it reaches each whole row (trace/p15.md section 9)"
+
+[axis.spark_alt_b_cols]
+name   = "RPM"
+unit   = "rpm"
+values = [700, 1500, 2000, 2500, 3200, 3500, 3800, 4300, 5100, 5750, 6250]
+source = "function.f_397a"
+label  = "FACT"
+src    = "the column position is the curve 1:397A on the rpm word (1:A22D, stw Rd1 = 0x01D0; 1:A40A), 8.8 positions; these are the speeds where it reaches each whole column (trace/p15.md section 9)"
+
+[table.spark_alt_b]
+addr         = "1:0x3741"
+name         = "Borderline spark, altitude"
+group        = "spark"
+signed       = true
+scale        = 0.5
+unit         = "° BTDC"
+decimals     = 1
+rows         = "spark_alt_b_rows"
+cols         = "spark_alt_b_cols"
+used_when    = "Every pass; weighted fully at a barometric pressure of 25 inHg and below, not at all at 29 inHg and above"
+label        = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE" }
+src          = "Rf8 + 0x185, the second table of 1:A0FA-1:A0FF (8:2913 through 1:A406, 11 x 9, axes of 1:397A and 1:394A), blended with 1:36DE by 1:36D4 into the borderline sum 0x01D8, 0.5 degree a count. Earlier poke probes (d4-poke-0x3741) moved nothing at a warm 2000 rpm hold because the base sum was the lower there (run m8-spark: 0x01DA 1888 against 0x01D8 2816) (trace/p15.md section 9)"
+
+[axis.t_37a4_rows]
+name   = "Corrected load"
+unit   = ""
+values = [0.398, 0.602, 0.699, 0.797, 1.0]
+source = "function.f_396e"
+label  = "FACT"
+src    = "the row position 0x0287 is the curve 1:396E on the corrected load byte 0x01A9 (1:A252), 4.4 positions; the loads where it reaches each whole row; its top is row 4, so 5 rows (trace/p15.md section 9)"
+
+[axis.t_37a4_cols]
+name   = "ECT"
+unit   = "°F"
+values = [-50, 0, 60, 70, 100, 254]
+source = "function.f_36b0"
+label  = "FACT"
+src    = "the column position is the curve 1:36B0 on the coolant byte 0x006A (1:A46A-1:A473), 4.4 positions; the temperatures where it reaches each whole column (trace/p15.md section 9)"
+
+[table.t_37a4]
+addr      = "1:0x37A4"
+name      = "Borderline spark adder by coolant"
+group     = "spark"
+signed    = true
+scale     = 0.25
+unit      = "° BTDC"
+decimals  = 2
+rows      = "t_37a4_rows"
+cols      = "t_37a4_cols"
+used_when = "Every pass while the alternative spark state is clear, as it was in every run"
+label     = "FACT"
+src       = "Rf8 + 0x1E8 passed in R46 by 1:A134 to 1:A46A: columns from the curve 1:36B0 on coolant, rows 0x0287 (1:396E), 6 columns (ldzbw R38,6), signed lookup 8:2901; the byte << 5 (1:A13B-1:A140) is added to the borderline sum 0x01D8 in 1/128 degree, so 0.25 degree a count: 22 degrees at -50 °F and low load, none above 100 °F. With Reb bit 0 set 1:35DE is read instead. The existing column axis (the curve 1:33DC, from the axis tool) was wrong: the column input is 1:36B0 (trace/p15.md section 9)"
+
+[axis.t_35de_rows]
+name   = "Corrected load"
+unit   = ""
+values = [0.398, 0.602, 0.699, 0.797, 1.0]
+source = "function.f_396e"
+label  = "FACT"
+src    = "the row position 0x0287 is the curve 1:396E on the corrected load byte 0x01A9 (1:A252), 4.4 positions; the loads where it reaches each whole row; its top is row 4, so 5 rows (trace/p15.md section 9)"
+
+[axis.t_35de_cols]
+name   = "ECT"
+unit   = "°F"
+values = [-50, 0, 60, 70, 100, 254]
+source = "function.f_35d0"
+label  = "FACT"
+src    = "the column position is the curve 1:35D0 on the coolant byte 0x006A (1:A45F-1:A473), 4.4 positions (trace/p15.md section 9)"
+
+[table.t_35de]
+addr         = "1:0x35DE"
+name         = "Borderline spark adder by coolant, alternative"
+group        = "spark"
+signed       = true
+scale        = 0.25
+unit         = "° BTDC"
+decimals     = 2
+rows         = "t_35de_rows"
+cols         = "t_35de_cols"
+used_when    = "Every pass while the alternative spark state is set, a kept count past its limit; not seen in any run"
+label        = "FACT"
+field_labels = { used_when = "INFERENCE" }
+src          = "Rf8 + 0x22 passed in R46 by 1:A12B to 1:A45F when Reb bit 0 is set: columns from the curve 1:35D0 on coolant, rows 0x0287, 6 columns, signed 8:2901, 0.25 degree a count as 1:37A4, whose bytes it repeats. Reb bit 0 is set at 8:6EFA (8:6EAF, from the kept word 0x075C against 1:3110) and was clear in every run: a gated lookup the census did not list. 5 rows as 1:37A4 (the row curve tops at row 4) (trace/p15.md section 9)"
+
+[axis.t_37c2_rows]
+name   = "Lambda, byte form, or 1.0"
+unit   = "λ"
+values = [0, 0.648, 0.75, 0.852, 1.0]
+source = "function.f_36be"
+label  = "FACT"
+src    = "the row position 0x0288 is the curve 1:36BE on 0x028A (128, or the lambda command's high byte with Rde bit 4; 1:A156-1:A16D), 4.4 positions; its top is row 4, so 5 rows (trace/p15.md section 9)"
+
+[axis.t_37c2_cols]
+name   = "RPM"
+unit   = "rpm"
+values = [1024, 1824, 2624, 3424, 4224, 6016]
+source = "function.f_39a6"
+label  = "FACT"
+src    = "the column position 0x0289 is the curve 1:39A6 on the rpm high byte 0x010D (1:A239), 4.4 positions; the speeds where it reaches each whole column (trace/p15.md section 9)"
+
+[table.t_37c2]
+addr         = "1:0x37C2"
+name         = "Borderline spark adder by lambda"
+group        = "spark"
+signed       = true
+scale        = 0.25
+unit         = "° BTDC"
+decimals     = 2
+rows         = "t_37c2_rows"
+cols         = "t_37c2_cols"
+used_when    = "Every pass; the row is lambda 1.0 unless the open-loop lambda command is in use"
+label        = "FACT"
+field_labels = { used_when = "INFERENCE" }
+src          = "Rf8 + 0x206 passed by 1:A171 to 1:A445: columns 0x0289 (1:39A6), rows 0x0288 (1:36BE on the lambda byte 0x028A), 6 columns, signed 8:2901; the byte << 5 is added to the borderline sum (0.25 degree a count): -4.5 to -3.25 degrees rich, 0 at lambda 1.0. 5 rows: the row curve tops at row 4 and the bytes after row 4 are zero; the existing 10 rows by spacing were too many (trace/p15.md section 9)"
+
+[axis.spark_base_rows]
+name   = "Corrected load"
+unit   = ""
+values = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
+source = "function.f_394a"
+label  = "FACT"
+src    = "the row position is the curve 1:394A on the corrected load 0x01A8 (1:A246, stw Rd3 = 0x01D2; 1:A40D), 8.8 positions; these are the loads where it reaches each whole row (trace/p15.md section 9)"
+
+[axis.spark_base_cols]
+name   = "RPM"
+unit   = "rpm"
+values = [700, 1500, 2000, 2500, 3200, 3500, 3800, 4300, 5100, 5750, 6250]
+source = "function.f_397a"
+label  = "FACT"
+src    = "the column position is the curve 1:397A on the rpm word (1:A22D, stw Rd1 = 0x01D0; 1:A40A), 8.8 positions; these are the speeds where it reaches each whole column (trace/p15.md section 9)"
+
+[table.spark_base]
+addr         = "1:0x3850"
+name         = "Base spark"
+group        = "spark"
+signed       = true
+scale        = 0.5
+unit         = "° BTDC"
+decimals     = 1
+rows         = "spark_base_rows"
+cols         = "spark_base_cols"
+used_when    = "Every pass; the spark is the lower of this sum and the borderline sum"
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "Rf8 + 0x294 passed by 1:A17C to 1:A406 (signed 8.8 lookup 8:2913): columns 1:397A on engine speed, rows 1:394A on the corrected load 0x01A8, 11 x 9; the byte << 6 starts the base sum 0x01DA in 1/128 degree, 0.5 degree a count (FACT also by the poke probe d4-poke-3850: +16 counts moved the fired advance 8 degrees at a warm 2000 rpm hold); the spark taken is the lower of 0x01DA and the borderline sum 0x01D8 (run m8-spark). 9 rows: the row curve tops at row 8 (trace/p15.md section 9)"
+
+[axis.t_38b3_rows]
+name   = "Corrected load"
+unit   = ""
+values = [0.398, 0.602, 0.699, 0.797, 1.0]
+source = "function.f_396e"
+label  = "FACT"
+src    = "the row position 0x0287 is the curve 1:396E on the corrected load byte 0x01A9 (1:A252), 4.4 positions; the loads where it reaches each whole row; its top is row 4, so 5 rows (trace/p15.md section 9)"
+
+[axis.t_38b3_cols]
+name   = "RPM"
+unit   = "rpm"
+values = [1024, 1824, 2624, 3424, 4224, 6016]
+source = "function.f_39a6"
+label  = "FACT"
+src    = "the column position 0x0289 is the curve 1:39A6 on the rpm high byte 0x010D (1:A239), 4.4 positions; the speeds where it reaches each whole column (trace/p15.md section 9)"
+
+[table.t_38b3]
+addr         = "1:0x38B3"
+name         = "Coolant spark"
+group        = "spark"
+signed       = false
+scale        = 0.25
+unit         = "° BTDC"
+decimals     = 2
+rows         = "t_38b3_rows"
+cols         = "t_38b3_cols"
+used_when    = "Every pass, times the coolant spark multiplier"
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "Rf8 + 0x2F7 passed by 1:A1C2 to 1:A422 (unsigned 4.4 lookup 8:2906): columns 0x0289, rows 0x0287, 6 columns; the byte times the curve 1:3820 on coolant, >> 1, is added to the base sum in 1/128 degree (table x curve / 256 degrees: 0.25 degree a count with the curve's 64 = 1.0, a split of the product chosen here). 5 rows: the row curve tops at row 4 (trace/p15.md section 9)"
+
+[axis.t_38d1_rows]
+name   = "Corrected load"
+unit   = ""
+values = [0.398, 0.602, 0.699, 0.797, 1.0]
+source = "function.f_396e"
+label  = "FACT"
+src    = "the row position 0x0287 is the curve 1:396E on the corrected load byte 0x01A9 (1:A252), 4.4 positions; the loads where it reaches each whole row; its top is row 4, so 5 rows (trace/p15.md section 9)"
+
+[axis.t_38d1_cols]
+name   = "RPM"
+unit   = "rpm"
+values = [1024, 1824, 2624, 3424, 4224, 6016]
+source = "function.f_39a6"
+label  = "FACT"
+src    = "the column position 0x0289 is the curve 1:39A6 on the rpm high byte 0x010D (1:A239), 4.4 positions; the speeds where it reaches each whole column (trace/p15.md section 9)"
+
+[table.t_38d1]
+addr         = "1:0x38D1"
+name         = "Air temperature spark"
+group        = "spark"
+signed       = false
+scale        = 0.25
+unit         = "° BTDC"
+decimals     = 2
+rows         = "t_38d1_rows"
+cols         = "t_38d1_cols"
+used_when    = "Every pass, times the air temperature spark multiplier"
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "Rf8 + 0x315 passed by 1:A1E1 to 1:A422 (unsigned 8:2906), columns 0x0289, rows 0x0287; times the curve 1:382E on air temperature, >> 1, added to the base sum as 1:38B3. 5 rows (trace/p15.md section 9)"
+
+[axis.t_38ef_rows]
+name   = "Lambda, byte form, or 1.0"
+unit   = "λ"
+values = [0, 0.648, 0.75, 0.852, 1.0]
+source = "function.f_36be"
+label  = "FACT"
+src    = "the row position 0x0288 is the curve 1:36BE on 0x028A (128, or the lambda command's high byte with Rde bit 4; 1:A156-1:A16D), 4.4 positions; its top is row 4, so 5 rows (trace/p15.md section 9)"
+
+[axis.t_38ef_cols]
+name   = "RPM"
+unit   = "rpm"
+values = [1024, 1824, 2624, 3424, 4224, 6016]
+source = "function.f_39a6"
+label  = "FACT"
+src    = "the column position 0x0289 is the curve 1:39A6 on the rpm high byte 0x010D (1:A239), 4.4 positions; the speeds where it reaches each whole column (trace/p15.md section 9)"
+
+[table.t_38ef]
+addr         = "1:0x38EF"
+name         = "Base spark adder by lambda"
+group        = "spark"
+signed       = true
+scale        = 0.25
+unit         = "° BTDC"
+decimals     = 2
+rows         = "t_38ef_rows"
+cols         = "t_38ef_cols"
+used_when    = "Every pass; the row is lambda 1.0 unless the open-loop lambda command is in use"
+label        = "FACT"
+field_labels = { used_when = "INFERENCE" }
+src          = "Rf8 + 0x333 passed by 1:A1A8 to 1:A445 (signed 8:2901): columns 0x0289, rows 0x0288 (lambda byte), 6 columns; << 5 added to the base sum, 0.25 degree a count: 5 to 9 degrees at the richest row, 0 at lambda 1.0. 5 rows (trace/p15.md section 9)"
+
+[axis.t_390d_rows]
+name   = "Corrected load"
+unit   = ""
+values = [0.398, 0.602, 0.699, 0.797, 1.0]
+source = "function.f_396e"
+label  = "FACT"
+src    = "the row position 0x0287 is the curve 1:396E on the corrected load byte 0x01A9 (1:A252), 4.4 positions; the loads where it reaches each whole row; its top is row 4, so 5 rows (trace/p15.md section 9)"
+
+[axis.t_390d_cols]
+name   = "RPM"
+unit   = "rpm"
+values = [1024, 1824, 2624, 3424, 4224, 6016]
+source = "function.f_39a6"
+label  = "FACT"
+src    = "the column position 0x0289 is the curve 1:39A6 on the rpm high byte 0x010D (1:A239), 4.4 positions; the speeds where it reaches each whole column (trace/p15.md section 9)"
+
+[table.t_390d]
+addr         = "1:0x390D"
+name         = "Tip-in spark"
+group        = "spark"
+signed       = false
+scale        = 0.25
+unit         = "° BTDC"
+decimals     = 2
+rows         = "t_390d_rows"
+cols         = "t_390d_cols"
+used_when    = "Every pass, times the tip-in multiplier of the time since a tip-in"
+label        = "FACT"
+field_labels = { scale = "INFERENCE", name = "INFERENCE" }
+src          = "Rf8 + 0x351 passed by 1:A189 to 1:A422 (unsigned 8:2906): columns 0x0289, rows 0x0287; times the curve 1:3812 on the tip-in timer 0x16A5, >> 1, added to the base sum (1:A190-1:A1A5). All 0 in this calibration. 5 rows: the row curve tops at row 4 (trace/p15.md section 9)"
+
+[axis.t_3ab2_rows]
+name   = "Load"
+unit   = ""
+values = [0.398, 0.602, 0.699, 0.797, 1.0]
+source = "function.f_3962"
+label  = "FACT"
+src    = "the row position 0x0286 is the curve 1:3962 on the load byte 0x01A5 (1:A25F), 4.4 positions; its top is row 4, so 5 rows (trace/p15.md section 9)"
+
+[axis.t_3ab2_cols]
+name   = "RPM"
+unit   = "rpm"
+values = [1024, 1824, 2624, 3424, 4224, 6016]
+source = "function.f_39a6"
+label  = "FACT"
+src    = "the column position 0x0289 is the curve 1:39A6 on the rpm high byte 0x010D (1:A239), 4.4 positions; the speeds where it reaches each whole column (trace/p15.md section 9)"
+
+[table.t_3ab2]
+addr         = "1:0x3AB2"
+name         = "Spark term by load and engine speed"
+group        = "spark"
+signed       = true
+scale        = "1/128"
+unit         = "° BTDC"
+decimals     = 3
+rows         = "t_3ab2_rows"
+cols         = "t_3ab2_cols"
+used_when    = "Every pass; scaled by the engine speed change into a term added to the chosen spark"
+label        = "FACT"
+field_labels = { scale = "INFERENCE", name = "INFERENCE" }
+src          = "Rf8 + 0x4F6 passed by 1:A3D3 to 1:A429 (signed 8:2901): columns 0x0289, rows 0x0286 (1:3962 on the load byte), 6 columns; the byte times 1:3A90 >> 7 goes to 0x01E6 (added to the spark at 1:A0AB) and times 1:3AA0 >> 2 to 0x01E8 (not read). All 0 in this calibration. 5 rows: the row curve tops at row 4 (trace/p15.md section 9)"
+
+[ram.r_01a8]
+name         = "Corrected load"
+addr         = "0x01A8"
+width        = "word"
+signed       = false
+scale        = "1/32768"
+unit         = ""
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "written at 8:44B5 (stw R3a,Ra9: a word to odd register A9 is 0x01A8): the load 0x01A4 times a correction factor (0x8000 = 1.0 when 1:3F73 is below 1; 8:4479-8:44B5); the input of the spark row curve 1:394A. Run m8-spark: 21916 against a load of 21900 at 2000 rpm (trace/p15.md)"
+
+[ram.r_01a9]
+name         = "Corrected load, high byte"
+addr         = "0x01A9"
+width        = "byte"
+signed       = false
+scale        = "1/128"
+unit         = ""
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "the high byte of 0x01A8 (128 = 1.0), the inline input of the curves 1:396E, 1:37FE and 1:36CA (trace/p15.md)"
+
+[ram.r_01a5]
+name   = "Load, high byte"
+addr   = "0x01A5"
+width  = "byte"
+signed = false
+scale  = "1/128"
+unit   = ""
+label  = "FACT"
+src    = "the high byte of the load word 0x01A4 (ram.load, 0x8000 = 1.0), the inline input of 1:3962 (trace/p15.md)"
+
+[ram.r_010d]
+name   = "RPM, high byte"
+addr   = "0x010D"
+width  = "byte"
+signed = false
+scale  = 64
+unit   = "rpm"
+label  = "FACT"
+src    = "the high byte of the rpm word 0x010C (ram.rpmx4), 64 rpm a count; the inline input of 1:39A6 (trace/p15.md)"
+
+[ram.r_01aa]
+name         = "Relative load"
+addr         = "0x01AA"
+width        = "word"
+signed       = false
+scale        = "1/32768"
+unit         = ""
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "written at 8:44F9 (stw R3a,Rab): the corrected load over the curve 1:266C on engine speed times the kept pressure word 0x0836 (8:44CC-8:44E7), clamped at 0x8000; read by 1:8C4B-1:8C90 against 1:27AA and 1:27C6. Run m1-flags: 32768 wide open, 8094 at warm idle (trace/p15.md)"
+
+[ram.r_130d]
+name   = "Road speed byte"
+addr   = "0x130D"
+width  = "byte"
+signed = false
+scale  = 0.5
+unit   = "mph"
+label  = "FACT"
+src    = "read at 1:8CC3, 1:8CFD, 1:9061 and 19 bank-8 sites; J1979 PID 0D is it x 0xCE / 256 km/h (8:91C5-8:91CC). Run m1-flags: 79 at the plant's 40 mph, 124 at 62 mph (trace/p15.md)"
+
+[ram.r_130a]
+name   = "Road speed word"
+addr   = "0x130A"
+width  = "word"
+signed = false
+scale  = "1/512"
+unit   = "mph"
+label  = "FACT"
+src    = "written 8:3CC1, 8:3E5A (r-transmission.md section 4: mph x 512); filtered into 0x12CE by 1:9733 (trace/p15.md)"
+
+[ram.r_1140]
+name   = "Engine speed per road speed"
+addr   = "0x1140"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "rpm/mph"
+label  = "FACT"
+src    = "written at 8:3DBD: the rpm word / 2 over the road speed byte 0x130D, 255 when stopped; run m1-flags: 66 at 2622 rpm and 39.5 mph. Read at 1:8D2D against 1:25A9 and the inline input of 1:3AA0 (trace/p15.md)"
+
+[ram.r_1157]
+name         = "Engine speed change, filtered, high byte"
+addr         = "0x1157"
+width        = "byte"
+signed       = true
+scale        = 1
+unit         = ""
+label        = "FACT"
+field_labels = { scale = "INFERENCE", name = "INFERENCE" }
+src          = "the high byte of 0x1156, the filter (8:28B2, constant 1:3620) of the speed change the rpm routine 8:41A3 returns (1:A26C-1:A289, 8:40B2-8:40C9); the inline input of 1:3A90. Scale UNKNOWN (trace/p15.md)"
+
+[ram.r_16a5]
+name   = "Tip-in time"
+addr   = "0x16A5"
+width  = "byte"
+signed = false
+scale  = 0.125
+unit   = "s"
+label  = "FACT"
+src    = "a 1/8 s timer of the table 1:5FE3, up while Reb bit 7 and down while Reb bit 6 (section 2); held at 1:35C0 by 1:8C36; the inline input of 1:3812. Run m8-spark: 2 (trace/p15.md)"
+
+[ram.r_028a]
+name   = "Lambda byte for spark"
+addr   = "0x028A"
+width  = "byte"
+signed = false
+scale  = "1/128"
+unit   = "λ"
+label  = "FACT"
+src    = "written at 1:A160: 128, or with Rde bit 4 the high byte of the lambda command 0x1113; the inline input of 1:36BE. Run m8-spark: 128 at 2000 rpm, 101 at 3500 rpm with 0x1113 = 101 (trace/p15.md)"
+
+[ram.r_1166]
+name         = "EGR percent"
+addr         = "0x1166"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = "%"
+label        = "FACT"
+field_labels = { name = "INFERENCE", unit = "INFERENCE" }
+src          = "written at 8:62BD: a filter of 100 x one word over another (8:6283-8:62B6); multiplies 1:37FE and 1:36CA in the spark sums and scales the air charge at 8:4424. The EGR reading is INFERENCE; 0 on the plant (run m8-spark) (trace/p15.md)"
+
+[ram.r_01e2]
+name         = "MBT spark"
+addr         = "0x01E2"
+width        = "word"
+signed       = true
+scale        = "1/128"
+unit         = "° BTDC"
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "word Re3: 8:CD2D takes it less the spark copy 0x1126 << 5 as the retard into 1:3AE8. Run m8-spark: 2976 (23.3 degrees) at 2000 rpm, 2432 at 3500 rpm (trace/p15.md)"
+
+[ram.r_1126]
+name   = "Spark advance copy"
+addr   = "0x1126"
+width  = "word"
+signed = true
+scale  = 0.25
+unit   = "° BTDC"
+label  = "FACT"
+src    = "read at 8:CD30; equal to the spark word 0x0110 at every hold of run m8-spark (trace/p15.md)"
+
+[ram.r_01da]
+name   = "Base spark sum"
+addr   = "0x01DA"
+width  = "word"
+signed = true
+scale  = "1/128"
+unit   = "° BTDC"
+label  = "FACT"
+src    = "word Rdb, written at 1:A229: the base table 1:3850 plus its adders (1:A17C-1:A229) (trace/p15.md)"
+
+[ram.r_01d8]
+name         = "Borderline spark sum"
+addr         = "0x01D8"
+width        = "word"
+signed       = true
+scale        = "1/128"
+unit         = "° BTDC"
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "word Rd9, written at 1:A178: the pressure-blended tables 1:36DE / 1:3741 plus their adders (1:A0F0-1:A178) (trace/p15.md)"
+
+[ram.r_01dc]
+name   = "Spark, lower of the two sums"
+addr   = "0x01DC"
+width  = "word"
+signed = true
+scale  = "1/128"
+unit   = "° BTDC"
+label  = "FACT"
+src    = "word Rdd: run m8-spark: the lower of 0x01DA and 0x01D8 at four holds; the spark word 0x0110 = it / 32 at 2000 and 3500 rpm (trace/p15.md)"
+
+[ram.r_00a6]
+name   = "Throttle mode"
+addr   = "0x00A6"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "Ra6, written at 8:2A71-8:2A7F from the throttle word Ra4 against 1:3B26-1:3B2A: 0xFF closed, 0 part, 1 wide open (run m1-flags); bit 7 closed throttle, R54 bit 0 set with 1 (trace/p15.md)"
+
+[ram.r_1201]
+name         = "Gear code"
+addr         = "0x1201"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "written 8:2782, 8:BB0F: 2 in 1st and at rest, 4, 6, 8 in 2nd to 4th (runs m1-flags, m7-ratios, with the gear ratio word 0x1230); indexes the ratio monitor's per-gear words (1:986F) (trace/p15.md)"
+
+[ram.r_1203]
+name         = "Range code, used"
+addr         = "0x1203"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "written 8:277A, 8:3752, 8:3796; 8 in D (run m7-ratios); 0x0C selects the reverse torque limits at 1:96FD (0x0C is R in the range table, r-transmission.md section 2) (trace/p15.md)"
+
+[ram.r_1230]
+name   = "Gear ratio word"
+addr   = "0x1230"
+width  = "word"
+signed = false
+scale  = "1/16384"
+unit   = ""
+label  = "FACT"
+src    = "written at 8:BF98; run m7-ratios: 24150 (1.474) in 2nd, 16384 in 3rd, 12288 (0.75) in 4th, the A4LD ratios (trace/p15.md)"
+
+[ram.r_1298]
+name         = "Turbine speed"
+addr         = "0x1298"
+width        = "word"
+signed       = false
+scale        = 0.25
+unit         = "rpm"
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "written 8:AFCD, 8:B003; run m7-ratios: 12607 at 3156 engine rpm in 4th, following the engine less slip; filtered into 0x12D0 by 1:9749 (trace/p15.md)"
+
+[ram.r_12b6]
+name   = "Expected turbine speed"
+addr   = "0x12B6"
+width  = "word"
+signed = false
+scale  = 0.25
+unit   = "rpm"
+label  = "FACT"
+src    = "written at 1:9FE8: 0x12B4 (road speed x 1:3FE0 x the final-drive factor) x the gear ratio word x 1:3F9A; run m7-ratios: 13221 against a turbine reading of 12607 in 4th (trace/p15.md)"
+
+[ram.r_12d4]
+name   = "Measured speed to turbine ratio"
+addr   = "0x12D4"
+width  = "word"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "written at 1:984D: filtered road speed x the gear ratio word / 2 over the filtered turbine speed (8:5C1A, 8:5C52); about 6340 in 2nd, 3rd and 4th (run m7-ratios); 1:3FE0 x 64 = 6656 is 1.0 of the final-drive factor (trace/p15.md)"
+
+[ram.r_0826]
+name   = "Learned final-drive factor"
+addr   = "0x0826"
+width  = "word"
+signed = false
+scale  = "1/16384"
+unit   = ""
+label  = "FACT"
+src    = "kept (KAM, r-obd.md section 4), written at 1:9D76 from the learned 3rd-gear ratio x 256 / 1:3FE0 when within 1:424A-1:424C and every gear has a learned ratio; copied into 0x1234 (1:9D0F); 0x4000 at power-up (run m7-ratios: no 1st-gear ratio was learned) (trace/p15.md)"
+
+[ram.r_120b]
+name         = "EPC command"
+addr         = "0x120B"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+label        = "FACT"
+field_labels = { unit = "INFERENCE" }
+src          = "written at 1:953D (r-transmission.md section 5), sent to the EPC register 0x0F63 at 1:959D; run m7-ratios: 95-199. Unit UNKNOWN (trace/p15.md)"
+
+[ram.r_1256]
+name   = "EPC monitor reading"
+addr   = "0x1256"
+width  = "word"
+signed = false
+scale  = "1/64"
+unit   = "A/D counts"
+label  = "FACT"
+src    = "A/D 3 over VCAL (8:2D5C-8:2D8C, r-transmission.md section 8); compared with the expected level at 1:9629. Run m7-ratios: 29696-39488 (trace/p15.md)"
+
+[ram.r_124a]
+name         = "Engine torque word"
+addr         = "0x124A"
+width        = "word"
+signed       = true
+scale        = 1
+unit         = ""
+label        = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE" }
+src          = "written at 8:CDD2: a torque table (1:53FE) x the torque ratio of 1:3AE8 less a loss term (8:CD2D-8:CDD2); its high byte goes to 0x1248. Unit UNKNOWN; run m7-ratios: 7500-9100 at 20 % throttle (trace/p15.md)"
+
+[ram.r_12ba]
+name         = "Drive torque term"
+addr         = "0x12BA"
+width        = "word"
+signed       = true
+scale        = 1
+unit         = ""
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "written at 1:A040: the filtered half torque 0x12B8 less 0x12B2 x 1:400C / 4096; against 1:4008 for Ra1 bit 5. Unit UNKNOWN (trace/p15.md)"
+
+[ram.r_1236]
+name         = "Converter speed ratio"
+addr         = "0x1236"
+width        = "word"
+signed       = false
+scale        = "1/16384"
+unit         = ""
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "written at 8:B12E; run m7-ratios: 10955 pulling away in 2nd, about 16400 in 4th; the input of the converter curve 1:519A in the input torque term of 1:96E4. That it is turbine over engine speed is INFERENCE (trace/p15.md)"
+
+[ram.r_166a]
+name   = "Self-test phase timer"
+addr   = "0x166A"
+width  = "byte"
+signed = false
+scale  = 0.125
+unit   = "s"
+label  = "FACT"
+src    = "a 1/8 s timer of the table 1:5FE3 (section 2), zeroed at each self-test state change; runs m3-koeo, m4-koer: 8 counts a second (trace/p15.md)"
+
+[ram.r_040b]
+name   = "Engine-running self-test state"
+addr   = "0x040B"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "written at 1:9242 (and 8:68EB, 8:A6E4, 8:E999, 8:ED17); run m4-koer: 2, 0A, 0C, 14, 3C, 3D, 0 over 51 s (trace/p15.md)"
+
+[ram.r_040c]
+name   = "Engine-off self-test state"
+addr   = "0x040C"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "written at 1:9022; run m3-koeo: 0A, 14, 32, 0 over 21 s (trace/p15.md)"
+
+[ram.r_01b0]
+name         = "Engine speed, filtered"
+addr         = "0x01B0"
+width        = "word"
+signed       = false
+scale        = 0.25
+unit         = "rpm"
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "word Rb1 (ldw R46,Rb1 at 1:9135); run m4-koer: 3369 at 842 rpm idle, rising to 7363 with the raised idle (trace/p15.md)"
+
+[ram.r_040a]
+name         = "Self-test idle speed"
+addr         = "0x040A"
+width        = "byte"
+signed       = false
+scale        = 8
+unit         = "rpm"
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "written at 1:90F0 and 1:9167 from 1:579C, read by the idle code with Rc0 bit 5 (8:976A, 8:9827) and stepped by 8:A3AD (trace/p15.md)"
+
+[ram.r_0406]
+name   = "Self-test lambda command"
+addr   = "0x0406"
+width  = "word"
+signed = false
+scale  = "1/32768"
+unit   = "λ"
+label  = "FACT"
+src    = "written at 1:9102, 1:918D, 1:91C2 from 1:57A0 and ramped by 8:E9D0-8:EC10; the lambda command with Rc0 bit 7 (8:4838) (trace/p15.md)"
+
+[ram.r_164e]
+name   = "EPC test settle timer"
+addr   = "0x164E"
+width  = "byte"
+signed = false
+scale  = "1/1024"
+unit   = "s"
+label  = "FACT"
+src    = "a 1/1024 s timer of the table 1:5FE3 (section 2); zeroed at 1:95CD when an EPC test condition fails, against 1:3F75 at 1:95D7 (trace/p15.md)"
+
+[ram.r_16a8]
+name   = "High-load timer"
+addr   = "0x16A8"
+width  = "byte"
+signed = false
+scale  = 0.125
+unit   = "s"
+label  = "FACT"
+src    = "1/8 s, up while Ree bit 2, down otherwise (table 1:5FE3); held at 1:25A5; run m1-flags: 24 after 3 s wide open (trace/p15.md)"
+
+[ram.r_16e7]
+name   = "Warm idle timer"
+addr   = "0x16E7"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "s"
+label  = "FACT"
+src    = "1 s, up while Re6 bit 1, down while Re6 bit 0 (table 1:5FE3); capped at 1:3181 + 1:3182 (trace/p15.md)"
+
+[ram.r_16cd]
+name   = "Time warm"
+addr   = "0x16CD"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "s"
+label  = "FACT"
+src    = "1 s timer, zeroed while Rdd bit 3 is clear (1:8B0C); run m1-flags: 30 after 30 s of a warm start (trace/p15.md)"
+
+[ram.r_16a4]
+name   = "Closed-throttle time"
+addr   = "0x16A4"
+width  = "byte"
+signed = false
+scale  = 0.125
+unit   = "s"
+label  = "FACT"
+src    = "1/8 s, up while Rdd bit 6 (closed throttle), zeroed out of it (1:8B5E); run m1-flags: 238 after 30 s idle (trace/p15.md)"
+
+[ram.r_00dd_b3]
+name  = "Warm engine flag"
+addr  = "0x00DD"
+bit   = 3
+label = "FACT"
+src   = "set at 1:8AFD with the coolant at 1:24D0, cleared at 1:8B06 below 1:24D2 or cranking (trace/p15.md)"
+
+[ram.r_00dd_b1]
+name  = "Low engine speed flag"
+addr  = "0x00DD"
+bit   = 1
+label = "FACT"
+src   = "set at 1:8B9F below 1:24DE, cleared at 1:8BA8 above 1:3B4E (trace/p15.md)"
+
+[ram.r_00dd_b0]
+name  = "Normal coolant window flag"
+addr  = "0x00DD"
+bit   = 0
+label = "FACT"
+src   = "set at 1:8E36 out of underspeed, cleared at 1:8E47 outside 1:2644-1:2645 (trace/p15.md)"
+
+[ram.r_00dd_b6]
+name  = "Closed throttle flag"
+addr  = "0x00DD"
+bit   = 6
+label = "FACT"
+src   = "a copy of Ra6 bit 7 at 1:8B4C / 1:8B5B; the condition of the closed-throttle timer 0x16A4 (trace/p15.md)"
+
+[ram.r_0056_b2]
+name  = "Warm for the set time"
+addr  = "0x0056"
+bit   = 2
+label = "FACT"
+src   = "set at 1:8B10 when 0x16CD is above 1:24D1, cleared at 1:8B1D; read 8:48B1, 8:4B29 and with Rde bit 7 makes Re6 bit 6 (trace/p15.md)"
+
+[ram.r_0054_b6]
+name  = "Past cold start"
+addr  = "0x0054"
+bit   = 6
+label = "FACT"
+src   = "set at 1:8B86 the first pass after crank with the coolant above 1:30D6; cleared at crank (1:8B30) (trace/p15.md)"
+
+[ram.r_0054_b1]
+name  = "Idle speed flag"
+addr  = "0x0054"
+bit   = 1
+label = "FACT"
+src   = "set at 1:8BC1 below 1:30FC, cleared at 1:8BCF above 1:30FC + 1:30FE (trace/p15.md)"
+
+[ram.r_0054_b0]
+name  = "Wide-open throttle mode"
+addr  = "0x0054"
+bit   = 0
+label = "FACT"
+src   = "set at 8:2A74 with Ra6 = 1, cleared at 8:2A7B and 8:2A81; run m1-flags: set wide open (trace/p15.md)"
+
+[ram.r_00e6_b7]
+name  = "Cold power flag"
+addr  = "0x00E6"
+bit   = 7
+label = "FACT"
+src   = "set at 1:8C50 with the relative load at the curve 1:27AA, cleared at 1:8C5E (trace/p15.md)"
+
+[ram.r_00e6_b6]
+name  = "Warm high load flag"
+addr  = "0x00E6"
+bit   = 6
+label = "FACT"
+src   = "set at 1:8CA1 with Rde bit 7 and R56 bit 2 (trace/p15.md)"
+
+[ram.r_00e6_b5]
+name  = "Long overrun flag"
+addr  = "0x00E6"
+bit   = 5
+label = "FACT"
+src   = "set at 1:8CF0 with Rde bits 6 and 5 and 0x16A4 at 1:2526 (trace/p15.md)"
+
+[ram.r_00e6_b2]
+name  = "Warm neutral idle flag"
+addr  = "0x00E6"
+bit   = 2
+label = "FACT"
+src   = "set at 1:8BEA (coolant above 1:30CF, closed throttle, range in P or N, R54 bit 1); read 8:4779 and 8:96FA (trace/p15.md)"
+
+[ram.r_00de_b7]
+name  = "High relative load flag"
+addr  = "0x00DE"
+bit   = 7
+label = "FACT"
+src   = "set at 1:8C87 with the relative load at 1:27C6 x 1:27E2 / 128, cleared at 1:8C95; run m1-flags: set wide open (trace/p15.md)"
+
+[ram.r_00de_b6]
+name  = "Overrun load flag"
+addr  = "0x00DE"
+bit   = 6
+label = "FACT"
+src   = "set at 1:8CB2 with the corrected load at or below 1:27F0, cleared at 1:8CC0 (trace/p15.md)"
+
+[ram.r_00de_b5]
+name  = "Overrun road speed flag"
+addr  = "0x00DE"
+bit   = 5
+label = "FACT"
+src   = "set at 1:8CCE at 1:2527, cleared at 1:8CD9 below 1:3B52 (trace/p15.md)"
+
+[ram.r_0055_b2]
+name  = "Very high road speed flag"
+addr  = "0x0055"
+bit   = 2
+label = "FACT"
+src   = "set at 1:8D08 above 1:252E, cleared at 1:8D14 below 1:252D; forces open loop (8:4741) (trace/p15.md)"
+
+[ram.r_00ee_b6]
+name  = "High engine speed flag"
+addr  = "0x00EE"
+bit   = 6
+label = "FACT"
+src   = "set at 1:8D1E at 1:25A2, cleared at 1:8D2A below 1:25A0 (trace/p15.md)"
+
+[ram.r_00ee_b3]
+name  = "Low gear by speed ratio"
+addr  = "0x00EE"
+bit   = 3
+label = "FACT"
+src   = "set at 1:8D38 at 1:25A9, cleared at 1:8D44 below 1:25A8 (trace/p15.md)"
+
+[ram.r_00ee_b4]
+name  = "Low gear flag"
+addr  = "0x00EE"
+bit   = 4
+label = "FACT"
+src   = "set at 1:8D6D: from Ree bit 3 when 1:30D7 is 4 or more, else from the gear code and 1:25A6 / 1:25A7 (trace/p15.md)"
+
+[ram.r_00ee_b2]
+name  = "High load or wide open"
+addr  = "0x00EE"
+bit   = 2
+label = "FACT"
+src   = "set at 1:8D7D with R54 bit 0 or Re6 bit 6; the condition of the high-load timer 0x16A8 (trace/p15.md)"
+
+[ram.r_00ee_b5]
+name  = "Power enrichment flag"
+addr  = "0x00EE"
+bit   = 5
+label = "FACT"
+src   = "set at 1:8DB2 (1:8D93-1:8DAF); forces open loop at 8:4756. Run m1-flags: set after 3 s wide open (trace/p15.md)"
+
+[ram.r_00eb_b7]
+name  = "Tip-in flag"
+addr  = "0x00EB"
+bit   = 7
+label = "FACT"
+src   = "set at 1:8C26 with the load above 1:3628 or wide open, cleared at 1:8C33 once 0x16A5 reaches 1:35C0 (trace/p15.md)"
+
+[ram.r_00eb_b6]
+name  = "No tip-in flag"
+addr  = "0x00EB"
+bit   = 6
+label = "FACT"
+src   = "set at 1:8C3C out of wide-open throttle with the load at or below 1:3628; counts 0x16A5 down (trace/p15.md)"
+
+[ram.r_00d6_b5]
+name  = "Bank 1 lambda at a limit"
+addr  = "0x00D6"
+bit   = 5
+label = "FACT"
+src   = "set at 1:8DDA with the lambda word 0x1112 equal to 1:24F0 or 1:24F2; counts the 1 s timer 0x16EF (trace/p15.md)"
+
+[ram.r_0842_b3]
+name  = "Bank 1 lambda held at a limit"
+addr  = "0x0842"
+bit   = 3
+label = "FACT"
+src   = "kept byte; set at 1:8DE3 once 0x16EF reaches 1:31E7, cleared at 1:8DF0 while 0x113A is not zero; read 8:4E58, 8:596F, 8:AA74 (trace/p15.md)"
+
+[ram.r_0842_b2]
+name  = "Bank 2 lambda held at a limit"
+addr  = "0x0842"
+bit   = 2
+label = "FACT"
+src   = "as bit 3 for bank 2 (lambda 0x1114, Rd7 bit 5, timer 0x16F0; 1:8E1F, 1:8E2C), only when 1:30F0 bit 1 is set (trace/p15.md)"
+
+[ram.r_00e8_b4]
+name  = "Gearbox input torque cut request"
+addr  = "0x00E8"
+bit   = 4
+label = "FACT"
+src   = "set at 1:970D, cleared at 1:9720 (1:96D7); the PIP handler makes it Reb bit 4, alternate-injector cut (1:68AB-1:68B4, 1:745A-1:745D) (trace/p15.md)"
+
+[ram.r_00a1_b5]
+name  = "Engine driving the car"
+addr  = "0x00A1"
+bit   = 5
+label = "FACT"
+src   = "set at 1:A065 from 1:4008 or 1:400E, cleared at 1:A07C; a condition of the ratio monitor (1:97DF). Run m7-ratios: set at 20 % throttle, clear at 10 % (trace/p15.md)"
+
+[ram.r_00bf_b6]
+name  = "Self-test outputs off"
+addr  = "0x00BF"
+bit   = 6
+label = "FACT"
+src   = "set in the engine-off test states 14 and 5F (1:9009-1:900C, Rbf = 0x56 in run m3-koeo); read by the output drivers 8:C020, 8:6E91 and the EPC command 1:94EF (trace/p15.md)"
+
+[ram.r_00bf_b7]
+name  = "Self-test outputs on"
+addr  = "0x00BF"
+bit   = 7
+label = "FACT"
+src   = "set in state 32 (1:8FDD-1:8FE0, Rbf = 0xAA in run m3-koeo); the EPC command is then 1:561A (1:94E7) (trace/p15.md)"
+
+[ram.r_00c6_b7]
+name  = "Engine-off self-test running"
+addr  = "0x00C6"
+bit   = 7
+label = "FACT"
+src   = "set at 1:8FB7, cleared at 1:9006; also selects 1:561A as the EPC command (1:94EA) (trace/p15.md)"
+
+[ram.r_00c0_b0]
+name  = "Engine-running self-test running"
+addr  = "0x00C0"
+bit   = 0
+label = "FACT"
+src   = "set at 1:9116 (Rc0 = 0xB1 at the start in run m4-koer); read at about 30 bank-8 sites that switch the sensor and monitor checks to the self-test (trace/p15.md)"

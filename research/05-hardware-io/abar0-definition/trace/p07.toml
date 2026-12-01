@@ -1,0 +1,1468 @@
+# p07: bank 8 from 8:7000 to 8:8BFF (PATS, the output circuit tests, the OBD monitor sequencer,
+# the lamp and the record classes, the fuel system monitor, the transmission switch, lamp and
+# overtemperature tests, the reverse engagement test and the ignition monitors). Evidence:
+# trace/p07.md (sections cited as p07.md section n) and the runs in trace/p07-probes/.
+# Timer units are from the background timer list 1:5FE3 (walker 1:8EC4-1:8F47, decoded by
+# p07-probes/exit_timers.py): bit 5 1/1024 s, bit 6 1/8 s, else 1 s; byte timers saturate at 255.
+
+# ------------------------------------------------------------------------------- PATS (p07.md section 2)
+
+[scalar.s_2081]
+name      = "PATS query restart time"
+addr      = "1:0x2081"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 40
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p07.md section 2: [Rf0+21] compared with the 1/8 s timer 0x1672 at 8:712C (cmpb R32,[Rf0+21]; jnc) in PATS states 1 and 2; at or past it, with no query transmitted since (0x083D = 0) and the step 0x11D7 not 1, the step restarts at 1, the timer clears and bus message 0 is queued (8:713C-8:716C). The steps then follow the transmit builder's header byte 72, 52, 32 (1:7DC1-1:7DD8); at step 3 the record 0x0A46 (U1451) is stored at once and 0x0842 bit 1 set (8:7173-8:7188). 40 = 5 s. That the restart is the PATS query's retry is INFERENCE"
+
+# ------------------------------------------------------------------------------- TP and MAF agreement test (p07.md section 3)
+
+[scalar.s_55d6]
+name      = "TP and MAF agreement test, minimum engine speed"
+addr      = "1:0x55D6"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 24000
+label     = "FACT"
+src       = "trace/p07.md section 3: [Rfe+8] against the rpm word at 8:71B4 (cmpw Rd,[Rfe+8]; jleu 71D2): at or below it the fault timer 0x166F is cleared, so the test for P1121 (record 0x0A4A, 8:71E6) runs only above 6000 rpm"
+
+[scalar.s_55d4]
+name      = "TP and MAF agreement test, low throttle limit"
+addr      = "1:0x55D4"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 0
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "trace/p07.md section 3: [Rfe+6] against the throttle above closed (word 0x00A4) at 8:71BA (cmpw Ra4,[Rfe+6]; jc 71C6): below it with the load above 1:55DC the P1121 timer counts. 0 makes that window empty. Scale as ram.r_00a4"
+
+[scalar.s_55dc]
+name      = "TP and MAF agreement test, high load limit"
+addr      = "1:0x55DC"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 32768
+label     = "FACT"
+src       = "trace/p07.md section 3: [Rfe+E] against the load word 0x01A4 at 8:71C0 (cmpw Ra5,[Rfe+E]; jgtu 71D6): load above it with the throttle below 1:55D4 counts toward P1121"
+
+[scalar.s_55d2]
+name      = "TP and MAF agreement test, high throttle limit"
+addr      = "1:0x55D2"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 65535
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "trace/p07.md section 3: [Rfe+4] against the throttle above closed (0x00A4) at 8:71C6 (cmpw Ra4,[Rfe+4]; jleu 71D2): above it with the load below 1:55DA the P1121 timer counts. 65535 makes that window empty"
+
+[scalar.s_55da]
+name      = "TP and MAF agreement test, low load limit"
+addr      = "1:0x55DA"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "trace/p07.md section 3: [Rfe+C] against the load word 0x01A4 at 8:71CC (cmpw Ra5,[Rfe+C]; jnc 71D6): load below it with the throttle above 1:55D2 counts toward P1121. With 0 and 1:55D2 = 65535 both windows are empty: P1121 never fails in this calibration"
+
+[scalar.s_55d8]
+name      = "TP and MAF agreement test, fault time"
+addr      = "1:0x55D8"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 80
+label     = "FACT"
+src       = "trace/p07.md section 3: [Rfe+A] against the 1/8 s timer 0x166F at 8:71DA (cmpb R2a,[Rfe+A]; jleu 71ED): past it, with the coolant byte above 1:30D6, P1121 (record 0x0A4A) is stored at once (8:71E6, reporter 8:80D7); else the record's failing bit is cleared (8:71ED, 8:827E). 80 = 10 s"
+
+# ------------------------------------------------------------------------------- output circuit tests (p07.md section 3)
+
+[scalar.s_55fb]
+name      = "Output circuit tests, minimum supply"
+addr      = "1:0x55FB"
+width     = "byte"
+signed    = false
+scale     = 0.0625
+unit      = "V"
+reference = 160
+label     = "FACT"
+field_labels = { scale = "INFERENCE" }
+src       = "trace/p07.md section 3: [Rfe+2D] against the supply byte 0x1144 (volts x 16) at 8:7283, 8:72BE, 8:730B (A/C cut-out and fan drivers), 8:8C29, 8:8CB6 (purge, P0443), 8:8D88 and 8:8DFE (fuel pump): below it each output test clears its fault timer. The same limit gates the calls at 8:7351 and sets Rd0 bit 2 at or below it at 8:F08B. 160 = 10.0 V"
+
+[scalar.s_5730]
+name      = "WOT A/C cut-out circuit fault time"
+addr      = "1:0x5730"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 40
+label     = "FACT"
+src       = "trace/p07.md section 3: [Rfe+162] against the 1/8 s timer 0x1673 at 8:72A3 (cmpb R34,[Rfe+162]; jleu): the timer runs while the A/C cut-out command (Re8 bit 3) and its monitor (Ra9 bit 0) disagree (8:7292-8:729D); past it P1460 (record 0x0A32) is stored at once (8:72AA). 40 = 5 s"
+
+[scalar.s_31d2]
+name      = "Fan output polarity"
+addr      = "1:0x31D2"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p07.md section 3: [Rf6+10C] tested for zero at 8:72CD: it inverts the agreement the low fan test expects between the fan command (R64 bit 4) and its monitor (Ra8 bit 2, 8:72D2-8:72E9); the fan task reads it at 8:E80E and 8:E817 to write 0 or FFFF into the output word 0x0F52 for the same command. A polarity for the fan driver is INFERENCE"
+
+[scalar.s_5700]
+name      = "Fan control circuit fault time"
+addr      = "1:0x5700"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 8
+label     = "FACT"
+src       = "trace/p07.md section 3: [Rfe+132] against the 1/8 s timer 0x1674 at 8:72F0: the timer runs while the low fan command (R64 bit 4) and its monitor (Ra8 bit 2) disagree for the polarity 1:31D2; past it P1474 (record 0x0A38) is stored at once (8:72F7). 8 = 1 s"
+
+[scalar.s_5701]
+name      = "High fan control circuit fault time"
+addr      = "1:0x5701"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 8
+label     = "FACT"
+src       = "trace/p07.md section 3: [Rfe+133] against the 1/8 s timer 0x1675 at 8:732B: the timer runs while the high fan command (R64 bit 3) and its monitor (Rab bit 7) disagree (8:731A-8:7325); past it P1479 (record 0x0A3A) is stored at once (8:7332). 8 = 1 s"
+
+# ------------------------------------------------------------------------------- the monitor sequencer (p07.md section 4)
+
+[scalar.s_578a]
+name      = "Monitor sequencer, run time before start"
+addr      = "1:0x578A"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 4
+label     = "FACT"
+src       = "trace/p07.md section 4: [Rfe+1BC] against the 1 s timer 0x16E9 (counts while not underspeed) at 8:74EE (cmpb R46,[Rfe+1BC]; jc 74FB): earlier, or underspeed, the sequencer state 0x1327 returns to 0 and every running-monitor bit (Rc5) is cleared (8:74E7-8:74F9, 8:767D). Run w3: state 1 and Rc5 = 0x72 at warm idle"
+
+[scalar.s_5780]
+name      = "HEGO monitor restart delay"
+addr      = "1:0x5780"
+width     = "word"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 8
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p07.md section 4: [Rfe+1B2] loaded into the 1/8 s down timer 0x1658 at 8:7569 when the monitor of bit 5 leaves state 2 unfinished (state 3); state 3 returns to 1 when it has run out (8:752C-8:7547). Bit 5 is the HEGO monitor by the J1979 map 8:927B-8:92C0 (bit 5 gives PID 01 byte C bits 5 and 6). 8 = 1 s"
+
+[scalar.s_5784]
+name      = "Secondary air monitor restart delay"
+addr      = "1:0x5784"
+width     = "word"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 8
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p07.md section 4: [Rfe+1B6] loaded into the 1/8 s down timer 0x165C at 8:75B4 when the monitor of bit 3 is stopped unfinished (state 5 to 4); it may run again (state 5) once the timer is 0 (8:758A-8:75A7). Bit 3 is secondary air by the J1979 map (PID 01 byte C bit 3). Not enabled here (1:577C bit 3 clear). 8 = 1 s"
+
+[scalar.s_5782]
+name      = "EVAP monitor restart delay"
+addr      = "1:0x5782"
+width     = "word"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 8
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p07.md section 4: [Rfe+1B4] loaded into the 1/8 s down timer 0x165A at 8:75E7 when the monitor of bit 2 is stopped unfinished (state 6 to 4); it may run again once the timer is 0 (8:75BD-8:75DA). Bit 2 is EVAP by the J1979 map (PID 01 byte C bit 2); not enabled here. 8 = 1 s"
+
+[scalar.s_577e]
+name      = "Catalyst monitor restart delay"
+addr      = "1:0x577E"
+width     = "word"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 64
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p07.md section 4: [Rfe+1B0] loaded into the 1/8 s down timer 0x1656 at 8:7647 when the monitor of bit 0 stops unfinished (state 8 to 9); state 9 returns to 7 when the timer is 0 (8:7612-8:7623). Bit 0 is the catalyst by the J1979 map (PID 01 byte C bit 0); not enabled here. 64 = 8 s"
+
+# ------------------------------------------------------------------------------- the lamp (p07.md section 5)
+
+[scalar.s_577b]
+name      = "Lamp request mask by monitor"
+addr      = "1:0x577B"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "trace/p07.md section 5: [Rfe+1AD] ANDed with 0x083B (the monitors holding a failed record, set by the reporter 8:768F by its class byte: 8:7778-8:77AE) at 8:780B; a non-zero result requests the lamp through 0x083A bit 7 (8:7820-8:7847). The record-class table 1:5A7A names this byte as the lamp mask of classes 1-5 and 7-9. 0: no monitor's fault requests the lamp (r-obd.md section 3, run o9-twotrip)"
+
+[flag.k_577b_b7]
+name      = "Lamp flashes for a misfire fault"
+addr      = "1:0x577B"
+bit       = 7
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p07.md section 5: tested at 8:7883 (jnb B7,R46): with it set, and Red bit 3 clear, R62 bit 0 and Re2 bit 3 set, the lamp bit R61 bit 1 toggles each time the 1/8 s timer 0x1652 passes 4 (8:78AC-8:78BE): a flashing lamp. Bit 7 is also the mask bit of class 8 (the misfire records P0300-P0308, 0x09AA-0x09BB, by 1:5A7A), so a flashing lamp for misfire is INFERENCE (J1979's catalyst-damaging misfire)"
+
+[scalar.s_5788]
+name      = "Lamp request for HEGO switching faults"
+addr      = "1:0x5788"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "trace/p07.md section 5: [Rfe+1BA] tested for zero at 8:7812: non-zero lets 0x0842 bit 5 request the lamp. 0x0842 bit 5 is the fault flag of record class 6 (1:5A7A entry 8: records 0x099E-0x09A9, P1130-P1132 and P1150-P1152, lack of HEGO switches) and the table names this byte as that class's lamp mask"
+
+[scalar.s_577a]
+name      = "Lamp mode"
+addr      = "1:0x577A"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "trace/p07.md section 5: [Rfe+1AC] at 8:784D: 0 never requests the lamp (R28 bit 7, PID 01 byte A bit 7 at 8:7875-8:787F); 2 requests it by the lamp-code count 0x081A (two or more, or one with 0x0944 bit 5 clear: 8:7855-8:786D); any other value by 0x083A bit 7. r-obd.md section 3: 0 in this calibration, the lamp never lit for a code (run o9-twotrip)"
+
+[scalar.s_5778]
+name      = "Lamp on while cranking"
+addr      = "1:0x5778"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p07.md section 5: [Rfe+1AA] tested for zero at 8:7897 while the crank flag Rdd bit 7 is set: non-zero turns the lamp output R61 bit 1 on (8:78A4) unless Re3 bit 4 is set. A bulb check at cranking is INFERENCE"
+
+# ------------------------------------------------------------------------------- drive cycle and record handling (p07.md section 6)
+
+[scalar.s_5786]
+name      = "Catalyst monitor left out of the drive cycle"
+addr      = "1:0x5786"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p07.md section 6: [Rfe+1B8] at 8:78CD: non-zero counts monitor bit 0 as done when the task 8:78C0 decides that every monitor is complete or not enabled (not 1:577C or Rc2 = FF: Rec bit 7 set, the cycle count 0x0817 increased, 8:78E1-8:78F1); zero runs the class-7 record step 8:7AAF at the cycle's end (8:7912-8:7919) and when the monitor completes (8:79AE-8:79C0). Bit 0 is the catalyst by the J1979 map"
+
+[scalar.s_5787]
+name      = "EVAP monitor left out of the drive cycle"
+addr      = "1:0x5787"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p07.md section 6: [Rfe+1B9] at 8:78D7: non-zero counts monitor bit 2 (EVAP by the J1979 map) as done for the drive cycle (8:78DE); zero runs the EVAP record step (8:7BB2 with the parameter block 1:5A52 at 8:791B-8:7922, 1:5A59 at 8:79C3-8:79D4)"
+
+[scalar.s_5789]
+name      = "HEGO switching faults stored on the first trip"
+addr      = "1:0x5789"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p07.md section 6: [Rfe+1BB] at 8:7F75, 8:7FAA, 8:7FDB, 8:93CD-8:9518: for record class 6 (0x099E-0x09A9, P1130-P1132, P1150-P1152) zero takes the two-trip path of the other monitors (8:7B56: pending, stored on the second fail) and the ordinary ageing; non-zero sets the record failed and counts it at once (8:7F80-8:7FA6) and ages it apart (8:7FE5-8:8014, 8:949D-8:94C9)"
+
+[scalar.s_578b]
+name      = "Similar conditions, warm engine coolant"
+addr      = "1:0x578B"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 80
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p07.md section 6: [Rfe+1BD] against the coolant byte 0x006A at 8:8026 (when a misfire or fuel record fails, 8:8015 keeps the rpm word, the load 0x0250 and bit 3 = coolant above this) and at 8:8060 (a pass clears the pending record only with the same warm state, rpm within 0x5DC = 375 rpm and load within 0xCCC = 10 %: 8:806F-8:80B1). 80 = 160 °F: J1979's similar conditions and warm-up figure (INFERENCE)"
+
+# ------------------------------------------------------------------------------- fuel system monitor (p07.md section 7)
+
+[scalar.s_576e]
+name      = "Fuel monitor, purge off time"
+addr      = "1:0x576E"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 2048
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p07.md section 7: [Rfe+1A0] against the 1/1024 s timer 0x161A at 8:82DC: the timer is cleared while the purge duty word 0x134A (DCO2, read by the P0443 circuit test 8:8C25) is non-zero (8:82C9-8:82D6); past it R57 bit 5 is set, which the fuel monitor's entry needs (8:833C). 2048 = 2 s; runs w1, w3: R57 bit 5 set at idle, clear at 12 % throttle"
+
+[scalar.s_575a]
+name      = "Fuel monitor enable"
+addr      = "1:0x575A"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "trace/p07.md section 7: [Rfe+18C] compared with 1 at 8:82F4 (cmpb R34,1; jne 834E): any other value keeps the fuel monitor's entry flag Rc3 bit 4 clear"
+
+[scalar.s_2648]
+name      = "Fuel monitor load window by air charge"
+addr      = "1:0x2648"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "trace/p07.md section 7: [Rf4+1A8] tested for zero at 8:82FE: zero takes the fuel monitor's load window on the load word 0x01A4 (1:5760-1:5762), non-zero on the air charge rate 0x0102 (1:575E-1:575C)"
+
+[scalar.s_5760]
+name      = "Fuel monitor minimum load"
+addr      = "1:0x5760"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 6554
+label     = "FACT"
+src       = "trace/p07.md section 7: [Rfe+192] against the load word 0x01A4 at 8:8308 (jnc 834E): below it the fuel monitor's entry flag is cleared. 6554 = 0.20"
+
+[scalar.s_5762]
+name      = "Fuel monitor maximum load"
+addr      = "1:0x5762"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 13107
+label     = "FACT"
+src       = "trace/p07.md section 7: [Rfe+194] against the load word 0x01A4 at 8:830F (jleu 8329): above it the entry flag is cleared. 13107 = 0.40"
+
+[scalar.s_575e]
+name      = "Fuel monitor minimum air charge rate"
+addr      = "1:0x575E"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1536
+label     = "UNKNOWN"
+field_labels = { name = "FACT" }
+src       = "trace/p07.md section 7: [Rfe+190] against the air charge rate 0x0102 (cylinders x air per PIP x rpm >> 15, 8:43B1-8:43C9) at 8:831B (jnc 834E), used only when 1:2648 is non-zero (not here); the rate's unit is not traced"
+
+[scalar.s_575c]
+name      = "Fuel monitor maximum air charge rate"
+addr      = "1:0x575C"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 8192
+label     = "UNKNOWN"
+field_labels = { name = "FACT" }
+src       = "trace/p07.md section 7: [Rfe+18E] against the air charge rate 0x0102 at 8:8322 (jgtu 834E), used only when 1:2648 is non-zero; the rate's unit is not traced"
+
+[scalar.s_5764]
+name      = "Fuel monitor maximum engine speed"
+addr      = "1:0x5764"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 12000
+label     = "FACT"
+src       = "trace/p07.md section 7: [Rfe+196] against the rpm word at 8:8329 (cmpw Rd; jgtu 834E): above it the fuel monitor's entry flag is cleared. 12000 = 3000 rpm"
+
+[scalar.s_5766]
+name      = "Fuel monitor minimum engine speed"
+addr      = "1:0x5766"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 4000
+label     = "FACT"
+src       = "trace/p07.md section 7: [Rfe+198] against the rpm word at 8:8330 (jnc 834E): below it the entry flag is cleared. 4000 = 1000 rpm. The entry also needs part throttle (Ra6 = 0, 8:8337) and the purge off (R57 bit 5)"
+
+[scalar.s_5768]
+name      = "Fuel monitor allowed on the closed loop's first pass"
+addr      = "1:0x5768"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p07.md section 7: [Rfe+19A] tested for zero at 8:8342 while Rde bit 4 is set: zero then clears the entry flag. Rde bit 4 is set where the closed loop resets its trims to 0x8000 (8:481C-8:4827) and cleared on its next pass (8:4A1C), and it also skips the short-term checks at 8:8389 and 8:83C5; that it marks the closed loop's first pass is INFERENCE"
+
+[scalar.s_5759]
+name      = "Fuel monitor margin inside the adaptive limits"
+addr      = "1:0x5759"
+width     = "byte"
+signed    = false
+scale     = "1/256"
+unit      = ""
+reference = 13
+label     = "FACT"
+src       = "trace/p07.md section 7: [Rfe+18B] added to the adaptive's lower limit (1:2652 + 0x80 = 0.75) at 8:837A and taken from its upper limit (1:2653 + 0x80 = 1.25) at 8:83BB: a long term trim (0x082E bank 1, 0x0830 bank 2; 256 = 1.0, PID 07/09 at 8:91A7-8:91C1) at or below 0.80 counts rich, at or above 1.20 counts lean. 13 = 0.05"
+
+[scalar.s_576a]
+name      = "Fuel monitor rich lambda trim limit"
+addr      = "1:0x576A"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = "λ"
+reference = 37683
+label     = "FACT"
+field_labels = { unit = "INFERENCE" }
+src       = "trace/p07.md section 7: [Rfe+19C] against the filtered lambda trim of the bank (0x111A, 0x111C) at 8:838C (jgtu 83B2): with the long term trim at its lower limit and the trim at or above this the bank counts rich (0x1001 or 0x1003 toward 256, 8:8398-8:83AB). 37683 = 1.15. Run w1: 0x111A follows the lambda command 0x1112 (35653 against 35689)"
+
+[scalar.s_576c]
+name      = "Fuel monitor lean lambda trim limit"
+addr      = "1:0x576C"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = "λ"
+reference = 27853
+label     = "FACT"
+field_labels = { unit = "INFERENCE" }
+src       = "trace/p07.md section 7: [Rfe+19E] against the filtered lambda trim at 8:83C8 (jnc 83EE): with the long term trim at its upper limit and the trim at or below this the bank counts lean (0x1000 or 0x1002 toward 256, 8:83D4-8:83E7). 27853 = 0.85"
+
+[scalar.s_5756]
+name      = "Fuel monitor fault level"
+addr      = "1:0x5756"
+width     = "byte"
+signed    = false
+scale     = "1/256"
+unit      = ""
+reference = 26
+label     = "FACT"
+src       = "trace/p07.md section 7: [Rfe+188] against the four fail fractions at 8:840B (0x1000 lean bank 1: P0171 0x09BC; 0x1001 rich bank 1: P0172; 0x1002: P0174; 0x1003: P0175, reporter 8:768F class 9, two-trip) and against the run fraction 0x1385 at 8:8508 (at or above it the fuel monitor is complete for the trip, Rc2 bit 4). 26 = 0.10"
+
+[scalar.s_5758]
+name      = "Fuel monitor steady adaptive cell level"
+addr      = "1:0x5758"
+width     = "byte"
+signed    = false
+scale     = "1/256"
+unit      = ""
+reference = 26
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p07.md section 7: [Rfe+18A] against 0x1527 at 8:8425, 8:8450, 8:849F, 8:84CB: above it a bank with no fault has its pending fuel record checked under similar conditions (8:8060). 0x1527 is filtered toward 256 (weight 1:5754) while the adaptive's cell indices stay the same and cleared when they change (8:5821-8:5856): the time in one cell, INFERENCE"
+
+[scalar.s_5751]
+name      = "Fuel monitor fault clear hysteresis"
+addr      = "1:0x5751"
+width     = "byte"
+signed    = false
+scale     = "1/256"
+unit      = ""
+reference = 64
+label     = "FACT"
+src       = "trace/p07.md section 7: [Rfe+183] taken from 1:5756 at 8:8467 (floor 0): when both fail fractions of a bank are below the result the bank's fuel fault flag (Rdc bit 3 bank 1, bit 2 bank 2, set with its code) is cleared (8:8472-8:847E, 8:84E2-8:84EE). Here 26 - 64 gives 0, so the flags never clear"
+
+[scalar.s_5752]
+name      = "Fuel monitor fail fraction filter weight"
+addr      = "1:0x5752"
+width     = "word"
+signed    = false
+scale     = "1/65536"
+unit      = ""
+reference = 64881
+label     = "FACT"
+src       = "trace/p07.md section 7: [Rfe+184] the weight R3A of the filter 8:28AC (new = old + (target - old) x weight, 8:28B9-8:28DC) at 8:851F, with the target 256 (8:851B) or 0 (8:8517) for the fail and run fractions. 64881 = 0.99: a pass sets the fraction almost to its target"
+
+[scalar.s_5757]
+name      = "Fuel trim at limit flag level"
+addr      = "1:0x5757"
+width     = "byte"
+signed    = false
+scale     = "1/256"
+unit      = ""
+reference = 26
+label     = "FACT"
+src       = "trace/p07.md section 7: [Rfe+189] against the fail fractions at 8:8541: with both of bank 1's below it Rc7 bit 1 is cleared, else set (8:8546-8:8557); bank 2 the same on Rc7 bit 0. The readers of Rc7 bits 0-1 are outside this package"
+
+# ------------------------------------------------------------------------------- comprehensive component monitor (p07.md section 8)
+
+[scalar.s_55f9]
+name      = "Component monitor completion time after start"
+addr      = "1:0x55F9"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 30
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p07.md section 8: [Rfe+2B] against the 1/8 s timer Rb1 (cleared while cranking at 1:8B2E, kept in 0x1663 by the timer walk) at 8:8575: after it, with Rd4 bits 2 and 3 and Rd5 bit 7 (the transmission checks, 8:8588) set, the monitor of bit 1 is complete for the trip (Rc2 bit 1). Bit 1 is the comprehensive component monitor by the J1979 map (PID 01 byte B bit 2). 30 = 3.75 s"
+
+[scalar.s_40ac]
+name      = "Shift solenoid D test mode"
+addr      = "1:0x40AC"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "trace/p07.md section 8: [Rfc+13C]. In the P0765 test (8:C15D) 1 reports the code two-trip (8:768F class 1, 8:C1D4) and any other value at once (8:C1DC); non-zero also marks the test done (R5A bit 0, 8:C1E1-8:C1F8), and at 8:85AC non-zero makes the comprehensive monitor's completion wait for that mark. 0: stored at once and not needed for completion"
+
+# ------------------------------------------------------------------------------- transmission switch and lamp (p07.md section 9)
+
+[scalar.s_427e]
+name      = "O/D cancel switch press time"
+addr      = "1:0x427E"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 102
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p07.md section 9: [Rfc+30E] against the 1/1024 s timer 0x1616 at 8:85DB: the timer clears while the switch input (Rac bit 1) is released; held past this, R58 bit 6 toggles once per press (R59 bit 4 latches until release, 8:85CA-8:85E5). 102 = 0.1 s"
+
+[scalar.s_572d]
+name      = "O/D cancel switch self-test check enable"
+addr      = "1:0x572D"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "trace/p07.md section 9: [Rfe+15F] tested for zero at 8:85F6: non-zero lets the self-test (Rc0 bits 0 or 3) note the switch released and pressed (Rba bits 1 and 6, 8:85FD-8:860B); zero skips the check. P1780's failing bit is cleared each pass (8:860E, 8:827E), and during the self-test step Rc0 bit 3 P1780 (record 0x09FA) is stored at once unless both were seen (8:8612-8:861B); the self-test mode 0x040B = 1 clears the two bits (8:85E8-8:85F1)"
+
+[scalar.s_4280]
+name      = "Transmission lamp flashes for shift solenoid faults"
+addr      = "1:0x4280"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p07.md section 9: [Rfc+310] tested for zero at 8:862B: non-zero lets a failing record (bit 7) of P0750, P0755, P0760, P0765 (0x0926-0x0932) or P1754 (0x0A06) keep the fault group bit 1 of 8:8621, whose time flashes the transmission lamp (Re5 bit 6, 8:8702-8:8742). That Re5 bit 6 is the O/D cancel lamp is INFERENCE (it follows the switch toggle R58 bit 6 when there is no fault)"
+
+[scalar.s_4281]
+name      = "Transmission lamp flashes for converter clutch circuit faults"
+addr      = "1:0x4281"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p07.md section 9: [Rfc+311] at 8:8655: non-zero lets a failing P0743 record (0x0922) keep fault group bit 1 (8:865C-8:8660)"
+
+[scalar.s_4263]
+name      = "Transmission lamp flashes for EPC open circuit"
+addr      = "1:0x4263"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p07.md section 9: [Rfc+2F3] at 8:8663: non-zero lets a failing P1746 record (0x0A16) keep fault group bit 1 (8:866A-8:866E)"
+
+[scalar.s_4282]
+name      = "Transmission lamp flashes for EPC short circuit"
+addr      = "1:0x4282"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p07.md section 9: [Rfc+312] at 8:8671: non-zero lets a failing P1747 record (0x0916) keep fault group bit 1 (8:8678-8:867C)"
+
+[scalar.s_4262]
+name      = "Transmission lamp flashes for a gearbox state fault"
+addr      = "1:0x4262"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "UNKNOWN"
+field_labels = { reference = "FACT" }
+src       = "trace/p07.md section 9: [Rfc+2F2] at 8:8682: non-zero lets 0x0424 bit 0 keep fault group bit 0 of 8:8621 (8:8689-8:868D). 0x0424 is written by 8:8760, 8:87D1, 8:B54B and 8:DAE4; what its bit 0 records is not traced (blocker, p07.md Blockers)"
+
+[scalar.s_4283]
+name      = "Transmission lamp flashes for a 4x4 low switch fault"
+addr      = "1:0x4283"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p07.md section 9: [Rfc+313] at 8:8690: non-zero lets a failing P1729 record (0x0A00) keep fault group bit 0 (8:8697-8:869B)"
+
+[scalar.s_4284]
+name      = "Transmission lamp flashes for converter clutch slip faults"
+addr      = "1:0x4284"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p07.md section 9: [Rfc+314] at 8:869E: non-zero lets a failing P0741 record (0x09E0) keep fault group bit 0 (8:86A5-8:86A9)"
+
+[scalar.s_4285]
+name      = "Transmission lamp flashes for a shift task fault"
+addr      = "1:0x4285"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "UNKNOWN"
+field_labels = { reference = "FACT" }
+src       = "trace/p07.md section 9: [Rfc+315] at 8:86AC: non-zero lets 0x12D7 bit 6 keep fault group bit 0 (8:86B3-8:86B7). 0x12D7 is written by 1:9926, 1:9E9B and 8:DAE4; what its bit 6 records is not traced (blocker)"
+
+[scalar.s_4264]
+name      = "Transmission lamp flashes for overtemperature"
+addr      = "1:0x4264"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "trace/p07.md section 9: [Rfc+2F4] at 8:86BD: with the overtemperature flag Rdc bit 1 set (8:87CD, with P1783; cleared at 8:87B8) non-zero keeps fault group bit 0 (8:86BA-8:86C4)"
+
+[scalar.s_3f95]
+name      = "Transmission lamp flashes for an oil temperature sensor fault"
+addr      = "1:0x3F95"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "trace/p07.md section 9: [Rfc+25] at 8:86C7: non-zero with Rdb bit 2 (set with the oil temperature range codes P0712/P0713, 8:38C6; cleared 8:3913) keeps fault group bit 2 of 8:8621 (8:86CD)"
+
+[scalar.s_4286]
+name      = "Transmission lamp flashes for a range sensor fault"
+addr      = "1:0x4286"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "trace/p07.md section 9: [Rfc+316] at 8:86D3: non-zero with Rb5 bit 2 (set by the range sensor task 8:35E9 at 8:3670, cleared 8:368F) keeps fault group bit 2 (8:86D0-8:86D8)"
+
+[scalar.s_4288]
+name      = "Transmission lamp flashes for a road speed sensor fault"
+addr      = "1:0x4288"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "trace/p07.md section 9: [Rfc+318] at 8:86DA: non-zero lets a failing P0500 record (0x0918) keep fault group bit 2 (8:86E1-8:86E5)"
+
+[scalar.s_4287]
+name      = "Transmission lamp flashes for a turbine speed sensor fault"
+addr      = "1:0x4287"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "trace/p07.md section 9: [Rfc+317] at 8:86E8: non-zero lets a failing P0715 record (0x0920) keep fault group bit 2 (8:86EF-8:86F3)"
+
+[scalar.s_427c]
+name      = "Transmission lamp, fault time before flashing"
+addr      = "1:0x427C"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 8
+label     = "FACT"
+src       = "trace/p07.md section 9: [Rfc+30C] against the 1/8 s timer 0x1683 at 8:870D and 8:872A: the timer clears while no fault group bit is set (8:86F9-8:86FE); up to this time the lamp Re5 bit 6 follows the switch toggle R58 bit 6, past it the lamp toggles (8:8702-8:8742). 8 = 1 s"
+
+[scalar.s_427d]
+name      = "Transmission lamp flash half period"
+addr      = "1:0x427D"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 4
+label     = "FACT"
+src       = "trace/p07.md section 9: [Rfc+30D] against the 1/8 s timer 0x1682 at 8:8717 and 8:8734: with a fault past 1:427C the lamp bit Re5 bit 6 changes and the timer clears each time the timer reaches this. 4 = 0.5 s on, 0.5 s off"
+
+[scalar.s_571c]
+name      = "Transmission tests, minimum oil temperature"
+addr      = "1:0x571C"
+width     = "word"
+signed    = true
+scale     = 0.125
+unit      = "°F"
+reference = 80
+label     = "FACT"
+src       = "trace/p07.md section 9: [Rfe+14E] against the filtered oil temperature 0x1218 at 8:8746 (jle 875C): at or above it Rba bit 3 is set, which the reverse engagement test (8:8829), the speed sensor test (8:3C35) and 1:97E4 require. 80 = 10 °F"
+
+[scalar.s_571a]
+name      = "Transmission tests, shift timer level"
+addr      = "1:0x571A"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 1200
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p07.md section 9: [Rfe+14C] against the 1/1024 s down timer 0x1644 at 8:874B (jgtu 875F): with the oil below 1:571C, the timer at or above this also sets Rba bit 3. 0x1644 is loaded at 8:BCC2 with 1:4048 or 1:404A (both 0 here) in the shift scheduler 8:BBFE; that it times a commanded shift is INFERENCE. 1200 = 1.17 s"
+
+[scalar.s_4152]
+name      = "Transmission overtemperature, set"
+addr      = "1:0x4152"
+width     = "word"
+signed    = true
+scale     = 0.125
+unit      = "°F"
+reference = 2200
+label     = "FACT"
+src       = "trace/p07.md section 9: [Rfc+1E2] against the filtered oil temperature 0x1218 at 8:8794 (jlt 87A8) while the component monitor runs (Rc5 bit 1): above it the 1/8 s timer 0x1670 runs; past 1:4154 P1783 (record 0x09FC) is stored at once and Rdc bit 1 set (8:87C8-8:87CD). 2200 = 275 °F"
+
+[scalar.s_4150]
+name      = "Transmission overtemperature, clear"
+addr      = "1:0x4150"
+width     = "word"
+signed    = true
+scale     = 0.125
+unit      = "°F"
+reference = 2120
+label     = "FACT"
+src       = "trace/p07.md section 9: [Rfc+1E0] against 0x1218 at 8:87A8 (jlt 87BD): at or below it P1783 passes (8:87B3) and Rdc bit 1 is cleared (8:87B8). 2120 = 265 °F"
+
+[scalar.s_4154]
+name      = "Transmission overtemperature time"
+addr      = "1:0x4154"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 40
+label     = "FACT"
+src       = "trace/p07.md section 9: [Rfc+1E4] against the 1/8 s timer 0x1670 at 8:87BD (jc 87D0): past it P1783 is stored at once (8:87C8). 40 = 5 s"
+
+# ------------------------------------------------------------------------------- reverse engagement test (p07.md section 10)
+
+[scalar.s_4296]
+name      = "Reverse engagement test, first drive term limit"
+addr      = "1:0x4296"
+width     = "word"
+signed    = true
+scale     = 1
+unit      = ""
+reference = 1120
+label     = "UNKNOWN"
+field_labels = { reference = "FACT" }
+src       = "trace/p07.md section 10: [Rfc+326] against the word 0x12B8 at 8:87F1 (jle 880F): with 0x12BA also above 1:4298 the abort count 0x12BC rises (8:8803-8:880B). 0x12B8 is a filtered term of 0x124A made at 1:9F96-1:A001 (0x124A from 8:CD2D); what it measures is not traced (blocker). Run w2: about -518 in P and N, rising to about 1350 for some 0.3 s after R is selected"
+
+[scalar.s_4298]
+name      = "Reverse engagement test, second drive term limit"
+addr      = "1:0x4298"
+width     = "word"
+signed    = true
+scale     = 1
+unit      = ""
+reference = 1120
+label     = "UNKNOWN"
+field_labels = { reference = "FACT" }
+src       = "trace/p07.md section 10: [Rfc+328] against the word 0x12BA at 8:87FC (jle 880F); 0x12BA is 0x12B8 less a term of 0x12B2 (1:A005-1:A040); its meaning is not traced (blocker). Run w2: 1218 at most after R"
+
+[scalar.s_429b]
+name      = "Reverse engagement test enable"
+addr      = "1:0x429B"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "trace/p07.md section 10: [Rfc+32B] tested for zero at 8:880F: zero disarms the reverse engagement test (P1701, P0746, P1749)"
+
+[scalar.s_57ad]
+name      = "Reverse engagement test, run time after start"
+addr      = "1:0x57AD"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 5
+label     = "FACT"
+src       = "trace/p07.md section 10: [Rfe+1DF] against the 1/8 s timer Rb1 (cleared while cranking, 1:8B2E) at 8:8819 (jnc 887B): earlier the test is disarmed. 5 = 0.625 s"
+
+[scalar.s_3c1c]
+name      = "Reverse engagement test, maximum engine speed"
+addr      = "1:0x3C1C"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 5600
+label     = "FACT"
+src       = "trace/p07.md section 10: [Rfa+FE] against the held engine speed 0x125A at 8:8842 (jc 887B) when the range changes (R57 bit 3) into R (0x1203 = 0C): at or above it the test is not armed. 5600 = 1400 rpm. Run w2: 0x125A follows the rpm word in P and N (3345 against 3348)"
+
+[scalar.s_3c1a]
+name      = "Reverse engagement test, minimum engine speed"
+addr      = "1:0x3C1A"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 2400
+label     = "FACT"
+src       = "trace/p07.md section 10: [Rfa+FC] against 0x125A at 8:8849 (jleu 887B): at or below it the test is not armed; between the two limits, standing (0x1301 = 0), 0x125A is kept in 0x12BE and 0x0424 bit 1 armed (8:8850-8:8860). 2400 = 600 rpm. Run w2: armed with 3345 (836 rpm)"
+
+[scalar.s_57ac]
+name      = "Reverse engagement test, abort count"
+addr      = "1:0x57AC"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 5
+label     = "FACT"
+src       = "trace/p07.md section 10: [Rfe+1DE] against the count 0x12BC at 8:8869 (jc 887B): at or above it the armed test is dropped. The count rises each pass with both drive terms above 1:4296 / 1:4298 and clears at each range change (8:87E4-8:880B). Run w2: it reached 4 after the first selection of R"
+
+[scalar.s_429a]
+name      = "Reverse engagement test, maximum road speed"
+addr      = "1:0x429A"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "mph"
+reference = 2
+label     = "FACT"
+field_labels = { unit = "INFERENCE" }
+src       = "trace/p07.md section 10: [Rfc+32A] against 0x1301 at 8:8874 (jleu 8880): above it the armed test is dropped. 0x1301 is the high byte of the filtered road speed 0x1300 (mph x 256, r-transmission.md section 4)"
+
+[scalar.s_3c18]
+name      = "Reverse engagement, engine speed drop"
+addr      = "1:0x3C18"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 800
+label     = "FACT"
+src       = "trace/p07.md section 10: [Rfa+FA] taken from the kept speed 0x12BE at 8:8892 and 8:88C7: if 0x125A has not fallen below the result the engagement is not seen: the first time P1701 (record 0x0A18) is stored at once (8:88B3) and the retry timer loaded; the second time P0746 (two-trip) or P1749 (8:88D5-8:88EC). Seen: P1701 passes (8:88A3), and P0746 and P1749 pass (8:88F4-8:88F9). 800 = 200 rpm. Run w2: R twice, records 0x0A18, 0x0924 and 0x0A1A stay 0x2800"
+
+[scalar.s_57ab]
+name      = "Reverse engagement retry delay"
+addr      = "1:0x57AB"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 0
+label     = "FACT"
+src       = "trace/p07.md section 10: [Rfe+1DD] loaded into the 1/8 s down timer 0x16A2 at 8:88B8 with P1701; the second check passes or reports only once 0x16A2 is 0 (8:88EE-8:88F2), and P1701 is reported again only while 0x169E is 0 (8:88AA)"
+
+[scalar.s_429c]
+name      = "Reverse engagement failure stored as EPC fault"
+addr      = "1:0x429C"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "trace/p07.md section 10: [Rfc+32C] tested for zero at 8:88D8 on the second failed engagement: zero reports P0746 (record 0x0924, 8:768F class 1, two-trip), non-zero P1749 (record 0x0A1A) stored at once"
+
+# ------------------------------------------------------------------------------- ignition monitors (p07.md section 11)
+
+[scalar.s_57c8]
+name      = "Cam sensor test, minimum engine speed"
+addr      = "1:0x57C8"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 3400
+label     = "FACT"
+src       = "trace/p07.md section 11: [Rfe+1FA] against the rpm word at 8:892B (jleu 8939): at or below it the cam sensor event word 0x03AA is cleared and Rd4 bit 1 set, so no P0340 count. 3400 = 850 rpm"
+
+[scalar.s_57c6]
+name      = "Cam sensor test, maximum engine speed"
+addr      = "1:0x57C6"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 10000
+label     = "FACT"
+src       = "trace/p07.md section 11: [Rfe+1F8] against the rpm word at 8:8932 (jnc 8942): the cam sensor count runs only below it. 10000 = 2500 rpm"
+
+[scalar.s_5634]
+name      = "Cam sensor fault count step"
+addr      = "1:0x5634"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 2
+label     = "FACT"
+src       = "trace/p07.md section 11: [Rfe+66] the step of the counter update 8:8BF9 at 8:8946: the cam fault count 0x1504 rises by this for each cycle with other than one cam edge (low byte of 0x03AA, counted by the PIP handler 1:69E9-1:6A01) and falls one for each good cycle (high byte), within 0-255"
+
+[scalar.s_5629]
+name      = "Cam sensor fault count limit"
+addr      = "1:0x5629"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 50
+label     = "FACT"
+src       = "trace/p07.md section 11: [Rfe+5B] against the count 0x1504 at 8:8954 (jgtu 8961): above it P0340 (record 0x0938) is reported two-trip (8:768F class 1, 8:8961), else passed (8:895A). r-obd.md section 1: P0340 pending, then stored on the second trip with the connector pulled (run o9-twotrip)"
+
+[scalar.s_562a]
+name      = "Cam sensor fault flag level"
+addr      = "1:0x562A"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 25
+label     = "FACT"
+src       = "trace/p07.md section 11: [Rfe+5C] against the count 0x1504 at 8:896E: above it Rd2 bit 0 is set, else cleared (8:8967-8:8974). The readers of Rd2 bit 0 are outside this package"
+
+[scalar.s_57ce]
+name      = "PIP test, maximum PIP period"
+addr      = "1:0x57CE"
+width     = "word"
+signed    = false
+scale     = 0.0053333
+unit      = "ms"
+reference = 0
+label     = "FACT"
+field_labels = { scale = "INFERENCE" }
+src       = "trace/p07.md section 11: [Rfe+200] against the PIP period 0x0292 at 8:897B (cmpw R24,[Rfe+200]; jc 89E6): at or above it the PIP test (P0320, 8:8982-8:89DF) is skipped. 0 skips it always: P0320 is never reported in this calibration. Run w3: 0x0292 = 4475 at 838 rpm, 5.33 us ticks"
+
+[scalar.s_57cc]
+name      = "PIP test, time without PIP"
+addr      = "1:0x57CC"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p07.md section 11: [Rfe+1FE] against the 1/1024 s timer 0x1608 at 8:8986 (jgtu 89C9): above it P0320 is reported at once unless R66 bit 6 (IDM pulses seen) passes it (8:89C9-8:89DF). 0x1608 is cleared by the PIP handler (1:6AA8). Not reached here (1:57CE = 0)"
+
+[scalar.s_5633]
+name      = "PIP fault count step"
+addr      = "1:0x5633"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "trace/p07.md section 11: [Rfe+65] the step of 8:8BF9 at 8:8991 for the PIP fault count 0x1503: up by this for each PIP whose period differs from the last by more than 1:57C2 (low byte of 0x03AE, 1:69AB-1:69D4), down one for each steady PIP. 0: the count never rises"
+
+[scalar.s_5627]
+name      = "PIP fault count limit"
+addr      = "1:0x5627"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 200
+label     = "FACT"
+src       = "trace/p07.md section 11: [Rfe+59] against 0x1503 at 8:899F (jgtu 89AC): above it P0320 (record 0x0934) is reported two-trip (8:89AC), else passed (8:89A5)"
+
+[scalar.s_5628]
+name      = "PIP fault flag level"
+addr      = "1:0x5628"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 50
+label     = "FACT"
+src       = "trace/p07.md section 11: [Rfe+5A] against 0x1503 at 8:89B9: above it Rc7 bit 4 is set, else cleared (8:89B2-8:89BF)"
+
+[scalar.s_57dd]
+name      = "IDM test hold after a PIP fault"
+addr      = "1:0x57DD"
+width     = "byte"
+signed    = false
+scale     = 0.25
+unit      = "s"
+reference = 16
+label     = "FACT"
+src       = "trace/p07.md section 11: [Rfe+20F] against the high byte of the 1/1024 s timer 0x160A at 8:89F1 (jleu 89FF): Re2 bit 0, set with a PIP fault (8:89DF), holds the IDM test off until the timer's high byte passes this (256/1024 s a count). 16 = 4 s"
+
+[scalar.s_57d9]
+name      = "IDM test, extra IDM pulse limit"
+addr      = "1:0x57D9"
+width     = "byte"
+signed    = true
+scale     = 1
+unit      = ""
+reference = 246
+label     = "FACT"
+src       = "trace/p07.md section 11: [Rfe+20B] against the signed balance 0x133A (up one each PIP, 1:6A0E-1:6A13; down one each IDM pulse, 1:663B-1:6646) at 8:8A09 (jge 8A23): below it (more than 10 IDM pulses beyond the PIPs) the balance clears and the IDM fault count rises by 1:5635 at once. 246 = -10"
+
+[scalar.s_5635]
+name      = "IDM fault count step"
+addr      = "1:0x5635"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 2
+label     = "FACT"
+src       = "trace/p07.md section 11: [Rfe+67] at 8:8A18 and 8:8A27: the step added to the IDM fault count 0x1502 for an excess of IDM pulses, and the step of 8:8BF9 for each missed IDM pulse (low byte of 0x03AC, 1:6A49-1:6A61; good ones in the high byte)"
+
+[scalar.s_562b]
+name      = "IDM fault count limit"
+addr      = "1:0x562B"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 200
+label     = "FACT"
+src       = "trace/p07.md section 11: [Rfe+5D] against 0x1502 at 8:8A35 (jleu 8A43): above it P1351 (record 0x0944) is reported two-trip (8:8A3B), else passed (8:8A43)"
+
+[scalar.s_57d7]
+name      = "Coil primary test, event limit"
+addr      = "1:0x57D7"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 5
+label     = "FACT"
+src       = "trace/p07.md section 11: [Rfe+209] against each coil's event byte 0x133C-0x1340 (counted by the PIP handler 1:6A63-1:6A84 while R5C bit 4 is set) at 8:8A76: above it the coil's fault count 0x1505-0x1509 rises by 1:5636 and the event byte clears, else the count falls one (8:8A70-8:8A8F)"
+
+[scalar.s_5636]
+name      = "Coil primary fault count step"
+addr      = "1:0x5636"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 50
+label     = "FACT"
+src       = "trace/p07.md section 11: [Rfe+68] added at 8:8A7D (saturating at 255) to a coil's fault count when its events pass 1:57D7"
+
+[scalar.s_562c]
+name      = "Coil primary fault count limit"
+addr      = "1:0x562C"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 200
+label     = "FACT"
+src       = "trace/p07.md section 11: [Rfe+5E] against each count 0x1505-0x1509 at 8:8A91: above it the coil's record (0x093A-0x0942: P0351, P0352, P0353, P0354, P0350) is reported two-trip (8:7695 with class 1), else passed (8:8282)"
+
+[scalar.s_57dc]
+name      = "Coil secondary test, event limit"
+addr      = "1:0x57DC"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 2
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p07.md section 11: [Rfe+20E] against the event bytes 0x1341-0x1344 at 8:8AC3: above it the count 0x150A-0x150D rises by 1:5637 (8:8ABD-8:8ADC) for the records 0x09EA-0x09F0 (P1360-P1363). No writer of 0x1341-0x1344 was found (ram_vars); the secondary circuit name is INFERENCE from Ford's P1360 family"
+
+[scalar.s_5637]
+name      = "Coil secondary fault count step"
+addr      = "1:0x5637"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p07.md section 11: [Rfe+69] added at 8:8ACA to the counts 0x150A-0x150D. 0: the counts never rise and P1360-P1363 are never reported"
+
+[scalar.s_562d]
+name      = "Coil secondary fault count limit"
+addr      = "1:0x562D"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 200
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p07.md section 11: [Rfe+5F] against 0x150A-0x150D at 8:8ADE: above it the record (P1360-P1363) is stored at once (8:80DB), else passed (8:8282)"
+
+[scalar.s_57d5]
+name      = "Spark output fault clears when the count falls"
+addr      = "1:0x57D5"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "trace/p07.md section 11: [Rfe+207] compared with 1 at 8:8B1E in the loop 8:8AF8-8:8B36, which clears the failing bit (bit 7) of the records listed at 1:5A70 (P0335, P1366, P1367, P1368, P1359) when their counts 0x150E-0x1512 are at or below the limits 1:562E-1:5632 (read through a pointer); for the fifth, P1359, only when this is 1"
+
+[scalar.s_5625]
+name      = "Spark output test, PIP steadiness limit"
+addr      = "1:0x5625"
+width     = "byte"
+signed    = false
+scale     = "1/64"
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "trace/p07.md section 11: [Rfe+57] x 256 against the ratios of the last two PIP periods (0x00AE, 0x0292) x 16384 at 8:8B5F-8:8B81: either above it ends the check and clears its timer 0x1698 (8:8BAE). As a ratio it is this / 64; 0 ends the check always, so P1359 is never reported in this calibration"
+
+[scalar.s_35be]
+name      = "Spark output test, spark error limit"
+addr      = "1:0x35BE"
+width     = "word"
+signed    = true
+scale     = 0.25
+unit      = "°"
+reference = 255
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p07.md section 11: [Rf8+2] against the spark word 0x112C less the measured spark 0x1500 at 8:8BA3 (jge 8BB4): 0x1500 is the PIP-to-IDM time 0x1514 as a fraction of the PIP period x 720 x 4 / cylinders, plus 40 (8:8B83-8:8B9C); at or above the limit the 1/8 s timer 0x1698 runs toward P1359, below it P1359 passes. Run w3: 0x112C = 44 with the spark word 0x0110 = 44. 255 = 63.75 degrees"
+
+[scalar.s_5626]
+name      = "Spark output fault time"
+addr      = "1:0x5626"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 254
+label     = "FACT"
+src       = "trace/p07.md section 11: [Rfe+58] against the 1/8 s timer 0x1698 at 8:8BBF (jleu 8BCB): past it, with the record not already failing, P1359 (record 0x094A) is reported two-trip (8:8BC5). 254 = 31.75 s"
+
+[scalar.s_57df]
+name      = "IDM self-test check enable"
+addr      = "1:0x57DF"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p07.md section 11: [Rfe+211] tested for zero at 8:8BE1 while Rc6 bit 7 (a self-test step, set at 1:8FB7) is set: non-zero reports P1367 (record 0x0950) two-trip when no IDM pulse was seen (R66 bit 6 clear, set by the IDM handler 1:667E), else P1367 passes (8:8BDE-8:8BF8). 0: never reported"
+
+# ------------------------------------------------------------------------------- RAM (p07.md sections 3-11)
+
+[ram.r_00a4]
+name   = "Throttle above closed"
+addr   = "0x00A4"
+width  = "word"
+signed = false
+scale  = "1/64"
+unit   = "A/D counts"
+label  = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src    = "trace/p07.md section 3: the word 0x0108 less 0x010A, floor 0 (8:3B67-8:3B6F); run w1: 0 at closed throttle (both 11264), 6976 at 15 % (0x0108 = 18240). The throttle mode Ra6 (8:2A43: FF closed, 0 part, 1 open) is set from it"
+
+[ram.r_0102]
+name   = "Air charge rate"
+addr   = "0x0102"
+width  = "word"
+signed = false
+scale  = 1
+unit   = ""
+label  = "UNKNOWN"
+field_labels = { name = "FACT" }
+src    = "trace/p07.md section 7: cylinders x air per PIP x rpm word >> 15 (8:43B1-8:43C9, r-definition.md); its unit is not traced"
+
+[ram.r_0250]
+name   = "Calculated load"
+addr   = "0x0250"
+width  = "word"
+signed = false
+scale  = "1/32768"
+unit   = ""
+label  = "FACT"
+src    = "trace/p07.md section 6: the J1979 PID 04 byte is it x 0x1FE >> 16, 0x8000 = 255 (8:917F-8:918F); the freeze frame and the similar-conditions check keep it (8:76EE, 8:801E, 8:807E); run w1: 8290 at warm idle"
+
+[ram.r_082e]
+name   = "Long term fuel trim, bank 1"
+addr   = "0x082E"
+width  = "word"
+signed = false
+scale  = "1/256"
+unit   = ""
+label  = "FACT"
+src    = "trace/p07.md section 7: PID 07 is it x 0x8000 >> 16 (8:91A7-8:91AD), so 256 is J1979's 128, no trim; written by the adaptive 8:5962 (8:5A30-8:5A55), kept in the KAM and in the freeze frame (8:772A); run w1: 251 warm"
+
+[ram.r_0830]
+name   = "Long term fuel trim, bank 2"
+addr   = "0x0830"
+width  = "word"
+signed = false
+scale  = "1/256"
+unit   = ""
+label  = "FACT"
+src    = "trace/p07.md section 7: PID 09 from it as ram.r_082e (8:91BB-8:91C1)"
+
+[ram.r_111a]
+name   = "Lambda trim, filtered, bank 1"
+addr   = "0x111A"
+width  = "word"
+signed = false
+scale  = "1/32768"
+unit   = "λ"
+label  = "INFERENCE"
+src    = "trace/p07.md section 7: set to 0x8000 when the closed loop starts (8:481F-8:4827), written at 8:5078 (run w1 watchpoint); 35653 against the lambda command 0x1112 at 35689 warm (run w1). The fuel monitor compares it with 1:576A / 1:576C"
+
+[ram.r_111c]
+name   = "Lambda trim, filtered, bank 2"
+addr   = "0x111C"
+width  = "word"
+signed = false
+scale  = "1/32768"
+unit   = "λ"
+label  = "INFERENCE"
+src    = "trace/p07.md section 7: as ram.r_111a for bank 2 (8:4827; [R24+111A] with R24 = 2 at 8:8391); run w1: 35732 against 0x1114 at 36133"
+
+[ram.r_1000]
+name   = "Fuel monitor fail fractions"
+addr   = "0x1000"
+width  = "byte"
+signed = false
+count  = 4
+scale  = "1/256"
+unit   = ""
+label  = "FACT"
+src    = "trace/p07.md section 7: 0x1000 lean bank 1, 0x1001 rich bank 1, 0x1002 lean bank 2, 0x1003 rich bank 2, each filtered toward 256 on a failing pass and toward 0 otherwise (8:8371-8:8406, weight 1:5752), cleared when the monitor does not run (8:8530); at 1:5756 they report P0171, P0172, P0174, P0175"
+
+[ram.r_1385]
+name   = "Fuel monitor run fraction"
+addr   = "0x1385"
+width  = "byte"
+signed = false
+scale  = "1/256"
+unit   = ""
+label  = "FACT"
+src    = "trace/p07.md section 7: filtered toward 256 while the fuel monitor runs with its entry met (8:84F2-8:84FE), cleared when it does not run; at 1:5756 the monitor is complete (Rc2 bit 4)"
+
+[ram.r_1527]
+name   = "Adaptive cell dwell"
+addr   = "0x1527"
+width  = "byte"
+signed = false
+scale  = "1/256"
+unit   = ""
+label  = "INFERENCE"
+src    = "trace/p07.md section 7: filtered toward 256 (weight 1:5754) while the bytes 0x0169 and 0x0167 match their last values and cleared when they change (8:5821-8:585E, the adaptive 8:56C4); run w3: 0 at idle, 255 after 40 s at a steady 12 % throttle. That those bytes are the adaptive's cell indices is INFERENCE"
+
+[ram.r_1327]
+name   = "Monitor sequencer state"
+addr   = "0x1327"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "trace/p07.md section 4: 0 waiting, 1-3 HEGO monitor (armed, running, paused), 4 between monitors, 5 secondary air, 6 EVAP, 7-9 catalyst (armed, running, paused), 0D done (8:7379-8:767C); runs w1, w3: 1 at warm idle"
+
+[ram.r_00c2]
+name   = "Monitors complete this trip"
+addr   = "0x00C2"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "trace/p07.md section 4: one bit a monitor in 1:577C's layout (bit 0 catalyst, 1 components, 2 EVAP, 3 secondary air, 4 fuel, 5 HEGO, 6 EGR, 7 misfire); set by each monitor (bit 4 at 8:8513, bit 1 at 8:8584); 8:78C0 ends the drive cycle when every enabled bit is set"
+
+[ram.r_00c3]
+name   = "Monitor entry conditions met"
+addr   = "0x00C3"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "trace/p07.md section 4: same bit layout as ram.r_00c2; bit 4 set by the fuel monitor's entry 8:8349, bit 1 always by 8:856F; the sequencer moves a monitor from armed to running on its bit (8:754A, 8:758A, 8:75BD, 8:7626); run w3: 0x42"
+
+[ram.r_00c5]
+name   = "Monitors running"
+addr   = "0x00C5"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "trace/p07.md section 4: same bit layout; bits 1, 4, 6, 7 from the enables 1:577C (8:74FB-8:7518), bits 0, 2, 3, 5 by the sequencer; all cleared by 8:767D; runs w1, w3: 0x72 at warm idle, the enables 1:577C = 0x72"
+
+[ram.r_083a]
+name   = "Monitors not complete"
+addr   = "0x083A"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "trace/p07.md section 4: same bit layout; J1979 PID 01 byte D is made from it (8:92AC-8:92C0); bit 7 is also the lamp request of 8:7820-8:7847; run w1: 0x60 (HEGO and EGR not complete)"
+
+[ram.r_083b]
+name   = "Monitors with a failed record"
+addr   = "0x083B"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "trace/p07.md section 5: the reporter 8:768F sets the class bit (class 1 bit 1, 2 bit 2, 3 bit 3, 4 bit 5, 5 bit 6, 7 bit 0, 8 bit 7, 9 bit 4; 8:773A-8:77AE; table 1:5A7A); ANDed with the lamp mask 1:577B at 8:7807"
+
+[ram.r_16e9]
+name   = "Run time since start"
+addr   = "0x16E9"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "s"
+label  = "FACT"
+src    = "trace/p07.md section 4: timer list 1:5FE3: 1 s, counts up while Rdd bit 2 (underspeed) is clear; run w1: 62 after 62 s running"
+
+[ram.r_1218]
+name   = "Transmission oil temperature, filtered"
+addr   = "0x1218"
+width  = "word"
+signed = true
+scale  = 0.125
+unit   = "°F"
+label  = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src    = "trace/p07.md section 9: filtered from ram.tot (8:38F7-8:391A, r-transmission.md section 3); run w2: 1525 (191 °F)"
+
+[ram.r_125a]
+name   = "Engine speed held for the engagement test"
+addr   = "0x125A"
+width  = "word"
+signed = false
+scale  = 0.25
+unit   = "rpm"
+label  = "INFERENCE"
+src    = "trace/p07.md section 10: written at 8:B04E and cleared at 8:AFD9 (8:AEEA); run w2: it follows the rpm word in P and N (3345 against 3348) and reads 0 in R once the gear takes up"
+
+[ram.r_1301]
+name   = "Road speed, filtered byte"
+addr   = "0x1301"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "mph"
+label  = "INFERENCE"
+src    = "trace/p07.md section 10: the high byte of 0x1300, the filtered road speed in mph x 256 (r-transmission.md section 4); run w2: 0 standing"
+
+[ram.r_1504]
+name   = "Cam sensor fault count"
+addr   = "0x1504"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "trace/p07.md section 11: up by 1:5634 for each cycle without exactly one cam edge, down one for a good cycle (8:8942-8:8950, 8:8BF9); P0340 above 1:5629; run w3: 0 warm"
+
+[ram.r_1503]
+name   = "PIP fault count"
+addr   = "0x1503"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "trace/p07.md section 11: up by 1:5633 for each erratic PIP period, down one for a steady one (8:898D-8:899B); P0320 above 1:5627"
+
+[ram.r_1502]
+name   = "IDM fault count"
+addr   = "0x1502"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "trace/p07.md section 11: up by 1:5635 for each missed IDM pulse or an excess of IDM pulses, down one for each good one (8:8A05-8:8A31); P1351 above 1:562B"
+
+[ram.r_133a]
+name   = "PIP and IDM pulse balance"
+addr   = "0x133A"
+width  = "byte"
+signed = true
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "trace/p07.md section 11: up one each PIP to 7F (1:6A0E-1:6A13), down one each IDM pulse to 80 (1:663B-1:6646); run w3: -1 at idle"
+
+[ram.r_1514]
+name   = "PIP to IDM time"
+addr   = "0x1514"
+width  = "word"
+signed = false
+scale  = 0.0053333
+unit   = "ms"
+label  = "INFERENCE"
+src    = "trace/p07.md section 11: written by the PIP handler (1:68E1); 8:8B83-8:8B9C turns it into degrees over the PIP period 0x00AE; run w3: 34. The time base is the 5.33 us HSI tick (INFERENCE)"

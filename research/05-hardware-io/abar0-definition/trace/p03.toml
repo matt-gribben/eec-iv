@@ -1,0 +1,1716 @@
+# p03: bank 8 code 8:3C00-8:47FF (road speed, engine speed, air charge and load, the limiters,
+# hot fuel, the closed-loop permissions). Evidence: trace/p03.md; runs in trace/p03-probes/.
+
+[axis.t_275e_rows]
+name   = "ECT"
+unit   = "°F"
+values = [-30, 0, 30, 70, 100, 151, 203, 254]
+source = "function.f_26cc"
+label  = "FACT"
+field_labels = { values = "INFERENCE" }
+src    = "research/05-hardware-io/abar0-definition/trace/p03.md section 5: the row position is the temperature normaliser 1:26CC on the coolant byte 0x006A (inline 6C 02 6A 00 after 8:27AE at 8:4283, R36 = the result, 8:428A), passed to 8:2906 at 8:4295 with 1:275E and 8 columns; values are the inverse of 1:26CC at each whole row (Y / 16: -15, 0, 15, 35, 50, 75.7, 101.3, 127 counts of 2 °F). The axis tool on run p03-probes/r6-axis.jsonl chose the thermistor curve, wrongly (the call site settles it)"
+
+[axis.t_275e_cols]
+name   = "ACT"
+unit   = "°F"
+values = [-30, 0, 30, 70, 100, 151, 203, 254]
+source = "function.f_26cc"
+label  = "FACT"
+field_labels = { values = "INFERENCE" }
+src    = "research/05-hardware-io/abar0-definition/trace/p03.md section 5: the column position is the same normaliser 1:26CC on the air temperature byte 0x006B (inline 6C 02 6B 00 after 8:27AE at 8:4279, R34 = the result, 8:4280); values as the rows (2 °F counts inverted at each whole column)"
+
+[axis.t_3093_rows]
+name   = "ACT at start"
+unit   = "°F"
+values = [186, 200, 216, 226, 254]
+source = "function.f_2ffa"
+label  = "FACT"
+field_labels = { values = "INFERENCE" }
+src    = "research/05-hardware-io/abar0-definition/trace/p03.md section 7: row = 1:2FFA (8:2811, inline after 8:45A6) on the start air temperature byte 0x113C sign-extended (8:45A2), R36 into 8:2918 at 8:45B8 with 1:3093 and 5 columns; values the inverse of 1:2FFA at whole rows (Y / 256 = 0-4 at 93, 100, 108, 113, 127 counts of 2 °F; row 0 also covers everything colder)"
+
+[axis.t_3093_cols]
+name   = "ECT/ACT blend"
+unit   = "°F"
+values = [186, 200, 216, 226, 254]
+source = "function.f_2ffa"
+label  = "FACT"
+field_labels = { values = "INFERENCE" }
+src    = "research/05-hardware-io/abar0-definition/trace/p03.md section 7: column = 1:2FFA (inline after 8:4598) on the blend coolant + (air - coolant) x 1:2FF8 / 65536 from the filter entry 8:28B6 (8:458A-8:4595, R36 = 0x006A, R38 = 0x006B), R34 into 8:2918 at 8:45B8; values as the rows"
+
+[axis.t_307a_rows]
+name   = "Air charge rate"
+unit   = ""
+values = [0, 2048, 3072, 4096, 8192]
+source = "function.f_3016"
+label  = "FACT"
+field_labels = { unit = "INFERENCE" }
+src    = "research/05-hardware-io/abar0-definition/trace/p03.md section 7: row = 1:3016 on the air charge rate word 0x0102 (inline 16 6B 02 01 after 8:2821 at 8:45CC, R36), table 8:2918 at 8:45DE; the axis tool on run p03-probes/r6-axis.jsonl inverts 1:3016 to these values (raw counts of 0x0102; its absolute unit is not traced)"
+
+[axis.t_307a_cols]
+name   = "Time since crank exit"
+unit   = "s"
+values = [10, 15, 20, 40, 60]
+source = "function.f_302e"
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p03.md section 7: column = 1:302E on the byte timer 0x16E9 (8:45BE `ldzbw R46,[R9c+69]`, inline after 8:2821 at 8:45C2), seconds that count while the underspeed bit 0x00DD b2 is clear (timer list 1:5FE3 walked at 1:8EC4); values the inverse of 1:302E at whole columns (Y / 256 = 0 at 10 s, 1 at 15 s, 2 at 20 s, 3 at 40 s, 4 at 60 s)"
+
+[table.t_275e]
+addr         = "1:0x275E"
+name         = "Charge density correction by coolant and air temperature"
+group        = "air"
+signed       = false
+scale        = "1/128"
+unit         = "ratio"
+decimals     = 2
+rows         = "t_275e_rows"
+cols         = "t_275e_cols"
+used_when    = "Always, on every pass of the air charge calculation"
+label        = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p03.md section 5: 8 x 8 bytes read by 8:2906 at 8:4295 (R3c = Rf4 + 0x2BE, R38 = 8), rows by coolant and columns by air temperature through 1:26CC; the cell x the kept BP 0x0837 x the air density curve 1:272E (ACT) / 0x7780 (8:4298-8:42B6) gives R24, 0x8000 at a cell of 128, 29.875 inHg and 1:272E = 0x8000, which scales the wide-open air ceiling (8:42B9-8:42FB) and the substitute air charge (8:4339-8:4369); the cell also scales the manifold model gain 0x018C (8:43DD-8:43F3). Cells fall with coolant (161 to 113 at -30 F air) and rise with air temperature, about 128 warm: a charge-heating correction by INFERENCE; 128 = 1.0 by INFERENCE"
+
+[table.t_3093]
+addr         = "1:0x3093"
+name         = "Hot fuel correction by charge and start air temperature"
+group        = "fuel"
+signed       = false
+scale        = 1.5625
+unit         = "%"
+decimals     = 1
+rows         = "t_3093_rows"
+cols         = "t_3093_cols"
+used_when    = "Always; zero below 186 °F of blended temperature"
+label        = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p03.md section 7: 5 x 5 bytes read by 8:2918 at 8:45B8 (R3c = Rf4 + 0xBF3, R38 = 5); the cell R24 times the decay table 1:307A (8:45E1) is the word 0x112E (8:45E4), which the injector slope divides by (0x112E / 2 + 0x0800) x 0x5B8D (8:552B-8:554C): 4096 in 0x112E is +100 % fuel. With 1:307A at its full 64 a count here is 64 / 4096 = 1.5625 % (INFERENCE). Run p03-probes/r1-drive.jsonl: 0x112E = 0 throughout a warm drive (blend below 186 F)"
+
+[table.t_307a]
+addr         = "1:0x307A"
+name         = "Hot fuel correction decay by running time and air charge rate"
+group        = "fuel"
+signed       = false
+scale        = "1/64"
+unit         = "ratio"
+decimals     = 2
+rows         = "t_307a_rows"
+cols         = "t_307a_cols"
+used_when    = "Always; the weight falls to zero by a minute after the start or at high air flow"
+label        = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p03.md section 7: 5 x 5 bytes read by 8:2918 at 8:45DE (R3c = Rf4 + 0xBDA, R38 = 5), columns by the running time 0x16E9 through 1:302E, rows by the air charge rate 0x0102 through 1:3016; `ml2b R24,R3f` (8:45E1) multiplies 1:3093's cell by it into 0x112E. Cells 64 at short times and low air flow falling to 0: a weight in 1/64 by INFERENCE"
+
+[function.f_21de]
+addr         = "1:0x21DE"
+name         = "RPM to shared table column"
+group        = "fuel"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "RPM"
+x_scale      = 0.25
+x_unit       = "rpm"
+y_scale      = "1/256"
+y_unit       = "column"
+y_decimals   = 2
+reference    = [[65535, 2304], [21600, 2304], [12800, 1792], [8000, 1280], [4000, 256], [3200, 0], [0, 0]]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p03.md section 4: Rf0 + 0x17E (inline after 8:2821 at 8:4197, input 0x010C, the rpm word); the result goes to 0x1192 (8:419E), the column position read by the table calls 8:5A0C and 8:5A22 (8:59FC, 8:5A12), 8:5C8D (shifted for 8:2906) and 8:5F33: columns 0 below 800 rpm, 1 at 1000, 5 at 2000, 7 at 3200, 9 from 5400 rpm"
+
+[function.f_26e6]
+addr         = "1:0x26E6"
+name         = "Wide-open throttle opening vs RPM"
+group        = "air"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "RPM"
+x_scale      = 0.25
+x_unit       = "rpm"
+y_scale      = "1/64"
+y_unit       = "A/D counts"
+y_decimals   = 0
+reference    = [[65535, 65535], [0, 65535]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p03.md section 5: Rf4 + 0x246, inline after 8:2821 at 8:4247 (input 0x010C); `cmpw R3c,Ra4` (8:424E): the throttle opening above closed 0x00A4 (written 8:3B6F as TP less its closed value, A/D counts x 64) at or above the curve sets 0x00DF b0 (8:4263), which routes the air charge to the throttle estimate (0x0058 b1, 8:4276) and caps the filtered air charge at the wide-open ceiling (1:70E6-1:70EE). 65535 at every speed: never reached in EXIT"
+
+[function.f_272e]
+addr         = "1:0x272E"
+name         = "Air density correction vs ACT"
+group        = "air"
+width        = "word"
+x_signed     = true
+y_signed     = false
+x_name       = "ACT"
+x_scale      = 2
+x_unit       = "°F"
+y_scale      = "1/32768"
+y_unit       = "ratio"
+y_decimals   = 3
+reference    = [[32767, 25625], [127, 25625], [78, 29688], [29, 35226], [65516, 43418], [32768, 43418]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p03.md section 5: Rf4 + 0x28E, inline after 8:2811 at 8:42A6, input R46 = the air temperature byte 0x006B sign-extended (8:42A3); multiplies 1:275E's cell and the kept BP, over 0x7780 (8:42AD-8:42B0). The points fit (460 + 98) / (460 + T) to 1 % at 254, 156, 58 and -40 F: an ideal-gas density ratio, 0x8000 = 1.0 near 98 F (INFERENCE)"
+
+[function.f_2328]
+addr         = "1:0x2328"
+name         = "RPM to column, throttle air table"
+group        = "air"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "RPM"
+x_scale      = 0.25
+x_unit       = "rpm"
+y_scale      = "1/256"
+y_unit       = "column"
+y_decimals   = 2
+reference    = [[65535, 2304], [24000, 2304], [20000, 2048], [4000, 0], [0, 0]]
+label        = "FACT"
+src          = "research/05-hardware-io/abar0-definition/trace/p03.md section 5: Rf2 + 0xA0, inline after 8:2821 at 8:42B9 (input 0x010C); R34 = the result is the column of 1:2374 (8:2918 at 8:42CF, 10 columns) with the row fixed at 9 (`ldw R36,900`, 8:42C3), the throttle air table's wide-open row; the axis tool on run p03-probes/r6-axis.jsonl gives 1000-6000 rpm for its columns"
+
+[function.f_2706]
+addr         = "1:0x2706"
+name         = "Air charge at crank vs ECT"
+group        = "air"
+width        = "word"
+x_signed     = true
+y_signed     = false
+x_name       = "ECT"
+x_scale      = 2
+x_unit       = "°F"
+y_scale      = "1/32768"
+y_unit       = "ratio"
+y_decimals   = 3
+reference    = [[32767, 26214], [32768, 26214]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", y_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p03.md section 5: Rf4 + 0x266, inline after 8:2811 at 8:4307, input the coolant byte 0x006A sign-extended (8:4304); read once while cranking (0x00DD b7) with 0x00EA b0 clear: the result x the kept BP word 0x0836 / 0x7780 x 1:24BC >> 16 seeds the filtered air charge 0x0112 and 0x0120 (8:430E-8:4326), then 0x00EA b0 is set. 26214 = 0.8 of a full cylinder at standard pressure"
+
+[function.f_269c]
+addr         = "1:0x269C"
+name         = "Substitute air charge vs RPM, throttle sensor failed"
+group        = "air"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "RPM"
+x_scale      = 0.25
+x_unit       = "rpm"
+y_scale      = "1/5541"
+y_unit       = "load"
+y_decimals   = 2
+reference    = [[65535, 0], [14400, 0], [14000, 2223], [12000, 2223], [6000, 1384], [0, 1384]]
+label        = "FACT"
+field_labels = { y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p03.md section 5: Rf4 + 0x1FC, inline after 8:2821 at 8:4359 (input 0x010C); reached only when the air charge leaves the MAF (0x0058 b1: wide-open, MAF out of range 0x00E5 b3 or low supply) and the throttle sensor has failed (0x00DB b4, records P0122/P0123): the result x R24 >> 15 is the air charge 0x011E (8:4360-8:436F). With R24 = 0x8000 the Y is air per intake in 1:24BC's counts (5541 = a full cylinder): 0.25 to 1500 rpm, 0.40 at 3000-3500, 0 above 3600 rpm (gated: not read in a run)"
+
+[function.f_26bc]
+addr         = "1:0x26BC"
+name         = "Manifold pressure per air charge vs RPM"
+group        = "air"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "RPM"
+x_scale      = 32
+x_unit       = "rpm"
+y_scale      = 1
+y_unit       = ""
+y_decimals   = 0
+reference    = [[255, 102], [191, 99], [128, 90], [102, 97], [47, 116], [31, 111], [0, 98]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", y_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p03.md section 5: Rf4 + 0x21C, inline after 8:27BE at 8:43FC, input the byte R25 = high byte of 2 x the rpm word (8:43F6-8:43F9), rpm / 32; the result 0x1336 (8:4403) multiplies the filtered air charge 0x0112 (with the EGR term) over the density curve 1:230C into the manifold pressure estimate 0x1321 (8:4424-8:4466), and the manifold model reads it (1:7051). Run p03-probes/r5-map.jsonl: 0x1321 follows the plant's MAP (25, 63, 23, 98 kPa read 35, 72, 31, 108 kPa)"
+
+[function.f_271e]
+addr         = "1:0x271E"
+name         = "Manifold pressure with no air flow vs RPM"
+group        = "air"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "RPM"
+x_scale      = 32
+x_unit       = "rpm"
+y_scale      = 0.0625
+y_unit       = "inHg"
+y_decimals   = 2
+reference    = [[255, 40], [187, 32], [140, 45], [46, 58], [25, 54], [18, 51], [0, 51]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p03.md section 5: Rf4 + 0x27E, inline after 8:27BE at 8:4407 (input rpm / 32 as 1:26BC); x the barometric correction 1:26DA >> 5 into 0x0182 (8:4418-8:441E, read by the manifold model 1:705B), and >> 1 added to the air term before >> 2 into 0x1321 (8:4421, 8:4456-8:445B): the offset of the estimate at zero air charge. With 1:26DA at 128 a count adds 1/16 inHg to 0x1321 (inHg x 8): INFERENCE"
+
+[function.f_26da]
+addr         = "1:0x26DA"
+name         = "Barometric pressure correction"
+group        = "air"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "Barometric pressure"
+x_scale      = 0.125
+x_unit       = "inHg"
+y_scale      = "1/128"
+y_unit       = "ratio"
+y_decimals   = 2
+reference    = [[255, 137], [0, 0]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p03.md section 5: Rf4 + 0x23A, inline after 8:27BE at 8:4411, input the kept BP byte 0x0837; `ml2b R24,R3c` scales 1:271E's offset (8:4418). Straight from 0 to 137 at 255: 128 at 239 (29.875 inHg), so 128 = 1.0 at standard pressure (INFERENCE)"
+
+[function.f_230c]
+addr         = "1:0x230C"
+name         = "Air density correction vs ACT, manifold pressure"
+group        = "air"
+width        = "word"
+x_signed     = true
+y_signed     = false
+x_name       = "ACT"
+x_scale      = 2
+x_unit       = "°F"
+y_scale      = "1/32768"
+y_unit       = "ratio"
+y_decimals   = 3
+reference    = [[32767, 29020], [127, 29020], [80, 31142], [35, 33683], [10, 35393], [65516, 37837], [32768, 37837]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p03.md section 5: Rf2 + 0x84, inline after 8:2811 at 8:4445, input R2e = the air temperature byte 0x006B sign-extended (8:4442); the air term of the manifold pressure estimate is divided by it (`divw R40,R3c`, 8:4451). Falls as the air warms (37837 at -40 F, 29020 at 254 F): a density ratio by INFERENCE, as 1:272E"
+
+[function.f_302e]
+addr         = "1:0x302E"
+name         = "Time since crank exit to column, hot fuel"
+group        = "fuel"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Time since crank exit"
+x_scale      = 1
+x_unit       = "s"
+y_scale      = "1/256"
+y_unit       = "column"
+y_decimals   = 2
+reference    = [[65535, 1024], [60, 1024], [20, 512], [10, 0], [0, 0]]
+label        = "FACT"
+src          = "research/05-hardware-io/abar0-definition/trace/p03.md section 7: Rf4 + 0xB8E, inline after 8:2821 at 8:45C2, input R46 = the byte timer 0x16E9 (8:45BE), seconds counted while the underspeed bit is clear (timer list 1:5FE3); the result R34 is the column of 1:307A (8:45D9)"
+
+[function.f_3016]
+addr         = "1:0x3016"
+name         = "Air charge rate to row, hot fuel"
+group        = "fuel"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Air charge rate"
+x_scale      = 1
+x_unit       = ""
+y_scale      = "1/256"
+y_unit       = "row"
+y_decimals   = 2
+reference    = [[65535, 1024], [8192, 1024], [4096, 768], [2048, 256], [0, 0]]
+label        = "FACT"
+field_labels = { x_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p03.md section 7: Rf4 + 0xB76, inline after 8:2821 at 8:45CC, input the air charge rate 0x0102 (cylinders x air charge x the rpm word >> 15, 8:43AE-8:43C9); the result R36 is the row of 1:307A (8:45D3-8:45D9)"
+
+[function.f_296e]
+addr         = "1:0x296E"
+name         = "Lambda step on engaging a gear vs ECT"
+group        = "fuel"
+width        = "word"
+x_signed     = true
+y_signed     = false
+x_name       = "ECT"
+x_scale      = 2
+x_unit       = "°F"
+y_scale      = "1/256"
+y_unit       = "λ factor"
+y_decimals   = 3
+reference    = [[32767, 228], [95, 228], [45, 223], [30, 218], [0, 192], [32768, 192]]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p03.md section 8: Rf4 + 0x4CE, inline after 8:2811 at 8:46A5, input the coolant byte 0x006A; on an automatic (1:30D7 >= 4) when 0x0056 b6 sets after being clear (shift into a drive range) with 0x00EB b0 clear it seeds the word 0x0272 (8:4699-8:46B5), which multiplies the open-loop lambda (8:492C, 8:4986) and steps back to 256 one count each interval of 1:285C. Run p03-probes/r3-gear-lambda.jsonl: warm (coolant byte 96) the shift P to D sets 0x0272 = 228 (0.89) and it climbs to 256 in about 5 s"
+
+[function.f_25aa]
+addr         = "1:0x25AA"
+name         = "Lambda step on engaging a gear vs ECT, alternate"
+group        = "fuel"
+width        = "word"
+x_signed     = true
+y_signed     = false
+x_name       = "ECT"
+x_scale      = 2
+x_unit       = "°F"
+y_scale      = "1/256"
+y_unit       = "λ factor"
+y_decimals   = 3
+reference    = [[32767, 228], [95, 228], [45, 223], [30, 218], [0, 205], [32768, 205]]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p03.md section 8: Rf4 + 0x10A, inline after 8:2811 at 8:46AE; read in place of 1:296E when 0x00EB b0 is set (8:46A2; set at 8:6EFA, cleared 8:6ED8, in 8:6EAF), whose role is not traced (gated: not read in a run)"
+
+[function.f_285c]
+addr         = "1:0x285C"
+name         = "Lambda step decay interval vs ECT"
+group        = "fuel"
+width        = "byte"
+x_signed     = true
+y_signed     = false
+x_name       = "ECT"
+x_scale      = 2
+x_unit       = "°F"
+y_scale      = 0.9765625
+y_unit       = "ms"
+y_decimals   = 0
+reference    = [[127, 102], [35, 255], [0, 51], [128, 51]]
+label        = "FACT"
+field_labels = { y_scale = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p03.md section 8: Rf4 + 0x3BC, inline after 8:27AE at 8:46BC, input 0x006A; when the byte timer 0x164C (1/1024 s, timer list 1:5FE3) reaches the result, 0x0272 moves one count toward 256 and the timer restarts (8:46CC-8:46E8). Run p03-probes/r3-gear-lambda.jsonl: coolant byte 96 gives 154 here and 0x0272 rose about 6 counts a second (0.15 s a count)"
+
+[function.f_286a]
+addr         = "1:0x286A"
+name         = "Lambda step decay interval vs ECT, alternate"
+group        = "fuel"
+width        = "byte"
+x_signed     = true
+y_signed     = false
+x_name       = "ECT"
+x_scale      = 2
+x_unit       = "°F"
+y_scale      = 0.9765625
+y_unit       = "ms"
+y_decimals   = 0
+reference    = [[127, 102], [60, 102], [35, 255], [0, 51], [128, 51]]
+label        = "FACT"
+field_labels = { y_scale = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p03.md section 8: Rf4 + 0x3CA, inline after 8:27AE at 8:46C5; read in place of 1:285C when 0x00BC b0 is set (8:46B9; set at 8:2E94 from bit 6 of R30 in 8:2D3A, role not traced). Gated: not read in a run"
+
+[scalar.s_425c]
+name      = "Road speed check needs the gearbox torque"
+addr      = "1:0x425C"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 2: `cmpb R0,[Rfc+2ec]` at 8:3C02; 0 sets 0x00D8 b0 at once (8:3C1F); otherwise b0 needs the filtered gearbox terms 0x12B8 and 0x12BA at or above 1:425E and 1:4260 (or a MAF or throttle sensor fault, 0x00DB b3/b4). 0x00D8 b0 is one condition of the road speed check's enable 0x00E4 b0 (8:3C5D, 8:3C91)"
+
+[scalar.s_425e]
+name      = "Road speed check: lowest gearbox torque term"
+addr      = "1:0x425E"
+width     = "word"
+signed    = true
+scale     = 1
+unit      = ""
+reference = 2080
+label     = "FACT"
+field_labels = { name = "INFERENCE", unit = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 2: `cmpw R38,[Rfc+2ee]` at 8:3C0D with R38 = 0x12B8 (written 1:A001: 0x124A from the gearbox task 8:CD2D, halved and filtered by 1:400A), signed (`jlt`); below it 0x00D8 b0 stays clear. 0x12B8 rose with throttle in run p03-probes/r1-drive.jsonl (-518 in Park, 259 in D on the brake, 2848 at 12 %, 4274 at 30 %, 5708 wide open): a torque estimate by INFERENCE, its unit not traced"
+
+[scalar.s_4260]
+name      = "Road speed check: lowest second gearbox torque term"
+addr      = "1:0x4260"
+width     = "word"
+signed    = true
+scale     = 1
+unit      = ""
+reference = 2080
+label     = "FACT"
+field_labels = { name = "INFERENCE", unit = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 2: `cmpw R38,[Rfc+2f0]` at 8:3C18 with R38 = 0x12BA = 0x12B8 less 0x1232 x 1:400C / 2 >> 11 (1:A005-1:A040), signed; both terms must reach their limits for 0x00D8 b0"
+
+[scalar.s_5724]
+name      = "Road speed check: time since start"
+addr      = "1:0x5724"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 15
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 2: `cmpb Rb1,[Rfe+156]` at 8:3C2E: on an automatic (1:30D7 >= 4) the road speed check enable 0x00E4 b0 needs the time since start 0x00B1 (seconds counted while 0x00DD b7 is clear, timer 0x16E3 of the list 1:5FE3; run p03-probes/r1-drive.jsonl reads 30 at 30 s) at or above this"
+
+[scalar.s_5714]
+name      = "Road speed check: engine speed"
+addr      = "1:0x5714"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 12000
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 2: `cmpw R34,[Rfe+146]` at 8:3C4B with R34 = 0x1212 (the gearbox task's engine speed, rpm x 4: it reads the rpm word within 1 % in run p03-probes/r1-drive.jsonl); at or above it (3000 rpm), with 0x00D8 b0, the road speed check is enabled (8:3C5D)"
+
+[scalar.s_5716]
+name      = "Road speed check: turbine speed"
+addr      = "1:0x5716"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 3200
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 2: `cmpw R34,[Rfe+148]` at 8:3C56 with R34 = 0x125A (turbine speed, rpm x 4: 0 in D on the brake, the engine speed once the converter locks, run p03-probes/r1-drive.jsonl); at or above it (800 rpm), with 0x00D8 b0, the check is enabled"
+
+[scalar.s_5718]
+name      = "Road speed check: road speed to stay enabled"
+addr      = "1:0x5718"
+width     = "byte"
+signed    = false
+scale     = 0.5
+unit      = "mph"
+reference = 16
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 2: `cmpb R34,[Rfe+14a]` at 8:3C6A with R34 = 0x1220 (road speed x 2 scaled by 0x1234, written 1:B1CD; equal to 0x130D in run p03-probes/r1-drive.jsonl); when neither speed condition holds the check stays enabled while the erratic count 0x1145 is 0 and this speed (8 mph) is reached"
+
+[scalar.s_5720]
+name      = "Road speed check, manual: highest engine speed"
+addr      = "1:0x5720"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 16000
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 2: `cmpw Rd,[Rfe+152]` at 8:3C79; only when 1:30D7 is 3 or less (EXIT holds 6, so not reached): above 4000 rpm the check is off"
+
+[scalar.s_571e]
+name      = "Road speed check, manual: lowest load"
+addr      = "1:0x571E"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 16384
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 2: `cmpw R46,[Rfe+150]` at 8:3C83 with R46 = the load word 0x01A4 (Ra5); when 1:30D7 is 3 or less, load below 0.5 turns the check off"
+
+[scalar.s_5722]
+name      = "Road speed check, manual: lowest engine speed"
+addr      = "1:0x5722"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 10000
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 2: `cmpw Rd,[Rfe+154]` at 8:3C8A; when 1:30D7 is 3 or less, below 2500 rpm the check is off"
+
+[scalar.s_56f8]
+name      = "Road speed pulse time-out"
+addr      = "1:0x56F8"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 2
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 1: `cmpb R2a,[Rfe+12a]` at 8:3CB1 with R2a = 0x1688, the 1/8 s timer the HSI handler clears on each road speed pulse (1:61A2); at or above it every speed word (0x130A, 0x130E, 0x1316, 0x130C, 0x1300, 0x1312-0x131C) is zeroed and the pulse state 0x00D8 b5-b7 cleared (8:3CB8-8:3CE5): 0.25 s without a pulse reads as standing still"
+
+[scalar.s_56f6]
+name      = "Lowest road speed for the acceleration"
+addr      = "1:0x56F6"
+width     = "word"
+signed    = false
+scale     = "1/256"
+unit      = "mph"
+reference = 0
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 1: `ldw R38,[Rfe+128]` at 8:3D19, compared with the filtered 0x1316 and the raw 0x130E (8:3D1E, 8:3D24): the acceleration 0x1314 is worked out only when both are above it"
+
+[scalar.s_56e8]
+name      = "Road speed filter time constant for the acceleration"
+addr      = "1:0x56E8"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 154
+label     = "FACT"
+field_labels = { scale = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 1: the time constant of the filter 8:28A8 that makes 0x1316 from 0x130E with the interval 0x1302 (8:3E5E-8:3E75), and the divisor of (0x130E - 0x1316) << 11 that makes the acceleration 0x1314 (8:3D3B-8:3D45). The filter takes dt / (constant + dt) and dt is in 1/1024 s (0x1302 = the pulse span / 0xB7, 8:3E16, as 0x025C = ticks x 128 / 0x5B8D at 1:8E78): 0.15 s"
+
+[scalar.s_3bfe]
+name      = "Road speed fast filter time constant"
+addr      = "1:0x3BFE"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 26
+label     = "FACT"
+field_labels = { scale = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 1: `ldw R3a,[Rfa+e0]` at 8:3D69, the filter 8:28A8 from 0x130C toward the speed 0x130A (mph x 512) with dt = 0x1302 into 0x130C (8:3D5D-8:3D77)"
+
+[scalar.s_56e6]
+name      = "Road speed filter time constant"
+addr      = "1:0x56E6"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 51
+label     = "FACT"
+field_labels = { scale = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 1: `ldw R3a,[Rfe+118]` at 8:3D7F, the filter of 0x130A into 0x1300 (mph x 512) at each speed pulse; the gearbox task filters the same word with it at 8:B1AD (dt the loop time 0x025C). Its high byte 0x1301 (mph x 2) is the speed the road speed sensor test reads"
+
+[scalar.s_3c00]
+name      = "Road speed filter time constant for the limiter"
+addr      = "1:0x3C00"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 26
+label     = "FACT"
+field_labels = { scale = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 1: `ldw R3a,[Rfa+e2]` at 8:3D99, the filter of 0x130E into 0x1312 (mph x 256, 8:3D91-8:3DA7); its high byte 0x1313 is the road speed limiter's input (8:450F). 0x1312 follows the plant within 3 % (r-transmission.md section 4)"
+
+[scalar.s_56f0]
+name      = "Road acceleration upper limit"
+addr      = "1:0x56F0"
+width     = "word"
+signed    = true
+scale     = "1/512"
+unit      = "mph/s"
+reference = 2560
+label     = "FACT"
+field_labels = { scale = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 1: `cmpw R42,[Rfe+122]`, `ldw R42,[Rfe+122]` at 8:3DD1-8:3DD8: the filtered acceleration (three filters of 0x1314 by 1:56EA-1:56EE, 8:3DC1-8:3DCF) is capped at it into 0x131C (signed `jle`). 0x1314 = (0x130E - 0x1316) << 11 / 1:56E8, mph x 256 per 1/1024 s, so mph/s x 512 (INFERENCE from the units): 5 mph/s"
+
+[scalar.s_56f2]
+name      = "Road acceleration lower limit"
+addr      = "1:0x56F2"
+width     = "word"
+signed    = true
+scale     = "1/512"
+unit      = "mph/s"
+reference = 62976
+label     = "FACT"
+field_labels = { scale = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 1: `cmpw R42,[Rfe+124]`, `ldw` at 8:3DDF-8:3DE6, signed `jge`: the floor of 0x131C, -2560 (-5 mph/s)"
+
+[scalar.s_56f4]
+name      = "Road speed sensor pulses per mile"
+addr      = "1:0x56F4"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = "pulses/mile"
+reference = 8000
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 1: `ldw R34,[Rfe+126]` at 8:3E2B: the speed 0x130E = 0x5B8DE100 x count / (span x this) (8:3E10-8:3E4A); with 8000 the word reads mph x 256 exactly against the plant's road speed (r-transmission.md section 4, run t11-vss), and 8000 is Ford's usual VSS rate (INFERENCE that it is the sensor's own)"
+
+[scalar.s_57a4]
+name      = "Road speed jump counted as erratic"
+addr      = "1:0x57A4"
+width     = "word"
+signed    = false
+scale     = "1/256"
+unit      = "mph"
+reference = 1280
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 2: `cmpw R44,[Rfe+1d6]` at 8:3EA0, R44 = |0x130E - 0x1310| (the speed against its value one pass earlier, 8:3CA0-8:3E97); a jump above it (5 mph) adds 1:56FD to the erratic count 0x1145, any other pass with speed takes 1 off (8:3EB3-8:3EBD)"
+
+[scalar.s_56fd]
+name      = "Erratic road speed count step"
+addr      = "1:0x56FD"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 2
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 2: `ad2b R36,[Rfe+12f]` at 8:3EA7, added to 0x1145 (saturating at 255) for each jump past 1:57A4; while 0x1145 is not 0 the road speed is marked unreliable (0x00C7 b2, 8:3ED0-8:3EDE) and the check enable cannot take its low-speed path (8:3C60)"
+
+[scalar.s_56fa]
+name      = "Road speed present threshold"
+addr      = "1:0x56FA"
+width     = "byte"
+signed    = false
+scale     = 0.5
+unit      = "mph"
+reference = 2
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 2: `cmpb R42,[Rfe+12c]` at 8:3EC9 and 8:3EE8 with R42 = 0x1301 (high byte of the filtered speed 0x1300, mph x 2): at or above it (1 mph) the road speed counts as present for the sensor test (R24, 8:3EEF) and the unreliable flag 0x00C7 b2"
+
+[scalar.s_56ff]
+name      = "Time with road speed for the drive cycle"
+addr      = "1:0x56FF"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 30
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 2: `cmpb R46,[Rfe+131]` at 8:3EF5 with R46 = 0x16D6 (seconds, cleared while the speed is absent, 8:3F0B); above it, or with P0500's record 0x0918 b7, 0x00D1 b5 is set (8:3F03), one of the drive cycle conditions at 8:8588 that set 0x00D5 b7"
+
+[scalar.s_56fc]
+name      = "Road speed sensor fault time"
+addr      = "1:0x56FC"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 40
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 2: `ldb R34,[Rfe+12e]`, `cmpb R34,[R9c+e7]` at 8:3F15: with the check enabled (0x00E4 b0) and no road speed, once the 1/8 s timer 0x1667 reaches it (5 s) EXIT reports record 0x0918 = P0500 (`call 8:768F` with 18 09 01, 8:3F20) and sets 0x00DC b6. The timer is cleared while the check is off or the speed present (8:3C9B, 8:3F4C). Not reached on the plant (no road speed fault to give it)"
+
+[scalar.s_56fe]
+name      = "Road speed time to clear the sensor fault"
+addr      = "1:0x56FE"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 8
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 2: `cmpb R34,[R9c+fa]` at 8:3F31-8:3F36: with 0x00DC b6 set and the speed present, after the 1/8 s timer 0x167A passes it (1 s) 0x00DC b6 is cleared and P0500 passes (`call 8:827E` with 18 09, 8:3F3F)"
+
+[scalar.s_56f9]
+name      = "Substitute road speed from turbine speed"
+addr      = "1:0x56F9"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 2: `cmpb R0,[Rfe+12b]` at 8:3F84 in 8:3F56, run only while P0500 is active (0x00DC b6, 8:3E7E): not 0 (and 0x00DC b5 clear) takes the turbine word 0x125C into the substitute road speed 0x120D (8:3F8B-8:3F92), 0 the engine speed 0x1212 (8:3F94-8:3FA1); both through the gear ratio 0x1230 (0x4000 = 1.0: 40534, 24150, 16384, 12288 in 1st to 4th, run p03-probes/r1-drive.jsonl). 0x120D stands in for the speed in the limiter (8:4519) in Park or Neutral it is 0"
+
+[scalar.s_30db]
+name      = "Mode switch fault test enable"
+addr      = "1:0x30DB"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 3: `cmpb R0,[Rf6+15]` at 8:3FC0; 0 clears the timer 0x1671 and passes record 0x09F8 = P1768 (`call 8:827E` with F8 09, 8:3FD6). P1768 is Ford's performance/normal/winter mode input code; the input is 0x0064 b2, LSI B bit 7 inverted and debounced (8:2FDD-8:2FF6, r-transmission.md section 9)"
+
+[scalar.s_30da]
+name      = "Mode switch fault time"
+addr      = "1:0x30DA"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 24
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 3: `ldb R46,[Rf6+14]`, `cmpb R46,[R9c+f1]` at 8:3FDD: with the mode input active (0x0064 b2) and 0x00AB b0 clear, while the monitors run (0x00C5 b1) or the self-test (0x00C6 b7), the 1/8 s timer 0x1671 past it (3 s) reports P1768 (`call 8:80D7` with F8 09, 8:3FE7). Run p03-probes/r1-drive.jsonl: the timer stays at 0-1 and no P1768 is stored"
+
+[scalar.s_206a]
+name      = "Idle air adder switch enable"
+addr      = "1:0x206A"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 3: `cmpb R0,[Rf0+a]` at 8:3FF0 in 8:3FED; not 0 lets 0x00AA b6 (LSI B bit 6, debounced, 1:6452-1:6470) set 0x00EE b1 (8:3FF9), which loads the idle air adder 0x1186 from 1:319E (8:99FF-8:9A07) and limits the idle air at 8:9752. Which switch drives the pin is not traced (UNKNOWN)"
+
+[scalar.s_30cc]
+name      = "Idle air ramp switch enable"
+addr      = "1:0x30CC"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 3: `cmpb R0,[Rf6+6]` at 8:3FFD; not 0 and 0x00AB b0 clear set 0x0065 b3 (8:4006), else b3 and the 1/8 s timer 0x16AA are cleared; 0x0065 b3 makes the idle air ramp 0x12CC from 0x16AA (8:9A13-8:9A63) and an idle speed step (8:9E3B). 0 in EXIT: the input is unused. Which switch is not traced (UNKNOWN)"
+
+[scalar.s_3b32]
+name      = "Rev limit alternate cut speed, third-gear pair"
+addr      = "1:0x3B32"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = "rpm"
+reference = 6300
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 4: two reads. Direct, `cmpw R36,[Rfa+14]` at 8:4025: in third gear (commanded gear code 0x1201 = 6) with the rpm (0x010C / 4) above it 0x00E1 b4 is set, which runs the seconds timer 0x16C0; through the pointer 1:3B2C + 4 (8:4137-8:4157) it is the second word of the third-gear pair of the rev limiter: 15000000 / it / 4 is the PIP period 0x1132 below which the alternate injection cut runs (1:686B-1:68B4)"
+
+[scalar.s_3b2e]
+name      = "Rev limit alternate cut speed, fourth-gear pair"
+addr      = "1:0x3B2E"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = "rpm"
+reference = 6300
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 4: direct, `cmpw R36,[Rfa+10]` at 8:4036: in fourth gear (0x1201 = 8) above it 0x00E1 b3 is set, which runs the seconds timer 0x16C2; through the pointer 1:3B2C (8:4154-8:4157) the second word of the fourth-gear pair, the speed of the alternate injection cut. Run p03-probes/r4-revlimit.jsonl (dyno held wide open): at 6345-6355 rpm 0x00E1 b5 and the alternate cut 0x00EB b4 are set, at 6198 rpm neither"
+
+[scalar.s_3b2c]
+name      = "Rev limit all-cylinder cut speed, fourth-gear pair"
+addr      = "1:0x3B2C"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = "rpm"
+reference = 6400
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 4: read through R36 = Rfa + 0x0E (8:4124, `divw R2c,[R36++]` at 8:4154) when 0x0056 b5 is set (the fourth-gear timer 0x16C2 at or above 1:3B4C, 8:403F-8:4053; always, with 1:3B4C = 0): 15000000 (1:59F8/1:59FE for six cylinders, 8:41A7-8:41B0) / it / 4 into 0x1130 = 585 ticks (run p03-probes/r1-drive.jsonl), the PIP period below which every injection is cut (0x00EC b2, 1:6894-1:68A0). Run p03-probes/r4-revlimit.jsonl: 0x00EC b2 set at 6590-6602 rpm, not at 6350"
+
+[scalar.s_3b30]
+name      = "Rev limit all-cylinder cut speed, third-gear pair"
+addr      = "1:0x3B30"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = "rpm"
+reference = 6400
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 4: read through 1:3B2C + 4 (8:4137, 8:4154) when 0x0056 b4 is set (third-gear timer 0x16C0 at or above 1:3B48) or in third gear with the coolant byte above 1:3B43; the all-cylinder cut period 0x1130 as 1:3B2C. Not read in a run (0x0056 b5 always wins with 1:3B4C = 0)"
+
+[scalar.s_3b34]
+name      = "Rev limit cut speeds out of gear and in gear"
+addr      = "1:0x3B34"
+width     = "word"
+signed    = false
+count     = 4
+scale     = 1
+unit      = "rpm"
+reference = [6400, 6300, 6400, 6300]
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 4: the last two pairs of the record at 1:3B2C (all-cylinder cut, alternate cut), read through R36 = 1:3B34 when 0x00E5 b7 is clear (not in a drive range, 8:414D) and 1:3B38 when it is set (8:4150); the gear pairs override them. Not read in a run (0x0056 b5 always set)"
+
+[scalar.s_3b4c]
+name      = "Time above the fourth-gear speed before its rev limit"
+addr      = "1:0x3B4C"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 0
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 4: `cmpw R36,[Rfa+2e]` at 8:4043 with R36 = 0x16C2, a seconds timer of the list 1:5FE3 that counts up while 0x00E1 b3 is set and down while it is clear; at or above it 0x0056 b5 is set (fourth-gear pair), back at 0 cleared. 0: the fourth-gear pair always applies (0x0056 = 0x76/0x7C in run p03-probes/r1-drive.jsonl)"
+
+[scalar.s_3b48]
+name      = "Time above the third-gear speed before its rev limit"
+addr      = "1:0x3B48"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 0
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 4: `cmpw R36,[Rfa+2a]` at 8:405A with R36 = 0x16C0 (counts with 0x00E1 b4); at or above it 0x0056 b4 (third-gear pair). 0 here"
+
+[scalar.s_3b44]
+name      = "Coolant temperature for the fourth-gear rev limit"
+addr      = "1:0x3B44"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 127
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 4: `cmpb R6a,[Rfa+26]` at 8:4131 (signed `jgt`): in fourth gear with the coolant byte 0x006A above it the fourth-gear pair applies at once (8:4135). 127 (254 F) cannot be exceeded: unused"
+
+[scalar.s_3b43]
+name      = "Coolant temperature for the third-gear rev limit"
+addr      = "1:0x3B43"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 127
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 4: `cmpb R6a,[Rfa+25]` at 8:4143 (signed `jgt`): in third gear above it the third-gear pair applies. 127: unused"
+
+[scalar.s_3bc0]
+name      = "Engine acceleration filter time constant"
+addr      = "1:0x3BC0"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 205
+label     = "FACT"
+field_labels = { scale = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 4: `ldw R3a,[Rfa+a2]` at 8:40D1: the signed filter 8:28B2 of the rpm rate R38 (4 x rpm per second: (new - old rpm word) << 9 / half the interval, 8:41F7-8:420F) into 0x11B0, dt = 0x1154 (1/1024 s, 8:41E9); 0x11B0 is read at 8:5659"
+
+[scalar.s_3bf6]
+name      = "Engine speed slow filter time constant"
+addr      = "1:0x3BF6"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 998
+label     = "FACT"
+field_labels = { scale = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 4: `ldw R3a,[Rfa+d8]` at 8:40EA: 8:28A8 filters the rpm word into the word 0x01B0 (Rb1 as a word, dt the loop time 0x025C), about 1 s; read at 1:9135. Run p03-probes/r1-drive.jsonl: 10000 against 10302 eight seconds into a 30 % pull"
+
+[scalar.s_3bf8]
+name      = "Engine speed long average time constant"
+addr      = "1:0x3BF8"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 19661
+label     = "FACT"
+field_labels = { scale = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 4: `ldw R3a,[Rfa+da]` at 8:40FC: 8:28A8 filters the rpm word into 0x1124 (19.2 s), read at 8:2EDA"
+
+[scalar.s_24be]
+name      = "Low supply voltage for the throttle air charge, on"
+addr      = "1:0x24BE"
+width     = "byte"
+signed    = false
+scale     = 0.0625
+unit      = "V"
+reference = 88
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 5: `cmpb R34,[Rf4+1e]` at 8:4233 with R34 = the supply byte 0x1144 (volts x 16), not while the underspeed bit 0x00DD b2 is set: below it (5.5 V) 0x00DF b1 is set, which sends the air charge to the throttle estimate (0x0058 b1, 8:426E-8:4276)"
+
+[scalar.s_24c6]
+name      = "Low supply voltage for the throttle air charge, off"
+addr      = "1:0x24C6"
+width     = "byte"
+signed    = false
+scale     = 0.0625
+unit      = "V"
+reference = 88
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 5: `cmpb R34,[Rf4+26]` at 8:423E: the supply above it clears 0x00DF b1 (8:4244)"
+
+[scalar.s_24c0]
+name      = "Wide-open throttle hysteresis"
+addr      = "1:0x24C0"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 0
+label     = "FACT"
+field_labels = { scale = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 5: `sb2w R3c,[Rf4+20]` at 8:4253: 0x00DF b0 clears only once the throttle opening is below 1:26E6's value less this"
+
+[scalar.s_24ae]
+name      = "Air charge ceiling at wide open, share of the throttle air"
+addr      = "1:0x24AE"
+width     = "word"
+signed    = false
+scale     = "1/65536"
+unit      = "ratio"
+reference = 36045
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 5: `ml3w R34,R3c,[Rf4+e]` at 8:42EE: R3c = 1:2374's wide-open row cell at this rpm x the density term R24 x 1:24BC (8:42B9-8:42EB); x this into 0x0118 (R19 as a word, 8:42F3), the cap on the filtered air charge at wide open (1:70E6-1:70EE) and the limit at 1:7157. 0x0118 read 4240 at idle and 5201 wide open (run p03-probes/r1-drive.jsonl; 5541 = a full cylinder)"
+
+[scalar.s_24c4]
+name      = "Air charge limit for the cylinder filter, share of the throttle air"
+addr      = "1:0x24C4"
+width     = "word"
+signed    = false
+scale     = "1/65536"
+unit      = "ratio"
+reference = 31130
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 5: `ml3w R34,R3c,[Rf4+24]` at 8:42F6 into 0x0190 (8:42FB), the limit the cylinder air charge 0x0120 is held to when the filtered charge passes it (1:715C-1:7170)"
+
+[scalar.s_30f8]
+name      = "Cylinder air filter coefficient while cranking"
+addr      = "1:0x30F8"
+width     = "word"
+signed    = false
+scale     = "1/65536"
+unit      = "ratio"
+reference = 0
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 5: `ldw R3c,[Rf6+32]` at 8:4372, stored to 0x0184 while cranking (8:4376-8:43A3); 0x0184 is the gain of the filter 1:70F6 that moves the air charge 0x0112 toward the MAF's air per PIP (1:706E-1:70E4). 0 holds the crank seed of 1:2706"
+
+[scalar.s_30f1]
+name      = "Cylinder air filter enable"
+addr      = "1:0x30F1"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 5: `cmpb R0,[Rf6+2b]` at 8:4379: 0 (or the air charge from the throttle, 0x00DF b2) sets the gain 0x0184 to 0xFFFF, the MAF air taken as it comes (8:4382); not 0 leaves the manifold model (0x0056 b1) or the fixed gain 1:30F4"
+
+[scalar.s_24c2]
+name      = "Time after start on the manifold model"
+addr      = "1:0x24C2"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 2
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 5: `cmpb R34,[Rf4+22]` at 8:438D with R34 = the time since start 0x00B1: up to it the manifold model sets the filter gain (0x0056 b1 set, 8:43AB; 1:7082-1:70DD) even at closed throttle"
+
+[scalar.s_30f2]
+name      = "Fixed cylinder air filter at idle enable"
+addr      = "1:0x30F2"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 5: `cmpb R0,[Rf6+2c]` at 8:4399: not 0, with the throttle closed (0x00A6 b7), more than 1:24C2 after the start and the idle mode byte 0x0281 above 0, puts the fixed gain 1:30F4 in 0x0184 and clears 0x0056 b1 (8:439F-8:43A6)"
+
+[scalar.s_30f4]
+name      = "Cylinder air filter coefficient at idle"
+addr      = "1:0x30F4"
+width     = "word"
+signed    = false
+scale     = "1/65536"
+unit      = "ratio"
+reference = 32768
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 5: `ldw R3c,[Rf6+2e]` at 8:439F into 0x0184; run p03-probes/r1-drive.jsonl reads 0x0184 = 32768 (0.5 of the step each air sample)"
+
+[scalar.s_24c7]
+name      = "Intake manifold volume term"
+addr      = "1:0x24C7"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 51
+label     = "FACT"
+field_labels = { name = "INFERENCE", unit = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 5: `ldzbw R28,[Rf4+27]` at 8:43E6: 0x5C0A8 / it x 1:275E's cell >> 9 into 0x018C (8:43DD-8:43F3, 1862 in run p03-probes/r1-drive.jsonl), the numerator of the manifold model's filter gain (1:704D-1:7063: 0x0112 x 0x018C / (0x0112 x 0x1336 >> 8 + 0x0182)). A larger value slows the air charge's response to the MAF, as a larger manifold would (INFERENCE); unit not traced"
+
+[scalar.s_3107]
+name      = "EGR term in the manifold pressure estimate"
+addr      = "1:0x3107"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 128
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 5: `ldb R3c,[Rf6+41]` at 8:4428: 0x1166 x it >> 2 / 200 + 64 multiplies 1:26BC's gain in the manifold pressure estimate (8:4424-8:443C). 0x1166 is 0x1172 x 100 / (0x1172 / 32 + air charge rate), filtered (8:6283-8:62BD): an EGR share of the charge by INFERENCE; 0 in every run here"
+
+[scalar.s_3f73]
+name      = "Load corrected by the kept fuel trims"
+addr      = "1:0x3F73"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 5: `ldb R36,[Rfc+3]`, `cmpb R36,1` at 8:447D: 1 or more makes 0x01AC the mean of 1:580A on the kept words 0x082E and 0x0830 (8:4486-8:44A5), else 0x8000; 0x01AC scales the load into 0x01A8 and the relative load 0x01AA (8:44AB-8:44FC). 0x082E/0x0830 go to the freeze frame beside the two lambda words (8:772A-8:7736): the kept fuel trims by INFERENCE"
+
+[scalar.s_30d4]
+name      = "Relative load source"
+addr      = "1:0x30D4"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 5: `ldb R46,[Rf6+e]` at 8:44B8: 0 makes 0x01A6 the load x 0x7780 / (1:266C(rpm) x the kept BP word), the load over the peak load for this rpm and pressure, and caps 0x01AA (= 0x01A6 x 0x01AC) at 0x8000; 1 takes the load itself; 2 or more the word 0x0250 (8:44BC-8:44FC). Run p03-probes/r1-drive.jsonl: 0x01AA = 32768 wide open"
+
+[scalar.s_3b3c]
+name      = "Road speed limit, fuel cut on"
+addr      = "1:0x3B3C"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "mph"
+reference = 150
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 6: `cmpb R34,[Rfa+1e]` at 8:4513 with R34 = 0x1313 (whole mph of the filtered speed), and at 8:4520 the substitute 0x120D while P0500 is active: above it 0x0055 b6, copied to 0x00E1 b6 (8:456B), which cuts every injection (0x00EC b2, 1:6891-1:68A3) and flags the limiter for P1270 (0x0062 b4). README section 12: the cut seen when the HSI5 line rested high"
+
+[scalar.s_3b3d]
+name      = "Road speed limit, fuel cut off"
+addr      = "1:0x3B3D"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "mph"
+reference = 145
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 6: `cmpb R34,[Rfa+1f]` at 8:4526 (and the substitute at 8:452F): below it 0x0055 b6 is cleared (8:4535)"
+
+[scalar.s_3b3e]
+name      = "Road speed for the alternate injection cut, on"
+addr      = "1:0x3B3E"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "mph"
+reference = 160
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 6: `cmpb R34,[Rfa+20]` at 8:453D: above it 0x0055 b5, copied to 0x00DF b4 (8:4576), which sets the alternate injection cut 0x00EB b4 (1:68A8-1:68B4; 1:745A toggles 0x00E5 b1 so every other injection is skipped)"
+
+[scalar.s_3b3f]
+name      = "Road speed for the alternate injection cut, off"
+addr      = "1:0x3B3F"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "mph"
+reference = 157
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 6: `cmpb R34,[Rfa+21]` at 8:4548: below it 0x0055 b5 is cleared"
+
+[scalar.s_3b40]
+name      = "Road speed for open-loop fuel, on"
+addr      = "1:0x3B40"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "mph"
+reference = 255
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 6: `cmpb R34,[Rfa+22]` at 8:4551: above it, or with 0x00DF b4, 0x0055 b4 is set, copied to 0x00E5 b2 (8:4581), which forces open loop (0x00CD b7, 8:474D) and is read at 8:4ACF. 255 cannot be exceeded: only the alternate-cut flag sets it"
+
+[scalar.s_3b41]
+name      = "Road speed for open-loop fuel, off"
+addr      = "1:0x3B41"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "mph"
+reference = 255
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 6: `cmpb R34,[Rfa+23]` at 8:455A: below it 0x0055 b4 is cleared (8:4560)"
+
+[scalar.s_2ff8]
+name      = "Air temperature weight in the charge temperature blend"
+addr      = "1:0x2FF8"
+width     = "word"
+signed    = false
+scale     = "1/65536"
+unit      = "ratio"
+reference = 65012
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 7: `ldw R3a,[Rf4+b58]` at 8:458A, the gain of the signed filter entry 8:28B6 with R36 = the coolant byte and R38 = the air byte (8:458F-8:4595): blend = coolant + (air - coolant) x 0.992, the column input of 1:3093"
+
+[scalar.s_24a5]
+name      = "Crank PIP count preset on a quick restart"
+addr      = "1:0x24A5"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 8: `ldb R24,[Rf4+5]` at 8:45E9: with 1:24A7 not 0, the crank flag of this pass (0x00DF b7, 8:2A06) and the time since the last start 0x113D (the time since start kept before a crank clears it, 1:8B20) at or below 1:24A4, the PIP count 0x02A0 and its copy 0x02A1 are set to it (8:4600-8:4604). 0x02A1 is a row input of the crank fuel table at 8:548E. Not used (1:24A7 = 0)"
+
+[scalar.s_24a7]
+name      = "Crank PIP count preset enable"
+addr      = "1:0x24A7"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 8: `cmpb R0,[Rf4+7]` at 8:45ED: 0 skips the quick-restart preset"
+
+[scalar.s_24a4]
+name      = "Quick restart time for the PIP count preset"
+addr      = "1:0x24A4"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 0
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 8: `cmpb R36,[Rf4+4]` at 8:45FA with R36 = 0x113D, the previous run's time since start in seconds; at or below it the preset 1:24A5 applies"
+
+[scalar.s_24a6]
+name      = "Hold the crank PIP count once running"
+addr      = "1:0x24A6"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 8: `cmpb R0,[Rf4+6]` at 8:460D: out of crank, not 0 holds the PIP counter 0x02A0 at its copy 0x02A1 (8:461D-8:4621); 0 lets the copy follow the counter (8:4613-8:4617), as in EXIT"
+
+[scalar.s_254a]
+name      = "Closed loop time after start, added to the start coolant time"
+addr      = "1:0x254A"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 150
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 8: `ad2b R3c,[Rf4+aa]` at 8:4635, added to 1:2FEC on the start coolant byte 0x0069; once the time since start 0x00B1 reaches the sum 0x00E7 b5 (closed loop allowed) is set (8:463C-8:464B) whatever the record 1:24CA says"
+
+[scalar.s_24ca]
+name      = "Closed loop times after start by start coolant"
+addr      = "1:0x24CA"
+width     = "byte"
+signed    = false
+count     = 5
+scale     = 1
+unit      = "s"
+reference = [10, 30, 25, 40, 10]
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 8: R34 = Rf4 + 0x2A (8:4641) for 8:297F: start coolant 0x0069 at or above 1:30CF: the time since start 0x00B1 >= byte 0; above 1:30D0: 0x00B1 >= byte 1 and the time since the coolant passed 1:30D6 (0x00B2) >= byte 2; else bytes 3 and 4. Carry set sets 0x00E7 b5. Run p03-probes/r2-cold-cl.jsonl (20 C start, byte 34): 0x0054 b6 sets at 86 s, 0x00B2 reaches 25 at 110 s and 0x00E7 b5 sets with the fuel status going to closed loop (0x00CD 0xA1 to 0x22)"
+
+[scalar.s_55e0]
+name      = "High relative load for open loop, on"
+addr      = "1:0x55E0"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 49152
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 8: `cmpw R34,[Rfe+12]` at 8:4651 with R34 = the relative load 0x01AA: at or above it 0x00E7 b0 (8:4657), which with the coolant window 1:24D4-1:24D3, the timer 1:24D5 and 0x00E7 b5 sets 0x00E7 b1, open loop (8:474A). 1.5 is above the 0x8000 cap 1:30D4 = 0 puts on 0x01AA: not reached in EXIT"
+
+[scalar.s_24d6]
+name      = "High relative load for open loop, off"
+addr      = "1:0x24D6"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 32440
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 8: `cmpw R34,[Rf4+36]` at 8:465A: below it 0x00E7 b0 is cleared (8:4660)"
+
+[scalar.s_24d4]
+name      = "Lowest coolant temperature for the high-load open loop"
+addr      = "1:0x24D4"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 70
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 8: `cmpb R6a,[Rf4+34]` at 8:466C (signed `jle`): the coolant byte must be above it (140 F) for 0x00E7 b1"
+
+[scalar.s_24d3]
+name      = "Highest coolant temperature for the high-load open loop"
+addr      = "1:0x24D3"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 127
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 8: `cmpb R6a,[Rf4+33]` at 8:4672 (signed `jge`): the coolant byte must be below it for 0x00E7 b1"
+
+[scalar.s_24d5]
+name      = "High-load delay timer minimum for the high-load open loop"
+addr      = "1:0x24D5"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 8: `cmpb R46,[Rf4+35]` at 8:467C with R46 = 0x16A5, a 1/8 s timer counting down while 0x00EB b7 or b6 is set and reloaded from 1:35C0 when 0x00EB b7 ends (1:8C26-1:8C36): below it no 0x00E7 b1. 0: no wait"
+
+[scalar.s_24cf]
+name      = "HEGO switches before closed loop"
+addr      = "1:0x24CF"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 8: `cmpb R26,[Rf4+2f]` at 8:471E with R26 = 0x1137, the saturating count of HEGO switches (8:5207-8:5210 on each change of 0x00D6 b7 or 0x00D7 b7; watch in run p03-probes/r7-writers.jsonl stops at 8:5210): below it the fuel status bit 0 (open loop, not ready) is set (8:4724). 0: no switch needed"
+
+[scalar.s_24d8]
+name      = "Time at high load before open loop"
+addr      = "1:0x24D8"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 4
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 8: `cmpb R3c,[Rf4+38]` at 8:4763 with R3c = 0x1665 (1/8 s, cleared while 0x00E6 b7 and b5 are both clear, 1:8CF9): with 0x00E6 b7 (relative load 0x01AA at or above 1:8C42's curve of coolant, 1:8C4B-1:8C5E) for this long the fuel goes open loop (0x00CD b7, 8:47B6)"
+
+[scalar.s_24e0]
+name      = "Time at light load and high road speed before open loop"
+addr      = "1:0x24E0"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 4
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 8: `cmpb R3c,[Rf4+40]` at 8:476C with R3c = 0x1665: with 0x00E6 b5 (0x00DE b6, the corrected load 0x01A8 below a curve of rpm, and 0x00DE b5, road speed byte 0x130D at or above 1:2527, held past 1:2526 on 0x16A4, 1:8CA4-1:8CF0) for this long the fuel goes open loop"
+
+[scalar.s_24e1]
+name      = "Time at closed-throttle idle in gear before open loop"
+addr      = "1:0x24E1"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 255
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p03.md section 8: `cmpb R3c,[Rf4+41]` at 8:478B with R3c = 0x16CC, seconds counted while 0x0056 b6 (in a drive range), the throttle closed (0x00A6 b7) and the low-rpm bit 0x00DD b1 hold (cleared otherwise at 1:8BB4): above it the fuel goes open loop. 255: never"
+
+# ------------------------------------------------------------------------------- RAM
+
+[ram.r_0069]
+name   = "Coolant temperature at start"
+addr   = "0x0069"
+width  = "byte"
+signed = true
+scale  = 2
+unit   = "°F"
+label  = "INFERENCE"
+src    = "research/05-hardware-io/abar0-definition/trace/p03.md section 9: written 8:3348 (the coolant byte while the start samples are taken) and 8:337E (the byte 0x143D, the mean of the samples, 8:3330-8:3344); 95 all through a warm drive while the coolant byte rose 96 to 102 (run p03-probes/r1-drive.jsonl), 34 after a 20 C start (r2). Selects the band of 1:24CA in 8:297F"
+
+[ram.r_00b1]
+name   = "Time since start"
+addr   = "0x00B1"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "s"
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p03.md section 9: stored to the timer 0x16E3 and back around the timer walk (1:8EC0, 1:8F4D), a seconds counter of the list 1:5FE3 that runs while the crank bit 0x00DD b7 is clear; cleared on a crank (1:8B2E). Reads 30 at 30 s and 99 at 99 s (run p03-probes/r1-drive.jsonl)"
+
+[ram.r_00b2]
+name   = "Time since the coolant warmed"
+addr   = "0x00B2"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "s"
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p03.md section 9: the timer 0x16E4 (1:8EBC, 1:8F49), seconds while 0x0054 b6 is set; 0x0054 b6 is set and this cleared when the coolant byte first passes 1:30D6 (1:8B7D-1:8B89). Run p03-probes/r2-cold-cl.jsonl: 0 until 86 s, 25 at 110 s"
+
+[ram.r_00a4]
+name   = "Throttle opening above closed"
+addr   = "0x00A4"
+width  = "word"
+signed = false
+scale  = "1/64"
+unit   = "A/D counts"
+label  = "FACT"
+field_labels = { scale = "INFERENCE" }
+src    = "research/05-hardware-io/abar0-definition/trace/p03.md section 9: written 8:3B6F as the TP word 0x0108 less the closed value 0x010A, floor 0 (8:3B67-8:3B6F); 0 at idle, 13888 at 30 %, 46336 wide open (run p03-probes/r1-drive.jsonl). Counts x 64 as the A/D words (INFERENCE)"
+
+[ram.r_0102]
+name   = "Air charge rate"
+addr   = "0x0102"
+width  = "word"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+field_labels = { unit = "INFERENCE" }
+src    = "research/05-hardware-io/abar0-definition/trace/p03.md section 9: cylinders (1:30EF) x the air charge 0x011E >> 1 x the rpm word >> 14 (8:43AE-8:43C9, R3 as a word); 620 at idle, 12133 wide open (run p03-probes/r1-drive.jsonl)"
+
+[ram.r_0112]
+name   = "Cylinder air charge from the MAF"
+addr   = "0x0112"
+width  = "word"
+signed = false
+scale  = "1/5541"
+unit   = "load"
+label  = "FACT"
+field_labels = { scale = "INFERENCE" }
+src    = "research/05-hardware-io/abar0-definition/trace/p03.md section 9: R13 as a word: the filter 1:70F6 moves it toward the MAF's air per PIP 0x0294 with the gain 0x0184 or the manifold model's (1:704A-1:70F1), capped at 0x0118 at wide open; seeded at crank from 1:2706 (8:4323). In 1:24BC's counts, 5541 = a full cylinder (ram.load)"
+
+[ram.r_011e]
+name   = "Air charge in use"
+addr   = "0x011E"
+width  = "word"
+signed = false
+scale  = "1/5541"
+unit   = "load"
+label  = "FACT"
+field_labels = { scale = "INFERENCE" }
+src    = "research/05-hardware-io/abar0-definition/trace/p03.md section 9: R1f as a word (8:436F): the cylinder air charge 0x0120 normally, the throttle estimate or 1:269C when 0x0058 b1 is set; the load 0x01A4 is it << 15 / 1:24BC (8:43CC-8:43DA)"
+
+[ram.r_0118]
+name   = "Air charge ceiling at wide open"
+addr   = "0x0118"
+width  = "word"
+signed = false
+scale  = "1/5541"
+unit   = "load"
+label  = "FACT"
+field_labels = { scale = "INFERENCE" }
+src    = "research/05-hardware-io/abar0-definition/trace/p03.md section 9: R19 as a word (8:42F3): 1:24AE x the wide-open throttle air; read 1:70E6-1:70EE and 1:7157"
+
+[ram.r_0184]
+name   = "Cylinder air filter coefficient"
+addr   = "0x0184"
+width  = "word"
+signed = false
+scale  = "1/65536"
+unit   = "ratio"
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p03.md section 9: R85 as a word (8:43A3), the gain of 1:70F6 when 0x0056 b1 is clear (1:706E-1:7078); 32768 through a drive (run p03-probes/r1-drive.jsonl)"
+
+[ram.r_01a6]
+name   = "Relative load"
+addr   = "0x01A6"
+width  = "word"
+signed = false
+scale  = "1/32768"
+unit   = ""
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p03.md section 9: Ra7 as a word (8:44FC): with 1:30D4 = 0 the load over the peak load 1:266C at this rpm and pressure (8:44CC-8:44E0); 8094 at idle, 35161 wide open (run p03-probes/r1-drive.jsonl)"
+
+[ram.r_01aa]
+name   = "Relative load, trim corrected"
+addr   = "0x01AA"
+width  = "word"
+signed = false
+scale  = "1/32768"
+unit   = ""
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p03.md section 9: Rab as a word (8:44F9): 0x01A6 x 0x01AC, capped at 0x8000 when 1:30D4 = 0; read by the open-loop flags (8:464E, 1:8C4B)"
+
+[ram.r_1130]
+name   = "Rev limit PIP period, all-cylinder cut"
+addr   = "0x1130"
+width  = "word"
+signed = false
+scale  = 0.0053333
+unit   = "ms"
+label  = "FACT"
+field_labels = { scale = "INFERENCE" }
+src    = "research/05-hardware-io/abar0-definition/trace/p03.md section 9: written 8:4160 (15000000 / the pair's first word >> 2), read by the PIP handler 1:6894-1:689A; 585 (6400 rpm) in runs r1 and r4"
+
+[ram.r_1132]
+name   = "Rev limit PIP period, alternate cut"
+addr   = "0x1132"
+width  = "word"
+signed = false
+scale  = 0.0053333
+unit   = "ms"
+label  = "FACT"
+field_labels = { scale = "INFERENCE" }
+src    = "research/05-hardware-io/abar0-definition/trace/p03.md section 9: written 8:4164 from the pair's second word, read 1:686B-1:6880 (0x00E1 b5, with the hysteresis 1:3B42); 595 (6300 rpm)"
+
+[ram.r_1192]
+name   = "Shared table column position"
+addr   = "0x1192"
+width  = "word"
+signed = false
+scale  = "1/256"
+unit   = "column"
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p03.md section 9: 1:21DE on the rpm word (8:419E); read as a column by 8:59FC, 8:5A12, 8:5C8D and 8:5F33"
+
+[ram.r_1201]
+name   = "Commanded gear code"
+addr   = "0x1201"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p03.md section 9: written 8:BB0F by the shift scheduler, the column of the gear-to-solenoid table (8:BE0C, r-transmission.md section 5): 2 first, 4 second, 6 third, 8 fourth (2, 4, 6, 8 through run p03-probes/r1-drive.jsonl)"
+
+[ram.r_1212]
+name   = "Engine speed, gearbox copy"
+addr   = "0x1212"
+width  = "word"
+signed = false
+scale  = 0.25
+unit   = "rpm"
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p03.md section 9: written 8:AF0A/8:AF57 in the gearbox task 8:AEEA; within 1 % of the rpm word in run p03-probes/r1-drive.jsonl"
+
+[ram.r_125a]
+name   = "Turbine speed"
+addr   = "0x125A"
+width  = "word"
+signed = false
+scale  = 0.25
+unit   = "rpm"
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "research/05-hardware-io/abar0-definition/trace/p03.md section 9: written 8:AFD9/8:B04E in 8:AEEA; 0 in D on the brake, 7512 against 10270 engine with the converter slipping, equal to the engine once locked (run p03-probes/r1-drive.jsonl); the transmission speed sensor's shaft (INFERENCE)"
+
+[ram.r_12b8]
+name   = "Gearbox torque estimate, filtered"
+addr   = "0x12B8"
+width  = "word"
+signed = true
+scale  = 1
+unit   = ""
+label  = "INFERENCE"
+field_labels = { unit = "INFERENCE" }
+src    = "research/05-hardware-io/abar0-definition/trace/p03.md section 9: 1:9FEC-1:A001: 0x124A (8:CDD2, the gearbox task 8:CD2D) / 2 filtered by 1:400A; -518 Park, 259 D on the brake, 2848 at 12 %, 4274 at 30 %, 5708 wide open (run p03-probes/r1-drive.jsonl): it follows the throttle as a torque would"
+
+[ram.r_12ba]
+name   = "Gearbox torque estimate, second term"
+addr   = "0x12BA"
+width  = "word"
+signed = true
+scale  = 1
+unit   = ""
+label  = "INFERENCE"
+field_labels = { name = "INFERENCE", unit = "INFERENCE" }
+src    = "research/05-hardware-io/abar0-definition/trace/p03.md section 9 and Blockers: 0x12B8 less 0x1232 (written 8:BB37 by the shift scheduler) x 1:400C / 2 >> 11, saturating (1:A005-1:A040); what 0x1232 is was not traced"
+
+[ram.r_1220]
+name   = "Road speed, gearbox scaled"
+addr   = "0x1220"
+width  = "byte"
+signed = false
+scale  = 0.5
+unit   = "mph"
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p03.md section 9: high byte of 0x1300 x 0x1234 << 2 (8:B1B9-8:B1CD, 0x1234 = 16384); equal to 0x130D through run p03-probes/r1-drive.jsonl"
+
+[ram.r_1300]
+name   = "Road speed, filtered"
+addr   = "0x1300"
+width  = "word"
+signed = false
+scale  = "1/512"
+unit   = "mph"
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p03.md section 9: 0x130A (mph x 512) filtered by 1:56E6 (8:3D7B-8:3D8D, 8:B1A5-8:B1B5); its high byte 0x1301 is read by the road speed sensor test (8:3EC5, 8:3EE4). 32423 at 63 mph (run p03-probes/r1-drive.jsonl)"
+
+[ram.r_130e]
+name   = "Road speed"
+addr   = "0x130E"
+width  = "word"
+signed = false
+scale  = "1/256"
+unit   = "mph"
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p03.md section 9: 8:3E4A: 0x5B8DE100 x pulses / (span x 1:56F4); mph x 256 against the plant's roller speed (r-transmission.md section 4, run t11-vss). 0x130A (8:3E5A) is twice it, capped 0xFF00"
+
+[ram.r_1312]
+name   = "Road speed, limiter filter"
+addr   = "0x1312"
+width  = "word"
+signed = false
+scale  = "1/256"
+unit   = "mph"
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p03.md section 9: 0x130E filtered by 1:3C00 (8:3D91-8:3DA7); the high byte 0x1313, whole mph, is the limiter's input (8:450F). 16215 at 63 mph (run p03-probes/r1-drive.jsonl)"
+
+[ram.r_1314]
+name   = "Road acceleration"
+addr   = "0x1314"
+width  = "word"
+signed = true
+scale  = "1/512"
+unit   = "mph/s"
+label  = "FACT"
+field_labels = { scale = "INFERENCE" }
+src    = "research/05-hardware-io/abar0-definition/trace/p03.md section 9: (0x130E - 0x1316) << 11 / 1:56E8, capped 0x2800, signed (8:3D2A-8:3D59); 1702 (3.3 mph/s) at the start of a 30 % pull, -704 on the overrun (run p03-probes/r1-drive.jsonl)"
+
+[ram.r_131c]
+name   = "Road acceleration, filtered"
+addr   = "0x131C"
+width  = "word"
+signed = true
+scale  = "1/512"
+unit   = "mph/s"
+label  = "FACT"
+field_labels = { scale = "INFERENCE" }
+src    = "research/05-hardware-io/abar0-definition/trace/p03.md section 9: the third of the filters of 0x1314 by 1:56EA-1:56EE (8:3DC1-8:3DCF), clamped to 1:56F2..1:56F0 (8:3DD1-8:3DEB)"
+
+[ram.r_1302]
+name   = "Road speed sample interval"
+addr   = "0x1302"
+width  = "word"
+signed = false
+scale  = "1/1024"
+unit   = "s"
+label  = "FACT"
+field_labels = { scale = "INFERENCE" }
+src    = "research/05-hardware-io/abar0-definition/trace/p03.md section 9: the span between the speed stamps / 0xB7 (8:3E16-8:3E1A), the dt of the speed filters; 48-56 (about 50 ms) in run p03-probes/r1-drive.jsonl, as the loop time 0x025C"
+
+[ram.r_1140]
+name   = "Engine speed per road speed"
+addr   = "0x1140"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "rpm/mph"
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p03.md section 9: (rpm word >> 1) / 0x130D (mph x 2), 255 on overflow (8:3DAB-8:3DBD); 68 at 2575 rpm and 37.5 mph, 255 standing (run p03-probes/r1-drive.jsonl)"
+
+[ram.r_1145]
+name   = "Erratic road speed count"
+addr   = "0x1145"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p03.md section 9: 8:3E8E-8:3EBD: + 1:56FD on a jump past 1:57A4, - 1 a pass with speed; 0 through run p03-probes/r1-drive.jsonl"
+
+[ram.r_120d]
+name   = "Substitute road speed"
+addr   = "0x120D"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "mph"
+label  = "FACT"
+field_labels = { unit = "INFERENCE" }
+src    = "research/05-hardware-io/abar0-definition/trace/p03.md section 9: written 8:3FBB only while P0500 is active, from the turbine or engine speed through the gear ratio 0x1230; 0 in Park and Neutral; the limiter compares it with the same mph limits as 0x1313 (8:4519-8:4533)"
+
+[ram.r_1688]
+name   = "Time since the last road speed pulse"
+addr   = "0x1688"
+width  = "byte"
+signed = false
+scale  = 0.125
+unit   = "s"
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p03.md section 9: a 1/8 s timer of the list 1:5FE3, cleared by the HSI handler on a road speed pulse (1:61A2); 244 after 30.5 s standing (run p03-probes/r1-drive.jsonl)"
+
+[ram.r_1667]
+name   = "Road speed sensor test timer"
+addr   = "0x1667"
+width  = "byte"
+signed = false
+scale  = 0.125
+unit   = "s"
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p03.md section 9: 1/8 s timer, cleared when the check is off (8:3C9B, 8:3E86) or the speed present (8:3F4C); P0500 at 1:56FC"
+
+[ram.r_1321]
+name   = "Manifold pressure estimate"
+addr   = "0x1321"
+width  = "byte"
+signed = false
+scale  = 0.125
+unit   = "inHg"
+label  = "INFERENCE"
+src    = "research/05-hardware-io/abar0-definition/trace/p03.md section 9: 8:4466; run p03-probes/r5-map.jsonl: 82, 169, 74, 255 counts (35, 72, 31, 108 kPa at 8 a count of inHg) against the plant's 25, 63, 23, 98 kPa; 0x1322 = the kept BP less it (8:446A-8:4475), read at 8:67A3 and 8:67F8"
+
+[ram.r_112e]
+name   = "Hot fuel correction"
+addr   = "0x112E"
+width  = "word"
+signed = false
+scale  = "1/4096"
+unit   = "ratio"
+label  = "FACT"
+field_labels = { scale = "INFERENCE" }
+src    = "research/05-hardware-io/abar0-definition/trace/p03.md section 9: 1:3093's cell x 1:307A's (8:45E1-8:45E4); the injector slope R73 is divided by (it / 2 + 0x0800) (8:552B-8:554C): fuel x (1 + it / 4096). 0 through a warm drive"
+
+[ram.r_113c]
+name   = "Air temperature at start"
+addr   = "0x113C"
+width  = "byte"
+signed = true
+scale  = 2
+unit   = "°F"
+label  = "INFERENCE"
+src    = "research/05-hardware-io/abar0-definition/trace/p03.md section 9: the air byte while the start samples are taken, then the high byte of their sum 0x142A (8:30E8-8:3115); 38 through run p03-probes/r1-drive.jsonl while the air byte fell 71 to 40"
+
+[ram.r_16e9]
+name   = "Time since crank exit"
+addr   = "0x16E9"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "s"
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p03.md section 9: a seconds timer of the list 1:5FE3 that counts while the underspeed bit 0x00DD b2 is clear; 30 at 30 s (run p03-probes/r1-drive.jsonl)"
+
+[ram.r_02a1]
+name   = "Crank PIP count, held"
+addr   = "0x02A1"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p03.md section 9: copy of the PIP counter 0x02A0 (counted 1:68B7-1:68BF) kept by 8:45E9-8:4621; a row input of the table at 8:548E"
+
+[ram.r_0272]
+name   = "Lambda factor after engaging a gear"
+addr   = "0x0272"
+width  = "word"
+signed = false
+scale  = "1/256"
+unit   = "λ factor"
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p03.md section 9: seeded by 1:296E or 1:25AA, stepped toward 256 by 1:285C or 1:286A (8:4688-8:46E8), multiplies the open-loop lambda (8:492C, 8:4986). Run p03-probes/r3-gear-lambda.jsonl: 256 in Park, 230 half a second after D, 256 again 5 s later"
+
+[ram.r_1137]
+name   = "HEGO switch count"
+addr   = "0x1137"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p03.md section 9: incremented, saturating, at 8:5207-8:5210 by both banks' switch handlers (8:519D, 8:51EF) with 0x1138-0x113B; watch in run p03-probes/r7-writers.jsonl stops at 8:5210; 8 at 30 s idle, 255 once driving (r1)"
+
+[ram.r_00e4_b0]
+name  = "Road speed check enabled"
+addr  = "0x00E4"
+bit   = 0
+label = "FACT"
+src   = "research/05-hardware-io/abar0-definition/trace/p03.md section 9: set 8:3C94, cleared 8:3C98 (8:3BF6); read by the road speed sensor test (8:3EC2, 8:3F0F), the turbine speed test (8:39CA, 8:39E4) and 8:8859. Clear at idle, set driving (run p03-probes/r1-drive.jsonl)"
+
+[ram.r_00dc_b6]
+name  = "Road speed sensor fault active"
+addr  = "0x00DC"
+bit   = 6
+label = "FACT"
+src   = "research/05-hardware-io/abar0-definition/trace/p03.md section 9: set with P0500 (8:3F26), cleared after 1:56FE with speed (8:3F3C); selects the substitute road speed 0x120D (8:3E7E, 8:451D)"
+
+[ram.r_0055_b6]
+name  = "Road speed limit active"
+addr  = "0x0055"
+bit   = 6
+label = "FACT"
+src   = "research/05-hardware-io/abar0-definition/trace/p03.md section 9: 1:3B3C / 1:3B3D (8:450F-8:4535), copied to 0x00E1 b6 (8:456B), the all-cylinder fuel cut at 1:6891"
+
+[ram.r_00ec_b2]
+name  = "All-cylinder fuel cut"
+addr  = "0x00EC"
+bit   = 2
+label = "FACT"
+src   = "research/05-hardware-io/abar0-definition/trace/p03.md section 9: cleared 1:685A and set 1:68A0 on each PIP (road speed limit or the period below 0x1130), also 8:23ED; skips every injection (1:748F). Set at 6600 rpm in run p03-probes/r4-revlimit.jsonl"
+
+[ram.r_00eb_b4]
+name  = "Alternate injection cut"
+addr  = "0x00EB"
+bit   = 4
+label = "FACT"
+src   = "research/05-hardware-io/abar0-definition/trace/p03.md section 9: cleared 1:6857, set 1:68B1 with 0x00DF b4, 0x00E8 b4 or 0x00E1 b5 (period below 0x1132); 1:745A toggles 0x00E5 b1 so every other injection is skipped. Set at 6350 rpm in run p03-probes/r4-revlimit.jsonl"
+
+[ram.r_00e7_b5]
+name  = "Closed loop allowed after start"
+addr  = "0x00E7"
+bit   = 5
+label = "FACT"
+src   = "research/05-hardware-io/abar0-definition/trace/p03.md section 9: cleared 8:462B, set 8:464B by the time limits (1:254A, 1:24CA); while clear the fuel stays open loop (8:4759) with fuel status bit 0 (8:4717). Run p03-probes/r2-cold-cl.jsonl"
+
+[ram.r_0056_b6]
+name  = "In a drive range"
+addr  = "0x0056"
+bit   = 6
+label = "INFERENCE"
+src   = "research/05-hardware-io/abar0-definition/trace/p03.md section 9: cleared 8:2F14 and set 8:2F3F (8:2D3A), set through 0x00E5 b7; clear in Park, set in D (run p03-probes/r1-drive.jsonl, 0x0056 0x38 to 0x7C); its rise seeds the lambda step 0x0272 (8:4691-8:46B5)"

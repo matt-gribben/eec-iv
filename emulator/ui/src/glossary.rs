@@ -1100,6 +1100,8 @@ pub const TERMS: &[(&str, &str)] = &[
     ("group.Air and idle", "Air and idle: air flow and idle speed control"),
     // 00-index/GLOSSARY.md
     ("group.Sensors", "Sensors: transfer curves from counts to units"),
+    ("group.Transmission", "Transmission: an automatic gearbox's shift schedules, line pressure and converter clutch"),
+    ("group.Diagnostics", "Diagnostics: the limits and timers of the on-board monitors and self-tests"),
     // ------------------------------------------ table and curve axes by name (axis.NAME)
     // 05-hardware-io/a9l-tables-and-idle.md §0.1 (Units: Load = air charge / a full cylinder of standard air)
     ("axis.Load", "Engine load\nAir charge per cylinder over a full cylinder of standard air."),
@@ -1202,6 +1204,36 @@ pub const TERMS: &[(&str, &str)] = &[
     ("axis.Tar", TAR),
     ("axis.Vehicle speed", "Vehicle speed\nRoad speed from the vehicle speed sensor."),
     ("axis.|Bias| ÷ amplitude", "Oxygen sensor bias over amplitude\nThe fuel trim's offset as a share of its swing."),
+    // The axes below: 09-calibrations/ABAR0/ledger.toml, traced in
+    // 05-hardware-io/abar0-definition/trace/p*.md (2026-12-01).
+    ("axis.Calculated load value", "Calculated load value\nThe engine load the ECU reports to a scan tool, 100 % at full load."),
+    ("axis.Commanded gear code", "Commanded gear\nThe gear the gearbox control commands, as a code: 2 for 1st, 4 for 2nd, 6 for 3rd and 8 for 4th."),
+    ("axis.Converter clutch apply command", "Converter clutch apply command\nHow firmly the slip control wants the converter clutch applied, before it becomes a duty."),
+    ("axis.Coolant and air temperature at start", "Coolant and air temperature at start\nThe coolant temperature at start, moved towards the air temperature at start by a weight."),
+    ("axis.Corrected load", "Corrected load\nThe engine load times the ECU's correction factor: 1.0 is a full cylinder of standard air."),
+    ("axis.Downstream HEGO voltage", "Downstream oxygen sensor voltage\nThe reading of the oxygen sensor after the catalyst, filtered, in volts."),
+    ("axis.EGR share of the charge", "EGR share of the charge\nThe recirculated exhaust as a percentage of the gas the cylinders take in."),
+    ("axis.EGR valve pressure drop", "EGR valve pressure drop\nManifold vacuum plus the inferred exhaust back pressure: the pressure across the EGR valve."),
+    ("axis.Expected turbine speed", "Expected turbine speed\nThe turbine speed the commanded gear gives at the present road speed."),
+    ("axis.Held RPM above desired idle", "Held RPM above idle target\nEngine speed held from when the throttle closed, following it only downward, less the idle target."),
+    ("axis.In-gear RPM above desired idle", "In-gear RPM above idle target\nThe engine speed the gearbox output turns the engine at in the current gear, less the idle target."),
+    ("axis.Kept adaptive word", "Kept adaptive word\nA learned correction the ECU keeps in its keep-alive memory, one for each bank of cylinders."),
+    ("axis.Line pressure demand", "Line pressure demand\nThe line pressure the gearbox control asks for at the present gear and load."),
+    ("axis.Lowest air temperature since power-up", "Lowest intake air temperature\nThe coldest intake air temperature the ECU has read since it was switched on."),
+    ("axis.Modulation phase", "Modulation phase\nWhere a test modulation of the mixture is within its half cycle, 0 to 180 degrees."),
+    ("axis.Output shaft speed", "Output shaft speed\nThe automatic gearbox's output shaft speed, which road speed gives through the final drive."),
+    ("axis.Purge time", "Purge time\nTime the canister purge has been on, counted only while it is on."),
+    ("axis.Road acceleration, filtered", "Road acceleration\nHow fast the road speed is rising or falling, smoothed; negative while the car slows."),
+    ("axis.Selector range code", "Selector range code\nThe selector position as a code: 2 for 1, 4 for 2, 8 for D, 10 for N, 12 for R, 14 for P."),
+    ("axis.Shift progress", "Shift progress\nHow far a gear change has gone: the time into the shift over the time a shift takes."),
+    ("axis.Spark limit timer", "Spark limit timer\nA count of seconds that limits an added spark advance after the engine has started."),
+    ("axis.Throttle position word", "Throttle position\nThe throttle opening as the ECU holds it for the gearbox and air calculations."),
+    ("axis.Throttle position, high byte", "Throttle position, coarse\nThe throttle opening in coarse steps, the input of the gearbox shift lines."),
+    ("axis.Time since leaving underspeed", "Time running\nSeconds since the engine speed rose out of the cranking and stall range."),
+    ("axis.Time since the power steering switch closed", "Time since the power steering switch closed\nSeconds since the power steering switch closed; the idle air it adds fades over this time."),
+    ("axis.Tip-in time", "Tip-in time\nTime the throttle has been past the tip-in line, counted up then down after it."),
+    ("axis.Vehicle speed, slow filter", "Vehicle speed, slow filter\nRoad speed through a slower filter than the main speed reading, two counts per mph."),
+    ("axis.Zeroed speed word", "Zeroed speed word\nA word the road speed task clears on every pass, so the curve always reads it as zero."),
     // The axes below: 09-calibrations/{50a1cbf8,CZAW0-e708e5b1,GHAJ0}/ledger.toml (each entry's
     // src and note) and 05-hardware-io/{vet1,t4j1,anti}-definition/trace-*.md.
     ("axis.ACT at start", "Intake air temperature at start\nIntake air temperature when the engine was started."),
@@ -1450,6 +1482,21 @@ pub const TERMS: &[(&str, &str)] = &[
     ("sig.INJ5", "Injector output 5\nOpens injector 5."),
     // 05-hardware-io/vet1-definition/profile-trace.md §3
     ("sig.INJ6", "Injector output 6\nOpens injector 6."),
+    // The pins of 09-calibrations/ABAR0/ledger.toml (2026-12-01, 05-hardware-io/abar0-definition/trace/).
+    ("sig.HEGO1", "Heated oxygen sensor, bank 1 front\nRich or lean before the catalyst, for closed loop fuel."),
+    ("sig.HEGO2", "Heated oxygen sensor, bank 2 front\nRich or lean before the catalyst, for closed loop fuel."),
+    ("sig.HEGO3", "Heated oxygen sensor, bank 1 rear\nThe oxygen left after the catalyst, for the catalyst and sensor tests."),
+    ("sig.HEGO4", "Heated oxygen sensor, bank 2 rear\nThe oxygen left after the catalyst, for the catalyst and sensor tests."),
+    ("sig.DPFE", "EGR pressure feedback sensor\nThe pressure difference across the EGR orifice, so the ECU can measure EGR flow."),
+    ("sig.TOT", "Transmission oil temperature\nThe automatic gearbox's oil temperature sensor."),
+    ("sig.TR", "Transmission range sensor\nWhich position the gear selector is in: P, R, N, D, 2 or 1."),
+    ("sig.TSS", "Turbine speed sensor\nThe gearbox input shaft's speed, after the torque converter."),
+    ("sig.SSD", "Shift solenoid D\nThe fourth shift solenoid of the automatic gearbox."),
+    ("sig.EPCM", "Line pressure solenoid monitor\nThe voltage the ECU reads back from the gearbox's pressure control solenoid."),
+    ("sig.FUEL", "Fuel used output\nPulses to the instrument cluster, one for each small amount of fuel injected."),
+    ("sig.HTR11", "Front oxygen sensor heaters\nSwitches the heaters of the oxygen sensors before the catalysts."),
+    ("sig.HTR12", "Rear oxygen sensor heaters\nSwitches the heaters of the oxygen sensors after the catalysts."),
+    ("sig.FAN1", "Low-speed fan output\nRuns the cooling fan at low speed."),
 ];
 
 fn map() -> &'static HashMap<&'static str, &'static str> {

@@ -48,8 +48,9 @@ so `Rd` as a word is 0x010C, `R9b` 0x019A, `Rb7` 0x01B6 and so on.
   edge it measures the PIP duty ((high time << 6) / period - 0x80, 1:69AD-1:69C2) for the signature-PIP route.
 - FACT: [Rf6+29] = 1:30EF = 06: the cylinder count (the HSI0 handler 1:6A22, the CID handler 1:6573, 8:2DC1).
   Firing order 1:2E47 = 01 04 02 05 03 06 (07 08 pad); bank bytes 1:2E3F = 00 00 00 02 02 02 00 00.
-- FACT: HSI6 (1:656A): with 1:30D1 = 01 it re-phases Ra7 on its level (CID); with 00 the module would use the
-  signature PIP instead. INFERENCE: CID from the cam sensor, as RUTH's and FTE1's.
+- FACT: HSI6 (1:656A): with 1:30D1 = 01 it re-phases Ra7 on the CID's rising edge only; with 00 both edges act (the
+  low level sets the PIP counter to half a cycle) (corrected 2026-12-01, trace/p14.md; the earlier reading, a
+  signature-PIP mode, was wrong). INFERENCE: CID from the cam sensor, as RUTH's and FTE1's.
 - FACT: HSI7 (1:662B): times each pulse and sorts its width against limits at Rfe + 0x1E2 (an IDM-type monitor).
 - FACT: the spark output is HSO8, set 0x28 in slot 0x11 and clear 0x08 in slot 0x13 (1:6D5B-1:6E06), RUTH's slots;
   the run e1-start shows the SAW pulses and the plant's EDIS-6 accepting them (`los` false, `synced` true).
@@ -93,7 +94,8 @@ so `Rd` as a word is 0x010C, `R9b` 0x019A, `Rb7` 0x01B6 and so on.
 - FACT: DUCE: periods from the bank-8 table 8:E83A + 2n (rombank prefix, 1:64D3), widths from RAM 0x119C + 2n
   (1:64E3), written by 8:E8BF (duty word x period x 2 >> 16). Callers: DCO0 from the word 0x0104 (8:A254),
   DCO1 0x0164 (8:6CC5), DCO2 0x134A (8:AB07), DCO3 0x1264 (8:E556), DCO7 0x136C (8:2DAB).
-- FACT: the idle air duty: 0x0104 = table 1:3550 byte x 256 x 1:263A (0x8000) >> 16 + 1:263C (0) (8:A092-8:A0C8):
+- FACT: the idle air duty: 0x0104 = table 1:3550 byte x 256 x 1:263A (0x8000) >> 16 + 1:263C (0) (8:A092-8:A0C8;
+  the inline bytes of the column curve at 8:A07E are 58 63 4C 11, trace/p09.md):
   1:3550 is 10 columns by 6 rows; columns from the word curve 1:341E on the desired valve air 0x114C (0, 123, 573,
   1516, 3031, 4055, 4628, 4874, 5489, then 65535), rows from 1:33FE on 0x1190. INFERENCE: DCO0 is the idle air
   valve (the DUCE's limp-home ISC takes DCO0's place); the air unit is 1/4096 lb/min (A9L's), so column 8 is
@@ -108,7 +110,7 @@ so `Rd` as a word is 0x010C, `R9b` 0x019A, `Rb7` 0x01B6 and so on.
   volts x 1023 (1023 = 5 V). 0x0392 (A/D 11) or 0x0396 (A/D 14, when R57 bit 7 is set) against 1:24F4 = 0x01CD
   sets Rd6 bit 7 above it (8:5175-8:519A); 0x039A / 0x039E against the same limits set Rd7 bit 7 (8:51C7-8:51EC).
   0x01CD = 461 is 0.45 V: rich above, an upright network.
-- FACT: bank 1's closed loop reads Rd6 (8:4E67) and bank 2's Rd7 (8:4E95). With R57 bit 7 clear, as it runs, Rd6 comes from A/D 11 (0x0392) and Rd7 from A/D 4 (0x039A); with it set, from A/D 14 and 15. INFERENCE: A/D 11 and 4 are the upstream sensors of banks 1 and 2, A/D 14 and 15 the downstream pair (not driven by the plant). The first profile had bank 2 on A/D 14, and bank 2 never trimmed.
+- FACT: bank 1's closed loop reads Rd6 (8:4E67) and bank 2's Rd7 (8:4E95). With R57 bit 7 clear, as it runs, Rd6 comes from A/D 11 (0x0392) and Rd7 from A/D 4 (0x039A); with it set, from A/D 14 and 15. FACT since 2026-12-01 (trace/p14.md section 13): the on-demand HEGO test 8:E986 reports P1131/P1132 on A/D 11 and P1151/P1152 on A/D 4, the fronts of banks 1 and 2, and the rear monitors P1137/P1138, P0136, P0141 on A/D 14 and P1157/P1158, P0156, P0161 on A/D 15; the plant drives the rear pair from its downstream lambda (`ego3`, `ego4`). The first profile had bank 2 on A/D 14, and bank 2 never trimmed.
 
 ## 8. PATS and the bus controller
 
@@ -216,5 +218,36 @@ so `Rd` as a word is 0x010C, `R9b` 0x019A, `Rb7` 0x01B6 and so on.
   (shift solenoids A-C, the warning lamp on R61 bit 1) and its input bits (the pump monitor on LSI A bit 6, the
   solenoid monitors), expander inputs that follow an output driver inverted, and a gearbox-driven speed on an HSI
   pin. Until then the gearbox's on-board tests (P0750, P0755, P0760, P0743, P1747) fail on the plant.
-- Phase profile: not traced (the GUFB-shaped flags of §11 are a start).
+- **Done 2026-12-01: the phase profile** (`[phase]`, trace/p17.md section 4), proved by tests/exit_complete.rs.
+
+## 14. The complete definition (2026-12-01)
+
+- Sixteen trace packages (`trace/p01.md` to `trace/p16.md`, each with its fragment `pNN.toml`, worklist and
+  probes) and the coordinator's `trace/p17.md` name every table, curve, scalar and flag the code reads by what it
+  does, with axes on named RAM and units; `tools/merge.py` merged them into the ledger (`trace/BRIEF.md` is the
+  method). Two generic program-database fixes came first (`emulator/tests/program_exit.rs`): the wide walk had
+  missed about 6000 instructions of the A/D pass and the gearbox scheduler (a branch past a ROMBANK prefix) and the
+  spark task 1:A293-1:A7B5 (a sandbox with the base registers at 0), and the RAM base registers R82-R9C were not
+  resolved.
+- After every built-in routine and two automatic drives, `undefined` and `read_heat` with `undefined: true` are
+  empty (tests/exit_complete.rs). Zero-weight reads past a table's last row are defined as such (trace/p17.md
+  section 2).
+- Every analogue input but the internal reference VCAL carries its class, open and short levels and its code;
+  each wire fault sets its code on the plant (tests/exit_complete.rs). New signals: the DPFE (A/D 12), the rear
+  HEGOs, the EGR regulator (DCO1), purge (DCO2), fans (DCO4, DCO5), the intake valve (LSO A bit 4), the MIL, the A/D
+  toggle, the air pump bit, the HEGO heaters (HSO11, HSO15) and their monitors (LSI C bits 4-7), the pump relay and
+  feed monitors (LSI A bit 6, LSI B bit 5), the purge monitor (LSI D bit 6), the A/C clutch (HSO13), the fuel-used
+  pulse (HSO10), and the switches: brake, A/C demand, A/C pressure, the mode switch's winter and performance
+  contacts, the low-range input, the power steering switch.
+- The switch on LSI B bit 7 (section 9 of r-transmission.md) is the winter contact of a Performance / Normal / Winter
+  mode switch (P1768), active low (trace/p10.md section 7, INFERENCE strong); held at rest EXIT starts in 1st.
+- The pump monitors (P0230-P0232) and the purge monitor (P0443) are wired (trace/p08.md sections 2-3) and no longer
+  set on the plant; the HEGO heater codes (P0135, P0141, P0155, P0161) were the plant reading HSO 10-15 as low
+  (fixed generically).
+- Blockers (what the trace could not settle) are listed at the end of each package note and in the report; the
+  main ones: the units of the air charge rate 0x0102, the torque model and the line pressure; the load on DCO7,
+  HSO7, HSO14 and what the A/D toggle switches; the DPFE has no plant model; the flood clear needs a TP reading
+  above 937 counts at key-on (the default closed reading 275 + 662), which the engine file's stand-in 900-count wide
+  open throttle does not give; the -7 C start floods on the plant (EXIT commands its calibration's crank pulse,
+  trace/p06.md).
 

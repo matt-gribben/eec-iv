@@ -1,0 +1,1479 @@
+# p01: bank 8, 8:2000-8:2FFF (boot, KAM check, A/D pass, crank and run flags, supply).
+# Evidence: trace/p01.md (sections cited in each src) and the scripts in trace/p01-probes/.
+# Timer rates come from the timer list 1:5FE3 walked by 1:8EC4-1:8F47 (p01.md section 11).
+
+# ------------------------------------------------------------------------------- axes
+
+[axis.t_2374_rows]
+name   = "TP above closed"
+unit   = "A/D counts"
+values = [0, 50, 100, 200, 300, 400, 500, 600, 700, 800]
+source = "function.f_22ec"
+label  = "FACT"
+src    = "trace/p01.md section 7: the row position is the curve 1:22EC on the word 0x00A4 (inline 64 20 A4 00 after 8:2821 at 8:2A91), the throttle reading less its closed reading (8:3B67-8:3B6F) at 64 a count; the curve's pairs (0, 0), (6400, 2.0), (51200, 9.0) put rows 0-2 every 50 counts and rows 2-9 every 100 counts"
+
+[axis.t_2374_cols]
+name   = "RPM"
+unit   = "rpm"
+values = [1000, 1500, 2000, 2500, 3000, 3500, 4000, 4500, 5000, 6000]
+source = "function.f_2328"
+label  = "FACT"
+src    = "trace/p01.md section 7: the column position is the curve 1:2328 on the rpm word 0x010C (inline A0 20 0C 01 after 8:2821 at 8:2A85); its pairs (4000, 0), (20000, 8.0), (24000, 9.0) in rpm x 4 give these breakpoints"
+
+[axis.t_23d8_rows]
+name   = "TP above closed"
+unit   = "A/D counts"
+values = [0, 50, 100, 200, 300, 400, 500, 600, 700, 800]
+source = "function.f_22ec"
+label  = "FACT"
+src    = "trace/p01.md section 7: the same row position as table 1:2374 (R36 from the curve 1:22EC on 0x00A4, 8:2A91-8:2A9A, passed to 8:2918 at 8:2AA5)"
+
+[axis.t_23d8_cols]
+name   = "RPM"
+unit   = "rpm"
+values = [1000, 1500, 2000, 2500, 3000, 3500, 4000, 4500, 5000, 6000]
+source = "function.f_2328"
+label  = "FACT"
+src    = "trace/p01.md section 7: the same column position as table 1:2374 (R34 from the curve 1:2328 on 0x010C, 8:2A85-8:2A8E)"
+
+[axis.t_243c_rows]
+name   = "TP air relative to wide-open air"
+unit   = ""
+values = [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1]
+source = "function.f_2344"
+label  = "FACT"
+src    = "trace/p01.md section 7: the row position is the curve 1:2344 on the word 0x0250 (inline BC 20 50 02 after 8:2821 at 8:2ADD); 0x0250 is the model's throttle air over its wide-open value, 0x8000 = 1.0 (8:2B57-8:2B5F); the curve's pairs (0, 0), (32768, 8.0) put a row every 1/8"
+
+[axis.t_243c_cols]
+name   = "Idle-air valve duty"
+unit   = "%"
+values = [0, 20, 25, 30, 35, 40, 45, 57.5, 70, 82.5, 95]
+source = "function.f_2358"
+label  = "FACT"
+src    = "trace/p01.md section 7: the column position is the curve 1:2358 on the idle air valve duty word 0x0104 (inline D0 20 04 01 after 8:2821 at 8:2AD4; 0x8000 = 100 %, README section 6); the curve's pairs (6554, 1.0), (14746, 6.0), (31130, 10.0) give these duties"
+
+# ------------------------------------------------------------------------------- tables
+
+[table.t_2374]
+addr         = "1:0x2374"
+name         = "Throttle load at standard pressure"
+group        = "air"
+signed       = false
+scale        = "1/128"
+unit         = ""
+decimals     = 3
+rows         = "t_2374_rows"
+cols         = "t_2374_cols"
+used_when    = "Every background pass: the throttle air model behind the inferred barometric pressure and the substitute air charge when the air meter has failed"
+label        = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE" }
+src          = "trace/p01.md section 7: 8:2AB7-8:2AD0 reads it at the throttle and rpm position (8:2918, 10 columns), less 1:23D8 x the byte 0x1166 / 40, into 0x0246 (cell x 256); with the idle valve term it makes 0x024C (8:2B39-8:2B48), clamped at this table's last row (8:2B26-8:2B35, row 9.0). 8:2BF7-8:2C0A divides the air meter's charge 0x01A4 by 0x024C x the air temperature curve 1:230C and x 0x77AE into the barometric byte 0x0257: at standard pressure the two are equal, so a cell is a charge in 0x01A4's units (0x8000 = 1.0), 1/128 a count; 8:433C uses 0x024C as the charge when R58 bit 1 is set (air meter failed). Run r2-drive: warm idle 0x024C 6153 against 0x01A4 5972; at 30 % throttle the plant gives 0.75-0.77 against this model's 0.43-0.49, so the inferred pressure runs to its limit once its gate opens (run r6-bp, p01.md section 8). 10 rows: the row curve 1:22EC tops out at 9.0 and 1:23D8 follows 100 bytes on"
+
+[table.t_23d8]
+addr         = "1:0x23D8"
+name         = "Throttle load reduction with EGR"
+group        = "air"
+signed       = false
+scale        = "1/128"
+unit         = ""
+decimals     = 3
+rows         = "t_23d8_rows"
+cols         = "t_23d8_cols"
+used_when    = "Every background pass; it takes effect in proportion to the EGR share, all of it at forty percent"
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "trace/p01.md section 7: 8:2A9D-8:2AB4 reads it at the same position as 1:2374 (8:2918, 10 columns), multiplies by the byte 0x1166 and divides by 40 (clamped at 255); 8:2AC7 subtracts the result from 1:2374's cell, floor 0. 0x1166 is filtered 100 x [0x1172] / ([0x1172] / 32 + air charge) (8:6283-8:62BD), the EGR share (INFERENCE); it read 0 in every run, so the table has not acted on the plant. Same units as 1:2374 (FACT: subtracted from it)"
+
+[table.t_243c]
+addr         = "1:0x243C"
+name         = "Idle valve air in the throttle model"
+group        = "air"
+signed       = false
+scale        = 1
+unit         = ""
+decimals     = 0
+rows         = "t_243c_rows"
+cols         = "t_243c_cols"
+used_when    = "Every background pass; the air the idle valve adds to the throttle air model"
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "trace/p01.md section 7: 8:2AD4-8:2AF2 reads it (8:2918, 11 columns) at the idle valve duty and the model's throttle share, into 0x024A (cell x 256); 8:2AF6-8:2B1E divides cell << 15 by cylinders x rpm x 1:24BC, a flow turned into a charge per intake, and filters it into 0x0248 (coefficient 1:22BC), which is added to the throttle charge (8:2B39). The cells rise with duty and fall to 0 at wide open: valve air bypassing the throttle (INFERENCE). Its flow unit is not settled (blocker). 9 rows: the row curve 1:2344 tops out at 8.0, and 9 rows of 11 end at 1:249F, the byte before the Rf4 base 1:24A0"
+
+# ------------------------------------------------------------------------------- curves
+
+[function.f_3c1e]
+addr         = "1:0x3C1E"
+name         = "Crank exit speed"
+group        = "fuel"
+width        = "word"
+x_signed     = true
+y_signed     = false
+x_name       = "ECT"
+x_scale      = 2
+x_unit       = "°F"
+y_scale      = 0.25
+y_unit       = "rpm"
+y_decimals   = 0
+reference    = [[32767, 1100], [32768, 1100]]
+label        = "FACT"
+src          = "trace/p01.md section 5: 8:29C9 sign-extends the coolant byte 0x006A (2 °F a count) into R46 and calls 8:2811 with inline 00 A1 46 00 (Rfa + 0x100, input R46); the result is kept in 0x0122 and compared with the rpm word (8:29DB); above it, with 8 coolant samples taken (0x1430) and the PIP count 0x006D at 1:3B55 or more, the crank flag Rdd bit 7 is cleared (8:29EF). 275 rpm at every temperature; run r1-start left crank between 0.58 and 1.58 s after a 20 C start"
+
+[function.f_2844]
+addr         = "1:0x2844"
+name         = "Underspeed entry speed"
+group        = "fuel"
+width        = "word"
+x_signed     = true
+y_signed     = false
+x_name       = "ECT"
+x_scale      = 2
+x_unit       = "°F"
+y_scale      = 0.25
+y_unit       = "rpm"
+y_decimals   = 0
+reference    = [[32767, 1200], [0, 1200], [65516, 2000], [32768, 2000]]
+label        = "FACT"
+src          = "trace/p01.md section 5: 8:2A25 calls 8:2811 with inline A4 43 46 00 (Rf4 + 0x3A4, input R46 = the coolant byte 0x006A sign-extended, 2 °F a count); with the crank flag clear and rpm at 1:3B58 or more, rpm below the result sets the underspeed flag Rdd bit 2 (8:2A30, 8:2A3F) and rpm above the result + 1:3B56 clears it (8:2A32-8:2A3B). 300 rpm from 0 °F up, 500 rpm at -40 °F and below"
+
+[function.f_218c]
+addr         = "1:0x218C"
+name         = "Barometric sensor transfer"
+group        = "sensor"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "BP frequency"
+x_scale      = "1/256"
+x_unit       = "Hz"
+y_scale      = "1/2048"
+y_unit       = "inHg"
+y_decimals   = 2
+reference    = [[65535, 63441], [41537, 63441], [35414, 47221], [29912, 30883], [23704, 10307], [0, 10307]]
+label        = "FACT"
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE" }
+src          = "trace/p01.md section 8: 8:2CBA calls 8:2821 with inline 2C 01 34 00 (Rf0 + 0x12C, input R34 = 0x02DC6C00 / twice the mean edge period, 8:2C9B-8:2CB7); Y + 0x80, high byte, is the barometric byte 0x0257 at 1/8 inHg (8:2CC1-8:2CC5), so Y is 1/2048 inHg. Gated: the path runs only when 1:22B8 is not 0 (8:2C1C-8:2C22), and 1:22B8 = 0 in this image (no pressure sensor), so no run reads it; defined from the image, pairs to the X-minimum pair. X as Hz x 256 is INFERENCE: it puts 162 Hz at 31 inHg and 117 Hz at 15 inHg, the transfer of Ford's frequency pressure sensors"
+
+# ------------------------------------------------------------------------------- scalars: power-up
+
+[scalar.s_417a]
+name      = "Gearbox slip word, default below second gear"
+addr      = "1:0x417A"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 4080
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p01.md section 1: copied at power-up to the word 0x0158 (8:2180-8:2185, a word store to the odd register R59); 8:DE4A-8:DE93 stores it (asr 4) into 0x1228 when the gear code 0x1201 is below 4 or Rb3 bit 3 is clear, else a signed table at Rfc + 0xA44 by gear; 0x1228 is then held against 1:4202 / 1:4200 for Rb8 bit 3. What 0x1228 and 0x0158 mean is not traced (blocker)"
+
+[scalar.s_2510]
+name      = "Injection timing angle at power-up"
+addr      = "1:0x2510"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "°"
+reference = 17280
+label     = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE" }
+src       = "trace/p01.md section 1: 8:2188-8:219C stores it, capped at cylinders x 0x0B40, into 0x0296 at power-up; the running value comes from table 1:2DD6 (8:5C83-8:5CF3), capped at 0x2D00 << 2 = 46080 = 720 degrees x 64, filtered, and 8:5CF9-8:5D0F turns 0x0296 + 10 degrees into PIP index units (x 2 / 1:3B20 = 480: 0x20 a PIP, 120 degrees) into 0x02A2. 270 degrees"
+
+[scalar.s_2062]
+name      = "Closed throttle reading default"
+addr      = "1:0x2062"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 17600
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p01.md sections 1 and 6: at power-up 8:21A0-8:21B6 writes it to the closed reading 0x010A, the filtered throttle 0x01AE and 0x1134, 0x1238, 0x123A, 0x1250; 8:3A71-8:3A75 puts it back into 0x010A when the throttle reading (A/D 7, 0x01B8) lies between 1:5684 and 1:5686, and 8:3BD9-8:3BE0 (plus a curve) when the throttle input has failed (Rdb bit 4). 275 counts (1.34 V at 5 V full scale)"
+
+[scalar.s_22b6]
+name      = "Kept barometric pressure, lower limit"
+addr      = "1:0x22B6"
+width     = "word"
+signed    = false
+scale     = "1/2048"
+unit      = "inHg"
+reference = 45056
+label     = "FACT"
+src       = "trace/p01.md section 8: the kept word 0x0836 (its high byte 0x0837 the kept pressure at 1/8 inHg) is replaced by the default 1:31F0 at power-up when below this (8:21BF-8:21D4), and the learned value is clamped up to it (8:2B8F-8:2B95). 22.0 inHg"
+
+[scalar.s_22b4]
+name      = "Kept barometric pressure, upper limit"
+addr      = "1:0x22B4"
+width     = "word"
+signed    = false
+scale     = "1/2048"
+unit      = "inHg"
+reference = 63488
+label     = "FACT"
+src       = "trace/p01.md section 8: the kept word 0x0836 is replaced by the default at power-up when above this (8:21C9-8:21CD), and the learned value is clamped down to it (8:2B85-8:2B8B). 31.0 inHg. Run r6-bp: with the inference running at 30 % throttle on the plant the kept word reached it within 15 s"
+
+[scalar.s_31f0]
+name      = "Barometric pressure default"
+addr      = "1:0x31F0"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "inHg"
+reference = 239
+label     = "FACT"
+src       = "trace/p01.md sections 1, 3 and 8: written to the kept byte 0x0837 at power-up when the kept word is outside 1:22B6-1:22B4 (8:21CF-8:21D4) and when the KAM is lost (8:276D-8:2772); the barometric byte 0x0257 takes it when the throttle reading has failed (8:2C10-8:2C15) and on the sensor path when the sensor is faulted (R57 bit 0, 8:2C36-8:2C4B); 8:2B66 stores it as the kept value when 1:22B9 is not 0 or the KAM is lost. 29.875 inHg"
+
+[scalar.s_3b6a]
+name      = "Rest reading default of the sensor on A/D 12"
+addr      = "1:0x3B6A"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 7040
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p01.md section 1: written at power-up to 0x117A (8:21E0-8:21E4), the reading of A/D 12 (word 0x01BE) filtered by 8:60C1-8:60CF; 8:6030-8:603D sets R62 bit 6 when it is below 24000; 8:5FF3 keeps the KAM words 0x08BE / 0x08C0 as filtered copies of the same input, and stores this value into them while the KAM is lost or the input has failed. 110 counts (0.54 V). What A/D 12 senses is not traced (blocker; a rest reading learned with the engine stopped would fit an EGR pressure sensor, unconfirmed)"
+
+[scalar.s_30ec]
+name      = "Immobiliser query timer, power-up value"
+addr      = "1:0x30EC"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = "ms"
+reference = 45
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p01.md sections 1 and 11: written to the word 0x1618 at power-up (8:222E-8:2232); 0x1618 counts milliseconds (timer list 1:5FE3; run r3-timers: 581 at 0.54 s, 36405 at 35.5 s); the immobiliser state machine sends its query once 0x1618 passes 1:30DE = 350 (8:70F7-8:7111), and the bus controller code waits on the same compare (1:7B38). So the first query goes about 305 ms after power-up"
+
+[scalar.s_30e0]
+name      = "Address copied to RAM at power-up"
+addr      = "1:0x30E0"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 40704
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p01.md section 1: 8:2236-8:2251 reads the byte at this word + 0x13 (1:9F13, code) into 0x1400 and writes the word with 1:30E2 as a third byte into 0x1401-0x1403 (00 9F 01: address 0x9F00 in bank 1, code). No instruction reads 0x1400-0x1403 (xrefs), and a read watch on them over 5 s of warm idle saw none (run r3-timers). Role not traced (blocker)"
+
+[scalar.s_30e2]
+name      = "Bank of the address copied at power-up"
+addr      = "1:0x30E2"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p01.md section 1: 8:224D-8:2251 stores it as the high byte of the word 0x1402, after the high byte of 1:30E0; with it 0x1401-0x1403 read 00 9F 01. Nothing reads them (blocker, as 1:30E0)"
+
+[scalar.s_2080]
+name      = "Immobiliser enable"
+addr      = "1:0x2080"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "trace/p01.md section 1: 8:2278-8:2281 at power-up: 0 sets the immobiliser state 0x085A to 1 (no query), else states 2-4 restart at 0; 8:700D skips the state machine when 0 (README section 8)"
+
+# ------------------------------------------------------------------------------- scalars: upstream oxygen switch monitor
+
+[scalar.s_56dc]
+name      = "Upstream oxygen switch test enable"
+addr      = "1:0x56DC"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "trace/p01.md section 2: 8:23F8-8:2402 runs the test only when this byte is 1; the test reports P1130-P1132 (bank 1) and P1150-P1152 (bank 2); also read at 8:E98F"
+
+[scalar.s_56d5]
+name      = "Switch test restart on a duty output change"
+addr      = "1:0x56D5"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p01.md section 2: when not 0, 8:243E-8:244D sets Re0 bit 0 whenever the duty word 0x0164 (DUCE channel 1) goes to or from 0, and Re0 bit 0 restarts the test (8:24BD, 8:24CC). Run r4-hego: 0x0164 is 0 at idle and 90 % in a 20 % throttle drive. What channel 1 drives is not traced"
+
+[scalar.s_3132]
+name      = "Purge duty ramp step"
+addr      = "1:0x3132"
+width     = "word"
+signed    = false
+scale     = 0.0030517578125
+unit      = "%"
+reference = 164
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p01.md section 2: the purge code subtracts it from or adds it to the purge command each step (8:AAA2, 8:AAAC; duty 0x8000 = 100 %); the switch test takes purge as active only when this is not 0 and 1:3136 is 0 (8:2450-8:2464). 0.5 % a step"
+
+[scalar.s_312b]
+name      = "Purge and switch test permission byte"
+addr      = "1:0x312B"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p01.md section 2: at 8:248D, with both bank bits 3 and 2 of the KAM byte 0x0842 set, 0 lets the switch test set Re0 bit 1 (which shortens its no-switch path, 8:260A-8:2617); the path runs only when 1:3136 is 0, and 1:3136 = 1 here. At 8:AA0E-8:AA15 the purge step is skipped when Rde bit 4 is set and this is 0. What 0x0842 bits 2-3 and Rde bit 4 mean is not traced (blocker)"
+
+[scalar.s_56d9]
+name      = "Upstream oxygen test, minimum time since start"
+addr      = "1:0x56D9"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 0
+label     = "FACT"
+src       = "trace/p01.md section 2: 8:24C0-8:24C5 holds the test off until the time since start Rb1 (seconds since the crank flag cleared, run r1-start) reaches it"
+
+[scalar.s_56d6]
+name      = "Upstream oxygen test allowed at idle"
+addr      = "1:0x56D6"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p01.md section 2: when the byte 0x0281 is above 0 (1 at warm idle, 0 when driving: run r4-hego) and this is not 0, 8:24D9-8:24E6 takes the test conditions as met without the throttle and charge windows; when 0 the test is reset at idle (8:24E4 to 8:24CC)"
+
+[scalar.s_56e4]
+name      = "Upstream oxygen test, minimum throttle"
+addr      = "1:0x56E4"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 1280
+label     = "FACT"
+src       = "trace/p01.md section 2: off idle, 8:24E8-8:24ED needs the throttle over its closed reading (0x00A4) at this or more. 20 counts"
+
+[scalar.s_56e2]
+name      = "Upstream oxygen test, minimum air charge"
+addr      = "1:0x56E2"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 8192
+label     = "FACT"
+src       = "trace/p01.md section 2: 8:24EF-8:24F7 needs the charge 0x01A4 above this. 0.25"
+
+[scalar.s_56e0]
+name      = "Upstream oxygen test, maximum air charge"
+addr      = "1:0x56E0"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 22938
+label     = "FACT"
+src       = "trace/p01.md section 2: 8:24F9-8:24FE needs the charge 0x01A4 below this. 0.70"
+
+[scalar.s_56d8]
+name      = "Upstream oxygen test delay"
+addr      = "1:0x56D8"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 80
+label     = "FACT"
+src       = "trace/p01.md sections 2 and 11: the bank tests run (8:2503-8:2534) once the timer 0x1668 (1/8 s, timer list 1:5FE3; run r3-timers 197 -> 205 in 1 s) passes this; 0x1668 is cleared whenever the conditions drop (8:2424). 10 s"
+
+[scalar.s_56da]
+name      = "Upstream oxygen no-switch time limit"
+addr      = "1:0x56DA"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 60
+label     = "FACT"
+src       = "trace/p01.md section 2: 8:259A-8:25A6: the bank's time without a switch (0x16CE + bank, 1 s, timer list) above this counts the bank as failing (with the time at the lambda limit). 60 s"
+
+[scalar.s_56db]
+name      = "Upstream oxygen no-switch time limit, rich path"
+addr      = "1:0x56DB"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 60
+label     = "FACT"
+src       = "trace/p01.md section 2: 8:260D-8:2619: with the sensor reading rich and Re0 bit 1 set, the time without a switch above this scores the rich result (P1132 / P1152). 60 s"
+
+[scalar.s_56d7]
+name      = "Upstream oxygen minimum switch count"
+addr      = "1:0x56D7"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 4
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p01.md section 2: 8:25A9-8:25C0: a bank whose count byte 0x1138 + bank is below this once the window timer 0x16EA has passed 1:56D4 is counted as failing; 0x1138 / 0x1139 rise steadily while the loop switches (run r4-hego: 51 at 60 s, 228 at 123 s), the switch count (INFERENCE)"
+
+[scalar.s_56d4]
+name      = "Upstream oxygen switch count window"
+addr      = "1:0x56D4"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 30
+label     = "FACT"
+src       = "trace/p01.md sections 2 and 11: compared with 0x16EA (8:25B5-8:25BE), which counts seconds while the test conditions hold (Rd0 bit 0, timer list) and is cleared with the test. 30 s"
+
+[scalar.s_56dd]
+name      = "Upstream oxygen time at the lambda limit, maximum"
+addr      = "1:0x56DD"
+width     = "byte"
+signed    = false
+count     = 2
+scale     = 0.125
+unit      = "s"
+reference = [200, 200]
+label     = "FACT"
+src       = "trace/p01.md section 2: heat run 1:56DD-1:56DE read at 8:2588-8:2590 as [Rfe + 0x10F + bank]; above it the bank's timer 0x1685 + bank (1/8 s, timer list) counts the bank as failing (8:2593-8:25A6). 8:266E-8:268A clears that timer while the bank's lambda command 0x1112 / 0x1114 lies between 1:24F2 (0.75) and 1:24F0 (1.25), so it is the time the command has stayed at a limit. 25 s per bank"
+
+[scalar.s_56c8]
+name      = "Upstream oxygen fault count limits"
+addr      = "1:0x56C8"
+width     = "byte"
+signed    = false
+count     = 6
+scale     = 1
+unit      = ""
+reference = [200, 200, 200, 200, 200, 200]
+label     = "FACT"
+src       = "trace/p01.md section 2: heat run 1:56C8-1:56CD, pointer Rfe + 0xFA (8:2542, 8:26AF): three counts a bank (0x03BE-0x03C0 bank 1, 0x03C1-0x03C3 bank 2, +3 per bank at 8:2550-8:255F) for the results adaptive at its clip, lean and rich. A count above its limit reports the record 0x099E + 2n (P1130, P1131, P1132; bank 2 0x09A4: P1150-P1152) through 8:7695 (8:262C-8:264B); 8:26AC-8:26C5 clears counts above their limits when the test is restarted"
+
+[scalar.s_56ce]
+name      = "Upstream oxygen fault count steps"
+addr      = "1:0x56CE"
+width     = "byte"
+signed    = false
+count     = 6
+scale     = 1
+unit      = ""
+reference = [5, 5, 5, 5, 5, 5]
+label     = "FACT"
+src       = "trace/p01.md section 2: read through R2a = Rfe + 0x100 (+3 for bank 2) at 8:26DA: the count of the result found goes up by this step (saturating at 255), the other two counts go down by 1 (8:26C9-8:26F5)"
+
+[scalar.s_5750]
+name      = "Upstream oxygen pass margin below the count limit"
+addr      = "1:0x5750"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 5
+label     = "FACT"
+src       = "trace/p01.md section 2: 8:2634-8:2643: a count at its limit less this or below counts as passed; with all three passed the bank's bit in Rdb (bit 0 bank 1, bit 1 bank 2) is cleared, and any count over its limit sets it (8:2657-8:266A)"
+
+[scalar.s_2652]
+name      = "Adaptive fuel multiplier, lower clip"
+addr      = "1:0x2652"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 64
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p01.md section 2: this + 0x80 is compared with the bank's KAM word 0x082E / 0x0830 (8:25C9-8:25D7); equal means the adaptive word is at its clip and a failing bank scores the adaptive result (P1130 / P1150). The KAM words read 256 warm (run r4-hego), 1.0 at 1/256, so the clips are (64 + 128) / 256 = 0.75 and (192 + 128) / 256 = 1.25 (INFERENCE). Also read by the adaptive code (8:58EF, 8:8371) and the purge code (8:AA80, 8:AB4B)"
+
+[scalar.s_2653]
+name      = "Adaptive fuel multiplier, upper clip"
+addr      = "1:0x2653"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 192
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p01.md section 2: this + 0x80 against the KAM word 0x082E / 0x0830 (8:25D9-8:25E7), as 1:2652; 1.25 at 1/256 (INFERENCE). Also read at 8:5941, 8:83B2, 8:AB54"
+
+# ------------------------------------------------------------------------------- scalars: KAM check, start bands
+
+[scalar.s_3fd0]
+name      = "Range code after KAM loss"
+addr      = "1:0x3FD0"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 10
+label     = "FACT"
+src       = "trace/p01.md section 3: when the KAM signature (0x0829 = AA, 0x0866 = C6, 0x0A4C = 75) or the word 0x0826 (1:424A-1:424C) fails, 8:2776-8:277A writes this into 0x1203, the range code the shift code keeps (r-transmission.md section 2; row of the solenoid table at 8:BE1A). 0A, the code for N"
+
+[scalar.s_3fcf]
+name      = "Gear code after KAM loss"
+addr      = "1:0x3FCF"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 6
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p01.md section 3: written into 0x1201 when the KAM is lost (8:277E-8:2782); 0x1201 read 2 in P, 4 at rest in D and 6 then 8 driving (run r2-drive), the gear codes of the solenoid table (r-transmission.md section 5), so 6 is 3rd (INFERENCE that 0x1201 is the gear in use)"
+
+[scalar.s_30d0]
+name      = "Start coolant, cold band limit"
+addr      = "1:0x30D0"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 30
+label     = "FACT"
+src       = "trace/p01.md section 4: 8:297F picks one of three time limits from a 5-byte record by the coolant at start 0x0069: at 1:30CF (100 °F) or above the first byte against the time since start Rb1; at this or below bytes 3-4 against Rb1 and Rb2; between, bytes 1-2 (8:2989-8:29A4, signed compare). Callers 8:4646 and 8:A9F9; also read at 8:4B38 and 8:5EED. 60 °F"
+
+[scalar.s_22ac]
+name      = "Loop-end conversion of A/D 14, enable"
+addr      = "1:0x22AC"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p01.md section 4: 8:29A5-8:29C2, called from the end of each background loop (8:2363): when not 0 and [1:3B22] (0xC0, the PIP index top of six cylinders) is 0xC0 or less, it starts a conversion with command 0x0E, or 0x2E when Rda bit 0 is set (8:279E). Also read at 8:6CD7. What bit 5 of the command selects is not traced"
+
+# ------------------------------------------------------------------------------- scalars: crank and run flags, throttle mode
+
+[scalar.s_3b55]
+name      = "Crank exit PIP count"
+addr      = "1:0x3B55"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 4
+label     = "FACT"
+src       = "trace/p01.md section 5: 8:29E9-8:29EF clears the crank flag only when the PIP count 0x006D (incremented by the PIP handler at 1:68F6, cleared while rpm is at or below the crank exit speed, 8:29F4) has reached this"
+
+[scalar.s_3b58]
+name      = "Crank entry speed"
+addr      = "1:0x3B58"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 400
+label     = "FACT"
+src       = "trace/p01.md section 5: with the crank flag clear, rpm below this sets the crank flag Rdd bit 7 again (8:29FD-8:2A20, with Rdf bit 7, the underspeed flag and the start counters cleared). 100 rpm"
+
+[scalar.s_3b56]
+name      = "Underspeed exit margin"
+addr      = "1:0x3B56"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 500
+label     = "FACT"
+src       = "trace/p01.md section 5: 8:2A32-8:2A3B clears the underspeed flag Rdd bit 2 only when rpm is above the underspeed entry speed (curve 1:2844) plus this. 125 rpm"
+
+[scalar.s_3b24]
+name      = "Closed throttle entry limit"
+addr      = "1:0x3B24"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 640
+label     = "FACT"
+src       = "trace/p01.md section 6: the throttle over its closed reading (0x00A4) at or below this sets the throttle mode 0x00A6 to FF, closed (8:2A46, 8:2A78). 10 counts"
+
+[scalar.s_3b26]
+name      = "Closed throttle exit limit"
+addr      = "1:0x3B26"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 896
+label     = "FACT"
+src       = "trace/p01.md section 6: in the closed mode the throttle must pass this to leave it (8:2A4C-8:2A52); leaving sets Re7 bit 7 and, unless cranking, R65 bit 4 (8:2A55-8:2A5E). 14 counts"
+
+[scalar.s_3b28]
+name      = "Wide open throttle exit limit"
+addr      = "1:0x3B28"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 38400
+label     = "FACT"
+src       = "trace/p01.md section 6: at or below this the throttle mode 0x00A6 becomes 0, part throttle, and R54 bit 0 is cleared (8:2A61, 8:2A7F). 600 counts"
+
+[scalar.s_3b2a]
+name      = "Wide open throttle entry limit"
+addr      = "1:0x3B2A"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 42368
+label     = "FACT"
+src       = "trace/p01.md section 6: above this the throttle mode 0x00A6 becomes 1, wide open, and R54 bit 0 is set (8:2A67, 8:2A71); between 1:3B28 and this the mode holds. 662 counts"
+
+# ------------------------------------------------------------------------------- scalars: throttle air model
+
+[scalar.s_24bc]
+name      = "Full charge air per intake"
+addr      = "1:0x24BC"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 5541
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p01.md section 7: the charge 0x01A4 is air per intake << 15 / this (8:43CC-8:43DA), so it is the air per intake that makes a charge of 1.0; 8:2AF6-8:2B00 multiplies cylinders x rpm / 8 by it to turn the idle valve flow into a charge; also read at 8:42DB, 8:431C, 8:4344, 8:5A8F. Its air unit is the one of the air per intake word, not settled here (blocker shared with the fuel package)"
+
+[scalar.s_22bc]
+name      = "Idle valve charge filter coefficient"
+addr      = "1:0x22BC"
+width     = "word"
+signed    = false
+scale     = "1/65536"
+unit      = ""
+reference = 205
+label     = "FACT"
+src       = "trace/p01.md section 7: the coefficient of the filter 8:28A8 that moves the idle valve charge 0x0248 towards each new value (8:2B14-8:2B1E): 205 / 65536 of the difference each background pass"
+
+# ------------------------------------------------------------------------------- scalars: barometric pressure
+
+[scalar.s_22b9]
+name      = "Barometric pressure held at default"
+addr      = "1:0x22B9"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "trace/p01.md section 8: when not 0, 8:2B6B-8:2B6F stores the default 1:31F0 as the kept pressure instead of filtering the working value into it; 0 here, so the pressure is learned"
+
+[scalar.s_3bec]
+name      = "Kept barometric pressure filter coefficient"
+addr      = "1:0x3BEC"
+width     = "word"
+signed    = false
+scale     = "1/65536"
+unit      = ""
+reference = 12288
+label     = "FACT"
+src       = "trace/p01.md section 8: 8:2B74-8:2B83 moves the kept word 0x0836 towards the working byte 0x0257 x 256 by this share of the difference each pass (8:28A8). 0.1875"
+
+[scalar.s_22c0]
+name      = "Inferred barometric pressure, minimum coolant"
+addr      = "1:0x22C0"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 70
+label     = "FACT"
+src       = "trace/p01.md section 8: 8:2BA4-8:2BAA clears the timer 0x16AC while the coolant byte 0x006A is at or below this (signed), so the inference waits for 1:22CA seconds above it. 140 °F"
+
+[scalar.s_22ca]
+name      = "Inferred barometric pressure, warm time"
+addr      = "1:0x22CA"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 100
+label     = "FACT"
+src       = "trace/p01.md sections 8 and 11: 8:2BDF-8:2BE7 infers the pressure only when the timer 0x16AC (1 s, timer list; run r3-timers 34 -> 35 in 1 s) is above this. 100 s"
+
+[scalar.s_22ba]
+name      = "Inferred barometric pressure, steady throttle limit"
+addr      = "1:0x22BA"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 7
+label     = "FACT"
+src       = "trace/p01.md section 8: 8:2BB4-8:2BBC needs the change of the throttle model's charge between passes (0x024E) below this"
+
+[scalar.s_22c4]
+name      = "Inferred barometric pressure, minimum speed"
+addr      = "1:0x22C4"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 4000
+label     = "FACT"
+src       = "trace/p01.md section 8: 8:2BBE-8:2BC2 needs rpm above this. 1000 rpm"
+
+[scalar.s_22c2]
+name      = "Inferred barometric pressure, maximum speed"
+addr      = "1:0x22C2"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 18000
+label     = "FACT"
+src       = "trace/p01.md section 8: 8:2BC4-8:2BC8 needs rpm below this. 4500 rpm"
+
+[scalar.s_22c8]
+name      = "Inferred barometric pressure, minimum throttle"
+addr      = "1:0x22C8"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 12800
+label     = "FACT"
+src       = "trace/p01.md section 8: 8:2BCA-8:2BCE needs the throttle over its closed reading (0x00A4) above this. 200 counts"
+
+[scalar.s_22c6]
+name      = "Inferred barometric pressure, maximum throttle"
+addr      = "1:0x22C6"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 38400
+label     = "FACT"
+src       = "trace/p01.md section 8: 8:2BD0-8:2BD4 needs the throttle over its closed reading below this. 600 counts"
+
+[scalar.s_22be]
+name      = "Inferred barometric pressure, minimum air charge"
+addr      = "1:0x22BE"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 9830
+label     = "FACT"
+src       = "trace/p01.md section 8: 8:2BD6-8:2BDD needs the charge 0x01A4 above this. 0.30"
+
+[scalar.s_5776]
+name      = "Barometric sensor no-edge limit"
+addr      = "1:0x5776"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "ms"
+reference = 246
+label     = "FACT"
+src       = "trace/p01.md sections 8 and 11: the sensor path (gated off: 1:22B8 = 0) treats the signal as lost when the byte timer 0x164D (milliseconds, timer list) is above this (8:2C56-8:2C5F, 8:2CDE-8:2CE7). 246 ms"
+
+[scalar.s_5772]
+name      = "Barometric sensor period, lower limit"
+addr      = "1:0x5772"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = "ticks"
+reference = 0
+label     = "FACT"
+field_labels = { unit = "INFERENCE" }
+src       = "trace/p01.md section 8: the sensor path (gated off) treats the edge period word 0x0252 below this as a fault (8:2C73-8:2C78, 8:2CE9-8:2CEE)"
+
+[scalar.s_5774]
+name      = "Barometric sensor period, upper limit"
+addr      = "1:0x5774"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = "ticks"
+reference = 1563
+label     = "FACT"
+field_labels = { unit = "INFERENCE" }
+src       = "trace/p01.md section 8: the sensor path (gated off) treats the edge period word 0x0252 above this as a fault (8:2C7A-8:2C7F, 8:2CF0-8:2CF5); at the 10.67 us tick the frequency curve implies (section 8) it is 16.7 ms, 60 Hz"
+
+[scalar.s_3126]
+name      = "Barometric sensor fault filter coefficient"
+addr      = "1:0x3126"
+width     = "word"
+signed    = false
+scale     = "1/65536"
+unit      = ""
+reference = 1024
+label     = "FACT"
+src       = "trace/p01.md section 8: the sensor path (gated off) filters 1 on a faulty pass, 0 on a good one, into the byte 0x100A with this coefficient (8:2CDC-8:2D0E). 1/64 a pass"
+
+[scalar.s_3128]
+name      = "Barometric sensor fault set level"
+addr      = "1:0x3128"
+width     = "byte"
+signed    = false
+scale     = "1/256"
+unit      = ""
+reference = 162
+label     = "FACT"
+src       = "trace/p01.md section 8: the filtered fault share 0x100A above this reports the record 0x0900 (P0106) through 8:768F and sets R57 bit 0 (8:2D12-8:2D22); gated off with the sensor path. 0.63"
+
+[scalar.s_55fa]
+name      = "Barometric sensor fault clear margin"
+addr      = "1:0x55FA"
+width     = "byte"
+signed    = false
+scale     = "1/256"
+unit      = ""
+reference = 43
+label     = "FACT"
+src       = "trace/p01.md section 8: below 1:3128 less this (119, 0.46) the record 0x0900 is cleared through 8:827E and R57 bit 0 is cleared (8:2D27-8:2D36); gated off with the sensor path. Also read at 8:90A3"
+
+# ------------------------------------------------------------------------------- scalars: background pass
+
+[scalar.s_313c]
+name      = "Purge valve opening duty"
+addr      = "1:0x313C"
+width     = "word"
+signed    = false
+scale     = 0.0030517578125
+unit      = "%"
+reference = 9175
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p01.md section 9: the purge duty 0x134A (DCO2, the purge valve, r-transmission.md section 5) less this, floor 0, is the duty that passes flow (8:2DD1-8:2DDB); the purge code subtracts it and adds it back the same way (8:AE1F-8:AE27, 8:AE64). 28.0 %"
+
+[scalar.s_315a]
+name      = "Purge flow per duty"
+addr      = "1:0x315A"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 82
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p01.md section 9: the duty above 1:313C times this (high word, 8:2DDD) plus 1:24BA is a flow that 8:2DC5-8:2DEE divides by cylinders x rpm into an air per intake, kept in the signed word 0x0114 with a correction; the HSI0 path adds 0x0114 to the metered air per two PIPs (1:7010-1:7029): air that reaches the engine without passing the meter (INFERENCE). Flow unit not settled (blocker)"
+
+[scalar.s_24ba]
+name      = "Unmetered air flow, base"
+addr      = "1:0x24BA"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 287
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p01.md section 9: added to the purge flow term before the division by cylinders x rpm (8:2DE2), so it is unmetered air present with the purge valve shut (crankcase ventilation, INFERENCE). Flow unit not settled (blocker, as 1:315A)"
+
+[scalar.s_2068]
+name      = "Neutral switch threshold"
+addr      = "1:0x2068"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 32768
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p01.md section 9: when the range input type 1:30D7 is 1-4, A/D 10 (word 0x01C0) below this means P/N (Re5 bit 7 cleared) and at or above it in gear (8:2E39-8:2E45). 1:30D7 = 6 here (the range code from the sensor windows), so this path is not taken. 512 counts"
+
+[scalar.s_3fb6]
+name      = "Turbine stall limit in drive"
+addr      = "1:0x3FB6"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 2600
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p01.md section 9: in a drive range (Re5 bit 7), the turbine speed 0x125A at or below this sets Rd9 bit 1, as does a turbine speed change 0x1216 at or below 1:3FB4 (8:2E6D-8:2E80); above it 8:2F0B-8:2F11 sets Rdf bit 6 (cleared only while cranking). 0x125A equals the engine speed in P and reads 0 in D on the brake (run r2-drive). 650 rpm"
+
+[scalar.s_3fb4]
+name      = "Turbine slowdown limit in drive"
+addr      = "1:0x3FB4"
+width     = "word"
+signed    = true
+scale     = 1
+unit      = ""
+reference = 64896
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p01.md section 9: with the turbine above 1:3FB6 in a drive range, a signed turbine speed change 0x1216 at or below this (-640) still sets Rd9 bit 1 (8:2E76-8:2E80). 0x1216 read 558-662 while speeding up and 0 steady (run r2-drive); its unit is not settled"
+
+[scalar.s_3fb2]
+name      = "Turbine stopped limit out of gear"
+addr      = "1:0x3FB2"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 320
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p01.md section 9: in P or N, the turbine speed 0x125A above this clears Rd9 bit 1 (8:2E85-8:2E8B). 80 rpm"
+
+[scalar.s_4292]
+name      = "Air charge filter coefficient"
+addr      = "1:0x4292"
+width     = "word"
+signed    = false
+scale     = "1/65536"
+unit      = ""
+reference = 1024
+label     = "FACT"
+src       = "trace/p01.md section 9: while not cranking, 8:2E9A-8:2EA9 filters the charge 0x01A4 into 0x0284 with this coefficient (8:28A8). 1/64 a pass"
+
+[scalar.s_319a]
+name      = "Drive engagement reset time"
+addr      = "1:0x319A"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 2
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p01.md sections 9 and 11: in P or N, once the time since the range changed (0x1669, 1/8 s, timer list; run r2-drive 3 -> 27 in 3 s) reaches this, Rd9 bit 2 is cleared (8:2EB4-8:2F00). 0.25 s"
+
+[scalar.s_4290]
+name      = "Drive engagement early check time"
+addr      = "1:0x4290"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 8
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p01.md section 9: in a drive range Rd9 bit 2 (engaged) is set when the time since the range changed reaches the curve 1:2886 on coolant (1:2878 in R); before that, within this time, it is set early when rpm falls below 0x1124 less 1:428E and the charge rises above the filtered charge 0x0284 plus 1:428C (8:2ED3-8:2EFA). 1 s"
+
+[scalar.s_428e]
+name      = "Drive engagement speed drop"
+addr      = "1:0x428E"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 200
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p01.md section 9: 8:2EDA-8:2EE8: rpm at or below the word 0x1124 less this is one of the two signs of early engagement; 0x1124 follows engine speed with a lag (run r2-drive: 2779 at idle, 8544 against 10737 at speed), a slow filtered speed (INFERENCE). 50 rpm"
+
+[scalar.s_428c]
+name      = "Drive engagement charge rise"
+addr      = "1:0x428C"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 9830
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p01.md section 9: 8:2EEA-8:2EF8: the charge 0x01A4 above the filtered charge 0x0284 plus this is the other sign of early engagement. 0.30"
+
+[scalar.s_3fb0]
+name      = "Drive idle maximum road speed"
+addr      = "1:0x3FB0"
+width     = "byte"
+signed    = false
+scale     = 0.5
+unit      = "mph"
+reference = 4
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p01.md section 9: 8:2F14-8:2F3F: with Rdc bits 5-6 clear, the turbine seen running (Rdf bit 6) and the road speed byte 0x130D at or below this, R56 bit 6 follows the turbine stall bit Rd9 bit 1; else it follows engagement or the drive range. R56 bit 6 is set in D (run r2-drive: R56 0x3C in P, 0x7C in D) and read by the idle code (8:9748-8:9E33). 0x130D is 2 x mph (run r5-speed: 109 at 55.1 mph, 123 at 61.5 mph). 2 mph"
+
+[scalar.s_30d8]
+name      = "Reference input nominal reading"
+addr      = "1:0x30D8"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 10240
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p01.md section 9: 8:2F4D-8:2F72 forms this << 16 / VCAL (A/D 1, word 0x01B6), clamped 0x4189-0x8DFD, the factor that scales the supply reading for the reference voltage (README section 4). 160 counts"
+
+[scalar.s_30d2]
+name      = "Supply reading scale"
+addr      = "1:0x30D2"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 45868
+label     = "FACT"
+src       = "trace/p01.md section 9: 8:2F76 multiplies the reference factor by this; the product times the supply reading (A/D 2, word 0x01B2) << 3, clamped at 255, is filtered into the supply byte 0x1144 (8:2F7A-8:2F9D, README section 4: 0.0625 V a count)"
+
+[scalar.s_3bfc]
+name      = "Supply volts filter coefficient"
+addr      = "1:0x3BFC"
+width     = "word"
+signed    = false
+scale     = "1/65536"
+unit      = ""
+reference = 111
+label     = "FACT"
+src       = "trace/p01.md section 9: the coefficient of the filter 8:28A8 that moves the supply byte 0x1144 towards each new reading (8:2F8E-8:2F9D)"
+
+[scalar.s_31d3]
+name      = "Gearbox switch flag enable"
+addr      = "1:0x31D3"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p01.md section 9: when not 0, 8:2FD1-8:2FEB sets R67 bit 4 from Raa bit 1 (1:3F72 not 0) or from Raa bit 7 (1:3F72 = 0); when 0, R67 bit 4 stays clear. Raa is the debounced expander input LSI B ^ 0x82 (r-transmission.md section 9). R67 bit 4 is read at 1:7C60, 8:E735 and 8:E753; what those switches are is not traced (blocker)"
+
+[scalar.s_3f72]
+name      = "Second gear start switch fitted"
+addr      = "1:0x3F72"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "trace/p01.md section 9: when not 0, Raa bit 7 (LSI B bit 7) sets R64 bit 2 (8:2FDD-8:2FE0, 8:2FED-8:2FF6), and 8:B55B-8:B56E sets Rbc bit 4 from R64 bit 2, which starts D in 2nd (r-transmission.md section 9); when 0, Raa bit 7 goes to R67 bit 4 instead. The switch itself is UNKNOWN (r-transmission.md section 9)"
+
+# ------------------------------------------------------------------------------- RAM
+
+[ram.r_00a4]
+name   = "Throttle above closed"
+addr   = "0x00A4"
+width  = "word"
+signed = false
+scale  = "1/64"
+unit   = "A/D counts"
+label  = "FACT"
+src    = "trace/p01.md section 6: 8:3B67-8:3B6F writes the throttle reading 0x0108 less the closed reading 0x010A, floor 0; run r2-drive: 0 at idle, 13888 at 30 % throttle"
+
+[ram.r_0108]
+name   = "Throttle reading"
+addr   = "0x0108"
+width  = "word"
+signed = false
+scale  = "1/64"
+unit   = "A/D counts"
+label  = "FACT"
+src    = "trace/p01.md section 6: A/D 7 (0x01B8) stored as a word to the odd register R9 at 8:3AA9 while in range, else the closed default (8:3BF2)"
+
+[ram.r_010a]
+name   = "Closed throttle reading"
+addr   = "0x010A"
+width  = "word"
+signed = false
+scale  = "1/64"
+unit   = "A/D counts"
+label  = "FACT"
+src    = "trace/p01.md sections 1 and 6: 1:2062 at power-up (8:21A7), then moved towards the filtered throttle 0x01AE (coefficient 1:5692) once the count 0x143F reaches 1:569A at a steady closed throttle (8:3AC5-8:3B0E); 11264 (176 counts) warm in run r2-drive"
+
+[ram.r_00a6]
+name   = "Throttle mode"
+addr   = "0x00A6"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "trace/p01.md section 6: 8:2A43-8:2A84: FF closed, 0 part throttle, 1 wide open; run r2-drive FF at idle, 0 at 30 %"
+
+[ram.r_0246]
+name   = "Throttle model charge, throttle part"
+addr   = "0x0246"
+width  = "word"
+signed = false
+scale  = "1/32768"
+unit   = ""
+label  = "FACT"
+src    = "trace/p01.md section 7: table 1:2374 less 1:23D8 x the EGR share / 40, as cell x 256 (8:2AB7-8:2AD0)"
+
+[ram.r_0248]
+name   = "Throttle model charge, idle valve part"
+addr   = "0x0248"
+width  = "word"
+signed = false
+scale  = "1/32768"
+unit   = ""
+label  = "FACT"
+src    = "trace/p01.md section 7: table 1:243C turned into a charge and filtered (8:2AF6-8:2B1E); 1545 at warm idle (run r2-drive)"
+
+[ram.r_024c]
+name   = "Throttle model charge"
+addr   = "0x024C"
+width  = "word"
+signed = false
+scale  = "1/32768"
+unit   = ""
+label  = "FACT"
+field_labels = { scale = "INFERENCE" }
+src    = "trace/p01.md section 7: 0x0246 + 0x0248 clamped at the wide-open cell (8:2B39-8:2B48); read by the inferred pressure (8:2BF7) and as the charge when the air meter has failed (8:433C); the scale is the charge's, from the inferred pressure arithmetic"
+
+[ram.r_024e]
+name   = "Throttle model charge change"
+addr   = "0x024E"
+width  = "word"
+signed = false
+scale  = "1/32768"
+unit   = ""
+label  = "FACT"
+src    = "trace/p01.md section 7: the size of the change of 0x024C from the last pass (8:2B4C-8:2B53)"
+
+[ram.r_0250]
+name   = "Throttle model share of wide open"
+addr   = "0x0250"
+width  = "word"
+signed = false
+scale  = "1/32768"
+unit   = ""
+label  = "FACT"
+src    = "trace/p01.md section 7: 0x024C << 15 / the wide-open cell of 1:2374 at this rpm (8:2B57-8:2B5F); the row input of table 1:243C on the next pass"
+
+[ram.r_1166]
+name   = "EGR share"
+addr   = "0x1166"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "%"
+label  = "INFERENCE"
+src    = "trace/p01.md section 7: filtered 100 x [0x1172] / ([0x1172] / 32 + the air per intake) at 8:6283-8:62BD; 0 in every run"
+
+[ram.r_0104]
+name   = "Idle air valve duty"
+addr   = "0x0104"
+width  = "word"
+signed = false
+scale  = 0.0030517578125
+unit   = "%"
+label  = "FACT"
+src    = "README section 6: the DUCE channel 0 duty word (8:A254), from table 1:3550; 0x8000 = 100 % (8:E8BF); the column input of table 1:243C (trace/p01.md section 7)"
+
+[ram.r_0836]
+name   = "Barometric pressure, kept word"
+addr   = "0x0836"
+width  = "word"
+signed = false
+scale  = "1/2048"
+unit   = "inHg"
+label  = "FACT"
+src    = "trace/p01.md section 8: [R8a+b6]; checked at power-up (8:21BF-8:21D4), filtered from 0x0257 and clamped (8:2B64-8:2B99); its high byte is 0x0837; 61184 (29.875 inHg) in every run"
+
+[ram.r_16ac]
+name   = "Time warm for the inferred pressure"
+addr   = "0x16AC"
+width  = "word"
+signed = false
+scale  = 1
+unit   = "s"
+label  = "FACT"
+src    = "trace/p01.md sections 8 and 11: counts seconds (timer list 1:5FE3), cleared while the coolant is at or below 1:22C0 (8:2BAA)"
+
+[ram.r_0122]
+name   = "Crank exit speed now"
+addr   = "0x0122"
+width  = "word"
+signed = false
+scale  = 0.25
+unit   = "rpm"
+label  = "FACT"
+src    = "trace/p01.md section 5: the curve 1:3C1E's result, stored as a word to the odd register R23 at 8:29D5 and compared with rpm at 8:29DB"
+
+[ram.r_006d]
+name   = "PIPs above crank exit speed"
+addr   = "0x006D"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "trace/p01.md section 5: incremented (saturating) by the PIP handler at 1:68F6, cleared at 8:29F4 / 8:29FB while rpm is at or below the crank exit speed or the flag is clear"
+
+[ram.r_1430]
+name   = "Start coolant samples"
+addr   = "0x1430"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "INFERENCE"
+src    = "trace/p01.md section 5: incremented at 8:3344 as the coolant byte is summed into 0x143C (8:3332-8:333E); cleared on crank entry (8:2A10); crank exit needs 8 (8:29E0-8:29E7); 8 in every run"
+
+[ram.r_0069]
+name   = "Coolant at start"
+addr   = "0x0069"
+width  = "byte"
+signed = true
+scale  = 2
+unit   = "°F"
+label  = "INFERENCE"
+src    = "trace/p01.md section 4: the coolant byte copied at 8:3348 while the start samples are taken, then 0x143D (8:337E); 34 after a 20 C start and 95 after a warm one (runs r1-start, r2-drive)"
+
+[ram.r_00b1]
+name   = "Time since start"
+addr   = "0x00B1"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "s"
+label  = "FACT"
+src    = "trace/p01.md section 4: cleared while cranking (1:8B2E), copied from the timer 0x16E3 (1:8F4D); run r1-start: 1, 2, 4, 8, 16 at 1, 2, 4, 8, 16 s after the start"
+
+[ram.r_125a]
+name   = "Turbine speed"
+addr   = "0x125A"
+width  = "word"
+signed = false
+scale  = 0.25
+unit   = "rpm"
+label  = "INFERENCE"
+src    = "trace/p01.md section 9: written at 8:AFD9 / 8:B04E; run r2-drive: 3345 against rpm 3351 in P, 0 in D on the brake, 8417 against 8412 at a steady speed"
+
+[ram.r_1124]
+name   = "Engine speed, slow filter"
+addr   = "0x1124"
+width  = "word"
+signed = false
+scale  = 0.25
+unit   = "rpm"
+label  = "INFERENCE"
+src    = "trace/p01.md section 9: written at 8:409B / 8:4104; follows rpm with a lag (run r2-drive)"
+
+[ram.r_1669]
+name   = "Time since range change"
+addr   = "0x1669"
+width  = "byte"
+signed = false
+scale  = 0.125
+unit   = "s"
+label  = "FACT"
+src    = "trace/p01.md sections 9 and 11: cleared when Re5 bit 7 changes (8:2E65), counts 1/8 s (timer list; run r2-drive 3 -> 27 in 3 s)"
+
+[ram.r_0284]
+name   = "Air charge, filtered"
+addr   = "0x0284"
+width  = "word"
+signed = false
+scale  = "1/32768"
+unit   = ""
+label  = "FACT"
+src    = "trace/p01.md section 9: 0x01A4 filtered by 1:4292 (8:2E9A-8:2EA9)"
+
+[ram.r_00e5_b7]
+name  = "Drive range selected"
+addr  = "0x00E5"
+bit   = 7
+label = "FACT"
+src   = "trace/p01.md section 9: 8:2E30-8:2E65: clear in P and N (bits 7 and 5 of the range code decoded by 8:D0BA, inline 8:59EC), set otherwise; run r2-drive 0 in P, 0x80 in D"
+
+[ram.r_00d9_b1]
+name  = "Turbine stalled in drive"
+addr  = "0x00D9"
+bit   = 1
+label = "INFERENCE"
+src   = "trace/p01.md section 9: set in a drive range with the turbine at or below 1:3FB6 (8:2E6D-8:2E80), cleared in P or N with it above 1:3FB2; run r2-drive set in D on the brake"
+
+[ram.r_00d9_b2]
+name  = "Drive engaged"
+addr  = "0x00D9"
+bit   = 2
+label = "INFERENCE"
+src   = "trace/p01.md section 9: set a coolant-dependent time after the range change, or early on a speed drop and charge rise (8:2EAD-8:2EFA); run r2-drive set 3.5 s after D"
+
+[ram.r_0056_b6]
+name  = "Drive load at idle"
+addr  = "0x0056"
+bit   = 6
+label = "INFERENCE"
+src   = "trace/p01.md section 9: 8:2F14-8:2F3F; set in D in run r2-drive; read by the idle code (8:9748-8:9E33)"
+
+[ram.r_130d]
+name   = "Road speed, half mph"
+addr   = "0x130D"
+width  = "byte"
+signed = false
+scale  = 0.5
+unit   = "mph"
+label  = "FACT"
+src    = "trace/p01.md section 9: run r5-speed: 109 at 55.1 mph, 123 at 61.5 mph"
+
+[ram.r_1201]
+name   = "Gear code in use"
+addr   = "0x1201"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "INFERENCE"
+src    = "trace/p01.md section 3: 1:3FCF after KAM loss; run r2-drive 2 in P, 4 at rest in D, 6 then 8 driving, the solenoid table's gear codes (r-transmission.md section 5)"
+
+[ram.r_1203]
+name   = "Range code kept"
+addr   = "0x1203"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "trace/p01.md section 3: keeps the last valid range code (r-transmission.md section 2); 1:3FD0 after KAM loss (8:277A); the row of the solenoid table (8:BE1A)"
+
+[ram.r_1618]
+name   = "Time since power-up for the immobiliser query"
+addr   = "0x1618"
+width  = "word"
+signed = false
+scale  = 1
+unit   = "ms"
+label  = "FACT"
+src    = "trace/p01.md sections 1 and 11: 1:30EC at power-up, counts milliseconds (run r3-timers)"
+
+[ram.r_0296]
+name   = "Injection timing angle"
+addr   = "0x0296"
+width  = "word"
+signed = false
+scale  = "1/64"
+unit   = "°"
+label  = "INFERENCE"
+src    = "trace/p01.md section 1: 1:2510 at power-up; table 1:2DD6 filtered (8:5C83-8:5CF3), capped at 720 degrees"
+
+[ram.r_117a]
+name   = "A/D 12 reading, filtered"
+addr   = "0x117A"
+width  = "word"
+signed = false
+scale  = "1/64"
+unit   = "A/D counts"
+label  = "FACT"
+src    = "trace/p01.md section 1: 1:3B6A at power-up, then A/D 12 (0x01BE) filtered (8:60C1-8:60CF)"
+
+[ram.r_1685]
+name   = "Time at the lambda command limit"
+addr   = "0x1685"
+width  = "byte"
+signed = false
+count  = 2
+scale  = 0.125
+unit   = "s"
+label  = "FACT"
+src    = "trace/p01.md section 2: one byte a bank, 1/8 s (timer list); cleared while the bank's lambda command is between 0.75 and 1.25 (8:266E-8:268A)"
+
+[ram.r_16ce]
+name   = "Time without an oxygen switch"
+addr   = "0x16CE"
+width  = "byte"
+signed = false
+count  = 2
+scale  = 1
+unit   = "s"
+label  = "INFERENCE"
+src    = "trace/p01.md section 2: one byte a bank, 1 s (timer list); cleared when the bank's sensor flags Rd6 / Rd7 bit 6 or 4 are set (8:2694-8:26A6)"
+
+[ram.r_16ea]
+name   = "Oxygen switch test window time"
+addr   = "0x16EA"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "s"
+label  = "FACT"
+src    = "trace/p01.md sections 2 and 11: counts seconds while Rd0 bit 0 (test conditions met) is set (timer list), cleared with the test (8:2410)"
+
+[ram.r_1668]
+name   = "Oxygen switch test conditions time"
+addr   = "0x1668"
+width  = "byte"
+signed = false
+scale  = 0.125
+unit   = "s"
+label  = "FACT"
+src    = "trace/p01.md sections 2 and 11: counts 1/8 s (timer list), cleared when the conditions drop (8:2424)"
+
+[ram.r_1138]
+name   = "Upstream oxygen switch count"
+addr   = "0x1138"
+width  = "byte"
+signed = false
+count  = 2
+scale  = 1
+unit   = ""
+label  = "INFERENCE"
+src    = "trace/p01.md section 2: one byte a bank, compared with 1:56D7 (8:25A9); rises steadily in closed loop (run r4-hego)"
+
+[ram.r_03be]
+name   = "Upstream oxygen fault counts"
+addr   = "0x03BE"
+width  = "byte"
+signed = false
+count  = 6
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "trace/p01.md section 2: three a bank (adaptive at clip, lean, rich), stepped by 1:56CE and held against 1:56C8 (8:26C9-8:26F5, 8:2621-8:2654); 0 in every run"
+
+[ram.r_082e]
+name   = "Adaptive fuel multiplier"
+addr   = "0x082E"
+width  = "word"
+signed = false
+count  = 2
+scale  = "1/256"
+unit   = ""
+label  = "INFERENCE"
+src    = "trace/p01.md section 2: one word a bank in the KAM, compared with the clips 1:2652 / 1:2653 + 0x80; 256 warm (run r4-hego)"
+
+[ram.r_0281]
+name   = "Idle state"
+addr   = "0x0281"
+width  = "byte"
+signed = true
+scale  = 1
+unit   = ""
+label  = "INFERENCE"
+src    = "trace/p01.md section 2: 1 at warm idle, 0 driving (run r4-hego); above 0 the switch test takes the idle path (8:24D9)"
+
+[ram.r_134a]
+name   = "Purge valve duty"
+addr   = "0x134A"
+width  = "word"
+signed = false
+scale  = 0.0030517578125
+unit   = "%"
+label  = "FACT"
+src    = "README section 6 and r-transmission.md section 5: DCO2, the purge valve; 0x8000 = 100 % (8:E8BF); trace/p01.md section 9"
+
+[ram.r_0114]
+name   = "Unmetered air per intake"
+addr   = "0x0114"
+width  = "word"
+signed = true
+scale  = 1
+unit   = ""
+label  = "INFERENCE"
+src    = "trace/p01.md section 9: the signed word stored to the odd register R15 at 8:2E2D, added to the metered air per two PIPs at 1:7010-1:7029; 818 at crank, 233 at warm idle, 73-93 driving (runs r1-start, r2-drive). Unit not settled"

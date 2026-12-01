@@ -1,0 +1,14 @@
+{"cmd":"load","path":"../../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd":"plant","plant":"engine"}
+{"cmd":"routine","text":"ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 20\nbrake 100\nlever D\nwait 3\nbrake 0\nthrottle 30\nwait 15\n","max_seconds":200}
+{"cmd":"engine"}
+{"cmd":"break","addr":"8:0x9B5E","log":"t {t} shift at closed throttle: rd9 {byte[0xD9]} new {byte[0x1201]} next {byte[0x120A]} held {byte[0x1207]} before {byte[0x1209]} range {byte[0x1203]} spd {byte[0x130D]}"}
+{"cmd":"break","addr":"8:0x9C86","log":"t {t} shift dashpot set: target {R2a.b} rate {R2c} timer {R2e}"}
+{"cmd":"engine","throttle":0,"brake":30}
+{"cmd":"run","seconds":15}
+{"cmd":"engine"}
+{"cmd":"read","addr":"0x00D9","len":1}
+{"cmd":"read","addr":"0x00A3","len":1}
+{"cmd":"read","addr":"0x16D1","len":3}
+{"cmd":"debug_log","last":100}
+{"cmd":"unbreak"}

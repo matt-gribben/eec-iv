@@ -1,0 +1,2018 @@
+# p14 fragment: bank 8 E800-FFFF and bank 1 6000-7FFF of ABAR0 (EXIT): the interrupt handlers (HSI, HSO, software timer), the DUCE writer,
+# the bus timing, the HEGO monitors and the keep-alive adaptive check. Evidence: research/05-hardware-io/abar0-definition/trace/p14.md and p14-probes/.
+
+[scalar.s_228c]
+name      = "Fuel used pulse output enable"
+addr      = "1:0x228C"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §10: cmpb R0,[Rf2+4] at 1:6372 and 8:5E1F: non-zero runs 8:5E1F, which adds the injected fuel 0x020C/0x020E over a scale from 1:228A into the count 0x0106, and the timer task toggles HSO10 (0x0A / 0x2A) while the count is above 1, one count a toggle (1:6378-1:63A1). Run p14-hso: 35 on and 6956 off commands on HSO10 in 7 s of idle. That the line feeds a trip computer is INFERENCE"
+
+[scalar.s_22b8]
+name      = "Frequency pressure sensor on the spare speed input, enable"
+addr      = "1:0x22B8"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §2: cmpb R0,[Rf2+30] at 1:6153/1:6165; non-zero with 1:30CD = 0 runs 1:6B28 on each HSI2 change (period into 0x0252, edge time 0x0254/0x0256, count Rad, timer 0x164D cleared, R64 bit 5); 8:2C1C turns the period into 0x6C00/period through a word curve into the barometric byte 0x0257 (8:2CB7-8:2CC5), the default 1:31F0 on a fault, and records 0x0900 (P0106) through 8:768F at 8:2D1C; 8:2B9E and 8:6F04 test it too. 00 in this image: no pressure sensor (README section 11), FACT"
+
+[scalar.s_22ce]
+name      = "MAF bad sample hold count"
+addr      = "1:0x22CE"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "passes"
+reference = 30
+label     = "FACT"
+field_labels = { unit = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §8: ldb R4e,[Rf2+46] at 1:6F8B into 0x0262; 8:3395-8:33A5 counts it down each background pass and clears Re5 bit 3 (the bad-sample flag) at 0. 30 passes"
+
+[scalar.s_24a2]
+name      = "Injection timing set at the end of the pulse"
+addr      = "1:0x24A2"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §9: cmpb R0,[Rf4+2] at 1:72AA: non-zero subtracts the pulse (in 1/64 PIP periods with the offset 0x0298) from the timing byte 0x02A2 to give the start angle (1:72B2-1:72C4); zero starts the pulse at 0x02A2. 01 here"
+
+[scalar.s_24a8]
+name      = "Crank fuel: PIP edges between pulses"
+addr      = "1:0x24A8"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "edges"
+reference = 12
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §9: ldb R4c,[Rf4+8] at 1:737C reloads the count 0x0202 that the injector scheduler 1:7338 counts down on each PIP edge (both edges call it, 1:6976 and 1:6AE2); in crank mode (R68 bit 3) every injector fires (1:7448-1:752C). 12 edges = one cycle on this six"
+
+[scalar.s_24a9]
+name      = "Crank fuel on the PIP rising edge"
+addr      = "1:0x24A9"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §9: cmpb R0,[Rf4+9] at 1:736E: zero fires the crank pulse on the edge that leaves PIP low, non-zero on the one that leaves it high (1:7374-1:737C). 00 here"
+
+[scalar.s_24aa]
+name      = "Crank fuel from the first PIP edge"
+addr      = "1:0x24AA"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §9: cmpb R0,[Rf4+a] at 1:7365: while cranking with a crank pulse 0x029C, zero waits for Re3 bit 4 (a PIP period measured, set at 1:6933) before the first pulse; non-zero injects at once. 01 here"
+
+[scalar.s_24ab]
+name      = "Fuel step on the PIP falling edge"
+addr      = "1:0x24AB"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §9: 8:5512 sets R63 bit 0 from it, and R63 bit 0 moves the fuel step 1:704A, 1:7903 and the extra-pulse check 1:7561 from the PIP rising edge (1:6963) to the falling edge (1:6AC7); at 1:7581 it also picks three (non-zero) or four (zero) firings back on an eight-cylinder engine. 01 here"
+
+[scalar.s_24ac]
+name      = "Air charge prediction enable"
+addr      = "1:0x24AC"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §9: cmpb R0,[Rf4+c] at 1:7143: zero discards the two filter steps toward the extrapolated charge 2 x 0x0294 - 0x0116 (1:711B-1:7141) and keeps the filtered charge 0x0112 for the fuel charge 0x0120. 01 here"
+
+[scalar.s_24b0]
+name      = "Extra injector pulse: latest end after the PIP"
+addr      = "1:0x24B0"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = "PIP periods"
+reference = 39322
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §9: ldw R48,[Rf4+10] at 1:7666 x the PIP period Rae x 2 / 65536 added to the PIP time: an extra pulse that would end later is shortened, or dropped (1:7666-1:76AE). 0x999A = 1.2 periods"
+
+[scalar.s_24b2]
+name      = "Extra injector pulse: least air charge"
+addr      = "1:0x24B2"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1342
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §9: ldw R4a,[Rf4+12] at 1:756B in 1:7561 (run after each fuel step): below it no extra pulse. 0x053E = 1342 in the units of the air per intake 0x011E, 0.24 of 1:24BC (a full cylinder, INFERENCE)"
+
+[scalar.s_24b6]
+name      = "Extra injector pulse: least rise over the pulse given"
+addr      = "1:0x24B6"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 36045
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §9: cmpw R48,[Rf4+16] at 1:75CA: the bank's new pulse 0x110E over the pulse already given to the cylinder two firings back (0x037A + 2n) must be above this ratio, and the difference becomes the extra pulse R6b (1:75B0-1:75D9). 0x8CCD = 1.10"
+
+[scalar.s_24b8]
+name      = "Injector breakpoint between the low and high slope"
+addr      = "1:0x24B8"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 257
+label     = "FACT"
+field_labels = { unit = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §9: cmpw R4e,[Rf4+18] at 1:71D8: a fuel mass (high word of [0x016C + bank] x 0x0120) below it is divided by the low slope R71 and less its offset R77, above it by the high slope R73 (1:71D3-1:71F1); 8:554F uses it for the slope offsets. 0x0101. Unit as the fuel mass word (INFERENCE)"
+
+[scalar.s_24c8]
+name      = "Air charge filter: gain multiplier on a falling charge"
+addr      = "1:0x24C8"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = ""
+reference = 70
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §9: ml2w R4c,[Rf4+28] at 1:70A0/1:70A4 then shrdw 6. 0x46 = 1.09"
+
+[scalar.s_24fe]
+name      = "Transient fuel correction deadband"
+addr      = "1:0x24FE"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 23
+label     = "FACT"
+field_labels = { name = "INFERENCE", unit = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §9: cmpw R4c,[Rf4+5e] at 1:7971 in 1:7903 (with R67 bit 5): a correction (the change of the fuel charge 0x0120 against the film 0x110A, over R25 and times R2d) whose middle word is at or below it is dropped (1:7963-1:7975). 23. The film model is INFERENCE"
+
+[scalar.s_252c]
+name      = "PIPs over which the enrichment after a fuel shut-off fades"
+addr      = "1:0x252C"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "PIPs"
+reference = 60
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §4: the PIP counter R6c counts up to this byte while R57 bit 1 (deceleration fuel shut-off, set at 8:5E15 with R6c cleared) is clear (1:68E5-1:68F1); 8:21BA loads it at power-up, and 8:4850-8:4882 makes the lambda term 0x8000 + [1:24EC] x (1 - R6c / this) while R6c is below it. 14 PIPs. That 1:24EC is an enrichment is INFERENCE"
+
+[scalar.s_253e]
+name      = "HEGO heater monitor enable"
+addr      = "1:0x253E"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: cmpb R0,[Rf4+9e] at 8:ED87: non-zero runs 8:F084, the heater checks (P0135, P0155, P0141, P0161). 01 here"
+
+[scalar.s_253f]
+name      = "Bank 1 heater check enable"
+addr      = "1:0x253F"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: cmpb R0,[Rf4+9f] at 8:F0A8/8:F0F1: zero marks bank 1's heaters done (Rd0 bits 7 and 5) and skips the on-demand heater step 8:F311. 01 here"
+
+[scalar.s_2540]
+name      = "Bank 2 heater check enable"
+addr      = "1:0x2540"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: cmpb R0,[Rf4+a0] at 8:F0C8/8:F0FA: the same for bank 2 (Rd0 bits 6 and 4, 8:F362). 01 here"
+
+[scalar.s_2541]
+name      = "Heater check: passes for the monitor line to answer"
+addr      = "1:0x2541"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "passes"
+reference = 31
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: 8:F1C9 counts its passes in 0x154E+ (one a sensor): state 1 moves on while the count is at or below this (8:F22A); 8:F2D1 and 8:F2F1 keep the largest count at or below it in 0x085E+; 8:F09E presets a disabled bank's count to it + 1. 31"
+
+[scalar.s_2542]
+name      = "Heater check suspended above this rear exhaust temperature"
+addr      = "1:0x2542"
+width     = "word"
+signed    = false
+scale     = "1/32"
+unit      = "°F"
+reference = 25600
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: cmpw R3c,[Rf4+a2] at 8:F205: for the rear sensors (index 2, 3) 0x11C6 above it resets the check to state 0 (8:F215-8:F219). 0x6400 = 800 F"
+
+[scalar.s_2544]
+name      = "Rear exhaust warm temperature"
+addr      = "1:0x2544"
+width     = "word"
+signed    = false
+scale     = "1/32"
+unit      = "°F"
+reference = 7040
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §12, §13: cmpw at 8:EA0B, 8:F12A, 8:F151, 8:F298 with the modelled rear exhaust temperature 0x11C6: the on-demand test's start (8:EA07), the heater check's bank choice (8:F105-8:F158) and its start for the rear sensors (8:F294: at or below it the timer 0x16DD is cleared). 0x1B80 = 220 F at 1/32 F (the model starts from the coolant byte x 64, 8:4C30-8:4C53)"
+
+[scalar.s_2546]
+name      = "Heater check suspended above this front exhaust temperature"
+addr      = "1:0x2546"
+width     = "word"
+signed    = false
+scale     = "1/32"
+unit      = "°F"
+reference = 25600
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: cmpw R3c,[Rf4+a6] at 8:F210: the same for the front sensors with 0x11C4. 0x6400 = 800 F"
+
+[scalar.s_2548]
+name      = "Front heater check starts at or below this exhaust temperature"
+addr      = "1:0x2548"
+width     = "word"
+signed    = false
+scale     = "1/32"
+unit      = "°F"
+reference = 2560
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: cmpw R3c,[Rf4+a8] at 8:F2A9: in state 0 a front sensor's check starts when 0x11C4 is at or below it and the time since start (Rb1, 1/8 s) is past a curve of 0x0069 (8:F2B0, inline 4C 4B 69 00). 0x0A00 = 80 F"
+
+[scalar.s_254b]
+name      = "On-demand HEGO test: rear sensors checked"
+addr      = "1:0x254B"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §12: cmpb R0,[Rf4+ab] at 8:EB38, 8:EB5C, 8:EC60, 8:EC84: a rear sensor (bank 1 rear 0x155A, bank 2 rear 0x155E) is compared with 1:24F6 only when Rcf bit 5 is set, its record (0x0972 / 0x0982) has bit 7 clear and this byte is non-zero; otherwise it counts as answering. 00 here: the rear sensors always pass"
+
+[scalar.s_254c]
+name      = "On-demand HEGO test: warm exhaust time for the rear sensors"
+addr      = "1:0x254C"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §12: cmpb R34,[Rf4+ac] at 8:EA00 in the on-demand HEGO test 8:E986 (step 2): the 1 s timer 0x16DD (time with the rear exhaust warm, cleared at 8:F29F) above it starts the test with the rear sensors in (Rcf bit 5); else the test waits while the rear exhaust 0x11C6 is at or above 1:2544, and starts without them below it. 0 s"
+
+[scalar.s_254d]
+name      = "Rear sensor test: warm exhaust time"
+addr      = "1:0x254D"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 90
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: cmpb R46,[Rf4+ad] at 8:EF59 with 0x16DD: above it the rear sensor test 8:FB08 runs (with Rcf bit 4). 90 s"
+
+[scalar.s_254e]
+name      = "HEGO circuit high voltage"
+addr      = "1:0x254E"
+width     = "word"
+signed    = false
+scale     = "1/1023"
+unit      = "V"
+reference = 1536
+label     = "FACT"
+field_labels = { scale = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: cmpw R46,[Rf4+ae] at 8:F043 in 8:F029: a reading above it marks the sensor's pair of Ra0 bits as high; the 1 s timers 0x16EB-0x16EE count while it is (timer list 1:5FE3). 0x0600 = 1.50 V (HEGO words are volts x 1023, README section 7)"
+
+[scalar.s_2550]
+name      = "HEGO circuit high: time before the code"
+addr      = "1:0x2550"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 60
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: cmpb R3a,[Rf4+b0] at 8:F059: a sensor high longer than this reports P0132, P0152, P0138 or P0158 (records 1:5B2A, 8:F07C), else passes (8:F080). 60 s"
+
+[scalar.s_2551]
+name      = "Rear sensor high test: warm exhaust time"
+addr      = "1:0x2551"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 100
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: cmpb R26,[Rf4+b1] at 8:EDC6 with the 1 s timer 0x16DD: above it (and 0x11C6 above 1:2552) 8:FD67 runs the rear sensors' circuit-high test. 100 s"
+
+[scalar.s_2552]
+name      = "Rear sensor high test: rear exhaust temperature"
+addr      = "1:0x2552"
+width     = "word"
+signed    = false
+scale     = "1/32"
+unit      = "°F"
+reference = 7040
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: cmpw R26,[Rf4+b2] at 8:EDD1 with 0x11C6. 0x1B80 = 220 F"
+
+[scalar.s_2554]
+name      = "Front exhaust temperature for the front sensor high test"
+addr      = "1:0x2554"
+width     = "word"
+signed    = false
+scale     = "1/32"
+unit      = "°F"
+reference = 12800
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: cmpw R26,[Rf4+b4] at 8:EDA0: the modelled front exhaust 0x11C4 above it (with Rcd bit 7) runs 8:F630, the front sensors' circuit-high test. 0x3200 = 400 F"
+
+[scalar.s_2556]
+name      = "HEGO monitor: load filter time constant"
+addr      = "1:0x2556"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 51
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: ldw R3a,[Rf4+b6] at 8:ED2B: 8:ED1C (with 1:577C bit 5) filters the load into 0x1534 through 8:28A8. 51 = 0.05 s"
+
+[scalar.s_2558]
+name      = "HEGO monitor: engine speed filter time constant"
+addr      = "1:0x2558"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 51
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: ldw R3a,[Rf4+b8] at 8:ED54: the rpm word into 0x153A. 51 = 0.05 s"
+
+[scalar.s_255a]
+name      = "HEGO monitor: road speed filter time constant"
+addr      = "1:0x255A"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 154
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: ldw R3a,[Rf4+ba] at 8:ED41: road speed 0x130A filtered, its high byte into 0x153F (mph x 2). 154 = 0.15 s"
+
+[scalar.s_255d]
+name      = "HEGO switch test: forced lambda half cycles first"
+addr      = "1:0x255D"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: ldb R46,[Rf4+bd] at 8:EF1C against 0x1543, the half cycles of the forced lambda square wave 8:559A counts (period 1:259E, size 1:259C) while the test runs; the test is judged only past it. 0 here"
+
+[scalar.s_255e]
+name      = "HEGO switch test: engine cycles sampled"
+addr      = "1:0x255E"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "cycles"
+reference = 12
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: cmpb R46,[Rf4+be] at 8:EEE5/8:EF2B with 0x152F, which 8:EF9E (from the PIP handler, 1:696F) counts once an engine cycle while the test runs; at it the sampling (8:F487 from the timer task, the front sensors into 0x0500) stops and 8:F789 judges. 12 cycles"
+
+[scalar.s_2560]
+name      = "HEGO switch test: least rate that ends the test"
+addr      = "1:0x2560"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 13
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: cmpw R34,[Rf4+c0] at 8:F7E3: a rate outside the tolerance with rate / 32 at or above it ends the test with no amplitude; below it the test goes on. 13"
+
+[scalar.s_2562]
+name      = "HEGO switch test: envelope filter gain"
+addr      = "1:0x2562"
+width     = "word"
+signed    = false
+scale     = "1/65536"
+unit      = ""
+reference = 1966
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: ldw R3a,[Rf4+c2] at 8:F53E/8:F587: the tracked low and high (block +8, +6) follow the reading. 0x07AE = 0.03"
+
+[scalar.s_2564]
+name      = "HEGO switch test: peak and trough filter gain"
+addr      = "1:0x2564"
+width     = "word"
+signed    = false
+scale     = "1/65536"
+unit      = ""
+reference = 36045
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: ldw R3a,[Rf4+c4] at 8:F514/8:F560 through 8:28AC (a direct gain): the peaks into block +0x16 and the troughs into block +0x18 at each 0.45 V crossing. 0x8CCD = 0.55"
+
+[scalar.s_2566]
+name      = "HEGO monitor: largest closed-loop trim"
+addr      = "1:0x2566"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 36045
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: cmpw R46,[Rf4+c6] at 8:F67F/8:F69F in 8:F668: each bank's trim 0x111A / 0x111C must be below it. 0x8CCD = 1.10 (run p14-idle: 1.10 at warm idle on the plant)"
+
+[scalar.s_2568]
+name      = "HEGO monitor: smallest closed-loop trim"
+addr      = "1:0x2568"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 29491
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: cmpw at 8:F686/8:F6A6: and above it. 0x7333 = 0.90"
+
+[scalar.s_256a]
+name      = "HEGO monitor: load drift allowed"
+addr      = "1:0x256A"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 3277
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: cmpw R38,[Rf4+ca] at 8:F75E. 0x0CCD = 0.10"
+
+[scalar.s_256c]
+name      = "HEGO switch test: least amplitude"
+addr      = "1:0x256C"
+width     = "word"
+signed    = false
+scale     = "1/1023"
+unit      = "V"
+reference = 0
+label     = "FACT"
+field_labels = { scale = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: ldw R36,[Rf4+cc] at 8:F812 (8:F80D): an amplitude below it reports P0133 or P0153 (records 1:5B32), else passes. 0: never fails"
+
+[scalar.s_256e]
+name      = "HEGO monitor: highest load"
+addr      = "1:0x256E"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 19661
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: cmpw R46,[Rf4+ce] at 8:F6CF/8:F770 with the filtered load 0x1534. 0x4CCD = 0.60"
+
+[scalar.s_2570]
+name      = "HEGO monitor: lowest load"
+addr      = "1:0x2570"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 5571
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: cmpw at 8:F6D6/8:F777. 0x15C3 = 0.17"
+
+[scalar.s_2572]
+name      = "HEGO monitor: engine speed drift allowed"
+addr      = "1:0x2572"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 400
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: cmpw R3a,[Rf4+d2] at 8:F765. 400 = 100 rpm"
+
+[scalar.s_2574]
+name      = "HEGO monitor: highest engine speed"
+addr      = "1:0x2574"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 16000
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: cmpw R46,[Rf4+d4] at 8:F6F3 with 0x153A. 16000 = 4000 rpm"
+
+[scalar.s_2576]
+name      = "HEGO monitor: lowest engine speed"
+addr      = "1:0x2576"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 4000
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: cmpw at 8:F6FA. 4000 = 1000 rpm"
+
+[scalar.s_2578]
+name      = "HEGO switch test: reversal hysteresis"
+addr      = "1:0x2578"
+width     = "word"
+signed    = false
+scale     = "1/1023"
+unit      = "V"
+reference = 102
+label     = "FACT"
+field_labels = { scale = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: ad3w R44,R26,[Rf4+d8] at 8:F4CF/8:F4EA in 8:F4CF: a reading this far past the tracked low (block +8) or high (block +6) counts as a reversal (flags bits 2-5 of block +0x12). 0x66 = 0.10 V"
+
+[scalar.s_257a]
+name      = "HEGO switch test: switch rate tolerance"
+addr      = "1:0x257A"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 614
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: cmpw R36,[Rf4+da] at 8:F7D9 in 8:F7AC: the switch rate (crossings 0x0E x 128000 / samples 0x10 of the bank's block, into +0x1C) within this of 1:259E ends the test on the amplitude (block +0x18 - +0x16 against 1:256C). 0x266 = 614"
+
+[scalar.s_257c]
+name      = "HEGO monitor: air temperature below this"
+addr      = "1:0x257C"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 70
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: cmpb R6b,[Rf4+dc] at 8:F6C1. 0x46 = 140 F"
+
+[scalar.s_257d]
+name      = "HEGO monitor: coolant below this"
+addr      = "1:0x257D"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 120
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: cmpb R6a,[Rf4+dd] at 8:F6AD (signed). 0x78 = 240 F"
+
+[scalar.s_257e]
+name      = "HEGO monitor: coolant above this"
+addr      = "1:0x257E"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 85
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: cmpb R6a,[Rf4+de] at 8:F6B4. 0x55 = 170 F"
+
+[scalar.s_257f]
+name      = "HEGO monitor: time since the last purge or open loop"
+addr      = "1:0x257F"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 80
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: ldb R46,[Rf4+df] at 8:F690 against the 1/8 s timer 0x1699 (cleared while Rde bit 4, 8:ED63): the timer must be past it. 80 = 10 s"
+
+[scalar.s_2580]
+name      = "HEGO monitor: road speed drift allowed"
+addr      = "1:0x2580"
+width     = "byte"
+signed    = false
+scale     = 0.5
+unit      = "mph"
+reference = 6
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: cmpb R36,[Rf4+e0] at 8:F757: once armed (1:1528 bit 3, the snapshot 0x153E/0x1532/0x1538 at 8:F719-8:F724) a speed change above it aborts the window. 6 = 3 mph"
+
+[scalar.s_2581]
+name      = "HEGO monitor: highest road speed"
+addr      = "1:0x2581"
+width     = "byte"
+signed    = false
+scale     = 0.5
+unit      = "mph"
+reference = 160
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: cmpb R46,[Rf4+e1] at 8:F6E1 with 0x153F (mph x 2). 160 = 80 mph"
+
+[scalar.s_2582]
+name      = "HEGO monitor: lowest road speed"
+addr      = "1:0x2582"
+width     = "byte"
+signed    = false
+scale     = 0.5
+unit      = "mph"
+reference = 30
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: cmpb at 8:F6E8. 30 = 15 mph"
+
+[scalar.s_2584]
+name      = "Front sensor low test: high reading"
+addr      = "1:0x2584"
+width     = "word"
+signed    = false
+scale     = "1/1023"
+unit      = "V"
+reference = 3072
+label     = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: ldw R26,[Rf4+e4] at 8:F8D4 in 8:F896: a reading above it drives the share filter (block +4, 0x0400 = always) toward 1. 0x0C00 = 3.0 V"
+
+[scalar.s_2586]
+name      = "Front sensor low test: share that flags the sensor"
+addr      = "1:0x2586"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = ""
+reference = 512
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: ldw R26,[Rf4+e6] at 8:F90B: with a zero reading held (0x16E0/0x16E1) and the share above it the sensor is flagged (Rcf bit 1 bank 1, bit 0 bank 2; block +0x13 bit 2). 0x0200 = one half"
+
+[scalar.s_2588]
+name      = "Front sensor low voltage code enable"
+addr      = "1:0x2588"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: cmpb R0,[Rf4+e8] at 8:F9D1: non-zero reports P0131 (record 0x0964) and P0151 (0x0974) for the flagged banks through 8:F022; zero passes them. 01 here"
+
+[scalar.s_2589]
+name      = "Front sensor low test: clean counts that clear it"
+addr      = "1:0x2589"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 5
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: ldb R28,[Rf4+e9] at 8:F986: a count block +0x14 (readings never high while Rd6/Rd7 bit 6) above it clears the flag. 5"
+
+[scalar.s_258a]
+name      = "Front sensor zero reading: hold time"
+addr      = "1:0x258A"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 15
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: ldb R34,[Rf4+ea] at 8:F622 and 8:F8A6: a front reading of exactly 0 (0x0392 / 0x039A) loads the 1 s down timers 0x16E0 / 0x16E1 with it and sets 0x0842 bit 0. 15 s"
+
+[scalar.s_258c]
+name      = "Front sensor low test: share filter time constant"
+addr      = "1:0x258C"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 9216
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: ldw R3a,[Rf4+ec] at 8:F8F8 through 8:28A8 into 0x0704 / 0x0726. 0x2400 = 9 s"
+
+[scalar.s_2590]
+name      = "Rear sensor test: catalyst temperature that holds it"
+addr      = "1:0x2590"
+width     = "word"
+signed    = false
+scale     = "1/32"
+unit      = "°F"
+reference = 19200
+label     = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: cmpw R34,[Rf4+f0] at 8:FAE1 in 8:FABD with the modelled temperature 0x11C2: above it, in test states 2, 3, 5 or 6, 0x1529 bit 1 (hold) is set. 0x4B00 = 600 F"
+
+[scalar.s_2592]
+name      = "Rear sensor test: time allowed for each step"
+addr      = "1:0x2592"
+width     = "word"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 20480
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: ldw R2a,[Rf4+f2] at 8:FB19 in 8:FB08: loaded into the 1/8 s down timer 0x165E at each step of the state machine 0x1542; a step whose timer runs out moves to state 4 or 8 with its failed bits in 0x152A. 0x5000 = 2560 s"
+
+[scalar.s_2594]
+name      = "Rear sensor: lowest reading needed"
+addr      = "1:0x2594"
+width     = "word"
+signed    = false
+scale     = "1/1023"
+unit      = "V"
+reference = 1024
+label     = "FACT"
+field_labels = { scale = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: cmpw at 8:FA6B and 8:FD29: the rear sensor's lowest reading (block +0, preset 0x0400 by 8:FA8C) at or below it sets its bit in 0x152A; above it 8:FD1D reports P0136 / P0156 (records 1:5B32). 0x0400 = 1.0 V, the preset: always met"
+
+[scalar.s_2596]
+name      = "Rear sensor test: idle cleared above this speed"
+addr      = "1:0x2596"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 4000
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: cmpw R46,[Rf4+f6] at 8:FAAE. 4000 = 1000 rpm"
+
+[scalar.s_2598]
+name      = "Rear sensor test: idle below this speed"
+addr      = "1:0x2598"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 3600
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: cmpw R46,[Rf4+f8] at 8:FAA7 in 8:FA9D: below it 0x1528 bit 7 (idle) is set. 3600 = 900 rpm"
+
+[scalar.s_259a]
+name      = "Rear sensor: highest reading needed"
+addr      = "1:0x259A"
+width     = "word"
+signed    = false
+scale     = "1/1023"
+unit      = "V"
+reference = 0
+label     = "FACT"
+field_labels = { scale = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: cmpw at 8:FA79 and 8:FD30 with the highest reading (block +2). 0: always met"
+
+[scalar.s_30cd]
+name      = "Spark pull-down request switch on the spare speed input, enable"
+addr      = "1:0x30CD"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §2: cmpb R0,[Rf6+7] at 1:614D/1:615F in the HSI loop 1:6116; non-zero with 1:22B8 = 0 runs 1:6B1C on an HSI2 change (R65 bit 1 = HSI2 reads low), and the same pair gates 1:79DB (the spark limit 0x136E pulled down while the input is active, 1:7A17-1:7A79), 8:6EFE (the floor tables 1:3674/1:3656 and the step table 1:3692 into 0x1370/0x1371/0x1374) and 1:6C5D (the limit applied); 00 in this image, so HSI2 is not used as a switch. The role of the external line (a torque-reduction request) is INFERENCE"
+
+[scalar.s_30d1]
+name      = "Cam signal acts on its rising edge only"
+addr      = "1:0x30D1"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §3: cmpb R0,[Rf6+b] at 1:656A (the HSI6 handler). Non-zero (01 here): only the edge that leaves HSI6 high is used (the PIP counter Ra7 compared with 1:3B22 and cleared, count 0x1339; a low level returns at 1:6589). Zero: both edges act, the low level forcing Ra7 to cylinders x 0x10 (half a cycle, 1:6573-1:6582), a half-cycle cam wave. Corrects README section 3, which read 00 as a signature-PIP mode"
+
+[scalar.s_30de]
+name      = "Bus quiet time after key-on"
+addr      = "1:0x30DE"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 350
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §11: cmpw R2e,[Rf6+18] at 1:7B3C (the bus task 1:7B25) with the 1/1024 s timer 0x1618 (preset from 1:30EC at 8:222E): below it the bus controller is left idle; the PATS machine tests it too (8:70A5, 8:70FB). 350 = 0.34 s"
+
+[scalar.s_30ee]
+name      = "Diagnostic session timeout"
+addr      = "1:0x30EE"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 48
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §11: cmpb R46,[Rf6+28] at 1:7B53 with the 1/8 s timer 0x168C: past it Ra2 bit 7 and R63 bit 5 are cleared with 0x140E and 0x1422; 8:DCB9 and 8:DDD7 drop the tester's output overrides past it. 48 = 6 s. That 0x168C restarts on each tester message is INFERENCE"
+
+[scalar.s_30f6]
+name      = "Air charge filter: falling charge ratio"
+addr      = "1:0x30F6"
+width     = "word"
+signed    = false
+scale     = "1/256"
+unit      = ""
+reference = 230
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §9: cmpw R4c,[Rf6+30] at 1:7094 in the fuel step 1:704A: the new charge 0x0294 x 256 over the filtered charge 0x0112; at or below this ratio both filter gains are scaled by 1:24C8 (1:70A0-1:70BB). 0xE6 = 0.90"
+
+[scalar.s_3136]
+name      = "Purge valve on the duty cycle output"
+addr      = "1:0x3136"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §10: cmpb R0,[Rf6+70] at 1:632E and 8:AAD5: non-zero (01 here) sends the purge duty 0x134A to DCO2 through 8:E8BF (index 4, 8:AB07) with the monitor 8:8C25; zero runs a software PWM on HSO12 from the timer task (period R95 = 0x0194, on time R93 = 0x0192 = duty x period, 1:6334-1:636B) with the monitor 8:8CB2; also 8:245E, 8:2472"
+
+[scalar.s_31e8]
+name      = "Keep the adaptive tables on a fuel system fault"
+addr      = "1:0x31E8"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §14: cmpb R0,[Rf6+122] at 8:FDEE in 8:FDCE (boot 8:215D and the KAM set-up 8:279A): zero lets Rdb bit 0 (bank 1) or bit 1 (bank 2), set by 8:2665 when a fuel-system check fails, refill that bank's table 0x0B00-0x0B55 or 0x0B56-0x0BAB with 0x80; non-zero skips that and only the checksum against 0x0822 refills them. 00 here. That the tables hold adaptive fuel is INFERENCE"
+
+[scalar.s_35c2]
+name      = "Spark on both PIP edges: speed above which only the rising edge"
+addr      = "1:0x35C2"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 7500
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §7: cmpw Rd,[Rf8+6] at 1:6C8F: above it Re5 bit 5 is set (1:6C95); below 1:35C4 cleared, and cleared during underspeed. With bit 5 clear the spark and SAW are also recomputed on the PIP falling edge (1:6AB1-1:6AB4) and 1:6D3C picks the SAW timing path by it. 7500 = 1875 rpm"
+
+[scalar.s_35c4]
+name      = "Spark on both PIP edges: speed below which both edges"
+addr      = "1:0x35C4"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 6300
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §7: cmpw Rd,[Rf8+8] at 1:6C9A, the hysteresis of 1:35C2. 6300 = 1575 rpm"
+
+[scalar.s_35c6]
+name      = "Multi-spark: speed below which it is asked again"
+addr      = "1:0x35C6"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 0
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §7: ldw R4e,[Rf8+a] at 1:6D00 (1:35CA). 0"
+
+[scalar.s_35c8]
+name      = "Multi-spark: speed at which it stops"
+addr      = "1:0x35C8"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 32000
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §7: ldw R4e,[Rf8+c] at 1:6D0D (1:35CA). 32000 = 8000 rpm"
+
+[scalar.s_35ca]
+name      = "Multi-spark request enable"
+addr      = "1:0x35CA"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §7: cmpb R0,[Rf8+e] at 1:6CF4: non-zero adds 0x800 (2048 us) to the SAW width (1:6D1B-1:6D1E), the EDIS multi-spark request, from the crank on (the 2048 us enable code at Rdd bit 7) until the speed reaches 1:35C8, again below 1:35C6 (Rea bit 6). 00 here: no multi-spark. The SAW law 1540 - 6.4 x spark counts (1:6CC3-1:6CCB) matches EDIS's 1536 - 25.6 us a degree (ignition.rs [P874]); run p14-idle: 0x1194 = 1251 at 45 counts"
+
+[scalar.s_35cb]
+name      = "Lowest spark advance delivered"
+addr      = "1:0x35CB"
+width     = "byte"
+signed    = true
+scale     = 0.25
+unit      = "° BTDC"
+reference = 216
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §7: ldsbw R4a,[Rf8+f] at 1:6C66: the spark word (0x0110 with the retard 0x1147 and the limit 0x136E) is held at or above it before it goes to 0x1126 and the SAW (1:6C66-1:6C88). 0xD8 = -10 degrees"
+
+[scalar.s_35cc]
+name      = "Highest spark advance delivered"
+addr      = "1:0x35CC"
+width     = "byte"
+signed    = false
+scale     = 0.25
+unit      = "° BTDC"
+reference = 200
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §7: ldzbw R4a,[Rf8+10] at 1:6C74: the upper clamp of the same word. 0xC8 = 50 degrees"
+
+[scalar.s_35fc]
+name      = "Throttle step that counts as a tip-in"
+addr      = "1:0x35FC"
+width     = "word"
+signed    = true
+scale     = "1/32"
+unit      = "A/D counts"
+reference = 32736
+label     = "FACT"
+field_labels = { scale = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §7: ldw R44,[Rf8+40] at 8:FEB7: the step 0x03BC at or above it (with 1:3605 and 1:3606) sets Re3 bit 6 (8:FEBB-8:FECD). 0x7FE0 = 1023 counts: never in effect"
+
+[scalar.s_35fe]
+name      = "Tip-in spark retard, first step"
+addr      = "1:0x35FE"
+width     = "byte"
+signed    = true
+scale     = 0.25
+unit      = "°"
+reference = 228
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §7: ldb R4a,[Rf8+42] at 1:6C26 when Re3 bits 5 and 6 (low load and a throttle step, 8:FE7B) are set and the retard byte 0x1147 is 0; 0x1147 is added to the spark word (1:6C43-1:6C4B) and the filtered throttle reset (1:6C2A). 0xE4 = -28 counts = -7 degrees"
+
+[scalar.s_35ff]
+name      = "Tip-in spark retard recovery a PIP"
+addr      = "1:0x35FF"
+width     = "byte"
+signed    = false
+scale     = 0.25
+unit      = "°"
+reference = 2
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §7: ad2b R4a,[Rf8+43] at 1:6C30: 0x1147 moves back toward 0 by this each spark calculation and stops at 0 (1:6C34-1:6C38). 2 counts = 0.5 degree"
+
+[scalar.s_3600]
+name      = "Tip-in retard armed below this load"
+addr      = "1:0x3600"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 5898
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §7: cmpw R34,[Rf8+44] at 8:FEA5: the load 0x01A4 below it sets Re3 bit 5 (with register 0xA6 bit 7 set); above 1:3602 it is cleared (8:FE9F-8:FEB4). 0x170A = 0.18"
+
+[scalar.s_3602]
+name      = "Tip-in retard disarmed above this load"
+addr      = "1:0x3602"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 7537
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §7: cmpw R34,[Rf8+46] at 8:FEAE. 0x1D71 = 0.23"
+
+[scalar.s_3605]
+name      = "Tip-in retard: coolant above this"
+addr      = "1:0x3605"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 127
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §7: cmpb R6a,[Rf8+49] at 8:FEC1 (signed, jle): the coolant byte must be above it. 0x7F = 254 F, the largest signed byte: the retard never fires here"
+
+[scalar.s_3606]
+name      = "Tip-in retard: speed below this"
+addr      = "1:0x3606"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 20000
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §7: cmpw Rd,[Rf8+4a] at 8:FEC7. 20000 = 5000 rpm"
+
+[scalar.s_3b22]
+name      = "PIP counter at the end of an engine cycle"
+addr      = "1:0x3B22"
+width     = "word"
+signed    = false
+scale     = "1/32"
+unit      = "PIPs"
+reference = 192
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §3: Ra7 steps 0x20 a PIP (1:6908-1:690F) and wraps to 0 above this word (cmpw at 1:6912); the cam edge must find Ra7 equal to it (cmpb at 1:659C) to set cylinder sync R68 bits 4 and 6; 0xC0 = 6 PIPs. Also the cycle length for the injector timing (1:6725, 1:721E-1:7224 pulse cap at 3 PIP periods x 64, 1:72BB, 1:73D0-1:73E2), and 8:29AF (HSO14 is driven only while it is at most 0xC0)"
+
+[scalar.s_3b42]
+name      = "Overspeed period limit hysteresis"
+addr      = "1:0x3B42"
+width     = "byte"
+signed    = false
+scale     = 0.0053333
+unit      = "ms"
+reference = 0
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §4: ldzbw R4e,[Rfa+24] at 1:687C added to the period limit 0x1132 (8:4164: an rpm limit of 1:3B2C on as a PIP period); both the new and the previous PIP period above the sum clear Re1 bit 5, both below 0x1132 set it (1:686B-1:688E); Re1 bit 5 then sets Reb bit 4 and R62 bit 4 (1:68AE-1:68B4). 00 here. 5.33 us ticks at 18 MHz (INFERENCE as README section 2)"
+
+[scalar.s_3bae]
+name      = "Rear trim upper limit, bank 1 and 2"
+addr      = "1:0x3BAE"
+width     = "word"
+signed    = true
+scale     = 1
+unit      = ""
+reference = 246
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: cmpw R34,[Rfa+90] at 8:F853 (8:F826): the rear-sensor trim 0x0856 (bank 1) or 0x0858 (bank 2), written by 8:5233-8:5325 from the rear readings, above it reports P1134 (0x0986) or P1154 (0x098A) through 8:F022. 246"
+
+[scalar.s_3bb0]
+name      = "Rear trim lower limit, bank 1 and 2"
+addr      = "1:0x3BB0"
+width     = "word"
+signed    = true
+scale     = 1
+unit      = ""
+reference = 65290
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §13: cmpw R34,[Rfa+92] at 8:F85C: below it P1133 (0x0984) or P1153 (0x0988). -246"
+
+[scalar.s_3bb2]
+name      = "Throttle filter time constant for the tip-in retard"
+addr      = "1:0x3BB2"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 102
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §7: ldw R3a,[Rfa+94] at 8:FE82: 8:FE7B filters the throttle word 0x0108 into 0x1134 through 8:28A8 (gain = dt / (this + dt), dt in 1/1024 s from 0x025C); 0x03BC = (throttle - filtered) / 2 is the throttle step. 102 = 0.10 s"
+
+[scalar.s_3fc2]
+name      = "Engine period filter gain for the gearbox"
+addr      = "1:0x3FC2"
+width     = "word"
+signed    = false
+scale     = "1/65536"
+unit      = ""
+reference = 43254
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §6: ldw R4a,[Rfc+52] at 1:6B05: 1:6AFE filters the PIP period into 0x129E through 1:70F6 (new = old + (period - old) x gain / 65536) on each PIP rising edge; 0x129E is read by the gearbox code 8:AEEA. 0xA8F6 = 0.66"
+
+[scalar.s_3fc4]
+name      = "Transmission speed sensor period filter shift"
+addr      = "1:0x3FC4"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "bits"
+reference = 1
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §6: ldb R50,[Rfc+54] at 1:65CD: the new period and the kept 0x129A are shifted right by it and the difference added, a first-order filter of gain 1/2^n (1:65D1-1:660A). 01: half the step"
+
+[scalar.s_3fc8]
+name      = "Shortest transmission speed sensor period accepted"
+addr      = "1:0x3FC8"
+width     = "word"
+signed    = false
+scale     = 0.0053333
+unit      = "ms"
+reference = 200
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §6: cmpw R48,[Rfc+58] at 1:65C7: a falling-edge period below this (with no high byte) is dropped as noise and the edge time kept (1:65B9-1:65CB). 200 ticks = 1.07 ms at 18 MHz, 937 Hz"
+
+[scalar.s_3fca]
+name      = "Transmission speed sensor pulses a revolution"
+addr      = "1:0x3FCA"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 8
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §6: ldzbw R4a,[Rfc+5a] at 1:6B59: turbine speed = 187500 x 60 / (0x129A x this) (1:6B5D-1:6B7A), 187500 ticks a second at 18 MHz; also 8:AFF3 and 8:E417. 8 here; r-transmission.md section 4"
+
+[scalar.s_4044]
+name      = "Timed shift: oil temperature for the warm patterns"
+addr      = "1:0x4044"
+width     = "word"
+signed    = true
+scale     = 0.125
+unit      = "°F"
+reference = 65336
+label     = "FACT"
+field_labels = { unit = "INFERENCE", scale = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §10: cmpw R52,[Rfc+d4] at 1:6247/1:625B with the filtered oil temperature 0x1218 (8:38F7-8:391A, 1/8 F as 0x1434); also 8:C2F1 and 8:C315 in the shift timing. 0xFF38 = -200 = -25 F"
+
+[scalar.s_4099]
+name      = "Timed shift under throttle, first phase, rise or none, cold"
+addr      = "1:0x4099"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 2
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §10: with Rbc bit 5 and Rb9 bit 6 (throttle above 1:3FBA + 1:3FBC, 8:B1FE-8:B217) the software timer picks a solenoid pattern (A bit 0, B bit 1, C bit 2) by phase (times 0x1284, 0x1288, 0x128C, 8:C33A-8:C34E) and the sign of 0x1276 (a table value, 8:C283): before the first time with 0x1276 = 0, or above 0 at an oil temperature 0x1218 at or below 1:4044 (1:6270). 02 = B"
+
+[scalar.s_409a]
+name      = "Timed shift at light throttle: solenoid states"
+addr      = "1:0x409A"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 8
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §10: with Rbc bit 5 (a timed shift, 8:C353) and Rb9 bit 6 clear, the software timer 1:61D7-1:6225 sets shift solenoids A-C (R61 bits 5-7, LSO A) from this byte: A bit 1 before its time 0x1278 and bit 0 after, B bits 3 and 2 (0x127C), C bits 5 and 4 (0x1280); the times come from 8:C2A4-8:C2B7. 0x08: B on until its time"
+
+[scalar.s_409b]
+name      = "Timed shift under throttle, first phase, fall, warm"
+addr      = "1:0x409B"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 4
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §10: 0x1276 below 0 and 0x1218 at or above 1:4044 (1:6262). 04 = C"
+
+[scalar.s_409c]
+name      = "Timed shift under throttle, second phase, fall"
+addr      = "1:0x409C"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 6
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §10: after the first time, before the second, 0x1276 below 0 (1:627C). 06 = B and C"
+
+[scalar.s_409d]
+name      = "Timed shift under throttle, third phase, fall"
+addr      = "1:0x409D"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 7
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §10: after the second time, before the third, 0x1276 below 0 (1:629B). 07 = A, B and C"
+
+[scalar.s_409e]
+name      = "Timed shift under throttle, end pattern"
+addr      = "1:0x409E"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 3
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §10: after the last time, or after the second with 0x1276 at 0 or above (1:62A2). 03 = A and B, the table's 2nd gear in D (r-transmission.md section 5)"
+
+[scalar.s_409f]
+name      = "Timed shift under throttle, first phase, rise, flagged"
+addr      = "1:0x409F"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §10: 0x1276 above 0 with Rb4 bit 6 set (1:623C). 00 = none"
+
+[scalar.s_40a0]
+name      = "Timed shift under throttle, second phase, rise"
+addr      = "1:0x40A0"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 2
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §10: after the first time, before the second, 0x1276 above 0 (1:6287). 02 = B"
+
+[scalar.s_40a1]
+name      = "Timed shift under throttle, first phase, other temperature"
+addr      = "1:0x40A1"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 2
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §10: 0x1276 above 0 with 0x1218 above 1:4044 (1:624E), or below 0 with 0x1218 below it (1:6269). 02 = B"
+
+[scalar.s_426c]
+name      = "Downshift: longest time after the ratio change"
+addr      = "1:0x426C"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 500
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §6: cmpw R4a,[Rfc+2fc] at 1:6BBD: with a downshift (R5d bit 3) and its ratio change seen, the shift ends when the turbine period reaches the target 0x03C6 - 0x03D0 (1:6BA9-1:6BB7) or when 0x160E reaches this word. 500 = 0.49 s"
+
+[scalar.s_426e]
+name      = "Upshift: time after the ratio change until the shift ends"
+addr      = "1:0x426E"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 300
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §6: cmpw R4a,[Rfc+2fe] at 1:6B98: with an upshift running (R5d bit 1) and its ratio change seen (R5d bit 2, which clears the 1/1024 s timer 0x160E at 1:6BF2), the shift ends (bits 1 and 2 cleared) once 0x160E reaches this word. 300 = 0.29 s. R5d bit 2 also opens the shift spark limit 0x136E (1:6C5A)"
+
+[scalar.s_55de]
+name      = "Limp-home watchdog count"
+addr      = "1:0x55DE"
+width     = "word"
+signed    = false
+scale     = 0.003
+unit      = "ms"
+reference = 10677
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §10: ldw R4e,[Rfe+10] at 1:64B7 and 1:751E: written to the DUCE count register 0x0F61 after the keys 0xED (0x0F62) and 0xCB (0x0F6E), by the timer task and the injector scheduler; the DUCE counts it down one a cycle of 18 states and enters limp-home mode at 0 (companion.rs, HWREF 17-3.7). 0x29B5 = 10677 cycles = 32 ms at 18 MHz"
+
+[scalar.s_562e]
+name      = "Coded IDM pulse counts that report a code"
+addr      = "1:0x562E"
+width     = "byte"
+signed    = false
+count     = 5
+scale     = 1
+unit      = "pulses"
+reference = [200, 200, 200, 200, 200]
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §5: five thresholds, Rfe + 0x60 + class (1:677A); the class counter 0x150E+ plus its step (1:5638+) above it reports the class's record from 1:5C1A (0x0936 P0335, 0x094E P1366, 0x0950 P1367, 0x0952 P1368, 0x094A P1359) through 8:7695 (1:678D-1:67B0); 8:8AF8-8:8B2B clears the record's bit 7 while the counter is at or below it. Run p14-heat: read at 8:8B11 at idle (the background check). 200 each"
+
+[scalar.s_563e]
+name      = "MAF sample high limit"
+addr      = "1:0x563E"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 62720
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §8: cmpw R4c,[Rfe+70] at 1:6F7C: above it the sample is bad unless the speed is at or above 1:5648 (1:6F82); also 8:33FA, 8:3475. 0xF500 = 980 counts, 4.79 V"
+
+[scalar.s_5640]
+name      = "MAF sample low limit"
+addr      = "1:0x5640"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 4800
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §8: cmpw R4c,[Rfe+72] at 1:6F76 on each PIP's A/D 6 sample: below it Re5 bit 3 is set and 0x0262 loaded from 1:22CE (1:6F88-1:6F8F); the same limit gives the background range test 8:342D/8:349E. 0x12C0 = 75 counts, 0.37 V"
+
+[scalar.s_5648]
+name      = "MAF high sample accepted above this speed"
+addr      = "1:0x5648"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 16040
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §8: cmpw Rd,[Rfe+7a] at 1:6F82; also 8:3400, 8:346F. 16040 = 4010 rpm"
+
+[scalar.s_5746]
+name      = "On-demand HEGO test: rich ramp rate"
+addr      = "1:0x5746"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = "λ/s"
+reference = 1638
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §12: ml2w R34,[Rfe+178] at 8:EBEA: step 4 lowers 0x0406 by dt x this / 1024, down to 1:5742 (8:EBE6-8:EC10). 0x0666 = 0.05 lambda a second"
+
+[scalar.s_5748]
+name      = "On-demand HEGO test: lean ramp rate"
+addr      = "1:0x5748"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = "λ/s"
+reference = 1638
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §12: ml2w R34,[Rfe+17a] at 8:EAD2: step 3 raises the test's lambda command 0x0406 by dt (1/1024 s, 0x025C) x this / 1024, up to 1:5744 (8:EACE-8:EAF1). 0x0666 = 0.05 lambda a second"
+
+[scalar.s_574a]
+name      = "On-demand HEGO test: time for the sensors to read lean"
+addr      = "1:0x574A"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 160
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §12: ldb R34,[Rfe+17c] at 8:EB7B with the 1/8 s timer 0x166A: a sensor still above 0.45 V (1:24F4) past it fails (8:80D7: P1132, P1138, P1152, P1158 for bank 1 up, bank 1 down, bank 2 up, bank 2 down), else passes (8:827E). 160 = 20 s"
+
+[scalar.s_574b]
+name      = "On-demand HEGO test: time for the sensors to read rich"
+addr      = "1:0x574B"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 80
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §12: ldb R34,[Rfe+17d] at 8:ECA3: a sensor still below 0.45 V past it fails (P1131, P1137, P1151, P1157). 80 = 10 s"
+
+[scalar.s_574c]
+name      = "On-demand HEGO test: sensor filter time constant"
+addr      = "1:0x574C"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 2529
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §12: ldw R3a,[Rfe+17e] at 8:EA68/8:EA86/8:EAA3/8:EAC1: the four HEGO readings 0x0392, 0x0396, 0x039A, 0x039E filtered through 8:28A8 into 0x1558-0x155E. 2529 = 2.5 s"
+
+[scalar.s_57b0]
+name      = "IDM pulse width classes"
+addr      = "1:0x57B0"
+width     = "word"
+signed    = false
+count     = 8
+scale     = 0.0053333
+unit      = "ms"
+reference = [97, 97, 97, 97, 97, 97, 191, 10]
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §5: the HSI7 handler 1:662B times each low pulse (rising edge: 0x1346 = now - fall time 0x03B4) and at the next falling edge compares it with these eight words, R50 = Rfe + 0x1E2 (1:6657) walked by 1:67DB within 1:57C4: word 0 is the normal firing pulse (counters 0x150E-0x1512 decay), words 1-6 coded widths (class bytes 1:57D0+), word 7 the stand-by width. Run p14-idle: the plant's 512 us IDM pulses read 96 ticks at warm idle (97 here); run p14-heat: read at 1:67DB under the idle. 5.33 us ticks (INFERENCE as README section 2)"
+
+[scalar.s_57c0]
+name      = "Unrecognised IDM pulses that flag an ignition fault"
+addr      = "1:0x57C0"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = "pulses"
+reference = 65535
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §5: 1:66AA-1:66D1 counts IDM pulses of no known width in 0x03B2 (the first starts the 1/8 s timer 0x168A); at this count (cmpw at 1:66B7) the count restarts and, if 0x168A is below 1:57D6 and Rc5 bit 1 (the ignition monitor's enable from 1:577C) is set, R5c bit 0 is set. 0xFFFF: off in effect"
+
+[scalar.s_57c2]
+name      = "PIP period unevenness limit"
+addr      = "1:0x57C2"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = ""
+reference = 96
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §4: on the PIP falling edge 1:69AD-1:69C9 forms (P(n) + P(n-2)) x 64 / P(n-1) - 128 from the last three periods (0x0292, 0x03B0, Rae); its size above this word counts 0x03AE and sets R5c bit 7, else counts 0x03AF and clears it. 0x60 = 1.5 in 1/64. The counts feed the ignition monitor; that this flags a missing or extra PIP is INFERENCE"
+
+[scalar.s_57c4]
+name      = "IDM pulse width class tolerance"
+addr      = "1:0x57C4"
+width     = "word"
+signed    = false
+scale     = 0.0053333
+unit      = "ms"
+reference = 9
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §5: cmpw R4a,[Rfe+1f6] at 1:67E3 (1:67DB): a width within this many ticks of a class word belongs to it. 9 ticks = 48 us at 18 MHz"
+
+[scalar.s_57ca]
+name      = "IDM stand-by check: longest time since the last PIP edge"
+addr      = "1:0x57CA"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 875
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §5: cmpw R4a,[Rfe+1fc] at 1:6692 with the 1/1024 s timer 0x1608 (cleared on each PIP rising edge, 1:6816/1:6AA8; run p14-timers: 1020 counts a second): the stand-by fault is set only while the engine turns. 875 = 0.85 s"
+
+[scalar.s_57d6]
+name      = "Unrecognised IDM pulse count: time window"
+addr      = "1:0x57D6"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 0
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §5: cmpb R4a,[Rfe+208] at 1:66C4 against the 1/8 s timer 0x168A (rate from the timer list 1:5FE3, run p14-timers): the count of 1:57C0 must be reached within this time. 0: never"
+
+[scalar.s_57d8]
+name      = "IDM stand-by pulses: time before an ignition fault"
+addr      = "1:0x57D8"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 255
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §5: stand-by width pulses (class word 7) arriving continuously start the 1/8 s timer 0x168B (1:6674-1:667E); once it is above this byte (cmpb at 1:6687) and the last PIP edge is within 1:57CA, R5c bit 1 is set. 0xFF never passes (the byte timer stops at 255)"
+
+[scalar.s_57da]
+name      = "Count the first coded IDM width while cranking"
+addr      = "1:0x57DA"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §5: ad2b R0,[Rfe+20c] at 1:66FE: coded pulses are ignored while cranking (Rdd bit 7, 1:6705) except class 0 when this byte is non-zero. 00 here"
+
+[scalar.s_57db]
+name      = "Coded IDM pulse belongs to the firing before"
+addr      = "1:0x57DB"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §5: ad2b R0,[Rfe+20d] at 1:6714: for the per-cylinder class (2) a non-zero byte moves the cylinder the pulse is counted against one firing back (1:6712-1:674B, counters 0x1341+). 00 here"
+
+[scalar.s_57de]
+name      = "Engine revolutions without an IDM pulse before a miss counts"
+addr      = "1:0x57DE"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "rev"
+reference = 1
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §4: ldb R4e,[Rfe+210] at 1:6A1D times the cylinder count over 2 (PIPs a revolution); consecutive PIPs with no IDM falling edge (R5c bit 3 clear) count in R51 and, at that many, add to 0x03AC and the cylinder's counter 0x133C+ (1:6A49-1:6A84); as many PIPs with IDM pulses clear the counters 0x133C-0x1340 (1:6A2C-1:6A45). 01 = 3 PIPs on this six"
+
+[scalar.s_57e0]
+name      = "Cam pulse count check each engine cycle, enable"
+addr      = "1:0x57E0"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §4: cmpb R0,[Rfe+212] at 1:69D7: non-zero runs the check every cylinders PIPs (1:69E1-1:6A01): exactly one cam pulse (0x1339) counts 0x03AB, otherwise 0x03AA and R5c bit 5; also gates 8:891B (the cam check of the background monitor). 01 here"
+
+[scalar.s_586e]
+name      = "Spark pull-down step a PIP otherwise"
+addr      = "1:0x586E"
+width     = "byte"
+signed    = false
+scale     = 0.25
+unit      = "°"
+reference = 20
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §7: ldb R50,[Rfe+2a0] at 1:7A52 into 0x1373 with R65 bit 0 clear (floor 0x1371). 20 = 5 degrees"
+
+[scalar.s_586f]
+name      = "Spark pull-down step a PIP while accelerating"
+addr      = "1:0x586F"
+width     = "byte"
+signed    = false
+scale     = 0.25
+unit      = "°"
+reference = 20
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §7: ldb R50,[Rfe+2a1] at 1:7A3F into 0x1373 with R65 bit 0 set; 1:7A5D sets the limit 0x136E to the delivered spark 0x1126 less 0x1373, not below 2 x 0x1370. 20 = 5 degrees"
+
+[scalar.s_5870]
+name      = "Engine accelerating: PIP period ratio"
+addr      = "1:0x5870"
+width     = "word"
+signed    = false
+scale     = "1/128"
+unit      = ""
+reference = 128
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §7: ldw R50,[Rfe+2a2] at 1:79EC: the previous period x this / 128 above the new period sets R65 bit 0 (accelerating), a longer new period clears it (1:79E8-1:7A0F). 0x80 = 1.0. Runs only with 1:30CD set"
+
+[scalar.s_5872]
+name      = "Longest spark pull-down on the request switch"
+addr      = "1:0x5872"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 3000
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §7: cmpw R52,[R9c+80] at 1:7A17, also 8:6F21 and 8:6F7C: the 1/1024 s timer 0x1600 (cleared while the switch is off, 8:6F12) below it lets 1:7A5D pull the limit 0x136E down. 3000 = 2.9 s"
+
+[scalar.s_8_2060]
+name      = "Calibration base pointers loaded at power-up"
+addr      = "8:0x2060"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 8
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §14: rombank 8; ldb R2a,[R0+2060] at 8:FF00 (8:FEF8 from 8:2152): the count of words copied from 8:2062 into Rf0-Rfe. 8"
+
+[flag.k_30f0_b0]
+name      = "One exhaust bank"
+addr      = "1:0x30F0"
+bit       = 0
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §9, §13: [Rf6+2a] = 02. Bit 0 set ends the injector scheduler after one bank (1:753C-1:7540); the monitors compare the byte with 1 to skip bank 2 (8:EB0E, 8:EC36, 8:F672). Clear here"
+
+[flag.k_30f0_b1]
+name      = "Two exhaust banks"
+addr      = "1:0x30F0"
+bit       = 1
+reference = 1
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p14.md §9, §13: bit 1 runs the second bank's fuel (1:732E-1:7335), the second heater (8:E915) and the bank 2 HEGO checks (8:EA92, 8:F114, 8:F454, 8:F651, 8:F89A); 8:5158 walks 2 x the byte HEGO channels. Set here"
+
+[ram.r_1346]
+name   = "IDM low pulse width"
+addr   = "0x1346"
+width  = "word"
+signed = false
+scale  = 0.0053333
+unit   = "ms"
+label  = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src    = "research/05-hardware-io/abar0-definition/trace/p14.md §5: written at 1:6633 on the HSI7 rising edge (now - the falling edge time 0x03B4); run p14-idle: 96 at warm idle with the plant's 512 us pulses"
+
+[ram.r_00a7]
+name   = "PIP counter"
+addr   = "0x00A7"
+width  = "byte"
+signed = false
+scale  = "1/32"
+unit   = "PIPs"
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p14.md §3: +0x20 a PIP (1:6908), cleared by the cam edge (1:6597) and above 1:3B22 (1:6918)"
+
+[ram.r_1147]
+name   = "Tip-in spark retard"
+addr   = "0x1147"
+width  = "byte"
+signed = true
+scale  = 0.25
+unit   = "°"
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p14.md §7: 1:6C17-1:6C38, added to the spark at 1:6C4B"
+
+[ram.r_1126]
+name   = "Spark advance delivered"
+addr   = "0x1126"
+width  = "word"
+signed = true
+scale  = 0.25
+unit   = "° BTDC"
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p14.md §7: written at 1:6C88 after the clamps; run p14-idle: 45 with 0x0110 at 45"
+
+[ram.r_136e]
+name   = "Spark limit while shifting or on request"
+addr   = "0x136E"
+width  = "word"
+signed = true
+scale  = 0.25
+unit   = "° BTDC"
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "research/05-hardware-io/abar0-definition/trace/p14.md §7: written at 1:7A79; applied at 1:6C4E-1:6C63 with R5d bit 2 or 1:30CD; run p14-idle: 157"
+
+[ram.r_1194]
+name   = "SAW pulse width"
+addr   = "0x1194"
+width  = "word"
+signed = false
+scale  = 1
+unit   = "µs"
+label  = "FACT"
+field_labels = { unit = "INFERENCE" }
+src    = "research/05-hardware-io/abar0-definition/trace/p14.md §7: written at 1:6D53/1:6D89; 1540 - 6.4 x spark counts; run p14-idle: 1251 at 45 counts"
+
+[ram.r_0108]
+name   = "Throttle position word"
+addr   = "0x0108"
+width  = "word"
+signed = false
+scale  = "1/64"
+unit   = "A/D counts"
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p14.md §7: 8:3AA9 copies A/D 7 (0x01B8) into it when in range, else a default (8:3A41-8:3BF2); README section 4 (A/D 7 is the throttle)"
+
+[ram.r_1134]
+name   = "Filtered throttle for the tip-in retard"
+addr   = "0x1134"
+width  = "word"
+signed = false
+scale  = "1/64"
+unit   = "A/D counts"
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p14.md §7: 8:FE7B-8:FE8A, reset to the throttle at 1:6C2A"
+
+[ram.r_0112]
+name   = "Filtered air charge for fuel"
+addr   = "0x0112"
+width  = "word"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "research/05-hardware-io/abar0-definition/trace/p14.md §9: 1:704A-1:70F1; run p14-idle: 1013, equal to the air per intake 0x011E at a steady idle"
+
+[ram.r_011e]
+name   = "Air per intake"
+addr   = "0x011E"
+width  = "word"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+field_labels = { unit = "INFERENCE" }
+src    = "research/05-hardware-io/abar0-definition/trace/p14.md §9: word R1f; load 0x01A4 = it << 15 / 1:24BC (8:43CC); run p14-idle: 1013"
+
+[ram.r_0120]
+name   = "Air charge for fuel"
+addr   = "0x0120"
+width  = "word"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "research/05-hardware-io/abar0-definition/trace/p14.md §9: word R21, written at 1:7173; times the fuel factor 0x016C at 1:7181"
+
+[ram.r_0262]
+name   = "MAF bad sample hold"
+addr   = "0x0262"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "passes"
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p14.md §8: loaded at 1:6F8F, counted down at 8:339D"
+
+[ram.r_1218]
+name   = "Transmission oil temperature, filtered"
+addr   = "0x1218"
+width  = "word"
+signed = true
+scale  = 0.125
+unit   = "°F"
+label  = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src    = "research/05-hardware-io/abar0-definition/trace/p14.md §10: 8:38F7-8:391A filters 0x1434 (1/8 F) through 8:28B2"
+
+[ram.r_1276]
+name   = "Timed shift direction value"
+addr   = "0x1276"
+width  = "byte"
+signed = true
+scale  = 1
+unit   = ""
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "research/05-hardware-io/abar0-definition/trace/p14.md §10: written at 8:C283 from a table lookup (8:2901); its sign picks the patterns at 1:6233-1:6295"
+
+[ram.r_11c2]
+name   = "Modelled catalyst temperature"
+addr   = "0x11C2"
+width  = "word"
+signed = false
+scale  = "1/32"
+unit   = "°F"
+label  = "INFERENCE"
+src    = "research/05-hardware-io/abar0-definition/trace/p14.md §13: written in 8:4BFB/8:4C5E (started from the coolant or air byte x 64)"
+
+[ram.r_11c4]
+name   = "Modelled front exhaust temperature"
+addr   = "0x11C4"
+width  = "word"
+signed = false
+scale  = "1/32"
+unit   = "°F"
+label  = "INFERENCE"
+src    = "research/05-hardware-io/abar0-definition/trace/p14.md §13: written at 8:4C53/8:4D71; run p14-idle: 7634"
+
+[ram.r_11c6]
+name   = "Modelled rear exhaust temperature"
+addr   = "0x11C6"
+width  = "word"
+signed = false
+scale  = "1/32"
+unit   = "°F"
+label  = "INFERENCE"
+src    = "research/05-hardware-io/abar0-definition/trace/p14.md §13: written at 8:4C2C/8:4C4C/8:4DBF; run p14-idle: 4477"
+
+[ram.r_1534]
+name   = "Filtered load for the HEGO monitor"
+addr   = "0x1534"
+width  = "word"
+signed = false
+scale  = "1/32768"
+unit   = ""
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p14.md §13: 8:ED24-8:ED33; run p14-idle: 5990 (0.18)"
+
+[ram.r_153f]
+name   = "Filtered road speed for the HEGO monitor"
+addr   = "0x153F"
+width  = "byte"
+signed = false
+scale  = 0.5
+unit   = "mph"
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p14.md §13: 8:ED37-8:ED49, the high byte of the filtered 0x130A"
+
+[ram.r_153a]
+name   = "Filtered engine speed for the HEGO monitor"
+addr   = "0x153A"
+width  = "word"
+signed = false
+scale  = 0.25
+unit   = "rpm"
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p14.md §13: 8:ED4D-8:ED5C; run p14-idle: 3343 at 836 rpm"
+
+[ram.r_111a]
+name   = "Closed-loop trim, bank 1"
+addr   = "0x111A"
+width  = "word"
+signed = false
+scale  = "1/32768"
+unit   = ""
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "research/05-hardware-io/abar0-definition/trace/p14.md §13: written at 8:4823; run p14-idle: 36104 (1.10) with the closed loop on"
+
+[ram.r_111c]
+name   = "Closed-loop trim, bank 2"
+addr   = "0x111C"
+width  = "word"
+signed = false
+scale  = "1/32768"
+unit   = ""
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "research/05-hardware-io/abar0-definition/trace/p14.md §13: written at 8:4827; run p14-idle: 36099"
+
+[ram.r_0856]
+name   = "Rear sensor trim, bank 1"
+addr   = "0x0856"
+width  = "word"
+signed = true
+scale  = 1
+unit   = ""
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "research/05-hardware-io/abar0-definition/trace/p14.md §13: written in 8:5233-8:5325 from the rear readings, tested at 8:F826"
+
+[ram.r_0858]
+name   = "Rear sensor trim, bank 2"
+addr   = "0x0858"
+width  = "word"
+signed = true
+scale  = 1
+unit   = ""
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "research/05-hardware-io/abar0-definition/trace/p14.md §13: written at 8:5265/8:5320, tested at 8:F83C"
+
+[ram.r_0406]
+name   = "On-demand HEGO test lambda command"
+addr   = "0x0406"
+width  = "word"
+signed = false
+scale  = "1/32768"
+unit   = "λ"
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p14.md §12: set from 0x1112 at 8:E9CC, ramped at 8:EAF1/8:EC10"
+
+[ram.r_0392]
+name   = "HEGO bank 1 front"
+addr   = "0x0392"
+width  = "word"
+signed = false
+scale  = "1/1023"
+unit   = "V"
+label  = "FACT"
+field_labels = { scale = "INFERENCE" }
+src    = "research/05-hardware-io/abar0-definition/trace/p14.md §12, §13: A/D 11 over VCAL (README section 7); the on-demand test's P1131/P1132 sensor"
+
+[ram.r_0396]
+name   = "HEGO bank 1 rear"
+addr   = "0x0396"
+width  = "word"
+signed = false
+scale  = "1/1023"
+unit   = "V"
+label  = "FACT"
+field_labels = { scale = "INFERENCE" }
+src    = "research/05-hardware-io/abar0-definition/trace/p14.md §12, §13: A/D 14 over VCAL; P1137/P1138, P0136/P0141"
+
+[ram.r_039a]
+name   = "HEGO bank 2 front"
+addr   = "0x039A"
+width  = "word"
+signed = false
+scale  = "1/1023"
+unit   = "V"
+label  = "FACT"
+field_labels = { scale = "INFERENCE" }
+src    = "research/05-hardware-io/abar0-definition/trace/p14.md §12, §13: A/D 4 over VCAL; P1151/P1152"
+
+[ram.r_039e]
+name   = "HEGO bank 2 rear"
+addr   = "0x039E"
+width  = "word"
+signed = false
+scale  = "1/1023"
+unit   = "V"
+label  = "FACT"
+field_labels = { scale = "INFERENCE" }
+src    = "research/05-hardware-io/abar0-definition/trace/p14.md §12, §13: A/D 15 over VCAL; P1157/P1158, P0156/P0161"
+
+[ram.r_16dd]
+name   = "Time with the rear exhaust warm"
+addr   = "0x16DD"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "s"
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p14.md §12, §13: 1 s timer (list 1:5FE3), cleared at 8:F29F while 0x11C6 is at or below 1:2544"
+
+[ram.r_1608]
+name   = "Time since the last PIP edge"
+addr   = "0x1608"
+width  = "word"
+signed = false
+scale  = "1/1024"
+unit   = "s"
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p14.md §5: 1/1024 s timer (list 1:5FE3; run p14-timers), cleared at 1:6816 and 1:6AA8"
+
+[ram.r_1618]
+name   = "Time since key-on"
+addr   = "0x1618"
+width  = "word"
+signed = false
+scale  = "1/1024"
+unit   = "s"
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "research/05-hardware-io/abar0-definition/trace/p14.md §11: 1/1024 s timer preset at 8:2232"
+
+[ram.r_168c]
+name   = "Time since the last tester message"
+addr   = "0x168C"
+width  = "byte"
+signed = false
+scale  = 0.125
+unit   = "s"
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "research/05-hardware-io/abar0-definition/trace/p14.md §11: 1/8 s timer read at 1:7B4F, 8:DCB5, 8:DDD3"
+
+[ram.r_160e]
+name   = "Time since the shift ratio change"
+addr   = "0x160E"
+width  = "word"
+signed = false
+scale  = "1/1024"
+unit   = "s"
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p14.md §6: cleared at 1:6BF2 and 8:E513"
+
+[ram.r_1600]
+name   = "Spark pull-down request time"
+addr   = "0x1600"
+width  = "word"
+signed = false
+scale  = "1/1024"
+unit   = "s"
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p14.md §7: cleared while the request switch is off (8:6F12)"
+
+[ram.r_006c]
+name   = "PIPs since the fuel shut-off ended"
+addr   = "0x006C"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "PIPs"
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p14.md §4: R6c, cleared at 8:5E18, counted at 1:68E8"
+
+[ram.r_0106]
+name   = "Fuel used pulses waiting"
+addr   = "0x0106"
+width  = "word"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p14.md §10: word R7, added at 8:5E5A, counted down at 1:638E; run p14-idle: 1"
+
+[ram.r_1552]
+name   = "Heater check states"
+addr   = "0x1552"
+width  = "byte"
+signed = false
+count  = 4
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p14.md §13: four bytes, one a sensor (1:5B42), states 0-4 of 8:F1C9; run p14-idle: 1, 1"
+
+[ram.r_00a9]
+name   = "Heater monitor lines, debounced"
+addr   = "0x00A9"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p14.md §13, §15: the debounced LSI C byte (1:6431-1:644F); bits 4-7 the heater monitors (1:5B5A: 10 bank 1 front, 20 bank 2 front, 40 bank 1 rear, 80 bank 2 rear)"

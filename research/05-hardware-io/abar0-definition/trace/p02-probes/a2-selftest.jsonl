@@ -1,0 +1,20 @@
+{"cmd":"load","path":"../../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd":"plant","plant":"engine"}
+{"cmd":"routine","text":"ambient 20\nengine-temp 88\nwait 3\n","max_seconds":10}
+{"cmd":"read","addr":"0x00C0","len":8}
+{"cmd":"scp_request","physical":16,"source":245,"data":[49,129],"wait_s":0.2}
+{"cmd":"run","seconds":1}
+{"cmd":"read","addr":"0x00C0","len":8}
+{"cmd":"run","seconds":4}
+{"cmd":"read","addr":"0x00C0","len":8}
+{"cmd":"run","seconds":15}
+{"cmd":"read","addr":"0x00C0","len":8}
+{"cmd":"routine","text":"start\nwait 10\n","max_seconds":20}
+{"cmd":"read","addr":"0x00C0","len":8}
+{"cmd":"scp_request","physical":16,"source":245,"data":[49,130],"wait_s":0.2}
+{"cmd":"run","seconds":0.3}
+{"cmd":"read","addr":"0x00C0","len":8}
+{"cmd":"run","seconds":1}
+{"cmd":"read","addr":"0x00C0","len":8}
+{"cmd":"run","seconds":3}
+{"cmd":"read","addr":"0x00C0","len":8}

@@ -1,0 +1,7 @@
+{"cmd":"plant","plant":"engine"}
+{"cmd":"routine","text":"ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 30\nbrake 100\nlever D\nwait 3\n"}
+{"cmd":"break","addr":"8:0xB67A","log":"gear {byte[0x1201]} limit {R36} slope {R38} mod {sbyte[0x120E]} eng {word[0x1212]}"}
+{"cmd":"break","addr":"8:0xB67F","log":"forced upshift from gear {byte[0x1201]} eng {word[0x1212]}"}
+{"cmd":"routine","text":"brake 0\nthrottle 100\n"}
+{"cmd":"run","seconds":20}
+{"cmd":"debug_log","last":1000}

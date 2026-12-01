@@ -1,0 +1,100 @@
+addr	kind	needs	ledger id	name now	width	signed	sites	functions	census
+1:0x3FF2	scalar	define scalar			word	False	8:0xB84C	8:0xB54B	
+1:0x3FF0	scalar	define scalar			word	False	8:0xB862	8:0xB54B	
+1:0x4026	scalar	define scalar			word	False	8:0xBA0C	8:0xB9D3	
+1:0x48C0	function	define new lookup					8:0xBA23	8:0xB9D3	read=False conditions= dims= region=Rfc+0x950
+1:0x40AA	scalar	define scalar			word	False	8:0xBA2E	8:0xB9D3	
+1:0x4030	scalar	define scalar			word	False	8:0xBA39	8:0xB9D3	
+1:0x402E	scalar	define scalar			word	False	8:0xBA40	8:0xB9D3	
+1:0x4028	scalar	define scalar			word	False	8:0xBA4D	8:0xB9D3	
+1:0x402C	scalar	define scalar			word	False	8:0xBA5A	8:0xB9D3	
+1:0x4036	scalar	define scalar			word	False	8:0xBA96	8:0xBA73	
+1:0x4046	scalar	define scalar			word	False	8:0xBAAC	8:0xBA73	
+1:0x4034	flag	define flag bits [0]			byte	False	8:0xBABF	8:0xBA73	
+1:0x4032	scalar	define scalar			byte	False	8:0xBAC7	8:0xBA73	
+1:0x4033	scalar	define scalar			byte	False	8:0xBAD1,8:0xBAD8	8:0xBA73	
+1:0x4038	scalar	define scalar			word	False	8:0xBB66	8:0xBB5E	
+1:0x403D	scalar	define scalar			byte	False	8:0xBB89,8:0xBBEF	8:0xBB5E,8:0xBBCD	
+1:0x403A	scalar	define scalar			word	False	8:0xBB9D	8:0xBB5E	
+1:0x403C	scalar	define scalar			byte	False	8:0xBBBE	8:0xBB5E	
+1:0x403E	scalar	define scalar			word	False	8:0xBBD5	8:0xBBCD	
+1:0x4048	scalar	define scalar			word	False	8:0xBC24	8:0xBBFE	
+1:0x404A	scalar	define scalar			word	False	8:0xBC34	8:0xBBFE	
+1:0x405A	scalar	define scalar			byte	False	8:0xBC73	8:0xBBFE	
+1:0x4052	scalar	define scalar			word	False	8:0xBCDE	8:0xBBFE	
+1:0x5702	scalar	define scalar			word	False	8:0xBCE5	8:0xBBFE	
+1:0x402A	scalar	define scalar			word	False	8:0xBCF4	8:0xBBFE	
+1:0x406A	function	define new lookup					8:0xBD79	8:0xBD1B	read=False conditions= dims= region=Rfc+0xFA
+1:0x413A	scalar	define scalar			word	False	8:0xBDDB	8:0xBDC7	
+1:0x40A4	scalar	define scalar			byte	False	8:0xBDE5	8:0xBDC7	
+1:0x40A3	scalar	define scalar			byte	False	8:0xBE02	8:0xBDC7	
+1:0x40A2	scalar	define scalar			byte	False	8:0xBE55	8:0xBDC7	
+1:0x4098	scalar	define scalar			byte	False	8:0xBE96	8:0xBDC7	
+1:0x2082	scalar	define scalar			byte	False	8:0xBEA0	8:0xBDC7	
+1:0x40FA	scalar	define scalar			word	False	8:0xBEB2	8:0xBDC7	
+1:0x40FC	scalar	define scalar			word	False	8:0xBEB9	8:0xBDC7	
+1:0x4095	scalar	define scalar			byte	False	8:0xBEDE	8:0xBDC7	
+1:0x4094	scalar	define scalar			byte	False	8:0xBEF2	8:0xBDC7	
+1:0x4898	function	define new lookup					8:0xBF05	8:0xBDC7	read=False conditions= dims= region=Rfc+0x928
+1:0x4097	scalar	define scalar			byte	False	8:0xBF11	8:0xBDC7	
+1:0x4096	scalar	define scalar			byte	False	8:0xBF19	8:0xBDC7	
+1:0x40EE	scalar	define scalar			word	False	8:0xBF4E	8:0xBDC7	
+1:0x40F0	scalar	define scalar			byte	False	8:0xBF53	8:0xBDC7	
+1:0x40EA	scalar	define scalar			word	False	8:0xBF5B	8:0xBDC7	
+1:0x40EC	scalar	define scalar			byte	False	8:0xBF60	8:0xBDC7	
+1:0x40A5	scalar	define scalar			byte	False	8:0xC060	8:0xC00B	
+1:0x40A6	scalar	define scalar			byte	False	8:0xC0CF	8:0xC07A	
+1:0x40A7	scalar	define scalar			byte	False	8:0xC143	8:0xC0E9	
+1:0x40A8	scalar	define scalar			byte	False	8:0xC1C3	8:0xC15D	
+1:0x4838	function	define new lookup					8:0xC230	8:0xC22A	read=False conditions= dims= region=Rfc+0x8C8
+None	table	define new lookup (address from caller)					8:0xC280	8:0xC24B	
+1:0x4858	function	define new lookup					8:0xC2CE,8:0xC2FD	8:0xC24B	read=False conditions= dims= region=Rfc+0x8E8
+1:0x4878	function	define new lookup					8:0xC2E2	8:0xC24B	read=False conditions= dims= region=Rfc+0x908
+1:0x4818	function	define new lookup					8:0xC31F	8:0xC24B	read=False conditions= dims= region=Rfc+0x8A8
+1:0x4131	scalar	define scalar			byte	False	8:0xC35F	8:0xC357	
+1:0x4136	scalar	define scalar			word	False	8:0xC36C	8:0xC357	
+1:0x4130	scalar	define scalar			byte	False	8:0xC375	8:0xC357	
+1:0x50A2	function	define new lookup					8:0xC37D	8:0xC357	read=False conditions= dims= region=Rfc+0x1132
+1:0x4138	scalar	define scalar			byte	False	8:0xC387	8:0xC357	
+1:0x5166	function	define new lookup					8:0xC392	8:0xC357	read=False conditions= dims= region=Rfc+0x11F6
+1:0x4132	scalar	define scalar			byte	False	8:0xC3A1	8:0xC357	
+1:0x5092	function	define new lookup					8:0xC3A9	8:0xC357	read=False conditions= dims= region=Rfc+0x1122
+1:0x4134	scalar	define scalar			byte	False	8:0xC3B2	8:0xC357	
+1:0x4133	scalar	define scalar			byte	False	8:0xC3B9	8:0xC357	
+1:0x40C1	scalar	define scalar			byte	False	8:0xC408	8:0xC3BF	
+1:0x40AE	scalar	define scalar			word	False	8:0xC45D,8:0xC481	8:0xC3BF	
+1:0x40B1	scalar	define scalar			byte	False	8:0xC504,8:0xC517	8:0xC3BF	
+None	function	define new lookup (address from caller)					8:0xC52F	8:0xC3BF	
+1:0x55B6	function	define new lookup					8:0xC546	8:0xC3BF	read=False conditions= dims= region=Rfc+0x1646
+1:0x5586	function	define new lookup					8:0xC55C	8:0xC3BF	read=False conditions= dims= region=Rfc+0x1616
+1:0x40C8	scalar	define scalar			word	False	8:0xC568	8:0xC3BF	
+1:0x559E	function	define new lookup					8:0xC572	8:0xC3BF	read=False conditions= dims= region=Rfc+0x162E
+1:0x556E	function	define new lookup					8:0xC587	8:0xC3BF	read=False conditions= dims= region=Rfc+0x15FE
+1:0x40CA	scalar	define scalar			word	False	8:0xC599	8:0xC3BF	
+1:0x40BC	scalar	define scalar			byte	False	8:0xC644,8:0xC9BD	8:0xC3BF	
+1:0x4114	scalar	define scalar			word	False	8:0xC64F	8:0xC3BF	
+1:0x40D2	scalar	define scalar			byte	False	8:0xC65A	8:0xC3BF	
+1:0x412A	scalar	define scalar			byte	False	8:0xC6A1	8:0xC3BF	
+1:0x412C	scalar	define scalar			word	False	8:0xC6AA	8:0xC3BF	
+1:0x4129	scalar	define scalar			byte	False	8:0xC6B4	8:0xC3BF	
+1:0x412F	scalar	define scalar			byte	False	8:0xC6CF,8:0xC6D8	8:0xC3BF	
+1:0x412E	scalar	define scalar			byte	False	8:0xC6FB,8:0xC702	8:0xC3BF	
+1:0x40B0	scalar	define scalar			byte	False	8:0xC797	8:0xC3BF	
+1:0x5704	scalar	define scalar			byte	False	8:0xC7AD	8:0xC3BF	
+1:0x40C3	scalar	define scalar			byte	False	8:0xC7BF	8:0xC3BF	
+1:0x40C4	scalar	define scalar			byte	False	8:0xC7D7	8:0xC3BF	
+1:0x40C5	scalar	define scalar			byte	False	8:0xC7DF	8:0xC3BF	
+1:0x40C6	scalar	define scalar			byte	False	8:0xC7E7	8:0xC3BF	
+1:0x40C7	scalar	define scalar			byte	False	8:0xC7EF	8:0xC3BF	
+1:0x40C2	scalar	define scalar			byte	False	8:0xC7F9	8:0xC3BF	
+1:0x474C	function	trace role	function.f_474c	Unidentified fuel curve 115			8:0xB82D		read=False conditions= dims= region=Rfc+0x7DC
+1:0x4760	function	trace role	function.f_4760	Unidentified fuel curve 116			8:0xB818		read=False conditions= dims= region=Rfc+0x7F0
+1:0x47F4	function	trace role	function.f_47f4	Unidentified fuel curve 119			8:0xC266,8:0xCFCA,8:0xD0AC		read=False conditions= dims= region=Rfc+0x884
+1:0x4806	function	trace role	function.f_4806	Unidentified fuel curve 120			8:0xC25C,8:0xCFC0,8:0xD0A2		read=False conditions= dims= region=Rfc+0x896
+1:0x4E44	function	trace role	function.f_4e44	Unidentified fuel curve 142			8:0xC770	8:0xC3BF	read=True conditions=self-test dims=word pairs x signed region=Rfc+0xED4
+1:0x4E7C	function	trace role	function.f_4e7c	Unidentified fuel curve 143			8:0xC42B,8:0xCA3F	8:0xC3BF,8:0xCA33	read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold,self-test,engine-koer dims=word pairs x signed region=Rfc+0xF0C
+1:0x4EC8	function	trace role	function.f_4ec8	Unidentified fuel curve 144			8:0xC741	8:0xC3BF	read=True conditions=engine-crank,engine-cold,self-test,engine-koer dims=word pairs x signed region=Rfc+0xF58
+1:0x547E	function	trace role	function.f_547e	Unidentified fuel curve 160			8:0xC4A6	8:0xC3BF	read=True conditions=self-test dims=word pairs x signed region=Rfc+0x150E
+1:0x213C	table	trace role	table.t_213c	Unidentified fuel table 1			8:0xBE31	8:0xBDC7	read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold,self-test,engine-koer dims=6 cols x >=8 rows seen, byte region=Rf0+0xDC
+1:0x48E8	table	trace role	table.t_48e8	Unidentified fuel table 46			8:0xBE27	8:0xBDC7	read=True conditions=engine-crank,engine-idle,engine-part,engine-purge,engine-wot,engine-decel,engine-cold,self-test,engine-koer dims=5 cols x >=8 rows seen, byte region=Rfc+0x978
+1:0x5446	heat run	find the reader (pointer read, 3 bytes to 1:0x5448)					8:0xC466	8:0xC3BF	
