@@ -1,0 +1,1475 @@
+[scalar.s_56c7]
+name         = "Secondary air monitor agreement time"
+addr         = "1:0x56C7"
+width        = "byte"
+signed       = false
+scale        = 0.125
+unit         = "s"
+reference    = 40
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:A85B: cmpb [0x1664],[Rfe+F9]; the counter 0x1664 counts 1/8 s (the timer list 1:5FE3, run q1-timers) while the monitor line (LSI A bit 1, Rab bit 1) agrees with the air pump drive R61 bit 3 and is cleared when they disagree (8:A848-8:A889); at 40 counts (5 s) the circuit test passes P1413 (record 0x0960) or P1414 (0x0962) through 8:827E (8:A865, 8:A86F); the secondary air code 8:A25E-8:A9DD runs only when 1:310C is not 0 (8:A2FD-8:A319); in this image 1:310C = 00, so it is never reached and is defined from the code; trace/p10.md section 1"
+
+[scalar.s_5744]
+name      = "Secondary air test lean lambda limit"
+addr      = "1:0x5744"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = "λ"
+reference = 40960
+label     = "FACT"
+src       = "8:A8CE, 8:A8FC, 8:A903: the test lambda command 0x0406 ramps leaner from 1:57A0 (0.95) until both filtered upstream oxygen sensors read below 1:56A6 (0.5 V) and is held at this value (0xA000 = 1.25); the same limit caps the ramp at 8:EAE5-8:EAEC; 0x0406 replaces the lambda command at 8:4838 while Rc0 bit 7 is set; the secondary air code 8:A25E-8:A9DD runs only when 1:310C is not 0 (8:A2FD-8:A319); in this image 1:310C = 00, so it is never reached and is defined from the code; trace/p10.md section 1"
+
+[scalar.s_56c2]
+name      = "Secondary air test wait at a lambda limit"
+addr      = "1:0x56C2"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 28
+label     = "FACT"
+src       = "8:A8D7, 8:A961: with 0x0406 at the lean limit (1:5744) or the rich limit (1:5742), once the 1/8 s counter 0x166A passes 28 (3.5 s) the test stops (status byte 0x040B = 0x1F, R9E bit 1 cleared, 8:A90A-8:A912, 8:A997-8:A99F); the secondary air code 8:A25E-8:A9DD runs only when 1:310C is not 0 (8:A2FD-8:A319); in this image 1:310C = 00, so it is never reached and is defined from the code; trace/p10.md section 1"
+
+[scalar.s_56aa]
+name      = "Secondary air test lean ramp rate"
+addr      = "1:0x56AA"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = "λ/s"
+reference = 1638
+label     = "FACT"
+src       = "8:A8E8: 0x0406 = 1:57A0 + (0x166A x [1:56AA] >> 3) with 0x166A in 1/8 s, so the command rises raw/32768 λ a second (1638 = 0.05 λ/s) until the sensors read lean; the secondary air code 8:A25E-8:A9DD runs only when 1:310C is not 0 (8:A2FD-8:A319); in this image 1:310C = 00, so it is never reached and is defined from the code; trace/p10.md section 1"
+
+[scalar.s_56b2]
+name      = "Secondary air test rich step back"
+addr      = "1:0x56B2"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = "λ"
+reference = 655
+label     = "FACT"
+src       = "8:A942: when both sensors read rich again after the lean point, 0x0406 less this (655 = 0.02 λ) is kept and the test moves to state 3 (R25 = 3, 8:A93B-8:A952); the secondary air code 8:A25E-8:A9DD runs only when 1:310C is not 0 (8:A2FD-8:A319); in this image 1:310C = 00, so it is never reached and is defined from the code; trace/p10.md section 1"
+
+[scalar.s_5742]
+name      = "Secondary air test rich lambda limit"
+addr      = "1:0x5742"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = "λ"
+reference = 24576
+label     = "FACT"
+src       = "8:A958, 8:A989, 8:A990: after the lean point 0x0406 ramps richer and stops at this value (0x6000 = 0.75); also the floor of the ramp at 8:EC03; the secondary air code 8:A25E-8:A9DD runs only when 1:310C is not 0 (8:A2FD-8:A319); in this image 1:310C = 00, so it is never reached and is defined from the code; trace/p10.md section 1"
+
+[scalar.s_56a8]
+name      = "Secondary air test rich ramp rate"
+addr      = "1:0x56A8"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = "λ/s"
+reference = 3277
+label     = "FACT"
+src       = "8:A972: 0x0406 = (value at the lean point 0x0404) - (0x166A x [1:56A8] >> 3), 0x166A in 1/8 s: raw/32768 λ a second (3277 = 0.1 λ/s); the secondary air code 8:A25E-8:A9DD runs only when 1:310C is not 0 (8:A2FD-8:A319); in this image 1:310C = 00, so it is never reached and is defined from the code; trace/p10.md section 1"
+
+[ram.r_0406]
+name         = "Secondary air test lambda command"
+addr         = "0x0406"
+width        = "word"
+signed       = false
+scale        = "1/32768"
+unit         = "λ"
+label        = "INFERENCE"
+field_labels = { addr = "FACT" }
+src          = "written at 8:A915, 8:A9A2 (and 8:A347, 8:A43A, 8:E9D0, 8:EAF1, 8:EC10); read at 8:4838 as the lambda command while Rc0 bit 7 is set (8:4835-8:483C); 0x8000 = 1.0 as ram.lambse1; trace/p10.md section 1"
+
+[scalar.s_3129]
+name         = "Purge cut-off coolant temperature, second purge path"
+addr         = "1:0x3129"
+width        = "byte"
+signed       = true
+scale        = 2
+unit         = "°F"
+reference    = 118
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:A9E2: cmpb R6A,[Rf6+63] (signed); above it Reb bit 3 is cleared and the path holds the purge duty at 0 (8:AA01): 118 = 236 °F; 8:A9DE is the purge path taken when 1:3136 = 0 (8:AAD5-8:AAE7); 1:3136 = 01 in this image selects 8:AB12 and 8:ABD1 instead, so it is never reached and is defined from the code; trace/p10.md section 2"
+
+[scalar.s_312a]
+name      = "Purge resume coolant temperature, second purge path"
+addr      = "1:0x312A"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 112
+label     = "FACT"
+src       = "8:A9EB: below it Reb bit 3 is set again (purge allowed): 112 = 224 °F, the hysteresis of 1:3129; 8:A9DE is the purge path taken when 1:3136 = 0 (8:AAD5-8:AAE7); 1:3136 = 01 in this image selects 8:AB12 and 8:ABD1 instead, so it is never reached and is defined from the code; trace/p10.md section 2"
+
+[scalar.s_312c]
+name      = "Purge delay off closed throttle, second purge path"
+addr      = "1:0x312C"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 1
+label     = "FACT"
+src       = "8:AA08: [0x16E6] must reach it; 0x16E6 counts seconds (timer list 1:5FE3) while R54 bit 5 is set, which 1:8B58 sets off closed throttle after cranking and clears at closed throttle (1:8B49-1:8B52); 8:A9DE is the purge path taken when 1:3136 = 0 (8:AAD5-8:AAE7); 1:3136 = 01 in this image selects 8:AB12 and 8:ABD1 instead, so it is never reached and is defined from the code; trace/p10.md section 2"
+
+[scalar.s_3135]
+name         = "Purge trim threshold offset, second purge path"
+addr         = "1:0x3135"
+width        = "byte"
+signed       = false
+scale        = "1/256"
+unit         = ""
+reference    = 0
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:AA89: R3A = [1:2652] + 0x80 + this, compared with the long-term trim words 0x082E / 0x0830 (8:AA90-8:AA9F; 256 = 1.0 by the PID 07 conversion 8:91A7, 8:933C); at or above it with Rdc bit 3 / bit 2 clear the duty steps down by [1:3132], else up; 8:A9DE is the purge path taken when 1:3136 = 0 (8:AAD5-8:AAE7); 1:3136 = 01 in this image selects 8:AB12 and 8:ABD1 instead, so it is never reached and is defined from the code; trace/p10.md section 2"
+
+[function.f_3ea0]
+addr         = "1:0x3EA0"
+name         = "Purge duty vs air charge rate, second purge path"
+group        = "air"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Air charge rate"
+x_scale      = 1
+x_unit       = ""
+y_scale      = 0.78125
+y_unit       = "%"
+y_decimals   = 1
+reference    = [[65535, 0], [0, 0]]
+label        = "FACT"
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE" }
+src          = "8:AA17 (inline 82 A3 02 01): input 0x0102; only the low byte of Y is used: zero gives no purge (8:AA1E), else it is multiplied by the two ramp factors (1:3E70, 1:3E7C) into the duty word 0x134A, 128 = 100 % (0x8000 at DCO2 through 8:E8BF); all Y are 0 in this image; 8:A9DE is the purge path taken when 1:3136 = 0 (8:AAD5-8:AAE7); 1:3136 = 01 in this image selects 8:AB12 and 8:ABD1 instead, so it is never reached and is defined from the code; trace/p10.md section 2"
+
+[function.f_3e70]
+addr       = "1:0x3E70"
+name       = "Purge ramp factor vs purge time, second purge path"
+group      = "air"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Purge time"
+x_scale    = 1
+x_unit     = "s"
+y_scale    = "1/128"
+y_unit     = ""
+y_decimals = 3
+reference  = [[255, 128], [0, 128]]
+label      = "FACT"
+src        = "8:AA26 (inline 52 A3 E8 16): input 0x16E8, a 1 s counter that runs while Red bit 6 (purge on) is set (timer list 1:5FE3); its Y multiplies the duty byte, 128 = 1.0 (8:AA2D-8:AA30); 8:A9DE is the purge path taken when 1:3136 = 0 (8:AAD5-8:AAE7); 1:3136 = 01 in this image selects 8:AB12 and 8:ABD1 instead, so it is never reached and is defined from the code; trace/p10.md section 2"
+
+[function.f_3e7c]
+addr       = "1:0x3E7C"
+name       = "Purge ramp-in factor vs purge time, second purge path"
+group      = "air"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Purge time"
+x_scale    = 0.125
+x_unit     = "s"
+y_scale    = "1/128"
+y_unit     = ""
+y_decimals = 3
+reference  = [[255, 128], [240, 128], [160, 26], [0, 0]]
+label      = "FACT"
+src        = "8:AA33 (inline 5E A3 A6 16): input 0x16A6, a 1/8 s counter that runs while Red bit 6 is set and is cleared when purge stops (8:AA4D); 0 at 0 s, 26/128 at 20 s, 1.0 from 30 s; 128 = 1.0 (8:AA3A-8:AA3D); 8:A9DE is the purge path taken when 1:3136 = 0 (8:AAD5-8:AAE7); 1:3136 = 01 in this image selects 8:AB12 and 8:ABD1 instead, so it is never reached and is defined from the code; trace/p10.md section 2"
+
+[function.f_3e88]
+addr       = "1:0x3E88"
+name       = "Purge lean lambda limit vs air temperature, second purge path"
+group      = "air"
+width      = "word"
+x_signed   = true
+y_signed   = false
+x_name     = "ACT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = "1/32768"
+y_unit     = "λ"
+y_decimals = 3
+reference  = [[32767, 40960], [32768, 40960]]
+label      = "FACT"
+src        = "8:AA5D (inline 6A A3 28 00): input the word 0x0028, loaded with the sign-extended intake air temperature byte 0x006B just before (8:AA5A, ldsbw R28,R6B; 2 °F a count); a bank whose lambda command (0x1112, 0x1114) is at or above the result steps the duty down (8:AA6E-8:AA7D); 0xA000 = 1.25 at every temperature here; 8:A9DE is the purge path taken when 1:3136 = 0 (8:AAD5-8:AAE7); 1:3136 = 01 in this image selects 8:AB12 and 8:ABD1 instead, so it is never reached and is defined from the code; trace/p10.md section 2"
+
+[ram.r_16e8]
+name         = "Purge time, seconds"
+addr         = "0x16E8"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = "s"
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "the 1 s timer list 1:5FE3 (1:8EC4-1:8F47): counts up while Red bit 6 (purge on, set 8:AA40, 8:AEA2) is set; read by 1:3E70 at 8:AA26; trace/p10.md section 2"
+
+[ram.r_16a6]
+name         = "Purge time, eighths"
+addr         = "0x16A6"
+width        = "byte"
+signed       = false
+scale        = 0.125
+unit         = "s"
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "the 1/8 s part of the timer list 1:5FE3: counts while Red bit 6 is set; cleared at 8:AA4D when the second purge path stops; read by 1:3E7C at 8:AA33; trace/p10.md section 2"
+
+[scalar.s_3158]
+name      = "Start coolant temperature for purge at start"
+addr      = "1:0x3158"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 85
+label     = "FACT"
+src       = "8:AB22: on the first pass (Red bit 4 clear) Red bit 7 (purge enabled) is set when the start coolant byte 0x0069 is at or above it (signed jlt), else cleared: 85 = 170 °F; 0x0069 is the mean of 8 coolant samples at start (8:3328-8:337E); the purge path 8:AB12 / 8:ABD1 that 1:3136 = 01 selects (8:AAD5-8:AAE2); its duty 0x134A goes to DCO2 through 8:E8BF (8:AB07-8:AB0E), the purge valve (r-transmission.md section 5); trace/p10.md section 3"
+
+[scalar.s_3150]
+name      = "Purge off time before the re-enable check"
+addr      = "1:0x3150"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 30
+label     = "FACT"
+src       = "8:AB3A: 0x16AE counts seconds (timer list 1:5FE3) and is cleared while purge is enabled (8:ABB3, 8:ABCC); past this (30 s) each bank lambda command and trim is checked and purge enabled again (8:AB41-8:AB82); the purge path 8:AB12 / 8:ABD1 that 1:3136 = 01 selects (8:AAD5-8:AAE2); its duty 0x134A goes to DCO2 through 8:E8BF (8:AB07-8:AB0E), the purge valve (r-transmission.md section 5); trace/p10.md section 3"
+
+[scalar.s_315e]
+name      = "Rich lambda limit for purge re-enable"
+addr      = "1:0x315E"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = "λ"
+reference = 26214
+label     = "FACT"
+src       = "8:AB41: a bank with its lambda command (0x1112 + 2n) below this (0.8) blocks re-enable unless its long-term trim (0x082E + 2n) is at or above [1:2653] + 0x80 (1.25) (8:AB5F-8:AB6B); the purge path 8:AB12 / 8:ABD1 that 1:3136 = 01 selects (8:AAD5-8:AAE2); its duty 0x134A goes to DCO2 through 8:E8BF (8:AB07-8:AB0E), the purge valve (r-transmission.md section 5); trace/p10.md section 3"
+
+[scalar.s_315c]
+name      = "Lean lambda limit for purge re-enable"
+addr      = "1:0x315C"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = "λ"
+reference = 37683
+label     = "FACT"
+src       = "8:AB46: a bank with its lambda command above this (1.15) blocks re-enable unless its trim is at or below [1:2652] + 0x80 (0.75) (8:AB6D-8:AB79); the purge path 8:AB12 / 8:ABD1 that 1:3136 = 01 selects (8:AAD5-8:AAE2); its duty 0x134A goes to DCO2 through 8:E8BF (8:AB07-8:AB0E), the purge valve (r-transmission.md section 5); trace/p10.md section 3"
+
+[scalar.s_3154]
+name      = "Purge on time before the low-vapour stop"
+addr      = "1:0x3154"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 40
+label     = "FACT"
+src       = "8:AB8B: 0x16B0 counts seconds while purge is enabled (cleared 8:ABAF otherwise); past this (40 s) purge is disabled (Red bit 7 cleared, 8:ABA6) when the vapour word 0x134E is below 1:3152 and the retention cell 0x136A is at least 0x80; the purge path 8:AB12 / 8:ABD1 that 1:3136 = 01 selects (8:AAD5-8:AAE2); its duty 0x134A goes to DCO2 through 8:E8BF (8:AB07-8:AB0E), the purge valve (r-transmission.md section 5); trace/p10.md section 3"
+
+[scalar.s_3152]
+name         = "Low vapour level that stops purge"
+addr         = "1:0x3152"
+width        = "word"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 1573
+label        = "FACT"
+field_labels = { unit = "INFERENCE", name = "INFERENCE" }
+src          = "8:AB96: compared with 0x134E, the learned vapour accumulator 0x132A >> 6 saturated (8:AE8F-8:AE9E); below it (1573) after 1:3154 s of purge, purge is disabled; the purge path 8:AB12 / 8:ABD1 that 1:3136 = 01 selects (8:AAD5-8:AAE2); its duty 0x134A goes to DCO2 through 8:E8BF (8:AB07-8:AB0E), the purge valve (r-transmission.md section 5); trace/p10.md section 3"
+
+[function.f_3e30]
+addr         = "1:0x3E30"
+name         = "RPM to purge retention column"
+group        = "air"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "RPM"
+x_scale      = 0.25
+x_unit       = "rpm"
+y_scale      = "1/256"
+y_unit       = "column"
+y_decimals   = 2
+reference    = [[65535, 1792], [24000, 1792], [0, 0]]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:AC0F (inline 12 A3 0C 01): input 0x010C (rpm x 4); its Y is the column position (8.8) of table 1:3F30 through 8:2918 (8:AC16, 8:AC2B): column 7 at 6000 rpm; the purge path 8:AB12 / 8:ABD1 that 1:3136 = 01 selects (8:AAD5-8:AAE2); its duty 0x134A goes to DCO2 through 8:E8BF (8:AB07-8:AB0E), the purge valve (r-transmission.md section 5); trace/p10.md section 3"
+
+[function.f_3e50]
+addr         = "1:0x3E50"
+name         = "Load to purge retention row"
+group        = "air"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Load"
+x_scale      = "1/32768"
+x_unit       = ""
+y_scale      = "1/256"
+y_unit       = "row"
+y_decimals   = 2
+reference    = [[65535, 1792], [65208, 1792], [0, 0]]
+label        = "FACT"
+field_labels = { x_scale = "INFERENCE" }
+src          = "8:AC19 (inline 32 A3 A4 01): input 0x01A4 (ram.load); its Y is the row position (8.8) of table 1:3F30 (8:AC20, 8:AC2B): row 7 at load 1.99; the purge path 8:AB12 / 8:ABD1 that 1:3136 = 01 selects (8:AAD5-8:AAE2); its duty 0x134A goes to DCO2 through 8:E8BF (8:AB07-8:AB0E), the purge valve (r-transmission.md section 5); trace/p10.md section 3"
+
+[table.t_3f30]
+addr         = "1:0x3F30"
+name         = "Purge vapour retention factor"
+group        = "air"
+signed       = false
+scale        = "1/128"
+unit         = ""
+decimals     = 3
+rows         = "t_3f30_rows"
+cols         = "t_3f30_cols"
+used_when    = "Canister purge enabled in closed loop, with the fuel pulse above its floor or the bank one lambda command not lean"
+label        = "FACT"
+field_labels = { name = "INFERENCE", used_when = "INFERENCE" }
+src          = "8:AC2B: ldzbw R38,8 (8 columns); 8 rows (the row curve 1:3E50 tops at 1792 = row 7, and 1:3F70 after its 64 bytes is the Rfc base); the cell (stored at 0x136A) multiplies the vapour accumulator 0x132A after each lambda deviation is added (8:AC8D-8:ACBF: x cell / 128), so 128 = keep all; every cell is 128 here; the path runs when Red bit 7 is set, Red bit 5 and Rde bit 4 clear, and the pulse 0x110E is above [0x0178] or 0x1112 is at or below 0x8000 (8:ABD1-8:AC0D; otherwise the accumulators are held); the purge path 8:AB12 / 8:ABD1 that 1:3136 = 01 selects (8:AAD5-8:AAE2); its duty 0x134A goes to DCO2 through 8:E8BF (8:AB07-8:AB0E), the purge valve (r-transmission.md section 5); trace/p10.md section 3"
+
+[axis.t_3f30_rows]
+name   = "Load"
+unit   = ""
+values = [0, 0.2843, 0.5686, 0.8529, 1.1371, 1.4214, 1.7057, 1.99]
+source = "function.f_3e50"
+label  = "INFERENCE"
+src    = "research/05-hardware-io/abar0-definition/trace/p10.md section 3: the load where 1:3E50 reaches each row (0 at 0, 7 at 65208 / 32768 = 1.99, linear); 8 rows"
+
+[axis.t_3f30_cols]
+name   = "RPM"
+unit   = "rpm"
+values = [0, 857.1429, 1714.2857, 2571.4286, 3428.5714, 4285.7143, 5142.8571, 6000]
+source = "function.f_3e30"
+label  = "INFERENCE"
+src    = "research/05-hardware-io/abar0-definition/trace/p10.md section 3: the rpm where 1:3E30 reaches each column (7 at 24000 / 4 = 6000 rpm, linear from 0)"
+
+[scalar.s_3138]
+name         = "Purge vapour learning gain"
+addr         = "1:0x3138"
+width        = "word"
+signed       = false
+scale        = "1/65536"
+unit         = ""
+reference    = 5243
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:AC54: |lambda command 0x1112 + loop term 0x01C8 - 1.0| x this x 0x0120 x 0x016C x cylinders x rpm (8:AC39-8:AC8A, normalised products through 8:5C1E) is added, signed, to the vapour accumulator 0x132A (8:AC8D); 5243 = 0.08; the purge path 8:AB12 / 8:ABD1 that 1:3136 = 01 selects (8:AAD5-8:AAE2); its duty 0x134A goes to DCO2 through 8:E8BF (8:AB07-8:AB0E), the purge valve (r-transmission.md section 5); trace/p10.md section 3"
+
+[scalar.s_3140]
+name         = "Purge ramp window limits"
+addr         = "1:0x3140"
+width        = "word"
+signed       = false
+count        = 7
+scale        = 1
+unit         = ""
+reference    = [16384, 13107, 9830, 200, 185, 9830, 7864]
+label        = "FACT"
+field_labels = { name = "INFERENCE", unit = "INFERENCE" }
+src          = "read by the copy loop 8:AD2A-8:AD3C (ldw [R30++] from Rf6 + 0x7A, 7 words into 0x135C-0x1368 each pass; run q4-purge reads them there): [0] 16384 vapour fraction 0x1354 at or above which purge stops at closed throttle (8:AD4D-8:AD5A, Red bit 5); [1] 13107 vapour below which the ramp may rise (8:ADB6); [2] 9830 vapour above which the ramp-down flag Rec bit 3 is set (8:AD8E); [3] 200 fuel pulse 0x110E below which Rec bit 3 is set (8:AD88; 10.67 us ticks, 2.13 ms); [4] 185 pulse above which the ramp may rise (8:ADB0, 1.97 ms); [5] 9830 idle air duty 0x0104 below which Rec bit 3 is set (8:AD82; 0x8000 = 100 %, 30 %); [6] 7864 idle air duty above which the ramp may rise (8:ADAA, 24 %); vapour 65536 = all the fuel by INFERENCE; the purge path 8:AB12 / 8:ABD1 that 1:3136 = 01 selects (8:AAD5-8:AAE2); its duty 0x134A goes to DCO2 through 8:E8BF (8:AB07-8:AB0E), the purge valve (r-transmission.md section 5); trace/p10.md section 3"
+
+[scalar.s_313e]
+name      = "Throttle limit for the high-vapour purge stop"
+addr      = "1:0x313E"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 1920
+label     = "FACT"
+src       = "8:AD47: the throttle above closed word 0x00A4 at or below this (1920 = 30 counts) with the vapour fraction at or above window limit [0] sets Red bit 5, which zeroes the purge path (8:ABD4, 8:AD57); the purge path 8:AB12 / 8:ABD1 that 1:3136 = 01 selects (8:AAD5-8:AAE2); its duty 0x134A goes to DCO2 through 8:E8BF (8:AB07-8:AB0E), the purge valve (r-transmission.md section 5); trace/p10.md section 3"
+
+[function.f_3eb8]
+addr         = "1:0x3EB8"
+name         = "Purge flow fast ramp step vs air charge rate"
+group        = "air"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Air charge rate"
+x_scale      = 1
+x_unit       = ""
+y_scale      = 1
+y_unit       = ""
+y_decimals   = 0
+reference    = [[65535, 4194], [12247, 1180], [6001, 1049], [2755, 492], [1024, 144], [369, 79], [0, 0]]
+label        = "FACT"
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_unit = "INFERENCE" }
+src          = "8:AD5E (inline 9A A3 02 01): input 0x0102; result to 0x1358, added each pass to the purge flow command 0x1356 when the ramp window holds and Rd6 bit 6 is set with Rec bit 3 clear (8:ADBC-8:ADC6, 8:ADE4); the purge path 8:AB12 / 8:ABD1 that 1:3136 = 01 selects (8:AAD5-8:AAE2); its duty 0x134A goes to DCO2 through 8:E8BF (8:AB07-8:AB0E), the purge valve (r-transmission.md section 5); trace/p10.md section 3"
+
+[function.f_3ed4]
+addr         = "1:0x3ED4"
+name         = "Purge flow ramp step vs air charge rate"
+group        = "air"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Air charge rate"
+x_scale      = 1
+x_unit       = ""
+y_scale      = 1
+y_unit       = ""
+y_decimals   = 0
+reference    = [[65535, 629], [12288, 118], [6001, 65], [1024, 7], [819, 64881], [0, 64881]]
+label        = "FACT"
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_unit = "INFERENCE" }
+src          = "8:AD69 (inline B6 A3 02 01): input 0x0102; result to 0x135A, the step 0x1356 moves by each pass: down (floor 0) when the ramp window fails or Rd6 bit 7 is set, up when 0x16EF has passed 1:314E and Rec bit 3 is clear (8:ADA2-8:ADEC); unsigned add with a carry check, so 64881 below 819 makes a rise saturate and a fall reach 0 (8:ADE4-8:ADE9, 8:ADDB-8:ADE0); run q4-purge: 64881 at idle; the purge path 8:AB12 / 8:ABD1 that 1:3136 = 01 selects (8:AAD5-8:AAE2); its duty 0x134A goes to DCO2 through 8:E8BF (8:AB07-8:AB0E), the purge valve (r-transmission.md section 5); trace/p10.md section 3"
+
+[scalar.s_314e]
+name         = "Delay before the slow purge ramp"
+addr         = "1:0x314E"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = "s"
+reference    = 5
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:ADCC: 0x16EF counts seconds while Rd6 bit 5 is set (timer list 1:5FE3); until it passes this (5 s) the slow path leaves the command 0x1356 as it is (8:ADC8-8:ADD1); the purge path 8:AB12 / 8:ABD1 that 1:3136 = 01 selects (8:AAD5-8:AAE2); its duty 0x134A goes to DCO2 through 8:E8BF (8:AB07-8:AB0E), the purge valve (r-transmission.md section 5); trace/p10.md section 3"
+
+[scalar.s_313a]
+name      = "Purge command to duty gain"
+addr      = "1:0x313A"
+width     = "word"
+signed    = false
+scale     = "1/65536"
+unit      = ""
+reference = 23593
+label     = "FACT"
+src       = "8:ADFD: in closed loop (Rde bit 4 clear) the duty is 0x1356 x this >> 16 + [1:313C] (8:ADFD-8:AE01, 8:AE64), 23593 = 0.36; the duty word 0x134A has 0x8000 = 100 %; the purge path 8:AB12 / 8:ABD1 that 1:3136 = 01 selects (8:AAD5-8:AAE2); its duty 0x134A goes to DCO2 through 8:E8BF (8:AB07-8:AB0E), the purge valve (r-transmission.md section 5); trace/p10.md section 3"
+
+[function.f_3ef0]
+addr         = "1:0x3EF0"
+name         = "Open-loop purge duty vs air charge rate, part throttle"
+group        = "air"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Air charge rate"
+x_scale      = 1
+x_unit       = ""
+y_scale      = 0.003052
+y_unit       = "%"
+y_decimals   = 2
+reference    = [[65535, 0], [0, 0]]
+label        = "FACT"
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE" }
+src          = "8:AE03 (inline D2 A3 02 01): input 0x0102; read in open loop (Rde bit 4 set) at part throttle (Ra6 = 0, 8:ADF3); the result plus [1:313C] is the duty word 0x134A (8:AE64-8:AE8B), 0x8000 = 100 %; all Y are 0 here; the purge path 8:AB12 / 8:ABD1 that 1:3136 = 01 selects (8:AAD5-8:AAE2); its duty 0x134A goes to DCO2 through 8:E8BF (8:AB07-8:AB0E), the purge valve (r-transmission.md section 5); trace/p10.md section 3"
+
+[function.f_3f10]
+addr         = "1:0x3F10"
+name         = "Open-loop purge duty vs air charge rate, wide open throttle"
+group        = "air"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Air charge rate"
+x_scale      = 1
+x_unit       = ""
+y_scale      = 0.003052
+y_unit       = "%"
+y_decimals   = 2
+reference    = [[65535, 0], [0, 0]]
+label        = "FACT"
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE" }
+src          = "8:AE0C (inline F2 A3 02 01): input 0x0102; read in open loop at wide open throttle (Ra6 = 1, 8:ADF6); at closed throttle (Ra6 = 0xFF) the duty is 0; as 1:3EF0, all Y 0 here; the purge path 8:AB12 / 8:ABD1 that 1:3136 = 01 selects (8:AAD5-8:AAE2); its duty 0x134A goes to DCO2 through 8:E8BF (8:AB07-8:AB0E), the purge valve (r-transmission.md section 5); trace/p10.md section 3"
+
+[scalar.s_3156]
+name      = "Purge duty decay time constant"
+addr      = "1:0x3156"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 0
+label     = "FACT"
+src       = "8:AE29: when the new duty is 0 the old duty decays toward [1:313C] through the filter 8:28A8 with this time constant (the filter weight is dt / (this + dt) with dt the pass time 0x025C in 1/1024 s, 1:8E6F-1:8E7F and 8:28E1-8:28FD), and the vapour accumulators are scaled by the same ratio (8:AE1B-8:AE5F); 0 = at once; the purge path 8:AB12 / 8:ABD1 that 1:3136 = 01 selects (8:AAD5-8:AAE2); its duty 0x134A goes to DCO2 through 8:E8BF (8:AB07-8:AB0E), the purge valve (r-transmission.md section 5); trace/p10.md section 3"
+
+[ram.r_134a]
+name   = "Purge duty"
+addr   = "0x134A"
+width  = "word"
+signed = false
+scale  = 0.003052
+unit   = "%"
+label  = "FACT"
+src    = "written at 8:AE8B (through the override helper 8:DC89, inline 42 00 30 10 FF FF 09) and 8:AAD0; sent to DCO2 by 8:E8BF with index 4 (8:AB07-8:AB0E: width = duty x period x 2 >> 16, so 0x8000 = 100 %); the purge valve: r-transmission.md section 5; trace/p10.md section 3"
+
+[ram.r_1354]
+name         = "Purge vapour fraction"
+addr         = "0x1354"
+width        = "word"
+signed       = false
+scale        = "1/65536"
+unit         = ""
+label        = "INFERENCE"
+field_labels = { addr = "FACT" }
+src          = "8:AD12-8:AD26: the vapour accumulator (0x1350:0x1352 << 4) over (0x0366 + itself), saturated; compared with the ramp window limits; 65536 = all the fuel from the canister by INFERENCE (run q4-purge: 0 at idle and 25 % throttle with purge off); trace/p10.md section 3"
+
+[ram.r_1356]
+name         = "Purge flow command"
+addr         = "0x1356"
+width        = "word"
+signed       = false
+scale        = 1
+unit         = ""
+label        = "FACT"
+field_labels = { unit = "INFERENCE" }
+src          = "written at 8:ADEC: rises by 1:3EB8 or 1:3ED4 and falls by 1:3ED4 inside the ramp window (8:AD97-8:ADEC); times 1:313A into the duty in closed loop (8:ADFD); trace/p10.md section 3"
+
+[ram.r_0102]
+name         = "Air charge rate"
+addr         = "0x0102"
+width        = "word"
+signed       = false
+scale        = 1
+unit         = ""
+label        = "INFERENCE"
+field_labels = { addr = "FACT" }
+src          = "cylinders x air per PIP x rpm >> 15 (8:43B1-8:43C9, r-definition.md section 1.5); the input of the purge curves 1:3EB8, 1:3ED4, 1:3EF0, 1:3F10, 1:3EA0 (inline input 0x0102); run q4-purge: 620 at warm idle, 10311 at 25 % throttle; trace/p10.md section 3"
+
+[scalar.s_3f9e]
+name      = "Gearbox engine speed filter time constant"
+addr      = "1:0x3F9E"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 26
+label     = "FACT"
+src       = "8:AF4D: 0x1212 = filter(0x1212, rpm x 4 from the PIP period 0x129E: 750046 / period x 120 / cylinders, 8:AF23-8:AF2D and 8:B133) with this time constant (26 = 25 ms); run q2-drive: 0x1212 reads 4 x the plant rpm; the gearbox speed task 8:AEEA, called from the pressure task 8:D107 (8:D111, 8:D16C); 8:28A8 / 8:28B2 are the first-order filter: new = old + (input - old) x dt / (time constant + dt), with dt the time since the last pass in 1/1024 s (8:AF3F-8:AF46: 24-bit timer difference >> 5 x 0x2CB0 >> 16, 187500 ticks a second) or the pass time 0x025C (1:8E6F-1:8E7F); trace/p10.md section 4"
+
+[scalar.s_311e]
+name      = "Gearbox engine acceleration filter time constant"
+addr      = "1:0x311E"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 51
+label     = "FACT"
+src       = "8:AFAD: on each new PIP stamp (Rd8 bit 1) 0x12B2 = signed filter(0x12B2, change of rpm x 4 per second between stamps, 8:AF61-8:AFA4) with this time constant (51 = 50 ms); 0x12B2 is read at 1:A005; the gearbox speed task 8:AEEA, called from the pressure task 8:D107 (8:D111, 8:D16C); 8:28A8 / 8:28B2 are the first-order filter: new = old + (input - old) x dt / (time constant + dt), with dt the time since the last pass in 1/1024 s (8:AF3F-8:AF46: 24-bit timer difference >> 5 x 0x2CB0 >> 16, 187500 ticks a second) or the pass time 0x025C (1:8E6F-1:8E7F); trace/p10.md section 4"
+
+[scalar.s_3fa4]
+name      = "Turbine speed filter time constant"
+addr      = "1:0x3FA4"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 31
+label     = "FACT"
+src       = "8:B02E: 0x125C = filter(0x125C, turbine rpm x 4 0x1298 from the TSS period 0x129A and 1:3FCA = 8, 8:AFEF-8:B003) with this time constant (31 = 30 ms); run q2-drive: 0x125C equals 0x1212 with the clutch locked; the gearbox speed task 8:AEEA, called from the pressure task 8:D107 (8:D111, 8:D16C); 8:28A8 / 8:28B2 are the first-order filter: new = old + (input - old) x dt / (time constant + dt), with dt the time since the last pass in 1/1024 s (8:AF3F-8:AF46: 24-bit timer difference >> 5 x 0x2CB0 >> 16, 187500 ticks a second) or the pass time 0x025C (1:8E6F-1:8E7F); trace/p10.md section 4"
+
+[scalar.s_3fa0]
+name      = "Turbine acceleration filter time constant"
+addr      = "1:0x3FA0"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 31
+label     = "FACT"
+src       = "8:B0BA: 0x1216 = signed filter(0x1216, turbine acceleration 0x129C in rpm x 4 a second, 8:B05E-8:B0AE) with this time constant (31); 0x1216 is read at 8:2E76 and by the shift task 8:C3BF (8:C558, 8:C57C); the gearbox speed task 8:AEEA, called from the pressure task 8:D107 (8:D111, 8:D16C); 8:28A8 / 8:28B2 are the first-order filter: new = old + (input - old) x dt / (time constant + dt), with dt the time since the last pass in 1/1024 s (8:AF3F-8:AF46: 24-bit timer difference >> 5 x 0x2CB0 >> 16, 187500 ticks a second) or the pass time 0x025C (1:8E6F-1:8E7F); trace/p10.md section 4"
+
+[scalar.s_3fa2]
+name         = "Turbine acceleration filter time constant, second"
+addr         = "1:0x3FA2"
+width        = "word"
+signed       = false
+scale        = "1/1024"
+unit         = "s"
+reference    = 31
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:B0D3: 0x1224 = signed filter(0x1224, 0x129C) with this time constant (31); 0x1224 is read at 8:D75F in the pressure task; the gearbox speed task 8:AEEA, called from the pressure task 8:D107 (8:D111, 8:D16C); 8:28A8 / 8:28B2 are the first-order filter: new = old + (input - old) x dt / (time constant + dt), with dt the time since the last pass in 1/1024 s (8:AF3F-8:AF46: 24-bit timer difference >> 5 x 0x2CB0 >> 16, 187500 ticks a second) or the pass time 0x025C (1:8E6F-1:8E7F); trace/p10.md section 4"
+
+[scalar.s_3fc6]
+name      = "Converter slip filter time constant"
+addr      = "1:0x3FC6"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 0
+label     = "FACT"
+src       = "8:B10D: 0x1296 = signed filter(0x1296, rpm x 4 - turbine rpm x 4 scaled by 1:3F9A, clamped 0x3FFF, 8:B0EE-8:B107) with this time constant (0 = no filtering); its magnitude to 0x1274 (8:B11D); read at 8:D48F, 8:D54F, 8:D643, 8:E2BA and 8:E338; the gearbox speed task 8:AEEA, called from the pressure task 8:D107 (8:D111, 8:D16C); 8:28A8 / 8:28B2 are the first-order filter: new = old + (input - old) x dt / (time constant + dt), with dt the time since the last pass in 1/1024 s (8:AF3F-8:AF46: 24-bit timer difference >> 5 x 0x2CB0 >> 16, 187500 ticks a second) or the pass time 0x025C (1:8E6F-1:8E7F); trace/p10.md section 4"
+
+[ram.r_1212]
+name   = "Engine speed, gearbox filtered"
+addr   = "0x1212"
+width  = "word"
+signed = false
+scale  = 0.25
+unit   = "rpm"
+label  = "FACT"
+src    = "written at 8:AF57 (1:3F9E); run q2-drive: 9112 at 2296 rpm, 7604 at 1832 rpm; zero 0.8 s after the last PIP (0x1608, 8:AEFE-8:AF21); trace/p10.md section 4"
+
+[ram.r_125c]
+name   = "Turbine speed, filtered"
+addr   = "0x125C"
+width  = "word"
+signed = false
+scale  = 0.25
+unit   = "rpm"
+label  = "FACT"
+src    = "written at 8:B038 (1:3FA4); run q2-drive: 9352 against 9353 engine with the clutch locked in 4th; trace/p10.md section 4"
+
+[ram.r_1236]
+name   = "Turbine to engine speed ratio"
+addr   = "0x1236"
+width  = "word"
+signed = false
+scale  = "1/16384"
+unit   = ""
+label  = "FACT"
+src    = "8:B121-8:B12E: scaled turbine speed << 14 / rpm x 4; run q2-drive: 16384-16428 locked in 4th, 22205-32003 coasting; trace/p10.md section 4"
+
+[scalar.s_3fa6]
+name         = "Throttle filter time constant, shift sequence term"
+addr         = "1:0x3FA6"
+width        = "word"
+signed       = false
+scale        = "1/1024"
+unit         = "s"
+reference    = 256
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:B189: 0x123A = filter(0x123A, throttle word 0x0108) with the pass time and this time constant (256 = 0.25 s); 0x123C = (throttle - 0x123A) / 2 (8:B194-8:B1A1) is read by the shift sequencer 8:B9D3 (8:BA35) and 8:DF21 (8:DF7B); the gearbox input task 8:B180 (first in the list 8:AEB0); trace/p10.md section 5"
+
+[scalar.s_3f9c]
+name         = "Output shaft speed filter time constant"
+addr         = "1:0x3F9C"
+width        = "word"
+signed       = false
+scale        = "1/1024"
+unit         = "s"
+reference    = 26
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:B1E1: 0x1214 = filter(0x1214, 0x1300 x 0x1234 >> 14 x [1:3FE0] >> 8) with this time constant (26); 0x1300 is the road speed (mph x 512) filtered by 1:56E6 (8:B1A5-8:B1B5); run q2-drive: 13710 at 65.8 mph, about 4 x the output shaft rpm; 0x1214 divides the turbine speed into the gear ratio 0x125E (8:B312-8:B324) and at 1:6B7F; the gearbox input task 8:B180 (first in the list 8:AEB0); trace/p10.md section 5"
+
+[scalar.s_3fba]
+name         = "Throttle threshold for the drive flag"
+addr         = "1:0x3FBA"
+width        = "word"
+signed       = false
+scale        = "1/64"
+unit         = "A/D counts"
+reference    = 960
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:B1FE: with no throttle fault (Rdb bit 4 clear) Rb9 bit 6 is cleared while the throttle above closed word 0x00A4 is at or below this (960 = 15 counts) and set above this plus 1:3FBC (8:B1FB-8:B217); Rb9 bit 6 is copied to Rb6 bit 3 and read by the shift tasks (8:BC70, 8:BD23, 8:C666) and the HSI handler (1:61D7); the gearbox input task 8:B180 (first in the list 8:AEB0); trace/p10.md section 5"
+
+[scalar.s_3fbc]
+name         = "Throttle hysteresis for the drive flag"
+addr         = "1:0x3FBC"
+width        = "word"
+signed       = false
+scale        = "1/64"
+unit         = "A/D counts"
+reference    = 320
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:B20C: added to 1:3FBA for the set point of Rb9 bit 6 (320 = 5 counts, so set above 20 counts); the gearbox input task 8:B180 (first in the list 8:AEB0); trace/p10.md section 5"
+
+[scalar.s_3fc0]
+name         = "Coast speed ratio for the drive flag"
+addr         = "1:0x3FC0"
+width        = "word"
+signed       = false
+scale        = "1/16384"
+unit         = ""
+reference    = 17039
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:B21C, 8:B227: with a throttle fault (Rdb bit 4, set at 8:3B5F from the TP records) Rb9 bit 6 is cleared while the turbine to engine ratio 0x1236 is at or above this (17039 = 1.04) and set below this less 1:3FBE (8:B21C-8:B236); the gearbox input task 8:B180 (first in the list 8:AEB0); trace/p10.md section 5"
+
+[scalar.s_3fbe]
+name         = "Speed ratio hysteresis for the drive flag"
+addr         = "1:0x3FBE"
+width        = "word"
+signed       = false
+scale        = "1/16384"
+unit         = ""
+reference    = 655
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:B22B: subtracted from 1:3FC0 (655 = 0.04, so set below 1.00); the gearbox input task 8:B180 (first in the list 8:AEB0); trace/p10.md section 5"
+
+[scalar.s_4112]
+name         = "Throttle filter time constant, shift event term"
+addr         = "1:0x4112"
+width        = "word"
+signed       = false
+scale        = "1/1024"
+unit         = "s"
+reference    = 102
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:B243: 0x1250 = filter(0x1250, throttle word 0x0108) with this time constant (102 = 0.1 s); 0x1250 is read by the shift task 8:C3BF (8:C9EB, 8:CB6B: throttle - 0x1250); the gearbox input task 8:B180 (first in the list 8:AEB0); trace/p10.md section 5"
+
+[scalar.s_3fa8]
+name         = "Throttle filter time constant, pressure task term"
+addr         = "1:0x3FA8"
+width        = "word"
+signed       = false
+scale        = "1/1024"
+unit         = "s"
+reference    = 256
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:B256: 0x1238 = filter(0x1238, throttle word 0x0108) with this time constant (256 = 0.25 s); 0x1238 is read only at 8:D2C9 (throttle - 0x1238) in 8:D1B0, called from the pressure task 8:D107; the gearbox input task 8:B180 (first in the list 8:AEB0); trace/p10.md section 5"
+
+[scalar.s_3fd4]
+name      = "Throttle filter time constant, shift weight rows"
+addr      = "1:0x3FD4"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 256
+label     = "FACT"
+src       = "8:B268: 0x1240 = filter(0x1240, throttle word 0x0108) with this time constant (256); 0x123E = (throttle - 0x1240) / 2 (8:B273-8:B280) is the input of the row curve 1:4560 of the shift weight tables 1:457C / 1:45BC (8:B39E); the gearbox input task 8:B180 (first in the list 8:AEB0); trace/p10.md section 5"
+
+[scalar.s_3faa]
+name      = "Throttle above closed filter time constant"
+addr      = "1:0x3FAA"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 26
+label     = "FACT"
+src       = "8:B28B: 0x03D4 = filter(0x03D4, throttle above closed word 0x00A4) with this time constant (26); 0x03D4 is the input of the row curve 1:42A2 of table 1:431E (8:B46A); the gearbox input task 8:B180 (first in the list 8:AEB0); trace/p10.md section 5"
+
+[scalar.s_3fcc]
+name      = "Cold oil shift speed window"
+addr      = "1:0x3FCC"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 300
+label     = "FACT"
+src       = "8:B2AA: the shift speed multiplier 0x1204 takes 1:3FCE instead of 0x80 while the running time 0x16C4 (seconds, timer list 1:5FE3, counts while Rdd bit 2 is clear) is below this (300 s) and the filtered oil temperature 0x1218 is below 1:42FA of the start oil temperature 0x1438 (8:B296-8:B2B4); 0x1204 scales every shift speed (8:B8F3-8:B8FA); the gearbox input task 8:B180 (first in the list 8:AEB0); trace/p10.md section 5"
+
+[scalar.s_3fce]
+name      = "Cold oil shift speed multiplier"
+addr      = "1:0x3FCE"
+width     = "byte"
+signed    = false
+scale     = "1/128"
+unit      = ""
+reference = 128
+label     = "FACT"
+src       = "8:B2B0: into 0x1204 in the cold window (1:3FCC); the shift speed is multiplied by 0x1204 / 128 (8:B8F3-8:B8FA: x byte, << 2, high word); 128 = 1.0 here, so no change; the gearbox input task 8:B180 (first in the list 8:AEB0); trace/p10.md section 5"
+
+[scalar.s_4279]
+name         = "Coolant minimum for the warm oil latch"
+addr         = "1:0x4279"
+width        = "byte"
+signed       = true
+scale        = 2
+unit         = "°F"
+reference    = 38
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:B2BB: with the coolant byte 0x006A at or above this (signed, 38 = 76 °F) and the filtered oil temperature 0x1218 above 1:4406 of the start oil temperature 0x1438, R5D bit 0 is set and kept (8:B2B8-8:B2D4); R5D bit 0 is read at 8:6FE2, where it picks the limit 1:4272 or 1:4274; the gearbox input task 8:B180 (first in the list 8:AEB0); trace/p10.md section 5"
+
+[scalar.s_40fe]
+name         = "Cold oil limit, shift time flag"
+addr         = "1:0x40FE"
+width        = "word"
+signed       = true
+scale        = 0.125
+unit         = "°F"
+reference    = 65336
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:B2E1: Rb3 bit 4 is set while the filtered oil temperature 0x1218 is at or below this (signed jgt; -200 = -25 °F; 0x1218 in 1/8 °F, ram.tot); Rb3 bit 4 makes the shift task use [1:40F1] in place of the oil temperature curve 1:4E10 (8:C83E-8:C84B); skipped while Rbb bit 5 is set; the gearbox input task 8:B180 (first in the list 8:AEB0); trace/p10.md section 5"
+
+[scalar.s_4100]
+name         = "Cold oil limit, first gear pattern flag"
+addr         = "1:0x4100"
+width        = "word"
+signed       = true
+scale        = 0.125
+unit         = "°F"
+reference    = 65336
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:B2EE: Reb bit 2 is set at or below this (-200 = -25 °F); Reb bit 2 selects the cold first-gear solenoid pattern [1:40A2] (8:BE4C-8:BE5D) and cold shift limits in 8:C3BF (8:C88A, 8:CA0F); the gearbox input task 8:B180 (first in the list 8:AEB0); trace/p10.md section 5"
+
+[scalar.s_4102]
+name         = "Cool oil limit, shift limits flag"
+addr         = "1:0x4102"
+width        = "word"
+signed       = true
+scale        = 0.125
+unit         = "°F"
+reference    = 65456
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:B2FB: Rb3 bit 5 is set at or below this (-80 = -10 °F); read at 8:BE4F (the same cold first-gear pattern), 8:C633, 8:C8D9 (the oil temperature curve 1:4E28 in place of the byte 1:40F5) and 8:CA17; the gearbox input task 8:B180 (first in the list 8:AEB0); trace/p10.md section 5"
+
+[scalar.s_4104]
+name         = "Very cold oil limit, shift flag"
+addr         = "1:0x4104"
+width        = "word"
+signed       = true
+scale        = 0.125
+unit         = "°F"
+reference    = 65216
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:B308: Rb3 bit 7 is set below this (signed jge; -320 = -40 °F); read only at 8:CB01 in the shift task 8:C3BF; the gearbox input task 8:B180 (first in the list 8:AEB0); trace/p10.md section 5"
+
+[ram.r_00a4]
+name   = "Throttle above closed"
+addr   = "0x00A4"
+width  = "word"
+signed = false
+scale  = "1/64"
+unit   = "A/D counts"
+label  = "FACT"
+src    = "8:3B67-8:3B6F: the throttle word 0x0108 (A/D 7) less the closed-throttle word 0x010A, floor 0; its high byte 0x00A5 is the input of the shift curves; run q2-drive: 0x00A5 = 54 at 30 % pedal, 21 at 12 %, 0 closed; trace/p10.md section 5"
+
+[ram.r_00a5]
+name   = "Throttle above closed, high byte"
+addr   = "0x00A5"
+width  = "byte"
+signed = false
+scale  = 4
+unit   = "A/D counts"
+label  = "FACT"
+src    = "the high byte of 0x00A4 (counts x 64), so 4 A/D counts a step; the inline input 0x00A5 of the shift curves at 8:B6A1-8:B7FB; trace/p10.md section 5"
+
+[ram.r_03d4]
+name   = "Filtered throttle above closed"
+addr   = "0x03D4"
+width  = "word"
+signed = false
+scale  = "1/64"
+unit   = "A/D counts"
+label  = "FACT"
+src    = "8:B284-8:B292: 0x00A4 filtered with 1:3FAA; run q2-drive: 13888 at 30 % pedal, 5568 at 12 %; trace/p10.md section 5"
+
+[ram.r_123e]
+name   = "Throttle above its filtered value, shift weight"
+addr   = "0x123E"
+width  = "word"
+signed = true
+scale  = "1/32"
+unit   = "A/D counts"
+label  = "FACT"
+src    = "8:B273-8:B280: (throttle word 0x0108 - 0x1240) / 2, signed; the inline input of the row curve 1:4560 at 8:B39E; trace/p10.md section 5"
+
+[ram.r_1218]
+name         = "Transmission oil temperature, filtered"
+addr         = "0x1218"
+width        = "word"
+signed       = true
+scale        = 0.125
+unit         = "°F"
+label        = "INFERENCE"
+field_labels = { addr = "FACT" }
+src          = "r-transmission.md section 3: filtered from ram.tot at 8:38F7-8:391A; compared with the cold oil limits 8:B2DD-8:B30F; trace/p10.md section 5"
+
+[ram.r_1220]
+name   = "Shift schedule road speed"
+addr   = "0x1220"
+width  = "byte"
+signed = false
+scale  = 0.5
+unit   = "mph"
+label  = "FACT"
+src    = "8:B1B9-8:B1CD: high byte of (filtered road speed 0x1300 in mph x 512) x 0x1234 >> 14 (0x1234 = 16384 here); run q2-drive: 131 at 65.8 mph by 0x130E; every shift speed is compared with it (8:B905); trace/p10.md section 5"
+
+[scalar.s_3fb8]
+name         = "Low range switch debounce time"
+addr         = "1:0x3FB8"
+width        = "word"
+signed       = false
+scale        = "1/1024"
+unit         = "s"
+reference    = 154
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "read at 8:B34F: each change of the switch line Raa bit 6 (LSI B bit 6) reloads the count-down 0x1646 (1/1024 s, timer list 1:5FE3) with this (154 = 0.15 s); Rea bit 4 takes the line once 0x1646 reaches 0 (8:B357-8:B363); Rea bit 4 scales the road speed factor 0x1234 by [1:4246] (1:9D13-1:9D2D) and changes the pressure code (1:9766, 1:97A2); in self-test with the line set P1781 is recorded (record 0x0A44, 8:B36B-8:B371; P1781 is Ford 4X4L, FTE1 has the same input); 8:B329 returns at once when 1:4250 = 0, as here; trace/p10.md section 6; trace/p10.md section 6"
+
+[scalar.s_3fda]
+name         = "Performance shift weight fall step"
+addr         = "1:0x3FDA"
+width        = "word"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 5
+label        = "FACT"
+field_labels = { name = "INFERENCE", unit = "INFERENCE" }
+src          = "8:B3D3: when the table weight falls below the held 0x1242, 8:B413 lowers the held value by this x 64 scaled by the pass time (8:B413-8:B42E) with the performance table (Rb8 bit 1 clear); 5 here; the shift weight task 8:B377 and zeroes the weight while winter mode (Rbc bit 4) is on (8:B379-8:B380); trace/p10.md section 7"
+
+[scalar.s_3fd8]
+name         = "Normal shift weight fall step"
+addr         = "1:0x3FD8"
+width        = "word"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 1
+label        = "FACT"
+field_labels = { name = "INFERENCE", unit = "INFERENCE" }
+src          = "8:B3DA: as 1:3FDA with the normal table (Rb8 bit 1 set); 1 here; the shift weight task 8:B377; trace/p10.md section 7"
+
+[scalar.s_3fd6]
+name         = "Shift weight hold time"
+addr         = "1:0x3FD6"
+width        = "word"
+signed       = false
+scale        = "1/1024"
+unit         = "s"
+reference    = 5120
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:B3FA: when Rb9 bit 0 is set and Rb6 bit 5 clear the weight high byte is kept in 0x1244 and the count-down 0x1622 (1/1024 s) loaded with this (5120 = 5 s); 0x1244 is a floor for the weight until 0x1622 reaches 0 (8:B3E6-8:B40E, 8:B430-8:B457); the shift weight task 8:B377; trace/p10.md section 7"
+
+[table.t_457c]
+addr         = "1:0x457C"
+name         = "Performance shift weight"
+group        = "transmission"
+signed       = false
+scale        = "1/256"
+unit         = ""
+decimals     = 3
+rows         = "t_457c_rows"
+cols         = "t_457c_cols"
+used_when    = "Automatic in a drive range with the performance mode switch closed and winter mode off"
+label        = "FACT"
+field_labels = { name = "INFERENCE", used_when = "INFERENCE" }
+src          = "8:B3AF: 8 columns (ldw R38,8), unsigned 8.8 (8:2918); 8 rows (the row curve 1:4560 tops at 1792 = row 7; table 1:45BC follows at 64 bytes); column from 1:4544 on the throttle above closed word 0x00A4, row from 1:4560 on 0x123E (8:B394-8:B3A5); the cell high byte becomes 0x1242 (8:B3C5-8:B3E2), which multiplies the performance curves of each shift (8:B8B2-8:B8BF: curve x weight / 256 added to the shift speed); used when Rb8 bit 1 is clear: the performance input Rab bit 0 (LSI A bit 0) clear and P1768 (record 0x09F8) not failed (8:B382-8:B391); every cell 253 here; run q5-winter-off: the 3-4 point 114 with this weight against 89 with 0; the shift weight task 8:B377 and zeroes the weight while winter mode (Rbc bit 4) is on (8:B379-8:B380); trace/p10.md section 7"
+
+[table.t_45bc]
+addr         = "1:0x45BC"
+name         = "Normal shift weight"
+group        = "transmission"
+signed       = false
+scale        = "1/256"
+unit         = ""
+decimals     = 3
+rows         = "t_45bc_rows"
+cols         = "t_45bc_cols"
+used_when    = "Automatic in a drive range with the performance mode switch open or its fault code set, winter mode off"
+label        = "FACT"
+field_labels = { name = "INFERENCE", used_when = "INFERENCE" }
+src          = "8:B3BD: as 1:457C, 8 columns, 8 rows (1:45FC, a shift curve, follows at 64 bytes; the ledger had 13 rows by spacing); used when Rb8 bit 1 is set; every cell 0 here, so no performance term; the shift weight task 8:B377; trace/p10.md section 7"
+
+[axis.t_457c_rows]
+name   = "Throttle above its filtered value"
+unit   = "A/D counts"
+values = [-1024, -731.433, -438.8661, -146.2991, 146.2679, 438.8348, 731.4018, 1023.9688]
+source = "function.f_4560"
+label  = "INFERENCE"
+src    = "research/05-hardware-io/abar0-definition/trace/p10.md section 7: the value of 0x123E (counts x 32) where 1:4560 (x signed, -32768 to 32767 onto rows 0 to 7) reaches each row"
+
+[axis.t_457c_cols]
+name   = "Relative throttle"
+unit   = "A/D counts"
+values = [0, 146.2835, 292.567, 438.8504, 585.1339, 731.4174, 877.7009, 1023.9844]
+source = "function.f_4544"
+label  = "INFERENCE"
+src    = "research/05-hardware-io/abar0-definition/trace/p10.md section 7: the throttle above closed word 0x00A4 (counts x 64) where 1:4544 (0 to 65535 onto columns 0 to 7) reaches each column"
+
+[axis.t_45bc_rows]
+name   = "Throttle above its filtered value"
+unit   = "A/D counts"
+values = [-1024, -731.433, -438.8661, -146.2991, 146.2679, 438.8348, 731.4018, 1023.9688]
+source = "function.f_4560"
+label  = "INFERENCE"
+src    = "research/05-hardware-io/abar0-definition/trace/p10.md section 7: the value of 0x123E (counts x 32) where 1:4560 (x signed, -32768 to 32767 onto rows 0 to 7) reaches each row"
+
+[axis.t_45bc_cols]
+name   = "Relative throttle"
+unit   = "A/D counts"
+values = [0, 146.2835, 292.567, 438.8504, 585.1339, 731.4174, 877.7009, 1023.9844]
+source = "function.f_4544"
+label  = "INFERENCE"
+src    = "research/05-hardware-io/abar0-definition/trace/p10.md section 7: the throttle above closed word 0x00A4 (counts x 64) where 1:4544 (0 to 65535 onto columns 0 to 7) reaches each column"
+
+[ram.r_1242]
+name   = "Shift point weight"
+addr   = "0x1242"
+width  = "word"
+signed = false
+scale  = "1/65536"
+unit   = ""
+label  = "FACT"
+src    = "8:B3C5-8:B3E2, 8:B44B-8:B457: the shift weight table cell in the high byte; 0 while winter mode is on (8:B37C); its high byte multiplies the performance shift curves (8:B8B2); run q5-winter-off: 253 and 0 by turns as the performance line follows the A/D pass toggle under the loopback; trace/p10.md section 7"
+
+[table.t_431e]
+addr         = "1:0x431E"
+name         = "Reference engine torque for the shift load ratio"
+group        = "transmission"
+signed       = false
+scale        = 1
+unit         = ""
+decimals     = 0
+rows         = "t_431e_rows"
+cols         = "t_431e_cols"
+used_when    = "Every pass of the gearbox input task"
+label        = "FACT"
+field_labels = { name = "INFERENCE", unit = "INFERENCE", scale = "INFERENCE" }
+src          = "8:B477: ldzbw R38,10 (10 columns), unsigned 4.4 (8:2906); 10 rows (the row curve 1:42A2 tops at 144 = row 9; the bytes after row 9 are the curve 1:4382); column from 1:42CE on the gearbox engine speed 0x1212, row from 1:42A2 on the filtered throttle above closed 0x03D4 (8:B45C-8:B474); the cell to 0x120F; 0x1210 = engine torque byte 0x1248 << 7 / cell (8:B483-8:B49A), whose curve 1:4312 gives the signed load modifier 0x120E of the shift speeds (8:B49E-8:B4A5, 8:B8C2-8:B8C6); 0x1248 is the high byte of the filtered torque model 0x1292 (8:CD2D-8:CDF6); cells rise with throttle and speed; run q2-drive: 0x120F 26-39 in drive; trace/p10.md section 8; trace/p10.md section 8"
+
+[axis.t_431e_rows]
+name   = "Filtered TP above closed"
+unit   = "A/D counts"
+values = [0, 50, 100, 200, 300, 400, 500, 600, 700, 800]
+source = "function.f_42a2"
+label  = "INFERENCE"
+src    = "research/05-hardware-io/abar0-definition/trace/p10.md section 8: 0x03D4 (counts x 64) where 1:42A2 reaches each row in 4.4: 0 at 0, 32 (row 2) at 6400, 144 (row 9) at 51200, linear between"
+
+[axis.t_431e_cols]
+name   = "Engine speed (transmission block)"
+unit   = "rpm"
+values = [1000, 1500, 2000, 2500, 3000, 3500, 4000, 4500, 5000, 6000]
+source = "function.f_42ce"
+label  = "INFERENCE"
+src    = "research/05-hardware-io/abar0-definition/trace/p10.md section 8: 0x1212 (rpm x 4) where 1:42CE reaches each column in 4.4: 0 at 4000, 128 (column 8) at 20000, 144 (column 9) at 24000"
+
+[scalar.s_3ff4]
+name         = "Shift scheduling during a shift"
+addr         = "1:0x3FF4"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 1
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "read at 8:B4D2: when 0 the scheduler 8:B54B and the gear sequencers 8:B9D3 / 8:B934 are skipped while a shift is under way (Rb9 bit 7, set at 8:BDA5 with the shift timer 0x1636, cleared 8:BDB4); 1 here, so they run; trace/p10.md section 9; trace/p10.md section 9"
+
+[scalar.s_3ff5]
+name      = "Limp gear with the lower gear ratios failed"
+addr      = "1:0x3FF5"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 6
+label     = "FACT"
+src       = "read at 8:B60F: the highest gear allowed 0x1205 drops to 3rd, 2nd, 1st as P0734, P0733, P0732 (records 0x09DE, 0x09DC, 0x09DA, bit 7) fail (8:B58F-8:B5B5); with only 1st left and P0731 (0x09D8) failed too the scheduled gear 0x126F is this code (6 = 3rd, the all-off solenoid gear: r-transmission.md section 11) (8:B60F-8:B61D, 8:B64D); trace/p10.md section 9; trace/p10.md section 9"
+
+[function.f_45fc]
+addr         = "1:0x45FC"
+name         = "1-2 upshift speed per load modifier"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = true
+x_name       = "TP above closed, high byte"
+x_scale      = 4
+x_unit       = "A/D counts"
+y_scale      = 0.5
+y_unit       = "mph"
+y_decimals   = 1
+reference    = [[255, 0], [0, 0]]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:B725 (8:27B9, y signed; inline 8C C6 A5 00): times the signed load modifier 0x120E / 64 into the 1-2 upshift speed (8:B8C2-8:B8E9); all 0 here; y is road speed in 0.5 mph (the schedule road speed 0x1220 unit, run q2-drive), x the throttle above closed byte; the shift scheduler 8:B54B (called at 8:B4DC from 8:B4AA while the range is a drive range, 06 or 08); every shift speed is (base curve + performance curve x weight 0x1243 / 256 + load curve x modifier 0x120E / 64 + winter curve) x 0x1204 / 128 in 0.5 mph, compared with the schedule road speed 0x1220 (8:B8AF-8:B909); x is the throttle above closed byte 0x00A5; trace/p10.md section 9"
+
+[function.f_44cc]
+addr         = "1:0x44CC"
+name         = "1-2 upshift speed added at full performance weight"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "TP above closed, high byte"
+x_scale      = 4
+x_unit       = "A/D counts"
+y_scale      = 0.5
+y_unit       = "mph"
+y_decimals   = 1
+reference    = [[255, 0], [165, 0], [165, 12], [155, 8], [125, 36], [75, 16], [50, 10], [25, 0], [0, 0]]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:B72F (8:27BE; inline 5C C5 A5 00): times the shift weight 0x1243 / 256 into the 1-2 upshift speed (8:B8B2-8:B8BF); 0 to 18 mph; y is road speed in 0.5 mph (the schedule road speed 0x1220 unit, run q2-drive), x the throttle above closed byte; the shift scheduler 8:B54B (called at 8:B4DC from 8:B4AA while the range is a drive range, 06 or 08); every shift speed is (base curve + performance curve x weight 0x1243 / 256 + load curve x modifier 0x120E / 64 + winter curve) x 0x1204 / 128 in 0.5 mph, compared with the schedule road speed 0x1220 (8:B8AF-8:B909); x is the throttle above closed byte 0x00A5; trace/p10.md section 9"
+
+[function.f_4610]
+addr       = "1:0x4610"
+name       = "1-2 upshift speed"
+group      = "transmission"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "TP above closed, high byte"
+x_scale    = 4
+x_unit     = "A/D counts"
+y_scale    = 0.5
+y_unit     = "mph"
+y_decimals = 1
+reference  = [[255, 92], [165, 92], [165, 80], [155, 80], [125, 44], [75, 32], [50, 22], [25, 18], [0, 18]]
+label      = "FACT"
+src        = "8:B739 (8:27BE; inline A0 C6 A5 00): the base 1-2 point, 9 mph closed to 46 mph at wide open; read only out of winter mode in 1st (8:B717-8:B722); upshift when the result is below the road speed (8:B744); run q5-winter-off: 1-2 sched 18 at 0 and 23 at 54 with weight 0, as the curve; y is road speed in 0.5 mph (the schedule road speed 0x1220 unit, run q2-drive), x the throttle above closed byte; the shift scheduler 8:B54B (called at 8:B4DC from 8:B4AA while the range is a drive range, 06 or 08); every shift speed is (base curve + performance curve x weight 0x1243 / 256 + load curve x modifier 0x120E / 64 + winter curve) x 0x1204 / 128 in 0.5 mph, compared with the schedule road speed 0x1220 (8:B8AF-8:B909); x is the throttle above closed byte 0x00A5; trace/p10.md section 9"
+
+[function.f_46d4]
+addr         = "1:0x46D4"
+name         = "2-1 downshift speed per load modifier"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = true
+x_name       = "TP above closed, high byte"
+x_scale      = 4
+x_unit       = "A/D counts"
+y_scale      = 0.5
+y_unit       = "mph"
+y_decimals   = 1
+reference    = [[255, 0], [0, 0]]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:B75C (8:27B9, y signed; inline 64 C7 A5 00): as 1:45FC for the 2-1 downshift; all 0 here; y is road speed in 0.5 mph (the schedule road speed 0x1220 unit, run q2-drive), x the throttle above closed byte; the shift scheduler 8:B54B (called at 8:B4DC from 8:B4AA while the range is a drive range, 06 or 08); every shift speed is (base curve + performance curve x weight 0x1243 / 256 + load curve x modifier 0x120E / 64 + winter curve) x 0x1204 / 128 in 0.5 mph, compared with the schedule road speed 0x1220 (8:B8AF-8:B909); x is the throttle above closed byte 0x00A5; trace/p10.md section 9"
+
+[function.f_44e0]
+addr         = "1:0x44E0"
+name         = "2-1 downshift speed added at full performance weight"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "TP above closed, high byte"
+x_scale      = 4
+x_unit       = "A/D counts"
+y_scale      = 0.5
+y_unit       = "mph"
+y_decimals   = 1
+reference    = [[255, 0], [175, 0], [175, 26], [155, 26], [125, 10], [100, 0], [0, 0]]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:B766 (8:27BE; inline 70 C5 A5 00): as 1:44CC for the 2-1 downshift; y is road speed in 0.5 mph (the schedule road speed 0x1220 unit, run q2-drive), x the throttle above closed byte; the shift scheduler 8:B54B (called at 8:B4DC from 8:B4AA while the range is a drive range, 06 or 08); every shift speed is (base curve + performance curve x weight 0x1243 / 256 + load curve x modifier 0x120E / 64 + winter curve) x 0x1204 / 128 in 0.5 mph, compared with the schedule road speed 0x1220 (8:B8AF-8:B909); x is the throttle above closed byte 0x00A5; trace/p10.md section 9"
+
+[function.f_46e8]
+addr       = "1:0x46E8"
+name       = "2-1 downshift speed"
+group      = "transmission"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "TP above closed, high byte"
+x_scale    = 4
+x_unit     = "A/D counts"
+y_scale    = 0.5
+y_unit     = "mph"
+y_decimals = 1
+reference  = [[255, 76], [175, 76], [175, 14], [0, 14]]
+label      = "FACT"
+src        = "8:B770 (8:27BE; inline 78 C7 A5 00): the base 2-1 point, 7 mph to 38 mph at wide open; skipped in winter mode or with P0731 failed (8:B74B-8:B752); downshift when the result is above the road speed (8:B77B); y is road speed in 0.5 mph (the schedule road speed 0x1220 unit, run q2-drive), x the throttle above closed byte; the shift scheduler 8:B54B (called at 8:B4DC from 8:B4AA while the range is a drive range, 06 or 08); every shift speed is (base curve + performance curve x weight 0x1243 / 256 + load curve x modifier 0x120E / 64 + winter curve) x 0x1204 / 128 in 0.5 mph, compared with the schedule road speed 0x1220 (8:B8AF-8:B909); x is the throttle above closed byte 0x00A5; trace/p10.md section 9"
+
+[function.f_46fc]
+addr         = "1:0x46FC"
+name         = "3-2 downshift speed per load modifier"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = true
+x_name       = "TP above closed, high byte"
+x_scale      = 4
+x_unit       = "A/D counts"
+y_scale      = 0.5
+y_unit       = "mph"
+y_decimals   = 1
+reference    = [[255, 0], [0, 0]]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:B78E (8:27B9, y signed; inline 8C C7 A5 00): as 1:45FC for the 3-2 downshift; all 0 here; y is road speed in 0.5 mph (the schedule road speed 0x1220 unit, run q2-drive), x the throttle above closed byte; the shift scheduler 8:B54B (called at 8:B4DC from 8:B4AA while the range is a drive range, 06 or 08); every shift speed is (base curve + performance curve x weight 0x1243 / 256 + load curve x modifier 0x120E / 64 + winter curve) x 0x1204 / 128 in 0.5 mph, compared with the schedule road speed 0x1220 (8:B8AF-8:B909); x is the throttle above closed byte 0x00A5; trace/p10.md section 9"
+
+[function.f_4508]
+addr         = "1:0x4508"
+name         = "3-2 downshift speed added at full performance weight"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "TP above closed, high byte"
+x_scale      = 4
+x_unit       = "A/D counts"
+y_scale      = 0.5
+y_unit       = "mph"
+y_decimals   = 1
+reference    = [[255, 0], [155, 0], [125, 24], [75, 24], [50, 20], [25, 12], [0, 12]]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:B798 (8:27BE; inline 98 C5 A5 00): as 1:44CC for the 3-2 downshift; y is road speed in 0.5 mph (the schedule road speed 0x1220 unit, run q2-drive), x the throttle above closed byte; the shift scheduler 8:B54B (called at 8:B4DC from 8:B4AA while the range is a drive range, 06 or 08); every shift speed is (base curve + performance curve x weight 0x1243 / 256 + load curve x modifier 0x120E / 64 + winter curve) x 0x1204 / 128 in 0.5 mph, compared with the schedule road speed 0x1220 (8:B8AF-8:B909); x is the throttle above closed byte 0x00A5; trace/p10.md section 9"
+
+[function.f_47b8]
+addr       = "1:0x47B8"
+name       = "3-2 downshift speed offset in winter mode"
+group      = "transmission"
+width      = "byte"
+x_signed   = false
+y_signed   = true
+x_name     = "TP above closed, high byte"
+x_scale    = 4
+x_unit     = "A/D counts"
+y_scale    = 0.5
+y_unit     = "mph"
+y_decimals = 1
+reference  = [[255, 208], [175, 208], [175, 204], [155, 204], [125, 224], [100, 230], [75, 242], [50, 250], [0, 250]]
+label      = "FACT"
+src        = "8:B7A7 (8:27B9, y signed; inline 48 C8 A5 00): added (x 64 << 1 >> 7, so 1:1 in 0.5 mph) only while Rbc bit 4 (winter mode) is set (8:B7A2-8:B7AE, 8:B8CA-8:B8D0): -3 to -26 mph; run q2-drive: 3-2 point 18 at 0 and 54 (4710 24 / 25.6 plus this -6 / -7.3); y is road speed in 0.5 mph (the schedule road speed 0x1220 unit, run q2-drive), x the throttle above closed byte; the shift scheduler 8:B54B (called at 8:B4DC from 8:B4AA while the range is a drive range, 06 or 08); every shift speed is (base curve + performance curve x weight 0x1243 / 256 + load curve x modifier 0x120E / 64 + winter curve) x 0x1204 / 128 in 0.5 mph, compared with the schedule road speed 0x1220 (8:B8AF-8:B909); x is the throttle above closed byte 0x00A5; trace/p10.md section 9"
+
+[function.f_4710]
+addr       = "1:0x4710"
+name       = "3-2 downshift speed"
+group      = "transmission"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "TP above closed, high byte"
+x_scale    = 4
+x_unit     = "A/D counts"
+y_scale    = 0.5
+y_unit     = "mph"
+y_decimals = 1
+reference  = [[255, 142], [175, 142], [175, 108], [155, 108], [125, 62], [75, 34], [50, 24], [0, 24]]
+label      = "FACT"
+src        = "8:B7B1 (8:27BE; inline A0 C7 A5 00): the base 3-2 point, 12 mph to 71 mph at wide open, plus 1:477C (8:B7B8-8:B7C2); y is road speed in 0.5 mph (the schedule road speed 0x1220 unit, run q2-drive), x the throttle above closed byte; the shift scheduler 8:B54B (called at 8:B4DC from 8:B4AA while the range is a drive range, 06 or 08); every shift speed is (base curve + performance curve x weight 0x1243 / 256 + load curve x modifier 0x120E / 64 + winter curve) x 0x1204 / 128 in 0.5 mph, compared with the schedule road speed 0x1220 (8:B8AF-8:B909); x is the throttle above closed byte 0x00A5; trace/p10.md section 9"
+
+[function.f_477c]
+addr         = "1:0x477C"
+name         = "3-2 downshift speed offset vs a zeroed speed word"
+group        = "transmission"
+width        = "word"
+x_signed     = true
+y_signed     = false
+x_name       = "Zeroed speed word"
+x_scale      = 1
+x_unit       = ""
+y_scale      = 0.5
+y_unit       = "mph"
+y_decimals   = 1
+reference    = [[32767, 0], [32768, 0]]
+label        = "FACT"
+field_labels = { x_name = "INFERENCE", x_scale = "INFERENCE", name = "INFERENCE" }
+src          = "8:B7BB (8:2811, x signed; inline 0C C8 18 13): input 0x1318, added to the base 3-2 point (8:B7B8-8:B7C2); 0x1318 is written only by 8:3CDD, with 0 each pass (xrefs; watch in run q3-accel), so the input is always 0 and Y is 0 at every X here; the shift scheduler 8:B54B (called at 8:B4DC from 8:B4AA while the range is a drive range, 06 or 08); every shift speed is (base curve + performance curve x weight 0x1243 / 256 + load curve x modifier 0x120E / 64 + winter curve) x 0x1204 / 128 in 0.5 mph, compared with the schedule road speed 0x1220 (8:B8AF-8:B909); x is the throttle above closed byte 0x00A5; trace/p10.md section 9"
+
+[function.f_4724]
+addr         = "1:0x4724"
+name         = "4-3 downshift speed per load modifier"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = true
+x_name       = "TP above closed, high byte"
+x_scale      = 4
+x_unit       = "A/D counts"
+y_scale      = 0.5
+y_unit       = "mph"
+y_decimals   = 1
+reference    = [[255, 0], [0, 0]]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:B7D8 (8:27B9, y signed; inline B4 C7 A5 00): as 1:45FC for the 4-3 downshift; all 0 here; y is road speed in 0.5 mph (the schedule road speed 0x1220 unit, run q2-drive), x the throttle above closed byte; the shift scheduler 8:B54B (called at 8:B4DC from 8:B4AA while the range is a drive range, 06 or 08); every shift speed is (base curve + performance curve x weight 0x1243 / 256 + load curve x modifier 0x120E / 64 + winter curve) x 0x1204 / 128 in 0.5 mph, compared with the schedule road speed 0x1220 (8:B8AF-8:B909); x is the throttle above closed byte 0x00A5; trace/p10.md section 9"
+
+[function.f_4530]
+addr         = "1:0x4530"
+name         = "4-3 downshift speed added at full performance weight"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "TP above closed, high byte"
+x_scale      = 4
+x_unit       = "A/D counts"
+y_scale      = 0.5
+y_unit       = "mph"
+y_decimals   = 1
+reference    = [[255, 0], [155, 0], [125, 30], [100, 20], [75, 16], [50, 4], [0, 4]]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:B7E2 (8:27BE; inline C0 C5 A5 00): as 1:44CC for the 4-3 downshift; y is road speed in 0.5 mph (the schedule road speed 0x1220 unit, run q2-drive), x the throttle above closed byte; the shift scheduler 8:B54B (called at 8:B4DC from 8:B4AA while the range is a drive range, 06 or 08); every shift speed is (base curve + performance curve x weight 0x1243 / 256 + load curve x modifier 0x120E / 64 + winter curve) x 0x1204 / 128 in 0.5 mph, compared with the schedule road speed 0x1220 (8:B8AF-8:B909); x is the throttle above closed byte 0x00A5; trace/p10.md section 9"
+
+[function.f_47e0]
+addr       = "1:0x47E0"
+name       = "4-3 downshift speed offset in winter mode"
+group      = "transmission"
+width      = "byte"
+x_signed   = false
+y_signed   = true
+x_name     = "TP above closed, high byte"
+x_scale    = 4
+x_unit     = "A/D counts"
+y_scale    = 0.5
+y_unit     = "mph"
+y_decimals = 1
+reference  = [[255, 194], [175, 194], [175, 220], [155, 220], [125, 244], [100, 238], [75, 244], [50, 242], [0, 242]]
+label      = "FACT"
+src        = "8:B7F1 (8:27B9, y signed; inline 70 C8 A5 00): added only in winter mode (8:B7EE-8:B7F8): -3 to -31 mph; run q2-drive: 4-3 point 58 at 0 and 54 (4738 72 / 72.6 plus this -14 / -13.7); y is road speed in 0.5 mph (the schedule road speed 0x1220 unit, run q2-drive), x the throttle above closed byte; the shift scheduler 8:B54B (called at 8:B4DC from 8:B4AA while the range is a drive range, 06 or 08); every shift speed is (base curve + performance curve x weight 0x1243 / 256 + load curve x modifier 0x120E / 64 + winter curve) x 0x1204 / 128 in 0.5 mph, compared with the schedule road speed 0x1220 (8:B8AF-8:B909); x is the throttle above closed byte 0x00A5; trace/p10.md section 9"
+
+[function.f_4738]
+addr       = "1:0x4738"
+name       = "4-3 downshift speed"
+group      = "transmission"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "TP above closed, high byte"
+x_scale    = 4
+x_unit     = "A/D counts"
+y_scale    = 0.5
+y_unit     = "mph"
+y_decimals = 1
+reference  = [[255, 212], [175, 212], [175, 168], [155, 168], [125, 100], [75, 76], [50, 72], [0, 72]]
+label      = "FACT"
+src        = "8:B7FB (8:27BE; inline C8 C7 A5 00): the base 4-3 point, 36 mph to 106 mph at wide open; downshift when the result is above the road speed (8:B804); y is road speed in 0.5 mph (the schedule road speed 0x1220 unit, run q2-drive), x the throttle above closed byte; the shift scheduler 8:B54B (called at 8:B4DC from 8:B4AA while the range is a drive range, 06 or 08); every shift speed is (base curve + performance curve x weight 0x1243 / 256 + load curve x modifier 0x120E / 64 + winter curve) x 0x1204 / 128 in 0.5 mph, compared with the schedule road speed 0x1220 (8:B8AF-8:B909); x is the throttle above closed byte 0x00A5; trace/p10.md section 9"
+
+[function.f_4638]
+addr         = "1:0x4638"
+name         = "2-3 upshift inhibit limit vs relative throttle"
+group        = "transmission"
+width        = "word"
+x_signed     = false
+y_signed     = true
+x_name       = "Relative throttle"
+x_scale      = "1/64"
+x_unit       = "A/D counts"
+y_scale      = 1
+y_unit       = ""
+y_decimals   = 0
+reference    = [[65535, 55296], [0, 55296]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", y_unit = "INFERENCE", y_scale = "INFERENCE" }
+src          = "8:B6E0 (ad3w R36,Rfc,6C8; register entry 8:2828 with Rec bit 4, y signed): input the throttle above closed word 0x00A4 (8:B90C); |Y| x 0x1234 >> 14, signed again, is compared with 0x131A and the 2-3 upshift is skipped while it is at or above it (8:B6DA-8:B6E7, 8:B90A-8:B933); only when the range equals last pass range 0x1221; 0x131A is written only by 8:3CE1, with 0 (xrefs, run q3-accel), and Y is -10240 here, so it never inhibits; the shift scheduler 8:B54B (called at 8:B4DC from 8:B4AA while the range is a drive range, 06 or 08); every shift speed is (base curve + performance curve x weight 0x1243 / 256 + load curve x modifier 0x120E / 64 + winter curve) x 0x1204 / 128 in 0.5 mph, compared with the schedule road speed 0x1220 (8:B8AF-8:B909); x is the throttle above closed byte 0x00A5; trace/p10.md section 9"
+
+[function.f_4690]
+addr         = "1:0x4690"
+name         = "3-4 upshift inhibit limit vs relative throttle"
+group        = "transmission"
+width        = "word"
+x_signed     = false
+y_signed     = true
+x_name       = "Relative throttle"
+x_scale      = "1/64"
+x_unit       = "A/D counts"
+y_scale      = 1
+y_unit       = ""
+y_decimals   = 0
+reference    = [[65535, 55296], [0, 55296]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", y_unit = "INFERENCE", y_scale = "INFERENCE" }
+src          = "8:B698 (ad3w R36,Rfc,720; register entry 8:2828, y signed): as 1:4638 for the 3-4 upshift (8:B692-8:B69F); Y -10240 here; the shift scheduler 8:B54B (called at 8:B4DC from 8:B4AA while the range is a drive range, 06 or 08); every shift speed is (base curve + performance curve x weight 0x1243 / 256 + load curve x modifier 0x120E / 64 + winter curve) x 0x1204 / 128 in 0.5 mph, compared with the schedule road speed 0x1220 (8:B8AF-8:B909); x is the throttle above closed byte 0x00A5; trace/p10.md section 9"
+
+[ram.r_1201]
+name   = "Commanded gear code"
+addr   = "0x1201"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "written at 8:BB0F; 2 1st, 4 2nd, 6 3rd, 8 4th (emulator/tests/exit_trans.rs, the plant in the matching gear); one-hot into R32 by 8:D0BA at 8:B54B; trace/p10.md section 9"
+
+[ram.r_126f]
+name   = "Scheduled gear code"
+addr   = "0x126F"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "written at 8:B882 and 8:B64D by the scheduler, at 8:B4EF outside a drive range (4 in manual 2, else 2); run q5-winter-off: 2, 4, 6, 8 ahead of 0x1201 in a 30 % pull; trace/p10.md section 9"
+
+[ram.r_1318]
+name         = "Zeroed speed word"
+addr         = "0x1318"
+width        = "word"
+signed       = true
+scale        = 1
+unit         = ""
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "written only by 8:3CDD (stw R0, in the road speed task 8:3CAD) each pass: a watchpoint saw only that writer, with 0 (run q3-accel); input of 1:477C at 8:B7BB and read at 8:4B76; trace/p10.md section 9"
+
+[ram.r_131a]
+name         = "Zeroed speed word, second"
+addr         = "0x131A"
+width        = "word"
+signed       = true
+scale        = 1
+unit         = ""
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "written only by 8:3CE1 with 0 (run q3-accel); compared with the upshift inhibit limits at 8:B92F; trace/p10.md section 9"
+
+[ram.r_0064_b2]
+name         = "Winter mode switch active"
+addr         = "0x0064"
+bit          = 2
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:2FC4-8:2FF6: cleared each pass and set from Raa bit 7 (the debounced LSI B bit 7, inverted by the xor with 0x82 at 1:6458) when 1:3F72 is not 0 (both branches of 1:31D3); read at 8:B56B (winter second-gear start), 8:3FC6 (P1768 test) and 1:7CE6 (status byte 0x141D bit 5); active when LSI B bit 7 reads low; trace/p10.md section 10"
+
+[ram.r_00bc_b4]
+name         = "Winter mode second-gear start"
+addr         = "0x00BC"
+bit          = 4
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:B55B-8:B56E: set when 1:3F72 is not 0, the P1768 record 0x09F8 bit 7 is clear and the winter switch bit is set; it makes 1st go to 2nd at once (8:B722), skips the 2-1 downshift (8:B74B), adds the winter curves (8:B6B7, 8:B6FF, 8:B7A4, 8:B7EE) and zeroes the shift weight (8:B379); run q5-winter-off (1:3F72 poked to 0, an experiment): 0 and a 1st-gear start; q5-winter-on: 0x10 and a 2nd-gear start; trace/p10.md section 10"
+
+[ram.r_00ab_b0]
+name         = "Performance mode switch line"
+addr         = "0x00AB"
+bit          = 0
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Rab is LSI A as read, debounced (1:6452-1:6470, no inversion); bit 0 clear selects the performance shift weight 1:457C (8:B382-8:B391), sets the P1768 failure with winter active in self-test (8:3FC9) and goes to the status byte 0x141A bit 6 (1:7C50); under the loopback it follows the A/D pass toggle R61 bit 0 (run q3-accel: Rab 0xE4 / 0xE5 on two passes); trace/p10.md section 10"
+
+[ram.r_00b8_b1]
+name         = "Normal shift weight selected"
+addr         = "0x00B8"
+bit          = 1
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:B382-8:B391: set when P1768 (record 0x09F8 bit 7) has failed or the performance line Rab bit 0 is set; picks table 1:45BC (8:B3A8) and fall step 1:3FD8 (8:B3D7), and the solenoid table 1:48E8 in place of 1:213C (8:BE21, 8:BE93; r-transmission.md section 5); trace/p10.md section 10"
+
+[scalar.s_3fe2]
+name         = "Forced upshift speed change per load modifier"
+addr         = "1:0x3FE2"
+width        = "word"
+signed       = true
+count        = 3
+scale        = 0.001953125
+unit         = "rpm"
+reference    = [63936, 63936, 63936]
+label        = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE" }
+src          = "read at 8:B675 (ldw R38,[R34+70], R34 = Rfc + the commanded gear code 0x1201, ldzbw at 8:B669-8:B66D), so one word per gear: 1:3FE2 for 1st (code 2), 1:3FE4 for 2nd, 1:3FE6 for 3rd; only when an upshift is possible (R81 bit 4, 8:B666), so never in 4th. 8:B887: signed load modifier 0x120E x this (sml2w), asr 7, added to the forced upshift speed 1:3FE8 + gear (negative: subtracted, floor 0; an add that carries skips the check), so one count is 0.25 / 128 rpm per modifier count; -1600 (0xF9C0) in each here, and 0x120E is 0 in this calibration (1:4312 flat 0), so it changes nothing. Run q9-forced-upshift: R38 = 63936 logged at 8:B67A in 2nd and 3rd. The forced upshift: research/05-hardware-io/abar0-definition/trace/p10.md section 12"
+
+[scalar.s_3fe8]
+name         = "Forced upshift engine speed"
+addr         = "1:0x3FE8"
+width        = "word"
+signed       = false
+count        = 3
+scale        = 0.25
+unit         = "rpm"
+reference    = [22400, 22800, 22800]
+label        = "FACT"
+src          = "read at 8:B670 (ldw R36,[R34+76], R34 = Rfc + the commanded gear code 0x1201), one word per gear: 1:3FE8 for 1st, 1:3FEA for 2nd, 1:3FEC for 3rd. 8:B887-8:B8AB: with the load term of 1:3FE2 added, when the gearbox engine speed 0x1212 (rpm x 4) is above it Rb9 bit 3 is set and the scheduler commands the next gear up at once (8:B67C-8:B686, 0x1201 + 2 into 0x126F), whatever the shift curves say; Rb9 bit 3 then keeps the scheduler from running (8:B4CF) until the shift sequencer clears it (8:B87F, 8:BDB7). 5600 rpm in 1st, 5700 rpm in 2nd and 3rd. Run q9-forced-upshift (a full-throttle pull from rest in D): R36 = 22800 logged at 8:B67A in 2nd and 3rd; the engine reached 4440 rpm on the plant, so no forced upshift was seen. research/05-hardware-io/abar0-definition/trace/p10.md section 12"

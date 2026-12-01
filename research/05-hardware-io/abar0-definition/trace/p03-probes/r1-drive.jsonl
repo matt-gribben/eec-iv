@@ -1,0 +1,29 @@
+{"cmd":"plant","plant":"engine"}
+{"cmd":"routine","text":"ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 30\n","max_seconds":60}
+{"cmd": "read", "addr": "0x0000", "len": 768}
+{"cmd": "read", "addr": "0x0800", "len": 608}
+{"cmd": "read", "addr": "0x1100", "len": 1536}
+{"cmd":"routine","text":"brake 100\nlever D\nwait 5\n","max_seconds":60}
+{"cmd": "read", "addr": "0x0000", "len": 768}
+{"cmd": "read", "addr": "0x0800", "len": 608}
+{"cmd": "read", "addr": "0x1100", "len": 1536}
+{"cmd":"routine","text":"brake 0\nthrottle 30\nwait 8\n","max_seconds":60}
+{"cmd": "read", "addr": "0x0000", "len": 768}
+{"cmd": "read", "addr": "0x0800", "len": 608}
+{"cmd": "read", "addr": "0x1100", "len": 1536}
+{"cmd":"routine","text":"wait 12\n","max_seconds":60}
+{"cmd": "read", "addr": "0x0000", "len": 768}
+{"cmd": "read", "addr": "0x0800", "len": 608}
+{"cmd": "read", "addr": "0x1100", "len": 1536}
+{"cmd":"routine","text":"throttle 12\nwait 30\n","max_seconds":60}
+{"cmd": "read", "addr": "0x0000", "len": 768}
+{"cmd": "read", "addr": "0x0800", "len": 608}
+{"cmd": "read", "addr": "0x1100", "len": 1536}
+{"cmd":"routine","text":"throttle 0\nwait 4\n","max_seconds":60}
+{"cmd": "read", "addr": "0x0000", "len": 768}
+{"cmd": "read", "addr": "0x0800", "len": 608}
+{"cmd": "read", "addr": "0x1100", "len": 1536}
+{"cmd":"routine","text":"throttle 100\nwait 10\n","max_seconds":60}
+{"cmd": "read", "addr": "0x0000", "len": 768}
+{"cmd": "read", "addr": "0x0800", "len": 608}
+{"cmd": "read", "addr": "0x1100", "len": 1536}

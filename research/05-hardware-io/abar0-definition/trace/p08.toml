@@ -1,0 +1,1625 @@
+# p08: bank 8 code 8:8C00-8:9BFF (purge monitor, fuel pump and its monitor, J1979 values, idle speed control start).
+# Whole ledger entries for research/09-calibrations/ABAR0/ledger.toml; evidence in trace/p08.md and trace/p08-probes/.
+
+# ---------------------------------------------------------------- p08: purge valve monitor, P0443 (trace/p08.md section 1)
+[scalar.s_5734]
+name      = "Purge monitor, duty for the on-state check"
+addr      = "1:0x5734"
+width     = "word"
+signed    = false
+scale     = 0.0030517578125
+unit      = "%"
+reference = 32113
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:8C55 `cmpw R36,[Rfe+166]` with R36 the purge valve duty 0x134A (DCO2, 0x8000 = 100 %): at or above it the valve's monitor, LSI D bit 6 (Ra8 bit 6, the debounced LSI D, 1:6431-1:644F), must read set (8:8C5C), at a duty of 0 it must read clear (8:8C61-8:8C66), between the two no check is made (Rd3 bit 3 cleared, 8:8C82); 0x7D71 = 98.0 %. This routine (8:8C25) is the one EXIT runs: 1:3136 = 01 selects it at 8:AAD5 (00 would select 8:8CB2, which checks LSI C bit 1 at exactly 0x8000 and 0)"
+
+[scalar.s_5732]
+name      = "Purge monitor, fault filter time constant"
+addr      = "1:0x5732"
+width     = "word"
+signed    = false
+scale     = 0.0009765625
+unit      = "s"
+reference = 8192
+label     = "FACT"
+field_labels = { scale = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:8C71 and 8:8CFB load it as R3a of the filter 8:28A8 (coefficient = pass time / (constant + pass time), the pass time 0x025C in 1/1024 s from the timer routine 1:8E6F-1:8E7F), which moves the fault fraction 0x1334 toward 0x400 on a failed check and toward 0 on a good one; 8192 = 8 s"
+
+[scalar.s_5736]
+name      = "Purge monitor, filtered fault limit"
+addr      = "1:0x5736"
+width     = "word"
+signed    = false
+scale     = 0.09765625
+unit      = "%"
+reference = 512
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:8C89 and 8:8D13 `cmpw R42,[Rfe+168]`: above it record 0x095A (P0443, code table 1:58D2) is reported failed through 8:768F (action byte 02), else passed through 8:827E; 0x0200 is half of the 0x400 a failing check drives the filter to: 50 %"
+
+[scalar.s_5738]
+name      = "Purge monitor, test window"
+addr      = "1:0x5738"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 5
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:8CA4 and 8:8D2E `cmpb R24,[Rfe+16a]` with R24 = 0x16F4, a 1 s timer that counts while Rd3 bit 3 (a check ran this pass) is set (timer table 1:5FE3, decoded in trace/p08.md section 4); at the limit Rd3 bit 5 is set (window complete; Rd3 is read by the readiness code 1:A22D, 1:A406) and bit 6 cleared, so the next pass restarts the window (8:8C45-8:8C4B); 5 s"
+
+# ---------------------------------------------------------------- p08: fuel pump, its self-test run and P0230-P0232 (trace/p08.md section 2)
+[scalar.s_5622]
+name      = "Fuel pump run time in the self-test"
+addr      = "1:0x5622"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 64
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:8D46 `cmpb R24,[Rfe+54]` with R24 = 0x1695 (a 1/8 s timer, cleared while Rbf bit 7 is clear, 8:8D4E): while the self-test's first phase flag Rbf bit 7 is set (1:8FE0, self-test state 0x32) the pump command R60 bit 3 is on (8:8D81) until the timer reaches it, then off (8:8DF7); 64 = 8 s. Outside the self-test the pump runs while a PIP came within 1 s (0x1608 below 0x400, 8:8D55-8:8D5D) and PATS has not immobilised (R68 bit 1): the 1 s prime at key-on, run p08-pump-log"
+
+[scalar.s_5623]
+name      = "Fuel pump primary circuit test, P0230, enable"
+addr      = "1:0x5623"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:8D9C, 8:8DC4, 8:8E12, 8:8E3A `cmpb R0,[Rfe+55]`: with 0 the relay monitor (LSI A bit 6, Rab bit 6) is not tested and record 0x09C6 (P0230) is passed each pass (8:8DA5-8:8DAC, 8:8E1B-8:8E22); 1 = tested"
+
+[scalar.s_5624]
+name      = "Fuel pump secondary circuit tests, P0231 and P0232, enable"
+addr      = "1:0x5624"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:8DB1, 8:8DE1, 8:8E27, 8:8E57 `cmpb R0,[Rfe+56]`: with 0 the pump feed monitor (LSI B bit 5, Raa bit 5) is not tested and records 0x09C8 (P0231) and 0x09CA (P0232) are passed; 1 = tested"
+
+[scalar.s_561f]
+name      = "Fuel pump primary circuit fault time, P0230"
+addr      = "1:0x561F"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 16
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:8DD1 and 8:8E47 `cmpb R24,[Rfe+51]` with R24 = 0x1691, a 1/8 s timer cleared while the relay monitor reads right (clear with the pump on, set with it off): above it record 0x09C6 (P0230) is reported through 8:80D7; 16 = 2 s. Run p08-pump-log: with the monitor unwired it reads clear, so after the prime (pump off) the record stores 0x00A0 at about 3.1 s"
+
+[scalar.s_5620]
+name      = "Fuel pump secondary circuit low fault time, P0231"
+addr      = "1:0x5620"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 16
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:8DEB `cmpb R24,[Rfe+52]` with R24 = 0x1692, a 1/8 s timer cleared while the pump feed monitor reads set with the pump on (8:8DAE-8:8DC2): above it, with the pump on, record 0x09C8 (P0231) is reported through 8:80D7; 16 = 2 s. Run p08-pump-log: unwired (clear) it stored at about 5.4 s, 2 s after the engine started the pump"
+
+[scalar.s_5621]
+name      = "Fuel pump secondary circuit high fault time, P0232"
+addr      = "1:0x5621"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 16
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:8E61 `cmpb R24,[Rfe+53]` with R24 = 0x1693, a 1/8 s timer cleared while the pump feed monitor reads clear with the pump off (8:8E24-8:8E38): above it, with the pump off, record 0x09CA (P0232) is reported through 8:80D7; 16 = 2 s"
+
+# ---------------------------------------------------------------- p08: J1979 values copied to RAM each pass (trace/p08.md section 3)
+[scalar.s_5792]
+name      = "Scan link mode 1 supported PIDs, 01 to 10"
+addr      = "1:0x5792"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:915B copies it to 0x0426 (8:9160); 0x0426 is the RAM of PID 00's entry in the mode 1 table 1:5E06 (00 02 02 26 04: two words); so this word is PID 00's bytes A and B, the support bits of PIDs 01-10. 0 in this calibration: PID 00 answers 41 00 00 00 00 00 (r-obd.md section 5, run o7-modes)"
+
+[scalar.s_5794]
+name      = "Scan link mode 1 supported PIDs, 11 to 20"
+addr      = "1:0x5794"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:9164 copies it to 0x0428, PID 00's bytes C and D (the second word of the entry 1:5E06); 0"
+
+[scalar.s_578e]
+name      = "Scan link mode 2 supported PIDs, 01 to 10"
+addr      = "1:0x578E"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:916D copies it to 0x042A, the RAM of PID 00's entry in the mode 2 (freeze frame) table 1:5E7F (00 02 02 2A 04); 0"
+
+[scalar.s_5790]
+name      = "Scan link mode 2 supported PIDs, 11 to 20"
+addr      = "1:0x5790"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:9176 copies it to 0x042C, the second word of the mode 2 PID 00 entry 1:5E7F; 0"
+
+[scalar.s_578c]
+name      = "Oxygen sensors fitted, J1979 PID 13 bits"
+addr      = "1:0x578C"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 51
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:9226 copies it to 0x043E, the RAM of PID 13 in the mode 1 table (1:5E56: 13 01 01 3E 04); 0x33 = bank 1 sensors 1 and 2 and bank 2 sensors 1 and 2 in J1979's PID 13 layout, the four HEGO channels of README section 7 (A/D 11, 14, 4, 15)"
+
+# ---------------------------------------------------------------- p08: idle air at the start and its fallbacks (trace/p08.md section 5)
+[scalar.s_31ea]
+name      = "Idle air duty with the MAF and throttle both failed"
+addr      = "1:0x31EA"
+width     = "word"
+signed    = false
+scale     = 0.0030517578125
+unit      = "%"
+reference = 16384
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:95B5 `ldw R5,[Rf6+124]`: with Rdb bits 3 and 4 both set the idle air duty word 0x0104 (DCO0, 0x8000 = 100 %) takes this value and the routine returns (8:95AF-8:95CC); Rdb bit 3 is set in the MAF routine 8:3382 (8:350A, beside P1101) and bit 4 in the throttle routine 8:3A41 (8:3B5F, beside P1124), FTE1's fixed-duty fallback for a MAF and a throttle fault together; 0x4000 = 50 %"
+
+[scalar.s_31ec]
+name      = "Desired idle speed with the MAF and throttle both failed"
+addr      = "1:0x31EC"
+width     = "byte"
+signed    = false
+scale     = 16
+unit      = "rpm"
+reference = 50
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:95BA: stored to the desired idle byte 0x0280 (16 rpm a count) with the fallback duty above; 50 = 800 rpm"
+
+[scalar.s_22cc]
+name      = "High road speed flag, set speed"
+addr      = "1:0x22CC"
+width     = "byte"
+signed    = false
+scale     = 0.5
+unit      = "mph"
+reference = 200
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:95CD-8:95E7: Re7 bit 4 is set when the road speed byte 0x130D (two counts a mph) is at or above this plus 1:22CD and cleared below this; the dashpot reads the flag (8:9CD4, the gearbox-speed floor 1:3E14 when set); 200 = 100 mph"
+
+[scalar.s_22cd]
+name      = "High road speed flag, hysteresis"
+addr      = "1:0x22CD"
+width     = "byte"
+signed    = false
+scale     = 0.5
+unit      = "mph"
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:95D1 `ad3b R34,R46,[Rf2+45]`: added to 1:22CC for the set speed; 0"
+
+[scalar.s_3bd0]
+name      = "Gearbox engine speed filter time constant"
+addr      = "1:0x3BD0"
+width     = "word"
+signed    = false
+scale     = 0.0009765625
+unit      = "s"
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:95F9: R3a of the filter 8:28A8 that takes 0x1214 x 0x1230 >> 14 into 0x118E (8:95EA-8:9601); 0x1230 reads 16384 in 3rd and 12288 in 4th (0.75, the overdrive) and the product follows the engine speed word with the converter locked (run p08-speed): the engine speed the road speed and gear imply, read by the dashpot at high road speed (8:9CFD); 0 = no filtering"
+
+[scalar.s_2066]
+name      = "Closed-throttle minimum speed, follow rises"
+addr      = "1:0x2066"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:960E `cmpb R0,[Rf0+6]`: at closed throttle the word 0x0278 follows the engine speed down but holds it when it rises (8:9605-8:9626), unless this byte is not 0 (or, in gear, the transmission byte 1:30D7 is 3); 0x0278 feeds the dashpot floor curve 1:34E8 (8:9D18). 0 = hold"
+
+# ---------------------------------------------------------------- p08: desired idle speed (trace/p08.md section 6)
+[scalar.s_3bba]
+name      = "Low battery flag, clear voltage"
+addr      = "1:0x3BBA"
+width     = "byte"
+signed    = false
+scale     = 0.0625
+unit      = "V"
+reference = 200
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:964E `cmpb R36,[Rfa+9c]` with R36 the supply byte 0x1144 (volts x 16): at or above it Re1 bit 0 (low battery) is cleared; also the voltage the battery must reach for the recovery flag R64 bit 6 (8:9681); 200 = 12.5 V"
+
+[scalar.s_3bbb]
+name      = "Low battery flag, set voltage"
+addr      = "1:0x3BBB"
+width     = "byte"
+signed    = false
+scale     = 0.0625
+unit      = "V"
+reference = 176
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:9658 `cmpb R36,[Rfa+9d]`: below it Re1 bit 0 is set; with it, at closed throttle and out of crank, R64 bit 7 is set and the low-battery time 0x16F2 counts up (1 s timer, timer table 1:5FE3); 176 = 11.0 V"
+
+[scalar.s_3bb9]
+name      = "Low battery recovery time"
+addr      = "1:0x3BB9"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 20
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:967A `cmpb R34,[Rfa+9b]` with R34 = 0x16E6 (a 1 s timer counting while R54 bit 5 is set): once it is reached with the supply at or above 1:3BBA, R64 bit 6 is set and the low-battery time 0x16F2 counts back down; 20 s"
+
+[scalar.s_428a]
+name      = "Low-battery time limit"
+addr      = "1:0x428A"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 255
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:968B-8:9696: the low-battery time 0x16F2 is held at or below it; 255 s"
+
+[scalar.s_3110]
+name      = "After-start idle-up time, new-engine set"
+addr      = "1:0x3110"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 4
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:969D: R2e of the new-engine set (Reb bit 0 set): the after-start idle-up 1:310E is added while the seconds since cranking ended (Rb1, the working copy of 0x16E3) are below it (8:9719-8:971E); 4 s. Reb bit 0 is set only while the kept word 0x075C holds a valid pattern and cleared with it once the distance integral 0x15E2 (road speed x time, 8:6EAF-8:6EFA) passes 1:311C: a new-engine (break-in) mode by INFERENCE"
+
+[scalar.s_310e]
+name      = "After-start idle-up, new-engine set"
+addr      = "1:0x310E"
+width     = "word"
+signed    = false
+scale     = 8
+unit      = "rpm"
+reference = 18
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:96A1: R2a of the new-engine set, added to the idle-up sum (8 rpm a count, the sum is halved into the 16 rpm desired idle byte at 8:9871-8:987C) while the time since cranking is below 1:3110; 18 = 144 rpm"
+
+[scalar.s_3118]
+name      = "Base desired idle, new-engine set, out of gear"
+addr      = "1:0x3118"
+width     = "word"
+signed    = false
+scale     = 8
+unit      = "rpm"
+reference = 91
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:96A5: R30 of the new-engine set, the base the idle-up is added to (8:97C9) when the in-gear flag R56 bit 6 is clear or the gearbox byte 1:30D7 is 3 or below; 91 = 728 rpm"
+
+[scalar.s_3112]
+name      = "Base desired idle, new-engine set, in gear"
+addr      = "1:0x3112"
+width     = "word"
+signed    = false
+scale     = 8
+unit      = "rpm"
+reference = 91
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:96A9: R32 of the new-engine set, the base in gear (R56 bit 6 with 1:30D7 above 3, 8:97BD-8:97CE); 91 = 728 rpm"
+
+[scalar.s_3114]
+name      = "Desired idle limit in gear, new-engine set"
+addr      = "1:0x3114"
+width     = "word"
+signed    = false
+scale     = 8
+unit      = "rpm"
+reference = 100
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:96AD: R24 of the new-engine set, the upper limit of the desired idle in gear on an automatic once the engine has run 1:3B5A (8:982B-8:986E); 100 = 800 rpm"
+
+[scalar.s_3116]
+name      = "Desired idle limit in gear when moving, new-engine set"
+addr      = "1:0x3116"
+width     = "word"
+signed    = false
+scale     = 8
+unit      = "rpm"
+reference = 100
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:96B1: R28 of the new-engine set, the limit instead of 1:3114 with the road speed above 1:3192 and the turbine speed above 1:3190 (8:9850-8:9866); 100 = 800 rpm"
+
+[scalar.s_3197]
+name      = "After-start idle-up time"
+addr      = "1:0x3197"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 3
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:96BE: R2e of the normal set (Reb bit 0 clear): the after-start idle-up 1:3188 is added while the seconds since cranking ended are below it; 3 s. Run p08-warm-idle: the idle-up 0x0409 is 30 (240 rpm) at 1 s and falls from 3 s"
+
+[scalar.s_3188]
+name      = "After-start idle-up"
+addr      = "1:0x3188"
+width     = "word"
+signed    = false
+scale     = 8
+unit      = "rpm"
+reference = 18
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:96C3: R2a of the normal set; 18 = 144 rpm. Run p08-warm-idle at 88 C: 18 + 1:3446 at the start coolant 95 (13) = 31, the idle-up byte 0x0409 read 30 at 1 s (desired idle 60 = 960 rpm against the base 728)"
+
+[scalar.s_3184]
+name      = "Base desired idle, out of gear"
+addr      = "1:0x3184"
+width     = "word"
+signed    = false
+scale     = 8
+unit      = "rpm"
+reference = 91
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:96C8: R30 of the normal set, the base out of gear; 91 = 728 rpm; run p08-warm-idle: the desired idle byte settles at 46 (736 rpm) in P and N with the idle-up at 0"
+
+[scalar.s_3186]
+name      = "Base desired idle, in gear"
+addr      = "1:0x3186"
+width     = "word"
+signed    = false
+scale     = 8
+unit      = "rpm"
+reference = 91
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:96CD: R32 of the normal set, the base in gear (R56 bit 6, set in D in run p08-warm-idle); 91 = 728 rpm, 46 in D in the run"
+
+[scalar.s_318c]
+name      = "Desired idle limit in gear"
+addr      = "1:0x318C"
+width     = "word"
+signed    = false
+scale     = 8
+unit      = "rpm"
+reference = 100
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:96D2: R24 of the normal set, the upper limit in gear (8:982B-8:986E); 100 = 800 rpm"
+
+[scalar.s_318e]
+name      = "Desired idle limit in gear when moving"
+addr      = "1:0x318E"
+width     = "word"
+signed    = false
+scale     = 8
+unit      = "rpm"
+reference = 100
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:96D7: R28 of the normal set, the limit when moving (road speed above 1:3192, turbine speed above 1:3190); 100 = 800 rpm"
+
+[scalar.s_3bb8]
+name      = "Idle-up level for the warm-idle and low-battery adders"
+addr      = "1:0x3BB8"
+width     = "byte"
+signed    = false
+scale     = 8
+unit      = "rpm"
+reference = 19
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:96F0-8:9716: the warm-idle (1:3648) and low-battery (1:3DE8) adders are added only while the coolant and air temperature adders sum below this, and the total is then held at or below it; 19 = 152 rpm. Run p08-cold-idle: at 18 F the coolant adder alone (22) passed it, so the two were left out"
+
+[scalar.s_3196]
+name      = "Start temperature idle-up time"
+addr      = "1:0x3196"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 6
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:9726 `cmpb Rb1,[Rf6+d0]`: the start coolant (1:3446) and air temperature (1:2166) adders are added while the seconds since cranking ended are below it, and until the throttle is first opened after the after-start time (R65 bit 4, 8:9723); 6 s. Run p08-warm-idle: the idle-up target falls to 0 at 6 s"
+
+[scalar.s_206e]
+name      = "Desired idle floor with the mode switch on, out of gear"
+addr      = "1:0x206E"
+width     = "word"
+signed    = false
+scale     = 0.5
+unit      = "rpm"
+reference = 1000
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:9741-8:9764: with Ree bit 1 set (8:3FF0-8:3FF9: the expander input LSI B bit 6, Raa bit 6, while 1:206A is not 0) the desired idle is held at or above this / 16 in its 8 rpm units; 1000 = 500 rpm, below the base, so it has no effect here. What the switch is: UNKNOWN (its self-test record is 0x0A44, P1781, 8:B341-8:B374)"
+
+[scalar.s_206c]
+name      = "Desired idle floor with the mode switch on, in gear"
+addr      = "1:0x206C"
+width     = "word"
+signed    = false
+scale     = 0.5
+unit      = "rpm"
+reference = 1000
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:974B: the same floor in gear (R56 bit 6); 1000 = 500 rpm. The switch is UNKNOWN as for 1:206E"
+
+[scalar.s_3bf2]
+name      = "Idle-up decay time constant"
+addr      = "1:0x3BF2"
+width     = "word"
+signed    = false
+scale     = 0.0009765625
+unit      = "s"
+reference = 4096
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:9796: R3a of the filter 8:28A8 that lets the idle-up 0x026C fall toward a lower target (a rise is taken at once, 8:978C-8:97AE); 4096 = 4 s. Run p08-warm-idle: 30, 27, 18, 7 at 1, 3, 6 and 10 s after the target fell"
+
+[scalar.s_3193]
+name      = "A/C idle-up hold after the A/C request ends"
+addr      = "1:0x3193"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:97E0: Re8 bit 6 (A/C idle-up on) is set while the A/C request Re8 bit 7 is on and cleared once the time since it went off (0x164A, 1/1024 s, compared in 1/1024 x 1024 = 1 s steps through `shrw 2` and the high byte) passes this; 0"
+
+[scalar.s_318a]
+name      = "A/C idle-up"
+addr      = "1:0x318A"
+width     = "word"
+signed    = false
+scale     = 8
+unit      = "rpm"
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:97ED: added to the desired idle while Re8 bit 6 is set; 0"
+
+[scalar.s_3194]
+name      = "Power steering idle-up"
+addr      = "1:0x3194"
+width     = "word"
+signed    = false
+scale     = 8
+unit      = "rpm"
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:97FB: added to the desired idle while R57 bit 4 is set (with 1:30D5 not 0): the power steering pressure switch, the debounced device input 0x0F30 bit 0 (Rac bit 0, 8:37A1-8:37AF), whose self-test records are 0x0A12 (P1650) and 0x0A14 (P1651) (8:37D2-8:3816); 0"
+
+[scalar.s_31d8]
+name      = "High-speed cooling fan fitted"
+addr      = "1:0x31D8"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:9815, 8:E73C, 8:E7D9, 8:E825 `cmpb R0,[Rf6+112]`: with 0 the high-speed fan logic of 8:E6DB (request Re3 bit 3, output R64 bit 3 to the word 0x0F56) and its idle-up 1:3160 are skipped; 1 = in use"
+
+[scalar.s_3160]
+name      = "Idle-up with the high-speed fan on"
+addr      = "1:0x3160"
+width     = "word"
+signed    = false
+scale     = 8
+unit      = "rpm"
+reference = 2
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:981F: added to the desired idle while R64 bit 3 (the high-speed fan output, 8:E7EA) is set; 2 = 16 rpm"
+
+[scalar.s_3b5a]
+name      = "Run time before the in-gear idle limit"
+addr      = "1:0x3B5A"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 1
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:9838 `cmpb R34,[Rfa+3c]` with R34 = 0x16E9 (seconds out of underspeed): the in-gear limit 1:318C applies once this is passed; 1 s"
+
+[scalar.s_4289]
+name      = "In-gear idle limit, gear flag choice"
+addr      = "1:0x4289"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:983E: with 0 the in-gear limit follows R56 bit 6 (the idle's in-gear flag, 8:2F14-8:2F3F); otherwise Re5 bit 7 (set in D, run p08-warm-idle); 0"
+
+[scalar.s_3192]
+name      = "Road speed for the moving in-gear idle limit"
+addr      = "1:0x3192"
+width     = "byte"
+signed    = false
+scale     = 0.5
+unit      = "mph"
+reference = 10
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:9854 `cmpb R34,[Rf6+cc]` with R34 the road speed byte 0x130D (two counts a mph: run p08-speed, against 0x1312 = mph x 256); 10 = 5 mph"
+
+[scalar.s_3190]
+name      = "Turbine speed for the moving in-gear idle limit"
+addr      = "1:0x3190"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 1600
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:985F `cmpw R34,[Rf6+ca]` with R34 = 0x125A, which reads the engine speed word with the converter locked and less while it slips (run p08-speed): the turbine speed by INFERENCE; 1600 = 400 rpm"
+
+# ---------------------------------------------------------------- p08: desired idle air and its adders (trace/p08.md section 7)
+[scalar.s_319c]
+name      = "Dashpot air limit for the coasting air factor"
+addr      = "1:0x319C"
+width     = "word"
+signed    = false
+scale     = 0.000244140625
+unit      = "lb/min"
+reference = 8
+label     = "FACT"
+field_labels = { unit = "INFERENCE", scale = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:98E0 `cmpw R24,[Rf6+d6]` with R24 the dashpot air 0x0264: the coasting factor 1:3DBC applies only at or below it (8:98DC-8:9942; also read at 8:9DBD); 8 = 0.002 lb/min"
+
+[scalar.s_2083]
+name      = "Coasting air factor in 3rd and 4th, enable"
+addr      = "1:0x2083"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:9900 `cmpb R0,[Rf0+23]`: with 0 the coasting air factor 1:3DBC is never used (8:98DC-8:9942: closed throttle, commanded gear 3rd or 4th, road speed above 1:3172); 0 in this calibration"
+
+[scalar.s_3bb6]
+name      = "Coasting idle air filter time constant"
+addr      = "1:0x3BB6"
+width     = "word"
+signed    = false
+scale     = 0.0009765625
+unit      = "s"
+reference = 0
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:9930: R3a of the filter 8:28A8 on the coasting air 0x118A; 0. Gated off by 1:2083 = 0"
+
+[scalar.s_3bbc]
+name      = "Road speed limit for the power steering idle air"
+addr      = "1:0x3BBC"
+width     = "byte"
+signed    = false
+scale     = 0.5
+unit      = "mph"
+reference = 24
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:99B8 `cmpb R34,[Rfa+9e]` with R34 the road speed byte 0x130D: below it the power steering air is 1:2E8E + 1:31A8, at or above it 1:263E (8:99A8-8:99D3); 24 = 12 mph"
+
+[scalar.s_31a8]
+name      = "Power steering idle air"
+addr      = "1:0x31A8"
+width     = "word"
+signed    = false
+scale     = 0.000244140625
+unit      = "lb/min"
+reference = 102
+label     = "FACT"
+field_labels = { unit = "INFERENCE", scale = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:99C6: added to 1:2E8E for the power steering air 0x1160 below 1:3BBC (with the switch R57 bit 4 on and 1:30D5 not 0); 102 = 0.025 lb/min. RUTH's power steering air has the same shape (a timer curve plus a constant, ataff-definition trace-1.md)"
+
+[scalar.s_263e]
+name      = "Power steering idle air when moving"
+addr      = "1:0x263E"
+width     = "word"
+signed    = false
+scale     = 0.000244140625
+unit      = "lb/min"
+reference = 0
+label     = "FACT"
+field_labels = { unit = "INFERENCE", scale = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:99CE: the power steering air 0x1160 at or above 1:3BBC; 0"
+
+[scalar.s_31d1]
+name      = "Low-speed cooling fan fitted"
+addr      = "1:0x31D1"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:99D8, 8:E6DB, 8:E7A5, 8:E802 `cmpb R0,[Rf6+10b]`: with 0 the low-speed fan logic of 8:E6DB (request Re3 bit 0 from the coolant, A/C and road speed; output R64 bit 4 to the word 0x0F52) and its idle air 1:3176 are skipped; 1 = in use"
+
+[scalar.s_2642]
+name      = "Low-speed fan idle air delay"
+addr      = "1:0x2642"
+width     = "word"
+signed    = false
+scale     = 0.0009765625
+unit      = "s"
+reference = 0
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:99E6 `ldw R34,[Rf4+1a2]`: the fan air 1:3176 is added once the timer 0x1604 (1/1024 s, cleared at 8:E7FE while no fan is wanted) has passed it; 0"
+
+[scalar.s_3176]
+name      = "Idle air with the low-speed fan on"
+addr      = "1:0x3176"
+width     = "word"
+signed    = false
+scale     = 0.000244140625
+unit      = "lb/min"
+reference = 31
+label     = "FACT"
+field_labels = { unit = "INFERENCE", scale = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:99F1: stored to 0x1188 and added to the desired idle air 0x026A (8:9954-8:9960) while Re3 bit 0 is set; 31 = 0.0076 lb/min; run p08-warm-idle: 0x1188 = 31 at a warm idle"
+
+[scalar.s_319e]
+name      = "Idle air with the mode switch on"
+addr      = "1:0x319E"
+width     = "word"
+signed    = false
+scale     = 0.000244140625
+unit      = "lb/min"
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE", unit = "INFERENCE", scale = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:9A02: stored to 0x1186 and added to the desired idle air while Ree bit 1 (the switch on LSI B bit 6, as 1:206E) is set; 0. The switch is UNKNOWN"
+
+[scalar.s_30c8]
+name      = "Switched-load idle air ramp time"
+addr      = "1:0x30C8"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 96
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:9A38 `divb R34,[Rf6+2]`: the air 1:3DC8 ramps in as 0x16AA (1/8 s, counting while R65 bit 3 is set) over this (8:9A31-8:9A44); R65 bit 3 is set when 1:30CC is not 0 and the expander input LSI A bit 0 (Rab bit 0) is clear (8:3FFD-8:4012); 1:30CC = 0, so the path is off. Which load the input carries is UNKNOWN; 96 = 12 s"
+
+# ---------------------------------------------------------------- p08: idle speed error and the loop's arming (trace/p08.md section 8)
+[scalar.s_2084]
+name      = "Idle error filter band above target"
+addr      = "1:0x2084"
+width     = "word"
+signed    = true
+scale     = 0.25
+unit      = "rpm"
+reference = 0
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:9AB1 `ad3w R36,R44,[Rf0+24]` with R44 the desired idle x 64 (rpm x 4): while the engine speed is below the target plus this (and the target did not change this pass) the idle error 0x117C is filtered (1:3BB4), else taken raw (8:9AA8-8:9ADA); 0"
+
+[scalar.s_3bb4]
+name      = "Idle error filter time constant"
+addr      = "1:0x3BB4"
+width     = "word"
+signed    = false
+scale     = 0.0009765625
+unit      = "s"
+reference = 512
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:9AC8: R3a of the signed filter 8:28B2 on the idle error 0x117C (desired x 64 less the rpm word, 8:9A9A-8:9AA4); 512 = 0.5 s"
+
+[scalar.s_3bbe]
+name      = "Idle error second filter time constant"
+addr      = "1:0x3BBE"
+width     = "word"
+signed    = false
+scale     = 0.0009765625
+unit      = "s"
+reference = 51
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:9AE8: R3a of the signed filter on the error copy 0x027A while 0x0281 is above 0 (8:9ADE-8:9AF3); 51 = 0.05 s. What sets 0x0281 above 0 is not followed (8:95C2 clears it)"
+
+[scalar.s_311a]
+name      = "Idle loop arming speed below target, new-engine set"
+addr      = "1:0x311A"
+width     = "word"
+signed    = true
+scale     = 0.25
+unit      = "rpm"
+reference = 63536
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:9B08 `cmpw R38,[Rf6+54]` (Reb bit 0 set) with R38 = rpm word less the desired x 64: above it R55 bit 3 is set (8:9B15), which moves the idle air from the start duty 1:34AC to the running loop (8:956A-8:958E); also needs 8 coolant samples taken at start (0x1430, 8:9AF7); -2000 = 500 rpm below the target (FTE1's arming rule)"
+
+[scalar.s_31aa]
+name      = "Idle loop arming speed below target"
+addr      = "1:0x31AA"
+width     = "word"
+signed    = true
+scale     = 0.25
+unit      = "rpm"
+reference = 63536
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:9B0E (Reb bit 0 clear): as 1:311A for the normal set; -2000 = 500 rpm below the target"
+
+# ---------------------------------------------------------------- p08: dashpot and the closed-throttle shift dashpot (trace/p08.md section 9)
+[scalar.s_3bf0]
+name      = "Dashpot throttle filter time constant, opening"
+addr      = "1:0x3BF0"
+width     = "word"
+signed    = false
+scale     = 0.0009765625
+unit      = "s"
+reference = 3379
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:9B20: R3a of the filter 8:28A8 that takes the throttle word 0x0108 (A/D 7 counts x 64: 11264 closed, 25152 at 30 %, run p08-drive) into 0x026E when it is above the filtered value; 3379 = 3.3 s. 0x026E drives the dashpot air 0x0264 off idle (8:9D2D-8:9D61)"
+
+[scalar.s_3bee]
+name      = "Dashpot throttle filter time constant, closing"
+addr      = "1:0x3BEE"
+width     = "word"
+signed    = false
+scale     = 0.0009765625
+unit      = "s"
+reference = 768
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:9B2A: the same filter when the throttle is below the filtered value; 768 = 0.75 s; run p08-drive: 0x026E fell from 25152 to 11273 in 4.5 s after the throttle closed"
+
+[scalar.s_3bd2]
+name      = "Shift dashpot decay time, 1st with 2nd scheduled"
+addr      = "1:0x3BD2"
+width     = "word"
+signed    = false
+scale     = 0.0009765625
+unit      = "s"
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:9B6B: at closed throttle with Rb9 bit 0 set (8:9B54-8:9B5C) and the shift flag Rd9 bit 7 clear, with the gear byte 0x1207 at 2 (1st) and 0x120A at 4 (2nd): the decay time constant 0x0266 of the dashpot air (8:9C8A, used by the filter at 8:9D7A); 0. The gear bytes follow the commanded gear 0x1201 in run p08-drive; which shift each pair means is INFERENCE"
+
+[scalar.s_3bd4]
+name      = "Shift dashpot decay time, 1st with 3rd scheduled"
+addr      = "1:0x3BD4"
+width     = "word"
+signed    = false
+scale     = 0.0009765625
+unit      = "s"
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:9B77: as 1:3BD2 with 0x1207 at 2 and 0x120A at 6; 0"
+
+[scalar.s_3bd6]
+name      = "Shift dashpot decay time, 2nd with 3rd scheduled"
+addr      = "1:0x3BD6"
+width     = "word"
+signed    = false
+scale     = 0.0009765625
+unit      = "s"
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:9B88: as 1:3BD2 with 0x1207 at 4 and 0x120A at 6; 0"
+
+[scalar.s_3bc2]
+name      = "Shift dashpot hold time, scheduled shift"
+addr      = "1:0x3BC2"
+width     = "word"
+signed    = false
+scale     = 0.0009765625
+unit      = "s"
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:9B97: the hold time 0x1620 (a 1/1024 s down timer) of the three cases of 1:3BD2-1:3BD6 (8:9C8E); 0"
+
+[scalar.s_3bcb]
+name      = "Shift dashpot air, 1-2 shift"
+addr      = "1:0x3BCB"
+width     = "byte"
+signed    = false
+scale     = 0.0078125
+unit      = "lb/min"
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE", unit = "INFERENCE", scale = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:9BB4: with Rd9 bit 7 set (shifting: set at the shifts of run p08-drive), 0x1207 at 2 (1st), the commanded gear 0x1201 at 4 (2nd) and 0x1203 at 6 or 8: the dashpot hold air 0x115F (x 32 in the air word, 8:9D73-8:9D77); 0"
+
+[scalar.s_3bd8]
+name      = "Shift dashpot decay time, 1-2 shift"
+addr      = "1:0x3BD8"
+width     = "word"
+signed    = false
+scale     = 0.0009765625
+unit      = "s"
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:9BB9: the decay time constant for the 1-2 case of 1:3BCB; 0"
+
+[scalar.s_3bc8]
+name      = "Shift dashpot hold time, upshift"
+addr      = "1:0x3BC8"
+width     = "word"
+signed    = false
+scale     = 0.0009765625
+unit      = "s"
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:9BBE, 8:9BD9: the hold time 0x1620 for the 1-2 and 2-3 cases (1:3BCB, 1:3BCD); 0"
+
+[scalar.s_3bcd]
+name      = "Shift dashpot air, 2-3 shift"
+addr      = "1:0x3BCD"
+width     = "byte"
+signed    = false
+scale     = 0.0078125
+unit      = "lb/min"
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE", unit = "INFERENCE", scale = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:9BCF: Rd9 bit 7 set, 0x1207 at 4 (2nd), 0x1201 at 6 (3rd): the hold air; 0"
+
+[scalar.s_3bdc]
+name      = "Shift dashpot decay time, 2-3 shift"
+addr      = "1:0x3BDC"
+width     = "word"
+signed    = false
+scale     = 0.0009765625
+unit      = "s"
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:9BD4: the decay time constant for the 2-3 case; 0"
+
+[scalar.s_3bcc]
+name      = "Shift dashpot air, 2-1 shift"
+addr      = "1:0x3BCC"
+width     = "byte"
+signed    = false
+scale     = 0.0078125
+unit      = "lb/min"
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE", unit = "INFERENCE", scale = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:9BE5: Rd9 bit 7 set, 0x1207 at 4 (2nd), 0x1201 at 2 (1st): the hold air; 0"
+
+[scalar.s_3bda]
+name      = "Shift dashpot decay time, 2-1 shift"
+addr      = "1:0x3BDA"
+width     = "word"
+signed    = false
+scale     = 0.0009765625
+unit      = "s"
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:9BEA: the decay time constant for the 2-1 case; 0"
+
+[scalar.s_3bc6]
+name      = "Shift dashpot hold time, downshift"
+addr      = "1:0x3BC6"
+width     = "word"
+signed    = false
+scale     = 0.0009765625
+unit      = "s"
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:9BEF, 8:9C0A, 8:9C20: the hold time 0x1620 for the 2-1, 3-2 and 3-1 cases; 0"
+
+# ---------------------------------------------------------------- p08: curves and tables (rewritten whole; trace/p08.md sections 5-9)
+[function.f_34ac]
+addr         = "1:0x34AC"
+name         = "Idle air duty at start vs start coolant"
+group        = "air"
+width        = "byte"
+x_signed     = true
+y_signed     = false
+x_name       = "Start ECT"
+x_scale      = 2
+x_unit       = "°F"
+y_scale      = 0.78125
+y_unit       = "%"
+y_decimals   = 1
+reference    = [[127, 45], [100, 45], [50, 64], [25, 90], [0, 127], [128, 127]]
+label        = "FACT"
+field_labels = { x_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p08.md: section 5: 8:9593 (inline 0x0069, the coolant byte taken at start, 8:331F-8:337E): while cranking with a PIP in the last 2 s, and after it until the loop arms (R55 bit 3), the idle air duty word 0x0104 = Y x 256 (8:959A-8:95AB; 0x8000 = 100 %); with no PIP for 2 s while the crank flag is set the duty is 0. 45 = 35 % warm, 127 = 99 % at 0 F and below (FTE1's 1:3544 shape); pairs as the lookup reads them (census row, r-definition.md); previously named 'Unidentified fuel curve 56' (census, r-definition.md)"
+
+[function.f_2070]
+addr         = "1:0x2070"
+name         = "Coolant idle-up, new-engine set"
+group        = "air"
+width        = "byte"
+x_signed     = true
+y_signed     = false
+x_name       = "ECT"
+x_scale      = 2
+x_unit       = "°F"
+y_scale      = 8
+y_unit       = "rpm"
+y_decimals   = 0
+reference    = [[127, 0], [80, 0], [45, 18], [0, 31], [128, 31]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p08.md: section 6: 8:96B5 (inline 0x006A) when Reb bit 0 (new-engine set) is set, in place of 1:226A: the first term of the idle-up sum (8 rpm a count); gated in every census condition; pairs read from the image to the X-minimum pair; previously named 'Curve of ECT' (census, r-definition.md)"
+
+[function.f_226a]
+addr         = "1:0x226A"
+name         = "Coolant idle-up"
+group        = "air"
+width        = "byte"
+x_signed     = true
+y_signed     = false
+x_name       = "ECT"
+x_scale      = 2
+x_unit       = "°F"
+y_scale      = 8
+y_unit       = "rpm"
+y_decimals   = 0
+reference    = [[127, 0], [70, 0], [40, 18], [35, 18], [246, 25], [128, 25]]
+label        = "FACT"
+field_labels = { x_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p08.md: section 6: 8:96DC (inline 0x006A) with Reb bit 0 clear: the first term of the idle-up sum, 8 rpm a count, halved with the base into the 16 rpm desired idle byte (8:9871-8:987C). Runs p08-warm-idle and p08-cold-idle: 0 at 190 F, 22 (176 rpm) at 18 F; pairs as the lookup reads them (census row, r-definition.md); previously named 'Curve of ECT 4' (census, r-definition.md)"
+
+[function.f_227a]
+addr         = "1:0x227A"
+name         = "Air temperature idle-up"
+group        = "air"
+width        = "byte"
+x_signed     = true
+y_signed     = false
+x_name       = "ACT"
+x_scale      = 2
+x_unit       = "°F"
+y_scale      = 8
+y_unit       = "rpm"
+y_decimals   = 0
+reference    = [[127, 0], [128, 0]]
+label        = "FACT"
+field_labels = { x_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p08.md: section 6: 8:96E6 (inline 0x006B): added to the coolant idle-up; flat 0 in this calibration; pairs as the lookup reads them (census row, r-definition.md); previously named 'Curve of ACT 3' (census, r-definition.md)"
+
+[function.f_3648]
+addr         = "1:0x3648"
+name         = "Warm idle-up vs time at warm idle"
+group        = "air"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "Time at warm idle"
+x_scale      = 1
+x_unit       = "s"
+y_scale      = 8
+y_unit       = "rpm"
+y_decimals   = 0
+reference    = [[255, 0], [0, 0]]
+label        = "FACT"
+src          = "research/05-hardware-io/abar0-definition/trace/p08.md: section 6: 8:96FD (inline 0x16E7, a 1 s timer that counts up while Re6 bit 1 is set and down while bit 0 is: coolant above 1:30CF = 100 F, closed throttle, out of D, 1:8BD2-1:8BF0): added while Re6 bit 2 is set and the temperature adders sum below 1:3BB8, the sum held at 1:3BB8; flat 0; gated in every census condition; pairs read from the image to the X-minimum pair; previously named 'Unidentified fuel curve 61' (census, r-definition.md)"
+
+[function.f_3de8]
+addr         = "1:0x3DE8"
+name         = "Low-battery idle-up"
+group        = "air"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "Low-battery time"
+x_scale      = 1
+x_unit       = "s"
+y_scale      = 8
+y_unit       = "rpm"
+y_decimals   = 0
+reference    = [[255, 19], [130, 19], [40, 0], [0, 0]]
+label        = "FACT"
+src          = "research/05-hardware-io/abar0-definition/trace/p08.md: section 6: 8:9707 (inline 0x16F2, the low-battery time: up 1 s while R64 bit 7, battery below 1:3BBB at closed throttle; down while R64 bit 6, recovered): added while the temperature adders sum below 1:3BB8, the sum held at 1:3BB8; 0 to 40 s, rising to 19 (152 rpm) at 130 s; pairs as the lookup reads them (census row, r-definition.md); previously named 'Unidentified fuel curve 84' (census, r-definition.md)"
+
+[function.f_3446]
+addr         = "1:0x3446"
+name         = "Start coolant idle-up"
+group        = "air"
+width        = "byte"
+x_signed     = true
+y_signed     = false
+x_name       = "Start ECT"
+x_scale      = 2
+x_unit       = "°F"
+y_scale      = 8
+y_unit       = "rpm"
+y_decimals   = 0
+reference    = [[127, 13], [32, 13], [0, 0], [128, 0]]
+label        = "FACT"
+field_labels = { x_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p08.md: section 6: 8:972D (inline 0x0069, the coolant at start): added while the seconds since cranking ended are below 1:3196 and the throttle has not been opened after the after-start time; 13 (104 rpm) at 64 F and above. Run p08-warm-idle: part of the 30 at 1 s; pairs as the lookup reads them (census row, r-definition.md); previously named 'Unidentified fuel curve 53' (census, r-definition.md)"
+
+[function.f_2166]
+addr         = "1:0x2166"
+name         = "Start air temperature idle-up"
+group        = "air"
+width        = "byte"
+x_signed     = true
+y_signed     = false
+x_name       = "ACT"
+x_scale      = 2
+x_unit       = "°F"
+y_scale      = 8
+y_unit       = "rpm"
+y_decimals   = 0
+reference    = [[127, 0], [128, 0]]
+label        = "FACT"
+field_labels = { x_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p08.md: section 6: 8:9737 (inline 0x006B): added with 1:3446 over the same time; flat 0; pairs as the lookup reads them (census row, r-definition.md); previously named 'Curve of ACT' (census, r-definition.md)"
+
+[function.f_346c]
+addr         = "1:0x346C"
+name         = "Idle air speed factor, in gear"
+group        = "air"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "Desired idle speed"
+x_scale      = 16
+x_unit       = "rpm"
+y_scale      = 0.01
+y_unit       = "ratio"
+y_decimals   = 2
+reference    = [[255, 253], [78, 230], [69, 179], [56, 124], [41, 83], [31, 58], [0, 58]]
+label        = "FACT"
+field_labels = { y_scale = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p08.md: section 7: 8:9880 (inline 0x0280, the desired idle byte, 16 rpm): the byte multiplies the base air cell of 1:34FC (8:98D6 `ml2b R30,R3f`, then >> 2) when the in-gear flag R56 bit 6 is set and 1:30D7 is above 3; scale 0.01 so that cell x scale x factor is the air; pairs as the lookup reads them (census row, r-definition.md); previously named 'Curve of Desired idle speed' (census, r-definition.md)"
+
+[function.f_347e]
+addr         = "1:0x347E"
+name         = "Idle air speed factor, out of gear"
+group        = "air"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "Desired idle speed"
+x_scale      = 16
+x_unit       = "rpm"
+y_scale      = 0.01
+y_unit       = "ratio"
+y_decimals   = 2
+reference    = [[255, 253], [150, 251], [75, 125], [56, 96], [41, 72], [31, 52], [0, 52]]
+label        = "FACT"
+field_labels = { y_scale = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p08.md: section 7: 8:9893 (inline 0x0280) out of gear (or 1:30D7 at 3 or below): multiplies the cell of 1:3526; at 736 rpm (46) about 80; pairs as the lookup reads them (census row, r-definition.md); previously named 'Curve of Desired idle speed 3' (census, r-definition.md)"
+
+[function.f_33f0]
+addr         = "1:0x33F0"
+name         = "Idle base air column vs coolant"
+group        = "air"
+width        = "byte"
+x_signed     = true
+y_signed     = false
+x_name       = "ECT"
+x_scale      = 2
+x_unit       = "°F"
+y_scale      = "1/16"
+y_unit       = "column"
+y_decimals   = 2
+reference    = [[127, 96], [110, 96], [50, 64], [35, 48], [15, 16], [0, 0], [128, 0]]
+label        = "FACT"
+field_labels = { x_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p08.md: section 7: 8:989D (inline 0x006A): Y x 16 is the column position (8.8) of 1:34FC and 1:3526 (8:98A4-8:98A7, R34 into 8:2918); the axis tool at 89 C found column 5.5, Y 88 / 16 (run p08-axis); pairs as the lookup reads them (census row, r-definition.md); previously named 'Curve of ECT 12' (census, r-definition.md)"
+
+[function.f_33dc]
+addr         = "1:0x33DC"
+name         = "Idle base air row vs time since start"
+group        = "air"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Time since start"
+x_scale      = 1
+x_unit       = "s"
+y_scale      = "1/256"
+y_unit       = "row"
+y_decimals   = 2
+reference    = [[65535, 1280], [180, 1280], [40, 768], [10, 512], [0, 0]]
+label        = "FACT"
+src          = "research/05-hardware-io/abar0-definition/trace/p08.md: section 7: 8:98AE (inline 0x0040, R40 = the byte 0x16E9, seconds out of underspeed, loaded at 8:98AA): the row position (8.8) of 1:34FC and 1:3526 (R36 into 8:2918); the axis tool found row 2.33 at about 20 s (run p08-axis), 512 + 10 / 30 x 256; pairs as the lookup reads them (census row, r-definition.md); previously named 'Unidentified fuel curve 52' (census, r-definition.md)"
+
+[function.f_3dbc]
+addr         = "1:0x3DBC"
+name         = "Coasting idle air factor vs road speed"
+group        = "air"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "Vehicle speed, high byte"
+x_scale      = 0.5
+x_unit       = "mph"
+y_scale      = "1/128"
+y_unit       = "ratio"
+y_decimals   = 2
+reference    = [[255, 128], [0, 128]]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p08.md: section 7: 8:9914 (inline 0x130D, two counts a mph): at closed throttle in 3rd or 4th above 1:3172 with the dashpot air at or below 1:319C, the base air is multiplied by Y / 64 and filtered into 0x118A, then halved (8:991B-8:993F): Y / 128 net; gated off by 1:2083 = 0; flat 128 (1.0); gated in every census condition; pairs read from the image to the X-minimum pair; previously named 'Unidentified fuel curve 82' (census, r-definition.md)"
+
+[function.f_34b8]
+addr         = "1:0x34B8"
+name         = "A/C idle air vs RPM"
+group        = "air"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "RPM"
+x_scale      = 0.25
+x_unit       = "rpm"
+y_scale      = 0.000244140625
+y_unit       = "lb/min"
+y_decimals   = 3
+reference    = [[65535, 1229], [4800, 1229], [3600, 512], [3200, 410], [2800, 287], [0, 246]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", y_unit = "INFERENCE", y_scale = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p08.md: section 7: 8:9972 (inline 0x010C) while R67 bit 0 is set (the A/C clutch, set after its delay by 8:E6C5 from the A/C request Re8 bit 7): times 1:34D0 / 2048 into the A/C air 0x1184, added to the desired idle air (8:9944); 0x1184 = 0 with it clear (8:9968); gated in every census condition; pairs read from the image to the X-minimum pair; previously named 'Curve of RPM 21' (census, r-definition.md)"
+
+[function.f_34d0]
+addr         = "1:0x34D0"
+name         = "A/C idle air ramp vs time since A/C engaged"
+group        = "air"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Time since A/C engaged"
+x_scale      = 0.125
+x_unit       = "s"
+y_scale      = 0.00048828125
+y_unit       = "ratio"
+y_decimals   = 2
+reference    = [[65535, 614], [32, 614], [6, 1024], [0, 1536]]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p08.md: section 7: 8:9980 (inline 0x0042, R42 = the byte 0x167D, a 1/8 s timer cleared while the A/C clutch flag is off, 8:996C): the product with 1:34B8 << 5, high word (8:9987-8:998B), so Y / 2048 multiplies it: 0.75 at engagement, 0.3 from 4 s; gated in every census condition; pairs read from the image to the X-minimum pair; previously named 'Unidentified fuel curve 57' (census, r-definition.md)"
+
+[function.f_2174]
+addr         = "1:0x2174"
+name         = "A/C idle air vs air temperature"
+group        = "air"
+width        = "word"
+x_signed     = true
+y_signed     = false
+x_name       = "ACT"
+x_scale      = 2
+x_unit       = "°F"
+y_scale      = 0.000244140625
+y_unit       = "lb/min"
+y_decimals   = 3
+reference    = [[32767, 225], [70, 225], [65, 154], [32768, 154]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", y_unit = "INFERENCE", y_scale = "INFERENCE", x_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p08.md: section 7: 8:9994 (inline 0x0042, R42 = the air temperature byte 0x006B sign-extended, 8:9991): added to the A/C air while R67 bit 2 is set (the A/C has run past its settle time 1:31B6, 8:E67F-8:E692); gated in every census condition; pairs read from the image to the X-minimum pair; previously named 'Unidentified fuel curve 1' (census, r-definition.md)"
+
+[function.f_2e8e]
+addr         = "1:0x2E8E"
+name         = "Power steering idle air vs time since the switch closed"
+group        = "air"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Time since the power steering switch closed"
+x_scale      = 0.0009765625
+x_unit       = "s"
+y_scale      = 0.000244140625
+y_unit       = "lb/min"
+y_decimals   = 3
+reference    = [[65535, 0], [307, 0], [205, 164], [1, 1966], [0, 0]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", y_unit = "INFERENCE", y_scale = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p08.md: section 7: 8:99BF (inline 0x1612, a 1/1024 s timer cleared while the switch R57 bit 4 is off, 8:37C5-8:37CE): plus 1:31A8 into the power steering air 0x1160 below 1:3BBC; the switch is the device input 0x0F30 bit 0 (Rac bit 0) with self-test records P1650 and P1651; 1966 (0.48 lb/min) at closing, 0 after 0.3 s; gated in every census condition; pairs read from the image to the X-minimum pair; previously named 'Unidentified fuel curve 35' (census, r-definition.md)"
+
+[function.f_3dc8]
+addr         = "1:0x3DC8"
+name         = "Switched-load idle air vs RPM"
+group        = "air"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "RPM"
+x_scale      = 0.25
+x_unit       = "rpm"
+y_scale      = 0.000244140625
+y_unit       = "lb/min"
+y_decimals   = 3
+reference    = [[65535, 0], [0, 0]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", y_unit = "INFERENCE", y_scale = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p08.md: section 7: 8:9A2A (inline 0x0046, R46 = the rpm word, or the desired idle x 64 while 0x0281 is below 0): ramped in over 1:30C8 and times 1:3DE0 / 16, at most 0x800, into 0x12CC, added to the desired idle air, while R65 bit 3 is set (expander input LSI A bit 0 low with 1:30CC not 0; 1:30CC = 0 here). Which load the input carries is UNKNOWN; flat 0; gated in every census condition; pairs read from the image to the X-minimum pair; previously named 'Unidentified fuel curve 83' (census, r-definition.md)"
+
+[function.f_3de0]
+addr         = "1:0x3DE0"
+name         = "Switched-load idle air coolant factor"
+group        = "air"
+width        = "byte"
+x_signed     = true
+y_signed     = false
+x_name       = "ECT"
+x_scale      = 2
+x_unit       = "°F"
+y_scale      = 0.0625
+y_unit       = "ratio"
+y_decimals   = 2
+reference    = [[127, 128], [128, 128]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p08.md: section 7: 8:9A47 (inline 0x006A): multiplies the switched-load air, >> 4 (8:9A4E-8:9A51); flat 128; gated with 1:3DC8; gated in every census condition; pairs read from the image to the X-minimum pair; previously named 'Curve of ECT 17' (census, r-definition.md)"
+
+[function.f_3e00]
+addr         = "1:0x3E00"
+name         = "Shift dashpot air vs RPM above idle target"
+group        = "air"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "RPM above idle target"
+x_scale      = 0.25
+x_unit       = "rpm"
+y_scale      = 0.0078125
+y_unit       = "lb/min"
+y_decimals   = 3
+reference    = [[65535, 26], [8000, 26], [2800, 13], [0, 13]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", y_unit = "INFERENCE", y_scale = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p08.md: section 9: 8:9B8D (inline 0x0024, R24 = the rpm word less the desired idle x 64, at least 0, 8:9B36-8:9B42): the dashpot hold air byte 0x115F (x 32 in the air word) for the three scheduled-shift cases of 1:3BD2-1:3BD6; gated in every census condition; pairs read from the image to the X-minimum pair; previously named 'Unidentified fuel curve 86' (census, r-definition.md)"
+
+[axis.t_34fc_rows]
+name   = "Time since start"
+unit   = "s"
+values = [0, 5, 10, 40, 110, 180]
+source = "function.f_33dc"
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p08.md section 7: the row is 1:33DC of the seconds out of underspeed 0x16E9 (8:98AA-8:98B5); the breakpoints where 1:33DC reaches each whole row (0, 256, 512, 768, 1024, 1280), the curve inverted; run p08-axis: row 2.33 at about 20 s"
+
+[axis.t_34fc_cols]
+name   = "ECT"
+unit   = "°F"
+values = [0, 30, 50, 70, 100, 160, 220]
+source = "function.f_33f0"
+label  = "FACT"
+field_labels = { unit = "INFERENCE" }
+src    = "research/05-hardware-io/abar0-definition/trace/p08.md section 7: the column is 1:33F0 of the coolant byte 0x006A x 16 (8:989D-8:98A7); the breakpoints where it reaches each whole column (Y 0, 16, ... 96), the curve inverted at 2 F a count; run p08-axis: column 5.5 at 89 C"
+
+[axis.t_3526_rows]
+name   = "Time since start"
+unit   = "s"
+values = [0, 5, 10, 40, 110, 180]
+source = "function.f_33dc"
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p08.md section 7: the row is 1:33DC of the seconds out of underspeed 0x16E9 (8:98AA-8:98B5); the breakpoints where 1:33DC reaches each whole row (0, 256, 512, 768, 1024, 1280), the curve inverted; run p08-axis: row 2.33 at about 20 s"
+
+[axis.t_3526_cols]
+name   = "ECT"
+unit   = "°F"
+values = [0, 30, 50, 70, 100, 160, 220]
+source = "function.f_33f0"
+label  = "FACT"
+field_labels = { unit = "INFERENCE" }
+src    = "research/05-hardware-io/abar0-definition/trace/p08.md section 7: the column is 1:33F0 of the coolant byte 0x006A x 16 (8:989D-8:98A7); the breakpoints where it reaches each whole column (Y 0, 16, ... 96), the curve inverted at 2 F a count; run p08-axis: column 5.5 at 89 C"
+
+[table.t_34fc]
+addr         = "1:0x34FC"
+name         = "Idle base air, in gear"
+group        = "air"
+signed       = false
+scale        = 0.006103515625
+unit         = "lb/min"
+decimals     = 3
+rows         = "t_34fc_rows"
+cols         = "t_34fc_cols"
+used_when    = "Every idle air pass with an automatic in gear: the cell times the in-gear speed factor of the desired idle is the base idle air"
+label        = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p08.md section 7: 8:98CE `ad3w R3c,Rf6,436` into the table lookup 8:2918 (7 columns, `ldzbw R38,7` at 8:98B8) when the in-gear flag R56 bit 6 is set and 1:30D7 is above 3 (8:98BB-8:98C4); cell x 1:346C, >> 2 (8:98D6-8:98D9) is the base of the desired idle air 0x026A (1/4096 lb/min, INFERENCE: README section 6), so the scale shows the air at a speed factor of 1.0 (100); 6 rows: 7 x 6 bytes end at 1:3526 where the next table starts, and the row curve 1:33DC tops at row 5; read in D in run p08-axis (row 2.5, column 5.5); previously 'Unidentified fuel table 23'"
+
+[table.t_3526]
+addr         = "1:0x3526"
+name         = "Idle base air, out of gear"
+group        = "air"
+signed       = false
+scale        = 0.006103515625
+unit         = "lb/min"
+decimals     = 3
+rows         = "t_3526_rows"
+cols         = "t_3526_cols"
+used_when    = "Every idle air pass in park or neutral, and on a manual gearbox: the cell times the out-of-gear speed factor of the desired idle is the base idle air"
+label        = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p08.md section 7: 8:98C7 `ad3w R3c,Rf6,460` into 8:2918 (7 columns) when the in-gear flag is clear or 1:30D7 is 3 or below; cell x 1:347E, >> 2 into 0x026A (1/4096 lb/min, INFERENCE); 6 rows, ending at 1:3550 (the idle duty table); run p08-warm-idle: 0x026A = 1311 at a warm idle in P (cell about 65 x factor 80 / 4); read in P in run p08-axis (row 2.33, column 5.5); previously 'Unidentified fuel table 24'"
+
+# ---------------------------------------------------------------- p08: RAM the names above rely on
+[ram.r_0069]
+name   = "Coolant temperature at start"
+addr   = "0x0069"
+width  = "byte"
+signed = true
+scale  = 2
+unit   = "°F"
+label  = "FACT"
+field_labels = { scale = "INFERENCE" }
+src    = "research/05-hardware-io/abar0-definition/trace/p08.md: written at 8:3348 (the coolant byte 0x006A while the start samples are taken) and 8:337E (the high byte of 0x143C, the sum of 8 coolant samples x 32: their mean), 8:331F-8:337E; the input of 1:34AC and 1:3446; 95 at 88 C (run p08-warm-idle)"
+
+[ram.r_16e9]
+name   = "Seconds out of underspeed"
+addr   = "0x16E9"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "s"
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p08.md: a 1 s timer of the table 1:5FE3 that counts while Rdd bit 2 (underspeed) is clear (decoded in trace/p08.md section 4); 1, 3, 6, 10, 30 s after a warm start (run p08-warm-idle); the row input of 1:34FC and 1:3526 through 1:33DC"
+
+[ram.r_16e3]
+name   = "Seconds since cranking ended"
+addr   = "0x16E3"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "s"
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p08.md: a 1 s timer of 1:5FE3 counting while the crank flag Rdd bit 7 is clear; its working copy is the register Rb1 (stored and reloaded around the timer walk, 1:8EC0, 1:8F4D), compared with the after-start times 1:3197, 1:3110 and 1:3196"
+
+[ram.r_16e7]
+name   = "Time at warm idle"
+addr   = "0x16E7"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "s"
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p08.md: a 1 s timer of 1:5FE3: up while Re6 bit 1 is set, down while Re6 bit 0 is set (coolant above 1:30CF = 100 F at closed throttle and out of D, 1:8BD2-1:8BF0); the input of 1:3648"
+
+[ram.r_16f2]
+name   = "Low-battery time"
+addr   = "0x16F2"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "s"
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p08.md: a 1 s timer of 1:5FE3: up while R64 bit 7 (battery below 1:3BBB at closed throttle), down while R64 bit 6 (recovered, 1:3BB9); held at or below 1:428A (8:968B); the input of 1:3DE8"
+
+[ram.r_167d]
+name   = "Time since A/C engaged"
+addr   = "0x167D"
+width  = "byte"
+signed = false
+scale  = 0.125
+unit   = "s"
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p08.md: a 1/8 s timer of 1:5FE3, cleared while the A/C clutch flag R67 bit 0 is off (8:996C); the input of 1:34D0"
+
+[ram.r_1612]
+name   = "Time since the power steering switch closed"
+addr   = "0x1612"
+width  = "word"
+signed = false
+scale  = 0.0009765625
+unit   = "s"
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "research/05-hardware-io/abar0-definition/trace/p08.md: a 1/1024 s timer of 1:5FE3, cleared while R57 bit 4 (the power steering switch, device input 0x0F30 bit 0) is off or 1:30D5 is 0 (8:37C5-8:37CE); the input of 1:2E8E"
+
+[ram.r_130d]
+name   = "Road speed, two counts a mph"
+addr   = "0x130D"
+width  = "byte"
+signed = false
+scale  = 0.5
+unit   = "mph"
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p08.md: the high byte of 0x130C (mph x 512); run p08-speed: 137 with 0x1312 (mph x 256, tests/exit_trans.rs against the plant) at 17637 (68.9 mph); the J1979 PID 0D byte is it x 206 / 256 (8:91C5-8:91CC), km/h"
+
+[ram.r_0409]
+name   = "Idle-up from temperature and start"
+addr   = "0x0409"
+width  = "byte"
+signed = false
+scale  = 8
+unit   = "rpm"
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:97B9: the idle-up sum after its decay filter (1:3BF2), before the base is added; 30, 27, 18, 7, 0 at 1, 3, 6, 10, 30 s after a warm start (run p08-warm-idle)"
+
+[ram.r_026a]
+name   = "Desired idle air"
+addr   = "0x026A"
+width  = "word"
+signed = false
+scale  = 0.000244140625
+unit   = "lb/min"
+label  = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src    = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:9960: the base air (1:34FC or 1:3526 times the speed factor) plus the A/C, power steering, mode switch, fan and switched-load air; 1311 at a warm idle in P (run p08-warm-idle)"
+
+[ram.r_0264]
+name   = "Dashpot air"
+addr   = "0x0264"
+width  = "word"
+signed = false
+scale  = 0.000244140625
+unit   = "lb/min"
+label  = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src    = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:9D9C: rises off idle with the filtered throttle 0x026E and decays at closed throttle (run p08-drive: 3277 at 30 % throttle, 0 by 6 s after the throttle closed)"
+
+[ram.r_1334]
+name   = "Purge monitor fault fraction"
+addr   = "0x1334"
+width  = "word"
+signed = false
+scale  = 0.09765625
+unit   = "%"
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:8C79, 8:8D03: filtered toward 0x400 on a failed check of the purge valve's monitor and toward 0 on a good one (1:5732); against 1:5736 for P0443"
+
+[ram.r_134a]
+name   = "Purge valve duty"
+addr   = "0x134A"
+width  = "word"
+signed = false
+scale  = 0.0030517578125
+unit   = "%"
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p08.md: written at 8:AAD0 and 8:AE8B, to DCO2 at 8:AB07 (README section 6); 0x8000 = 100 %; 0 at idle in every run of this note"
+
+[ram.r_1608]
+name   = "Time since the last PIP"
+addr   = "0x1608"
+width  = "word"
+signed = false
+scale  = 0.0009765625
+unit   = "s"
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p08.md: a 1/1024 s timer of 1:5FE3 cleared by the PIP handler (1:6816, 1:6AA8); run p08-pump-log: it counts from key-on and the pump stops at 0x400 (1 s, 8:8D55-8:8D5D); 2 s (0x800) with the crank flag set closes the idle valve (8:9578-8:9580)"
+
+[ram.r_0060_b3]
+name   = "Fuel pump command"
+addr   = "0x0060"
+bit    = 3
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p08.md: R60 bit 3, set at 8:8D7D and cleared at 8:8D78 from the copy R2e built by 8:8D81 (on) or 8:8DF7 (off), through the tester-override helper 8:DC89; R60 goes to the LSO port 0x02 (1:6419-1:6420), signal.fp; run p08-pump-log: on at key-on, off at 1.1 s, on again with the engine"
+
+[ram.r_00ab_b6]
+name   = "Fuel pump relay monitor"
+addr   = "0x00AB"
+bit    = 6
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p08.md: Rab bit 6, the debounced LSI A (1:6452-1:6470, two equal samples): must read clear with the pump on and set with it off, else 0x1691 counts to 1:561F and P0230 is set (8:8D9C-8:8DDC, 8:8E12-8:8E52)"
+
+[ram.r_00aa_b5]
+name   = "Fuel pump feed monitor"
+addr   = "0x00AA"
+bit    = 5
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p08.md: Raa bit 5, the debounced LSI B (bits 7 and 1 inverted by the debounce's xor 0x0082, bit 5 not; 1:6452-1:6470): must read set with the pump on (else P0231 after 1:5620) and clear with it off (else P0232 after 1:5621), 8:8DAE-8:8DF4, 8:8E24-8:8E6A"
+
+[ram.r_00a8_b6]
+name   = "Purge valve monitor"
+addr   = "0x00A8"
+bit    = 6
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p08.md: Ra8 bit 6, the debounced LSI D (1:6431-1:644F): must read set with the purge duty at or above 1:5734 and clear with it at 0 (8:8C4F-8:8C69), else the fault fraction 0x1334 rises toward P0443"
+
+[ram.r_0426]
+name   = "Mode 1 supported PIDs word"
+addr   = "0x0426"
+width  = "word"
+signed = false
+count  = 2
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:9160, 8:9169: from 1:5792 and 1:5794; read by the mode 1 table 1:5E06 for PID 00"
+
+[ram.r_042a]
+name   = "Mode 2 supported PIDs word"
+addr   = "0x042A"
+width  = "word"
+signed = false
+count  = 2
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:9172, 8:917B: from 1:578E and 1:5790; read by the mode 2 table 1:5E7F for PID 00"
+
+[ram.r_043e]
+name   = "Oxygen sensors fitted byte"
+addr   = "0x043E"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:922B: from 1:578C; read by the mode 1 table for PID 13 (1:5E56)"
+
+[ram.r_0056_b6]
+name   = "Idle in-gear flag"
+addr   = "0x0056"
+bit    = 6
+label  = "INFERENCE"
+src    = "research/05-hardware-io/abar0-definition/trace/p08.md: R56 bit 6, built at 8:2F14-8:2F3F; selects the in-gear base, factor, table and limit of the idle (8:974B, 8:97BD, 8:98C4, 8:9890); run p08-warm-idle: set in D, clear in P and N"
+
+[ram.r_00eb_b0]
+name   = "New-engine idle set"
+addr   = "0x00EB"
+bit    = 0
+label  = "INFERENCE"
+src    = "research/05-hardware-io/abar0-definition/trace/p08.md: Reb bit 0: set while the kept word 0x075C holds a valid pattern (its bytes checked at 8:6EE6-8:6EFA), cleared with it once the distance integral 0x15E2 passes 1:311C (8:6EAF-8:6ED8) and at KAM initialisation (8:2795); selects the idle's second parameter set (8:969A) and arming limit (8:9B05); clear in every run of this note"
+
+[ram.r_0057_b4]
+name   = "Power steering switch flag"
+addr   = "0x0057"
+bit    = 4
+label  = "INFERENCE"
+src    = "research/05-hardware-io/abar0-definition/trace/p08.md: R57 bit 4: set at 8:37A4 from the debounced device input 0x0F30 bit 0 (Rac bit 0) while 1:30D5 is not 0, cleared at 8:37AF; its self-test (Rd4 bits 4 and 5 seen on and off) reports P1650 and P1651 (8:37D2-8:3816): the power steering pressure switch"
+
+[ram.r_0067_b0]
+name   = "A/C clutch flag"
+addr   = "0x0067"
+bit    = 0
+label  = "INFERENCE"
+src    = "research/05-hardware-io/abar0-definition/trace/p08.md: R67 bit 0: set at 8:E6C5 once the A/C request Re8 bit 7 has lasted 1:2640 (or 1:2641), cleared at 8:E698 with the request off; the A/C air (8:9965) and the idle cell index 0x0282 (8:9A72) read it, as FTE1's A/C bit"
+
+[ram.r_00e3_b0]
+name   = "Low-speed fan request"
+addr   = "0x00E3"
+bit    = 0
+label  = "INFERENCE"
+src    = "research/05-hardware-io/abar0-definition/trace/p08.md: Re3 bit 0: set at 8:E718 from the coolant (Re0 bit 2, 1:31E2-1:31E3), A/C and road speed, cleared at 8:E732, with 1:31D1 not 0; drives R64 bit 4 and the word 0x0F52 (8:E7AC-8:E820); its idle air is 1:3176"
+
+[ram.r_0064_b3]
+name   = "High-speed fan output"
+addr   = "0x0064"
+bit    = 3
+label  = "INFERENCE"
+src    = "research/05-hardware-io/abar0-definition/trace/p08.md: R64 bit 3: set at 8:E7EA while Re3 bit 3 is set and the time 0x1604 passes 1:31D6, cleared at 8:E7EF; written to the word 0x0F56 as 0xFFFF (8:E825-8:E833); its idle-up is 1:3160"
+
+[ram.r_00e1_b0]
+name   = "Low battery flag"
+addr   = "0x00E1"
+bit    = 0
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p08.md: Re1 bit 0: set below 1:3BBB and cleared at 1:3BBA on the supply byte 0x1144 (8:964A-8:965F); run p08-cold-idle: set after the cold crank"
+

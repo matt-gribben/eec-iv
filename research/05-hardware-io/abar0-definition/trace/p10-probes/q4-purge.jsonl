@@ -1,0 +1,16 @@
+{"cmd":"plant","plant":"engine"}
+{"cmd":"routine","text":"ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 60\n"}
+{"cmd":"break","addr":"8:0xAD97","log":"idle duty {word[0x0104]} pw {word[0x110E]} vap {word[0x1354]} cmd {word[0x1356]} up {word[0x1358]} step {word[0x135A]} prg {word[0x134A]} red {byte[0xED]} rec {byte[0xEC]} rd6 {byte[0xD6]} rde {byte[0xDE]} t16ae {word[0x16AE]} t16b0 {word[0x16B0]} t16ef {byte[0x16EF]} acr {word[0x0102]} lim {word[0x135C]} {word[0x135E]} {word[0x1360]} {word[0x1362]} {word[0x1364]} {word[0x1366]} {word[0x1368]}"}
+{"cmd":"run","seconds":0.2}
+{"cmd":"debug_log","last":2}
+{"cmd":"unbreak"}
+{"cmd":"run","seconds":60}
+{"cmd":"break","addr":"8:0xAD97","log":"idle duty {word[0x0104]} pw {word[0x110E]} vap {word[0x1354]} cmd {word[0x1356]} up {word[0x1358]} step {word[0x135A]} prg {word[0x134A]} red {byte[0xED]} rec {byte[0xEC]} rd6 {byte[0xD6]} rde {byte[0xDE]} t16ae {word[0x16AE]} t16b0 {word[0x16B0]} t16ef {byte[0x16EF]} acr {word[0x0102]}"}
+{"cmd":"run","seconds":0.2}
+{"cmd":"debug_log","last":2}
+{"cmd":"unbreak"}
+{"cmd":"routine","text":"throttle 25\n"}
+{"cmd":"run","seconds":120}
+{"cmd":"break","addr":"8:0xAD97","log":"part duty {word[0x0104]} pw {word[0x110E]} vap {word[0x1354]} cmd {word[0x1356]} up {word[0x1358]} step {word[0x135A]} prg {word[0x134A]} red {byte[0xED]} rec {byte[0xEC]} rd6 {byte[0xD6]} rde {byte[0xDE]} t16ae {word[0x16AE]} t16b0 {word[0x16B0]} t16ef {byte[0x16EF]} acr {word[0x0102]}"}
+{"cmd":"run","seconds":0.2}
+{"cmd":"debug_log","last":2}

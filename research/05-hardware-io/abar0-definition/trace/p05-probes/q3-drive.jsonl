@@ -1,0 +1,47 @@
+{"cmd":"load","path":"../../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd":"plant","plant":"engine"}
+{"cmd":"routine","text":"ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 30\nbrake 100\nlever D\nwait 3\nbrake 0\nthrottle 30\nwait 25\n","max_seconds":120}
+{"cmd":"engine"}
+{"cmd":"eval","expr":"word[0x130C]"}
+{"cmd":"eval","expr":"word[0x130E]"}
+{"cmd":"eval","expr":"byte[0x1313]"}
+{"cmd":"eval","expr":"byte[0x1140]"}
+{"cmd":"eval","expr":"byte[0x00B1]"}
+{"cmd":"eval","expr":"byte[0x16E3]"}
+{"cmd":"eval","expr":"byte[0x1201]"}
+{"cmd":"eval","expr":"byte[0x1203]"}
+{"cmd":"read","addr":"0x00D9","len":16}
+{"cmd":"read","addr":"0x0054","len":16}
+{"cmd":"eval","expr":"word[0x0124]"}
+{"cmd":"eval","expr":"word[0x0126]"}
+{"cmd":"eval","expr":"word[0x012A]"}
+{"cmd":"eval","expr":"word[0x012C]"}
+{"cmd":"eval","expr":"word[0x012E]"}
+{"cmd":"eval","expr":"word[0x110A]"}
+{"cmd":"eval","expr":"word[0x029E]"}
+{"cmd":"eval","expr":"word[0x0296]"}
+{"cmd":"eval","expr":"byte[0x02A2]"}
+{"cmd":"eval","expr":"word[0x1192]"}
+{"cmd":"eval","expr":"word[0x1388]"}
+{"cmd":"eval","expr":"word[0x0168]"}
+{"cmd":"routine","text":"throttle 0\nwait 1.5\n","max_seconds":10}
+{"cmd":"engine"}
+{"cmd":"eval","expr":"word[0x016C]"}
+{"cmd":"eval","expr":"word[0x110E]"}
+{"cmd":"eval","expr":"byte[0x1313]"}
+{"cmd":"eval","expr":"byte[0x130D]"}
+{"cmd":"eval","expr":"byte[0x1140]"}
+{"cmd":"eval","expr":"byte[0x1669]"}
+{"cmd":"eval","expr":"byte[0x16A4]"}
+{"cmd":"read","addr":"0x00D9","len":16}
+{"cmd":"read","addr":"0x0054","len":16}
+{"cmd":"eval","expr":"word[0x029E]"}
+{"cmd":"eval","expr":"word[0x110A]"}
+{"cmd":"eval","expr":"word[0x0126]"}
+{"cmd":"routine","text":"wait 4\n","max_seconds":10}
+{"cmd":"engine"}
+{"cmd":"eval","expr":"word[0x016C]"}
+{"cmd":"eval","expr":"word[0x110E]"}
+{"cmd":"eval","expr":"byte[0x130D]"}
+{"cmd":"read","addr":"0x00D9","len":16}
+{"cmd":"read","addr":"0x0054","len":16}

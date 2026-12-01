@@ -1,0 +1,2145 @@
+# p04: bank 8 code 8:4800-8:53FF (lambda command, open-loop lambda, closed loop and HEGO, the
+# downstream trim, the inferred exhaust and catalyst temperatures). Whole ledger entries for
+# research/09-calibrations/ABAR0/ledger.toml; evidence in research/05-hardware-io/abar0-definition/trace/p04.md.
+
+[table.t_2a3c]
+addr = "1:0x2A3C"
+name = "Open-loop lambda before warm-up"
+group = "fuel"
+signed = false
+scale = "1/128"
+unit = "λ"
+decimals = 3
+rows = "t_2a3c_rows"
+cols = "t_2a3c_cols"
+used_when = "Open loop until the oxygen sensor wait after a start has run out, or until the engine has been warm for its set time"
+label = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 3: 8:48B6-8:48FA: column from the ECT and ACT blend (weight 1:24E4) through 1:21D2, row from 0x01AA through 1:2216 (R36), 10 columns (ldzbw R38,a), stub 8:2906 (unsigned 4.4); cell x curve 1:28C4 (ACT, 64 = 1.0) x 4 is the lambda word high byte, so the cell is lambda x 128 (0x8000 = 1.0 lambda command). Taken when Re7 bit 5 (the sensor wait) or R56 bit 2 (warm) is clear (8:48AE-8:48B4) and Reb bit 0 is clear (else 1:25DC, 8:48D3). Run research/05-hardware-io/abar0-definition/trace/p04-probes/p04-r1-coldstart.jsonl: lambda command 0x6200 at 6 s after a 20 C start, computed from this cell and 1:29EC as 0x6300 (section 3). 8 rows: the row curve tops at row 7 (Y 112)"
+
+[axis.t_2a3c_rows]
+name = "Load relative to the RPM curve"
+unit = ""
+values = [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
+source = "function.f_2216"
+label = "FACT"
+field_labels = { name = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 3: the breakpoints where 1:2216 reaches each row (9830 / 32768 = 0.3 at row 0, 1.0 at row 7, linear); input 0x01AA, load over the full-load load at this RPM"
+
+[axis.t_2a3c_cols]
+name = "ECT (ACT-weighted)"
+unit = "°F"
+values = [-30, 0, 30, 60, 90, 120, 150, 180, 210, 240]
+source = "function.f_21d2"
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 3: the breakpoints where 1:21D2 reaches each column (-15 counts at column 0, 120 at column 9, Y 16 a column, 2 °F a count); input the blend of 8:4B8F of ECT 0x006A and ACT 0x006B by 1:24E4 (0 = ECT only)"
+
+[table.t_25dc]
+addr = "1:0x25DC"
+name = "Open-loop lambda before warm-up, new-vehicle mode"
+group = "fuel"
+signed = false
+scale = "1/128"
+unit = "λ"
+decimals = 3
+rows = "t_25dc_rows"
+cols = "t_25dc_cols"
+used_when = "Open loop before warm-up while the new-vehicle mode is on, for its first miles"
+label = "FACT"
+field_labels = { name = "INFERENCE", rows = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE", used_when = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 3: gated lookup not in the census: 8:48D3-8:48E2 take Rf4 + 0x13C = 1:25DC in place of 1:2A3C when Reb bit 0 is set, same call (10 columns, stub 8:2906, the same axes). Reb bit 0 is set by 8:6EFA when the kept word 0x075C holds its pattern and cleared by 8:6ED8 once the distance count 0x1562 passes 1:311C (8:6EAF-8:6EDB), and by the keep-alive reset (8:2792): INFERENCE a new-vehicle (green engine) mode. Never set on the plant (fresh keep-alive RAM). 8 rows as 1:2A3C (same row curve); the cells read as lambda x 128 like 1:2A3C"
+
+[axis.t_25dc_rows]
+name = "Load relative to the RPM curve"
+unit = ""
+values = [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
+source = "function.f_2216"
+label = "FACT"
+field_labels = { name = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 3: the same row curve as 1:2A3C (8:48C6)"
+
+[axis.t_25dc_cols]
+name = "ECT (ACT-weighted)"
+unit = "°F"
+values = [-30, 0, 30, 60, 90, 120, 150, 180, 210, 240]
+source = "function.f_21d2"
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 3: the same column curve as 1:2A3C (8:48BC)"
+
+[table.t_29ec]
+addr = "1:0x29EC"
+name = "After-start lambda enrichment"
+group = "fuel"
+signed = false
+scale = "1/128"
+unit = "λ"
+decimals = 3
+rows = "t_29ec_rows"
+cols = "t_29ec_cols"
+used_when = "Open loop before warm-up, taken from the lambda for the first seconds after a start"
+label = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 3: 8:48FD-8:4927: column from the blend weighted by 1:24E5 through 1:21D2, row from the seconds since start (byte 0x00B1) through 1:21A4, 10 columns, stub 8:2906; the cell is subtracted from the lambda x 128 byte of 1:2A3C (sb2b R43,R3f, floor 0), so it is a lambda reduction in 1/128. Run research/05-hardware-io/abar0-definition/trace/p04-probes/p04-r1-coldstart.jsonl: 20 counts at 6 s after a 20 C start; all row-7 cells are 0. 8 rows: the row curve tops at row 7. The poke of r-definition.md section 3 (a +16 on every cell moved the spark 1.1 degrees) follows: the lambda byte 0x028A carries the open-loop lambda into the spark"
+
+[axis.t_29ec_rows]
+name = "Time since start"
+unit = "s"
+values = [0, 3, 6, 10, 16.7, 23.3, 30, 255]
+source = "function.f_21a4"
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 3: the breakpoints where 1:21A4 reaches each row (pairs 0/0, 6/32, 10/48, 30/96, 255/112; Y 16 a row); input the byte 0x00B1, seconds since start (run research/05-hardware-io/abar0-definition/trace/p04-probes/p04-r1-coldstart.jsonl: 6, 10, 14 at 4 s steps)"
+
+[axis.t_29ec_cols]
+name = "ECT (ACT-weighted)"
+unit = "°F"
+values = [-30, 0, 30, 60, 90, 120, 150, 180, 210, 240]
+source = "function.f_21d2"
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 3: 1:21D2 on the blend weighted by 1:24E5 (8:48FD-8:4903)"
+
+[function.f_2216]
+addr = "1:0x2216"
+name = "Relative load to row, open-loop lambda before warm-up"
+group = "fuel"
+width = "word"
+x_signed = false
+y_signed = false
+x_name = "Load relative to the RPM curve"
+x_scale = "1/32768"
+x_unit = ""
+y_scale = "1/16"
+y_unit = "row"
+y_decimals = 2
+reference = [[65535, 112], [32768, 112], [9830, 0], [0, 0]]
+label = "FACT"
+field_labels = { x_name = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 3: called at 8:48C6 (stub 8:2821) on 0x01AA; ldzbw R36,R3c makes the 4.4 row position of 1:2A3C or 1:25DC. 0x01AA = load 0x01A4 x 0x7780 / (curve 1:266C on RPM x the kept BP word 0x0836) x 0x01AC, capped at 0x8000 (8:44AB-8:44F9 with 1:30D4 = 0): load over the full-load load (0x7780 = 239 x 128, the reference BP); 0x8000 at wide-open throttle in run research/05-hardware-io/abar0-definition/trace/p04-probes/p04-r2-drive.jsonl"
+
+[function.f_28c4]
+addr = "1:0x28C4"
+name = "Open-loop lambda multiplier vs ACT"
+group = "fuel"
+width = "byte"
+x_signed = true
+y_signed = false
+x_name = "ACT"
+x_scale = 2
+x_unit = "°F"
+y_scale = "1/64"
+y_unit = "×"
+y_decimals = 3
+reference = [[127, 56], [40, 64], [128, 64]]
+label = "FACT"
+field_labels = { x_scale = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md sections 3 and 4: 8:48E8 and 8:4976 (stub 8:27AE, input 0x006B); 8:48EF ml2b R42,R3c then shlw 2: 64 = 1.0 on the lambda x 128 cell; 56 (0.875) above 127 counts (254 °F)"
+
+[scalar.s_24e4]
+name = "Air temperature weight, open-loop lambda table"
+addr = "1:0x24E4"
+width = "byte"
+signed = false
+scale = "1/128"
+unit = ""
+reference = 0
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 3: 8:48B6 ldb R3a,[Rf4+44] then 8:4B8F: R34 = (w x ACT 0x006B + (127 or 128 - w) x ECT 0x006A) >> 7, the input of 1:21D2 for the columns of 1:2A3C; 0 = coolant only"
+
+[scalar.s_24e5]
+name = "Air temperature weight, after-start enrichment table"
+addr = "1:0x24E5"
+width = "byte"
+signed = false
+scale = "1/128"
+unit = ""
+reference = 0
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 3: 8:48FD ldb R3a,[Rf4+45] then 8:4B8F as 1:24E4, for the columns of 1:29EC; 0 = coolant only"
+
+[table.t_299c]
+addr = "1:0x299C"
+name = "Warm open-loop lambda"
+group = "fuel"
+signed = false
+scale = "1/128"
+unit = "λ"
+decimals = 3
+rows = "t_299c_rows"
+cols = "t_299c_cols"
+used_when = "Open loop once the engine is warm and the oxygen sensor wait is over, for example at wide-open throttle"
+label = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 4: 8:494A-8:4966: column 1:2894 on RPM 0x010C, row 1:28AC on 0x01AA, 10 columns, stub 8:2918 (unsigned 8.8); x the throttle-mode multiplier (8:4AC0), 1:2940 (ECT), 1:28C4 (ACT), the start multiplier 0x0272 and 1:24EE, normalised (8:4969-8:49A8). Taken when Re7 bit 5 and R56 bit 2 are set (8:48AE-8:48B4). Run research/05-hardware-io/abar0-definition/trace/p04-probes/p04-r2-drive.jsonl: at wide-open throttle, 3633 rpm, warm, the lambda command was 0x6534 (0.79) against the cell 0.795 at column 2.27, row 7; the axis tool read it there. 8 rows: the row curve tops at row 7"
+
+[axis.t_299c_rows]
+name = "Load relative to the RPM curve"
+unit = ""
+values = [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
+source = "function.f_28ac"
+label = "FACT"
+field_labels = { name = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 4: the breakpoints where 1:28AC reaches each row (9830 at row 0, 32768 at row 7, 8.8 positions); the axis tool (research/05-hardware-io/abar0-definition/trace/p04-probes/p04-axes.jsonl) agreed"
+
+[axis.t_299c_cols]
+name = "RPM"
+unit = "rpm"
+values = [2500, 3000, 3500, 4000, 4500, 5000, 5250, 5500, 5750, 6000]
+source = "function.f_2894"
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 4: the breakpoints where 1:2894 reaches each column (10000 at column 0, 20000 at 5, 24000 at 9; RPM x 4)"
+
+[function.f_2894]
+addr = "1:0x2894"
+name = "RPM to column, warm open-loop lambda table"
+group = "fuel"
+width = "word"
+x_signed = false
+y_signed = false
+x_name = "RPM"
+x_scale = "1/4"
+x_unit = "rpm"
+y_scale = "1/256"
+y_unit = "column"
+y_decimals = 2
+reference = [[65535, 2304], [24000, 2304], [20000, 1280], [10000, 0], [0, 0]]
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 4: 8:494A (stub 8:2821) on 0x010C into R34, the 8.8 column position of 1:299C (8:4951-8:4966)"
+
+[function.f_28ac]
+addr = "1:0x28AC"
+name = "Relative load to row, warm open-loop lambda table"
+group = "fuel"
+width = "word"
+x_signed = false
+y_signed = false
+x_name = "Load relative to the RPM curve"
+x_scale = "1/32768"
+x_unit = ""
+y_scale = "1/256"
+y_unit = "row"
+y_decimals = 2
+reference = [[65535, 1792], [32768, 1792], [9830, 0], [0, 0]]
+label = "FACT"
+field_labels = { x_name = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 4: 8:4954 (stub 8:2821) on 0x01AA into R36, the 8.8 row position of 1:299C"
+
+[function.f_2940]
+addr = "1:0x2940"
+name = "Warm open-loop lambda multiplier vs ECT"
+group = "fuel"
+width = "byte"
+x_signed = true
+y_signed = false
+x_name = "ECT"
+x_scale = 2
+x_unit = "°F"
+y_scale = "1/128"
+y_unit = "×"
+y_decimals = 3
+reference = [[127, 119], [125, 119], [98, 128], [128, 128]]
+label = "FACT"
+field_labels = { x_scale = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 4: 8:496C (stub 8:27AE, input 0x006A) into R44, multiplied with 1:28C4 and the cell of 1:299C (8:4973-8:4980); 128 = 1.0 up to 98 counts (196 °F), 119 (0.93) from 125 counts (250 °F)"
+
+[function.f_294e]
+addr = "1:0x294E"
+name = "Richest lambda command vs ECT"
+group = "fuel"
+width = "word"
+x_signed = true
+y_signed = false
+x_name = "ECT"
+x_scale = 2
+x_unit = "°F"
+y_scale = "1/32768"
+y_unit = "λ"
+y_decimals = 3
+reference = [[32767, 19661], [20, 19661], [15, 6554], [32768, 6554]]
+label = "FACT"
+field_labels = { x_scale = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 2: 8:49BE ldsbw R34,R6a then 8:49C1 (stub 8:2811, x signed); 8:49C8-8:49CD: the open-loop lambda command is raised to the curve when below it, every open-loop path: 0.6 at 20 counts (40 °F) and above, 0.2 at 15 counts and below"
+
+[scalar.s_24ee]
+name = "Open-loop lambda multiplier"
+addr = "1:0x24EE"
+width = "word"
+signed = false
+scale = "1/256"
+unit = "×"
+reference = 256
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md sections 3 and 4: 8:4936 ldw R3c,[Rf4+4e] x the lambda x 128 word (8:493A, saturating) and 8:498A in the warm path: 256 = 1.0"
+
+[scalar.s_24ec]
+name = "Lambda offset after fuel shut-off"
+addr = "1:0x24EC"
+width = "word"
+signed = false
+scale = "1/32768"
+unit = "λ"
+reference = 0
+label = "FACT"
+field_labels = { name = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 2: 8:4850-8:4882: while R6c is below 1:252C (and Re2 bit 2 clear) the lambda command is 1.0 + 1:24EC x (1 - R6c / 1:252C). R6c counts PIP events (1:68E8) up to 1:252C, is held while R57 bit 1 is set and is cleared when 8:5E13-8:5E18 sets R57 bit 1 with the fuel word 0 (INFERENCE: the decel fuel shut-off): the lean or rich offset just after fuel returns. 0 here"
+
+[scalar.s_24fa]
+name = "Downstream sensor test lambda, first setting"
+addr = "1:0x24FA"
+width = "word"
+signed = false
+scale = "1/32768"
+unit = "λ"
+reference = 32768
+label = "FACT"
+field_labels = { name = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 2: 8:49B0-8:49B3: while 0x1529 bit 6 is set, a bank whose 0x152A bit 7 (bank 1) or bit 6 (bank 2) is set gets this lambda command (bit 5 or 4 picks 1:24FC instead, 8:4884-8:48A5). 0x1529 bit 6 and 0x152A are written by the monitor at 8:FB08-8:FDCD, which reads the downstream sensors 0x0396 / 0x039E and 1:255C (INFERENCE: the forced rich or lean of the downstream sensor test). 1.0 here, so the test forces nothing"
+
+[scalar.s_24fc]
+name = "Downstream sensor test lambda, second setting"
+addr = "1:0x24FC"
+width = "word"
+signed = false
+scale = "1/32768"
+unit = "λ"
+reference = 32768
+label = "FACT"
+field_labels = { name = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 2: 8:49B7-8:49BA: as 1:24FA when the bank bit 5 (bank 1) or 4 (bank 2) of 0x152A is set. 1.0 here"
+
+[scalar.s_24f8]
+name = "Lambda step at the end of the throttle fuel multiplier"
+addr = "1:0x24F8"
+width = "word"
+signed = false
+scale = "1/32768"
+unit = "λ"
+reference = 0
+label = "FACT"
+field_labels = { name = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 2: 8:4A43-8:4A74 in closed loop: when Rea bit 3 has cleared and R56 bit 3 is set, each bank lambda command steps down by this (floor 1:24F2) and R56 bit 3 clears; when Rea bit 3 sets, the commands restart at their bias (8:4A79-8:4A7F, 8:4BAE). Rea bit 3 is set by 8:561F while the fuel multiplier 0x11B2 (0x400 = 1.0, read by the pulse at 8:543E) is cut from the throttle signal; that it is a tip-in or tip-out term is INFERENCE. 0 here"
+
+[function.f_5842]
+addr = "1:0x5842"
+name = "Lambda multiplier with an ignition coil fault vs load"
+group = "fuel"
+width = "word"
+x_signed = false
+y_signed = false
+x_name = "Load"
+x_scale = "1/32768"
+x_unit = ""
+y_scale = "1/128"
+y_unit = "×"
+y_decimals = 3
+reference = [[65535, 128], [0, 128]]
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 5: 8:4AC3-8:4AC6 when Re2 bit 2 is set; 8:6DFA-8:6E57 sets it when a coil record 0x093A-0x0940 (P0351-P0354) is failed and stores the cylinder cut 0x12C4. Input 0x01A8 = load 0x01A4 x 0x01AC / 0x8000 (8:44AB-8:44B5; equal to the load in runs research/05-hardware-io/abar0-definition/trace/p04-probes/p04-r3-speed.jsonl). Y is the lambda multiplier byte (0x80 = 1.0) the open-loop paths use. 1.0 at every load here; gated on the plant (no coil fault)"
+
+[function.f_298e]
+addr = "1:0x298E"
+name = "Lambda multiplier at high road speed vs vehicle speed"
+group = "fuel"
+width = "byte"
+x_signed = false
+y_signed = false
+x_name = "Vehicle speed"
+x_scale = "1/2"
+x_unit = "mph"
+y_scale = "1/128"
+y_unit = "×"
+y_decimals = 3
+reference = [[255, 102], [244, 102], [240, 122], [238, 127], [0, 127]]
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 5: 8:4ACF-8:4AD2 when Re5 bit 2 is set: 8:4557-8:4586 sets it above 1:3B40 (255 mph) or while Rdf bit 4 holds (set above 1:3B3E = 160 mph, cleared below 157, 8:453D-8:457B), so the curve is gated on the plant. Input 0x130D, 0.5 mph a count (run research/05-hardware-io/abar0-definition/trace/p04-probes/p04-r3-speed.jsonl: 60 at 30 mph, 120 at 60 mph)"
+
+[function.f_2908]
+addr = "1:0x2908"
+name = "High-load lambda multiplier vs RPM, sea level"
+group = "fuel"
+width = "word"
+x_signed = false
+y_signed = false
+x_name = "RPM"
+x_scale = "1/4"
+x_unit = "rpm"
+y_scale = "1/128"
+y_unit = "×"
+y_decimals = 3
+reference = [[65535, 128], [0, 128]]
+label = "FACT"
+field_labels = { name = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 5: 8:4ADB-8:4B13 when Re7 bit 1 is set: multiplier = (1:2908 x 1:3C36 + 1:2924 x 1:363C) x 2 / 256, both curves on 0x010C and both weights on the kept BP 0x0837. Re7 bit 1 needs 0x01AA above 1:55E0 = 0xC000 (8:464E-8:4685) while 0x01AA is capped at 0x8000 (8:44EF-8:44F5 with 1:30D4 = 0), so the path is unreachable in this calibration (FACT)"
+
+[function.f_2924]
+addr = "1:0x2924"
+name = "High-load lambda multiplier vs RPM, altitude"
+group = "fuel"
+width = "word"
+x_signed = false
+y_signed = false
+x_name = "RPM"
+x_scale = "1/4"
+x_unit = "rpm"
+y_scale = "1/128"
+y_unit = "×"
+y_decimals = 3
+reference = [[65535, 120], [14000, 120], [10000, 115], [4800, 115], [3800, 114], [2800, 111], [0, 109]]
+label = "FACT"
+field_labels = { name = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 5: the second term of the high-load blend (8:4AF7-8:4B10), weighted by 1:363C (0 at every pressure here); unreachable in this calibration as 1:2908"
+
+[function.f_3c36]
+addr = "1:0x3C36"
+name = "Sea-level weight vs barometric pressure"
+group = "fuel"
+width = "byte"
+x_signed = false
+y_signed = false
+x_name = "Barometric pressure"
+x_scale = "1/8"
+x_unit = "inHg"
+y_scale = "1/128"
+y_unit = "×"
+y_decimals = 3
+reference = [[255, 128], [0, 128]]
+label = "FACT"
+field_labels = { name = "INFERENCE", x_scale = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 5: read at 8:2FB9 into 0x1146, the weight of table 1:3C62 in the blend at 8:5F48 (with 1:3C4C on table 1:3CB2), and at 8:4AE8 as the weight of 1:2908 in the high-load lambda blend. Input the kept BP 0x0837; 128 at every pressure here"
+
+[function.f_363c]
+addr = "1:0x363C"
+name = "Altitude weight of the high-load lambda vs barometric pressure"
+group = "fuel"
+width = "byte"
+x_signed = false
+y_signed = false
+x_name = "Barometric pressure"
+x_scale = "1/8"
+x_unit = "inHg"
+y_scale = "1/128"
+y_unit = "×"
+y_decimals = 3
+reference = [[255, 0], [0, 0]]
+label = "FACT"
+field_labels = { name = "INFERENCE", x_scale = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 5: 8:4B01 (stub 8:27BE, input 0x0837), the weight of 1:2924 (8:4B08); 0 at every pressure here"
+
+[function.f_28d0]
+addr = "1:0x28D0"
+name = "Closed-throttle lambda multiplier vs RPM, cold, stopped in gear"
+group = "fuel"
+width = "word"
+x_signed = false
+y_signed = false
+x_name = "RPM"
+x_scale = "1/4"
+x_unit = "rpm"
+y_scale = "1/128"
+y_unit = "×"
+y_decimals = 3
+reference = [[65535, 128], [0, 128]]
+label = "FACT"
+field_labels = { name = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 5: 8:4B17-8:4B2C with Ra6 bit 7 (closed throttle): taken when R56 bit 6 is set (or 1:30D7 is 3 or less) and the sensor wait (Re7 bit 5) is not over or the engine is not warm (R56 bit 2). R56 bit 6 is set in D at a standstill and clear in P and N (run research/05-hardware-io/abar0-definition/trace/p04-probes/p04-r4-ingear.jsonl: 0x7C in D with the turbine word 0x125A at 0, 0xB8 / 0x3C in P and N; 8:2E69-8:2F3F). 1.0 at every RPM here; not read in the runs (the engine was warm when in D)"
+
+[function.f_28e8]
+addr = "1:0x28E8"
+name = "Wide-open throttle lambda multiplier vs RPM"
+group = "fuel"
+width = "word"
+x_signed = false
+y_signed = false
+x_name = "RPM"
+x_scale = "1/4"
+x_unit = "rpm"
+y_scale = "1/128"
+y_unit = "×"
+y_decimals = 3
+reference = [[65535, 128], [12000, 128], [10000, 108], [0, 108]]
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 5: 8:4B6F-8:4B8B with Ra6 bit 0 (wide-open throttle, run research/05-hardware-io/abar0-definition/trace/p04-probes/p04-r3-speed.jsonl: Ra6 = 1 at 100 % throttle) and the acceleration 0x1318 not below 1:24E6: 0.84 up to 2500 rpm, 1.0 from 3000 rpm"
+
+[scalar.s_24e6]
+name = "Lowest acceleration for the wide-open throttle multiplier"
+addr = "1:0x24E6"
+width = "word"
+signed = true
+scale = "1/512"
+unit = "mph/s"
+reference = 55296
+label = "FACT"
+field_labels = { unit = "INFERENCE", scale = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 5: 8:4B72-8:4B7A: the curve 1:28E8 is used only when 0x1318 is at or above this (signed compare); 0x1318 is written by the speed task 8:3CAD and read 1500-1690 while the car gained about 3.1 mph a second (run research/05-hardware-io/abar0-definition/trace/p04-probes/p04-r3-speed.jsonl), so mph/s x 512. -20 mph/s here: always"
+
+[scalar.s_24e2]
+name = "Time since start limit, after-start closed-throttle multiplier"
+addr = "1:0x24E2"
+width = "byte"
+signed = false
+scale = 1
+unit = "s"
+reference = 255
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 5: 8:4B44 cmpb Rb1,[Rf4+42]: the after-start multiplier 1:24E8 applies while the seconds since start (0x00B1) are below this"
+
+[scalar.s_24e3]
+name = "Start coolant limit, after-start closed-throttle multiplier"
+addr = "1:0x24E3"
+width = "byte"
+signed = true
+scale = 2
+unit = "°F"
+reference = 112
+label = "FACT"
+field_labels = { scale = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 5: 8:4B3E cmpb R69,[Rf4+43]: the after-start multiplier applies only when the coolant at start (byte 0x0069) is below this (224 °F) and above 1:30D0 (60 °F)"
+
+[scalar.s_24e8]
+name = "After-start closed-throttle lambda multiplier, out of gear"
+addr = "1:0x24E8"
+width = "byte"
+signed = false
+scale = "1/128"
+unit = "×"
+reference = 128
+label = "FACT"
+field_labels = { name = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 5: 8:4B4A-8:4B5D: at closed throttle with R56 bit 6 clear (not stopped in D), within the start window (1:30D0, 1:24E3, 1:24E2), the multiplier is 1:24EA x 1:24E8 / 128"
+
+[scalar.s_24e9]
+name = "Closed-throttle lambda multiplier, warm, stopped in gear"
+addr = "1:0x24E9"
+width = "byte"
+signed = false
+scale = "1/128"
+unit = "×"
+reference = 128
+label = "FACT"
+field_labels = { name = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 5: 8:4B62-8:4B66: at closed throttle with R56 bit 6 set (stopped in D, run research/05-hardware-io/abar0-definition/trace/p04-probes/p04-r4-ingear.jsonl) once warm and past the sensor wait"
+
+[scalar.s_24ea]
+name = "Closed-throttle lambda multiplier, out of gear"
+addr = "1:0x24EA"
+width = "byte"
+signed = false
+scale = "1/128"
+unit = "×"
+reference = 128
+label = "FACT"
+field_labels = { name = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 5: 8:4B69 (and 8:4B4A): at closed throttle with R56 bit 6 clear, outside the start window"
+
+[table.t_2b20]
+addr = "1:0x2B20"
+name = "HEGO bias"
+group = "fuel"
+signed = true
+scale = "1/32768"
+unit = "λ"
+decimals = 4
+rows = "t_2b20_rows"
+cols = "t_2b20_cols"
+used_when = "Closed loop, normal limit cycle; scaled by road speed and zero at a standstill"
+label = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 6: 8:4EE0-8:4EF5: column 1:2AAC on RPM, row 0x0168 (1:21B2 on load, written by 8:5140 just before), 10 columns, stub 8:2913 (signed 8.8); 8:4EF8-8:4F23: cell x 1:2AD4 (speed) >> 7 plus the downstream trim 0x0856 / 0x0858 is the bias 0x01C8 / 0x01CA. The bias is added to the jumpback toward its side as lambda command counts (8:508B) and the loop restarts at 1 + 4 x bias / 32768 (8:4BB8). Run research/05-hardware-io/abar0-definition/trace/p04-probes/p04-r2-drive.jsonl: -82 everywhere, -33 at 65 mph (x 51 / 128); 0 at idle. Column 9 is past the column curve (it tops at column 8)"
+
+[axis.t_2b20_rows]
+name = "Load"
+unit = ""
+values = [0.14, 0.17, 0.21, 0.305, 0.4, 0.533, 0.667, 0.8]
+source = "function.f_21b2"
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 6: R69 word (0x0168) = 1:21B2 on the load 0x01A4 (8:5140-8:5147, called by 8:4E4A first); the breakpoints where 1:21B2 reaches each row (4588, 5571, 6881, 9994, 13107, 17476, 21845, 26214 over 32768). The axis tool named 1:2B7C (research/05-hardware-io/abar0-definition/trace/p04-probes/p04-axes.jsonl), by matching the last position only"
+
+[axis.t_2b20_cols]
+name = "RPM"
+unit = "rpm"
+values = [0, 1000, 1500, 2000, 2500, 3000, 3500, 4000, 4500, 5000]
+source = "function.f_2aac"
+label = "FACT"
+field_labels = { values = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 6: the breakpoints where 1:2AAC reaches each column (4000 at column 1, 18000 at column 8, RPM x 4). Column 9 is never reached (the curve tops at column 8); 5000 by the spacing"
+
+[table.t_2b00]
+addr = "1:0x2B00"
+name = "HEGO amplitude"
+group = "fuel"
+signed = false
+scale = "1/2048"
+unit = "λ"
+decimals = 4
+rows = "t_2b00_rows"
+cols = "t_2b00_cols"
+used_when = "Closed loop, normal limit cycle"
+label = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 6: 8:4F4C-8:4F53 via 8:514B: column 0x1386 (1:2A8C on RPM), row 0x0168 (1:21B2 on load), 4 columns, stub 8:2918; the cell is the half swing of the limit cycle: the jump is (16 x cell) x 1:223C or 1:224A / 64 lambda command counts (8:507D-8:50A4) and the ramp spans the same in one delay. At least |bias| x 4096 / 1:3C16, at most 1:3C08 (8:4F56-8:4F77), kept in 0x1005 / 0x1007. Unless 1:3198 is set with the idle state 0x0281 above 0, when 1:3199 replaces it (8:4F35-8:4F45). Run research/05-hardware-io/abar0-definition/trace/p04-probes/p04-cl.jsonl: amplitude 20 at idle, jump 640 x 38 / 39 = 623 counts (1.9 %). 8 rows: the row curve tops at row 7"
+
+[axis.t_2b00_rows]
+name = "Load"
+unit = ""
+values = [0.14, 0.17, 0.21, 0.305, 0.4, 0.533, 0.667, 0.8]
+source = "function.f_21b2"
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 6: the row position is the R69 word from 1:21B2 (8:514F); breakpoints as 1:2B20"
+
+[axis.t_2b00_cols]
+name = "RPM"
+unit = "rpm"
+values = [1000, 2000, 3000, 5000]
+source = "function.f_2a8c"
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 6: the column position is 0x1386 from 1:2A8C (8:5135-8:513C, read by 8:514B); 4000, 8000, 12000 and 20000 counts"
+
+[table.t_2ae0]
+addr = "1:0x2AE0"
+name = "HEGO delay"
+group = "fuel"
+signed = false
+scale = "1/4"
+unit = "rev"
+decimals = 2
+rows = "t_2ae0_rows"
+cols = "t_2ae0_cols"
+used_when = "Closed loop, normal limit cycle"
+label = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 6: 8:4FBC-8:4FC3 via 8:514B (as 1:2B00); cell x 1:2104 (ECT) >> 6 is R28 (8:4FC3-8:4FDB): the ramp time R28 x 15360 / RPM in 1/1024 s (8:5013-8:501A) and the switch wait 0x1142 / 0x1143 = R28 x cylinders x C / 128 PIP events (C = 1:2254 or 16, 8:50ED-8:5112), so a count is 1/8 engine cycle (a quarter revolution). Run research/05-hardware-io/abar0-definition/trace/p04-probes/p04-cl.jsonl: R28 = 54 at idle (row 1.3, column 0), wait byte 40 PIPs. 8 rows: the row curve tops at row 7"
+
+[axis.t_2ae0_rows]
+name = "Load"
+unit = ""
+values = [0.14, 0.17, 0.21, 0.305, 0.4, 0.533, 0.667, 0.8]
+source = "function.f_21b2"
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 6: as 1:2B00 (8:514B)"
+
+[axis.t_2ae0_cols]
+name = "RPM"
+unit = "rpm"
+values = [1000, 2000, 3000, 5000]
+source = "function.f_2a8c"
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 6: as 1:2B00"
+
+[table.t_2f84]
+addr = "1:0x2F84"
+name = "HEGO bias, fixed limit cycle"
+group = "fuel"
+signed = true
+scale = "1/32768"
+unit = "λ"
+decimals = 4
+rows = "t_2f84_rows"
+cols = "t_2f84_cols"
+used_when = "Closed loop while the oxygen sensor monitor runs its fixed limit cycle"
+label = "FACT"
+field_labels = { name = "INFERENCE", used_when = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 6: gated lookup not in the census: 8:4EBF-8:4EDE with 0x1529 bit 7 set take Rf4 + 0xAE4 = 1:2F84 with column 1:2F74 and row 1:2F64 (both 0 at every input), 2 columns (ldzbw R38,2), stub 8:2913 (signed); the bias multiplier is then 1:265B and no downstream trim is added. 0x1529 bit 7 is written by the monitor at 8:ED1C-8:F003, which reads the inferred catalyst temperatures 0x11C4 / 0x11C6 (INFERENCE: the sensor response test with a fixed limit cycle). 2 x 2 from the call; every cell 0"
+
+[axis.t_2f84_rows]
+name = "Load"
+unit = ""
+values = [0, 1]
+source = "function.f_2f64"
+label = "FACT"
+field_labels = { values = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 6: 1:2F64 gives row 0 at every load (all Y 0), so only row 0 is read; the values order the two rows"
+
+[axis.t_2f84_cols]
+name = "RPM"
+unit = "rpm"
+values = [0, 1]
+source = "function.f_2f74"
+label = "FACT"
+field_labels = { values = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 6: 1:2F74 gives column 0 at every RPM, so only column 0 is read; the values order the two columns"
+
+[table.t_2fa8]
+addr = "1:0x2FA8"
+name = "HEGO delay, fixed limit cycle"
+group = "fuel"
+signed = false
+scale = "1/4"
+unit = "rev"
+decimals = 2
+rows = "t_2fa8_rows"
+cols = "t_2fa8_cols"
+used_when = "Closed loop while the oxygen sensor monitor runs its fixed limit cycle"
+label = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE", used_when = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 6: 8:4F98-8:4FB7 with 0x1529 bit 7: column 1:2F98 on RPM, row 1:2F88 on load, 2 columns (ldzbw R38,2 at 8:4FAF), stub 8:2918; used as 1:2AE0 but without the ECT multiplier (8:4FC6). 2 x 2 from the call"
+
+[axis.t_2fa8_rows]
+name = "Load"
+unit = ""
+values = [0.17, 0.6]
+source = "function.f_2f88"
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 6: the breakpoints where 1:2F88 reaches rows 0 and 1 (5571 and 19661 over 32768)"
+
+[axis.t_2fa8_cols]
+name = "RPM"
+unit = "rpm"
+values = [1000, 3000]
+source = "function.f_2f98"
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 6: the breakpoints where 1:2F98 reaches columns 0 and 1 (4000 and 12000 counts)"
+
+[function.f_2aac]
+addr = "1:0x2AAC"
+name = "RPM to column, HEGO bias table"
+group = "fuel"
+width = "word"
+x_signed = false
+y_signed = false
+x_name = "RPM"
+x_scale = "1/4"
+x_unit = "rpm"
+y_scale = "1/256"
+y_unit = "column"
+y_decimals = 2
+reference = [[65535, 2048], [18000, 2048], [4000, 256], [0, 0]]
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 6: 8:4EE0 (stub 8:2821) on 0x010C into R34, the 8.8 column of 1:2B20; tops at column 8 (Y 2048), so the table column 9 is never read. Checked: the existing entry named it a column curve on RPM; it is that, for this one table"
+
+[function.f_2a8c]
+addr = "1:0x2A8C"
+name = "RPM to column, HEGO delay and amplitude tables"
+group = "fuel"
+width = "word"
+x_signed = false
+y_signed = false
+x_name = "RPM"
+x_scale = "1/4"
+x_unit = "rpm"
+y_scale = "1/256"
+y_unit = "column"
+y_decimals = 2
+reference = [[65535, 768], [20000, 768], [12000, 512], [4000, 0], [0, 0]]
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 6: 8:5135 (stub 8:2821) on 0x010C into 0x1386 (8:513C), the 8.8 column 8:514B passes for the four-column tables 1:2AE0 and 1:2B00"
+
+[function.f_2ad4]
+addr = "1:0x2AD4"
+name = "HEGO bias multiplier vs vehicle speed"
+group = "fuel"
+width = "byte"
+x_signed = false
+y_signed = false
+x_name = "Vehicle speed"
+x_scale = "1/2"
+x_unit = "mph"
+y_scale = "1/128"
+y_unit = "×"
+y_decimals = 3
+reference = [[255, 51], [120, 51], [100, 26], [80, 26], [70, 0], [0, 0]]
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 6: 8:4F03 (stub 8:27BE, input 0x130D, 0.5 mph a count, run research/05-hardware-io/abar0-definition/trace/p04-probes/p04-r3-speed.jsonl) x the cell of 1:2B20 >> 7 (8:4F0A-8:4F0E): 0 below 35 mph, 0.2 from 40 to 50 mph, 0.4 from 60 mph"
+
+[function.f_2104]
+addr = "1:0x2104"
+name = "HEGO delay multiplier vs ECT"
+group = "fuel"
+width = "byte"
+x_signed = true
+y_signed = false
+x_name = "ECT"
+x_scale = 2
+x_unit = "°F"
+y_scale = "1/64"
+y_unit = "×"
+y_decimals = 3
+reference = [[127, 64], [128, 64]]
+label = "FACT"
+field_labels = { x_scale = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 6: 8:4FC9 (stub 8:27AE, input 0x006A) x the delay cell >> 6 (8:4FD0-8:4FDB); 1.0 at every temperature here"
+
+[function.f_2232]
+addr = "1:0x2232"
+name = "HEGO ramp-rate multiplier"
+group = "fuel"
+width = "byte"
+x_signed = false
+y_signed = false
+x_name = "|Bias| ÷ amplitude"
+x_scale = "1/32"
+x_unit = ""
+y_scale = "1/128"
+y_unit = "×"
+y_decimals = 3
+reference = [[255, 255], [205, 200], [154, 162], [88, 128], [0, 128]]
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 6: 8:4FEF (stub 8:27BE, input R2C = 32 x |bias| / amplitude, 8:4F84-8:4F92): scales the ramp (16 x amplitude - |bias|) per delay time (8:4FE5-8:5036). Run research/05-hardware-io/abar0-definition/trace/p04-probes/p04-cl.jsonl: ramp steps of 26-28 counts every 40 ms at idle, 2 x 320 counts in about one delay"
+
+[function.f_224a]
+addr = "1:0x224A"
+name = "HEGO jumpback multiplier toward the bias"
+group = "fuel"
+width = "byte"
+x_signed = false
+y_signed = false
+x_name = "|Bias| ÷ amplitude"
+x_scale = "1/32"
+x_unit = ""
+y_scale = "1/64"
+y_unit = "×"
+y_decimals = 3
+reference = [[255, 91], [230, 91], [154, 110], [88, 128], [0, 128]]
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 6: 8:508E (stub 8:27BE, input R2C) on a switch whose jump goes the bias way (bias at or above 0 and the sensor now rich, or below 0 and now lean, 8:507D-8:5095): jump = (16 x amplitude + |bias|) x Y / 64, then x PIPs since the last switch / the wait (8:50A1-8:50C5)"
+
+[function.f_223c]
+addr = "1:0x223C"
+name = "HEGO jumpback multiplier against the bias"
+group = "fuel"
+width = "byte"
+x_signed = false
+y_signed = false
+x_name = "|Bias| ÷ amplitude"
+x_scale = "1/32"
+x_unit = ""
+y_scale = "1/64"
+y_unit = "×"
+y_decimals = 3
+reference = [[255, 0], [88, 0], [51, 34], [26, 64], [10, 89], [5, 101], [0, 128]]
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 6: 8:509A (stub 8:27BE, input R2C) on the other switches: jump = 16 x amplitude x Y / 64 (8:50A1-8:50A4). Run research/05-hardware-io/abar0-definition/trace/p04-probes/p04-cl.jsonl: Y 128 at ratio 0, the jump 2 x 320 x 38 / 39 = 623 counts"
+
+[function.f_2254]
+addr = "1:0x2254"
+name = "HEGO delay multiplier vs bias over amplitude"
+group = "fuel"
+width = "byte"
+x_signed = false
+y_signed = false
+x_name = "|Bias| ÷ amplitude"
+x_scale = "1/32"
+x_unit = ""
+y_scale = "1/16"
+y_unit = "×"
+y_decimals = 3
+reference = [[255, 243], [230, 243], [205, 122], [179, 82], [154, 62], [128, 50], [87, 39], [26, 25], [5, 20], [0, 16]]
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 6: 8:50F9 (stub 8:27BE, input R2C) after a jump against the bias (R2d bit 1 clear; 16 = 1.0 after a jump toward it, 8:50F3-8:50F6): the wait 0x1142 = delay x Y x cylinders / 128 PIP events (8:5100-8:5112). Run research/05-hardware-io/abar0-definition/trace/p04-probes/p04-cl.jsonl: Y 16 at ratio 0, R28 54, wait 40"
+
+[function.f_2f74]
+addr = "1:0x2F74"
+name = "RPM to column, fixed limit-cycle HEGO bias table"
+group = "fuel"
+width = "word"
+x_signed = false
+y_signed = false
+x_name = "RPM"
+x_scale = "1/4"
+x_unit = "rpm"
+y_scale = "1/256"
+y_unit = "column"
+y_decimals = 2
+reference = [[65535, 0], [0, 0]]
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 6: 8:4EC2 (stub 8:2821, input 0x010C) with 0x1529 bit 7, the column of 1:2F84; 0 at every RPM"
+
+[function.f_2f64]
+addr = "1:0x2F64"
+name = "Load to row, fixed limit-cycle HEGO bias table"
+group = "fuel"
+width = "word"
+x_signed = false
+y_signed = false
+x_name = "Load"
+x_scale = "1/32768"
+x_unit = ""
+y_scale = "1/256"
+y_unit = "row"
+y_decimals = 2
+reference = [[65535, 0], [0, 0]]
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 6: 8:4ECC (stub 8:2821, input 0x01A4) with 0x1529 bit 7, the row of 1:2F84; 0 at every load"
+
+[function.f_2f98]
+addr = "1:0x2F98"
+name = "RPM to column, fixed limit-cycle HEGO delay table"
+group = "fuel"
+width = "word"
+x_signed = false
+y_signed = false
+x_name = "RPM"
+x_scale = "1/4"
+x_unit = "rpm"
+y_scale = "1/256"
+y_unit = "column"
+y_decimals = 2
+reference = [[65535, 256], [12000, 256], [4000, 0], [0, 0]]
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 6: 8:4F9B (stub 8:2821, input 0x010C) with 0x1529 bit 7, the column of 1:2FA8"
+
+[function.f_2f88]
+addr = "1:0x2F88"
+name = "Load to row, fixed limit-cycle HEGO delay table"
+group = "fuel"
+width = "word"
+x_signed = false
+y_signed = false
+x_name = "Load"
+x_scale = "1/32768"
+x_unit = ""
+y_scale = "1/256"
+y_unit = "row"
+y_decimals = 2
+reference = [[65535, 256], [19661, 256], [5571, 0], [0, 0]]
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 6: 8:4FA5 (stub 8:2821, input 0x01A4) with 0x1529 bit 7, the row of 1:2FA8"
+
+[scalar.s_265b]
+name = "HEGO bias multiplier, fixed limit cycle"
+addr = "1:0x265B"
+width = "byte"
+signed = false
+scale = "1/128"
+unit = "×"
+reference = 0
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 6: 8:4EFB ldzbw R3c,[Rf4+1bb]: with 0x1529 bit 7 the bias cell is multiplied by this in place of 1:2AD4 (8:4F00-8:4F0E); 0 = no bias"
+
+[scalar.s_3198]
+name = "Fixed HEGO amplitude at idle, enable"
+addr = "1:0x3198"
+width = "byte"
+signed = false
+scale = 1
+unit = ""
+reference = 0
+label = "FACT"
+field_labels = { name = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 6: 8:4F3B cmpb R0,[Rf6+d2]: when not 0, and the idle state 0x0281 is above 0 and R57 bit 7 clear, 1:3199 replaces the amplitude table (8:4F35-8:4F45). 0x0281 reads 1 at idle in P and 0 driving (run research/05-hardware-io/abar0-definition/trace/p04-probes/p04-r3-speed.jsonl). 0 here (off)"
+
+[scalar.s_3199]
+name = "Fixed HEGO amplitude at idle"
+addr = "1:0x3199"
+width = "byte"
+signed = false
+scale = "1/2048"
+unit = "λ"
+reference = 10
+label = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 6: 8:4F45 ldzbw R44,[Rf6+d3], the amplitude when 1:3198 enables it at idle; same unit as 1:2B00"
+
+[scalar.s_3c16]
+name = "HEGO bias per count of the smallest amplitude"
+addr = "1:0x3C16"
+width = "word"
+signed = false
+scale = "1/4096"
+unit = ""
+reference = 9830
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 6: 8:4F56-8:4F68: |bias| x 4096 / this is the smallest amplitude (2.4 bias counts a count)"
+
+[scalar.s_3c08]
+name = "Largest HEGO amplitude"
+addr = "1:0x3C08"
+width = "word"
+signed = false
+scale = "1/2048"
+unit = "λ"
+reference = 154
+label = "FACT"
+field_labels = { scale = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 6: 8:4F70-8:4F77: the amplitude raised for the bias is capped at this"
+
+[scalar.s_24f4]
+name = "HEGO switch point, upstream sensors"
+addr = "1:0x24F4"
+width = "word"
+signed = false
+scale = "1/1023"
+unit = "V"
+reference = 461
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 7: 8:5186 and 8:51D8 cmpw against 0x0392 (A/D 11, bank 1) and 0x039A (A/D 4, bank 2) when R57 bit 7 is clear: above it Rd6 / Rd7 bit 7 (rich) sets, a change sets bit 6 and counts a switch (0x1004 / 0x1006, 8:5201). The readings are counts x 2560 / VCAL (8:5219), so with VCAL at 512 a count is 1/1023 V: 0.45 V. Also read by the monitors (8:EB01, 8:EC29, 8:F478, 8:F5F2)"
+
+[scalar.s_24f6]
+name = "HEGO switch point, downstream sensors"
+addr = "1:0x24F6"
+width = "word"
+signed = false
+scale = "1/1023"
+unit = "V"
+reference = 461
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 7: 8:517C and 8:51CE against 0x0396 (A/D 14) and 0x039E (A/D 15) when R57 bit 7 is set (the switch flags then follow the downstream pair); also read by the monitors at 8:EB20, 8:EC48. 0.45 V"
+
+[scalar.s_255c]
+name = "Downstream sensor layout"
+addr = "1:0x255C"
+width = "byte"
+signed = false
+scale = 1
+unit = ""
+reference = 2
+label = "FACT"
+field_labels = { name = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md sections 7 and 8: 0 = no downstream trim (8:5257); bank 1 trimmed when not 0 (8:52CA), bank 2 only when 2 (8:52F0); 3 = bank 2 takes bank 1 trim (8:5312-8:5320) and with R57 bit 7 skips its own switch flags (8:51AE-8:51BB). The monitors read it the same way (8:FB14-8:FB4C, 8:FD00-8:FD18, 8:FD71-8:FDAB). INFERENCE: 1 one sensor after bank 1, 2 one after each bank, 3 one after the joined pipe. 2 here"
+
+[function.f_2f48]
+addr = "1:0x2F48"
+name = "Downstream HEGO trim rate vs downstream sensor voltage"
+group = "fuel"
+width = "word"
+x_signed = false
+y_signed = true
+x_name = "Downstream HEGO voltage"
+x_scale = "1/1023"
+x_unit = "V"
+y_scale = 1
+y_unit = ""
+y_decimals = 0
+reference = [[65535, 131], [594, 131], [584, 0], [461, 0], [451, 65405], [0, 65405]]
+label = "FACT"
+field_labels = { y_unit = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 8: 8:5347-8:534C (stub 8:281C, y signed) on the filtered downstream reading 0x01CC / 0x01CE (R46); Y x loop time 0x025C (1/1024 s) / 120 is added to the integrator 0x01C4 / 0x01C6 (8:5353-8:5381): Y is integrator counts per 1/8.53 s; each 0x4000 moves the trim 0x0856 / 0x0858 by 2 (8:538D-8:53F5). +131 above 0.58 V (rich: the trim moves the bias lean), 0 between 0.45 and 0.57 V, -131 below 0.44 V. Gated on the plant: the trim conditions (section 8) were not met in the runs"
+
+[scalar.s_3c14]
+name = "Downstream HEGO filter time constant"
+addr = "1:0x3C14"
+width = "word"
+signed = false
+scale = "1/1024"
+unit = "s"
+reference = 0
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 8: 8:523A and 8:524C, the time constant of 8:28A8 (coefficient = loop time 0x025C / (loop time + this), 1:8E5E: 0x025C is the pass time in 1/1024 s) filtering 0x0396 / 0x039E into 0x01CC / 0x01CE; 0 = no filtering"
+
+[scalar.s_3c04]
+name = "Lowest road speed for the downstream trim"
+addr = "1:0x3C04"
+width = "byte"
+signed = false
+scale = "1/2"
+unit = "mph"
+reference = 60
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 8: 8:527F: the trim runs only when 0x130D (0.5 mph a count, run research/05-hardware-io/abar0-definition/trace/p04-probes/p04-r3-speed.jsonl) is above this: 30 mph"
+
+[scalar.s_3c05]
+name = "Highest coolant temperature for the downstream trim"
+addr = "1:0x3C05"
+width = "byte"
+signed = true
+scale = 2
+unit = "°F"
+reference = 115
+label = "FACT"
+field_labels = { scale = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 8: 8:5286 cmpb R6a: below this (230 °F)"
+
+[scalar.s_3c06]
+name = "Lowest coolant temperature for the downstream trim"
+addr = "1:0x3C06"
+width = "byte"
+signed = true
+scale = 2
+unit = "°F"
+reference = 90
+label = "FACT"
+field_labels = { scale = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 8: 8:528D cmpb R6a: above this (180 °F)"
+
+[scalar.s_3c0a]
+name = "Highest RPM for the downstream trim"
+addr = "1:0x3C0A"
+width = "word"
+signed = false
+scale = "1/4"
+unit = "rpm"
+reference = 12800
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 8: 8:5294 cmpw Rd (the RPM word 0x010C): below this (3200 rpm)"
+
+[scalar.s_3c0c]
+name = "Lowest RPM for the downstream trim"
+addr = "1:0x3C0C"
+width = "word"
+signed = false
+scale = "1/4"
+unit = "rpm"
+reference = 6720
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 8: 8:529B: above this (1680 rpm)"
+
+[scalar.s_3c0e]
+name = "Highest load for the downstream trim"
+addr = "1:0x3C0E"
+width = "word"
+signed = false
+scale = "1/32768"
+unit = ""
+reference = 16384
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 8: 8:52A2-8:52A5 against the load 0x01A4: below this (0.5)"
+
+[scalar.s_3c10]
+name = "Lowest load for the downstream trim"
+addr = "1:0x3C10"
+width = "word"
+signed = false
+scale = "1/32768"
+unit = ""
+reference = 8192
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 8: 8:52AC: above this (0.25)"
+
+[scalar.s_3c12]
+name = "Highest purge flow for the downstream trim"
+addr = "1:0x3C12"
+width = "word"
+signed = false
+scale = 1
+unit = ""
+reference = 62915
+label = "FACT"
+field_labels = { name = "INFERENCE", unit = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 8: 8:52B3-8:52BF: when Red bit 7 is set (purge enabled, 8:AB12-8:AB2E), the word 0x134C must be at or below this for the trim to run. 0x134C is written by the purge routine 8:ABD1 (8:AE8F-8:AE92) from the 32-bit 0x132A / 0x132C shifted by 6, beside the purge valve duty 0x134A (README section 6): INFERENCE a purge flow; its unit is not traced"
+
+[scalar.s_3c02]
+name = "Closed-loop time before the downstream trim"
+addr = "1:0x3C02"
+width = "byte"
+signed = false
+scale = 1
+unit = "s"
+reference = 30
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 8: 8:5331-8:5335: the trim integrates only when 0x16D4, seconds in closed loop (cleared in open loop at 8:526D; +1 a second in run research/05-hardware-io/abar0-definition/trace/p04-probes/p04-r2-drive.jsonl), is above this"
+
+[scalar.s_3c03]
+name = "Time in the trim conditions before the downstream trim"
+addr = "1:0x3C03"
+width = "byte"
+signed = false
+scale = 1
+unit = "s"
+reference = 5
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 8: 8:533C-8:5340: and 0x16D5, seconds with every condition of 8:527B-8:52BF met (cleared at 8:52C1 when one fails), above this"
+
+[scalar.s_3baa]
+name = "Largest downstream HEGO trim"
+addr = "1:0x3BAA"
+width = "word"
+signed = true
+scale = "1/32768"
+unit = "λ"
+reference = 123
+label = "FACT"
+field_labels = { scale = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 8: 8:539B: the trim 0x0856 / 0x0858 steps up by 2 only while below this; it is added to the bias (8:4F14), in the bias unit"
+
+[scalar.s_3bac]
+name = "Smallest downstream HEGO trim"
+addr = "1:0x3BAC"
+width = "word"
+signed = true
+scale = "1/32768"
+unit = "λ"
+reference = 65413
+label = "FACT"
+field_labels = { scale = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 8: 8:53D4: the trim steps down by 2 only while above this (-123)"
+
+[table.t_33b8]
+addr = "1:0x33B8"
+name = "Steady-state exhaust temperature"
+group = "sensor"
+signed = false
+scale = 8
+unit = "°F"
+decimals = 0
+rows = "t_33b8_rows"
+cols = "t_33b8_cols"
+used_when = "Every running pass of the exhaust and catalyst temperature model"
+label = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 9: 8:4C7D-8:4C99: column 1:5216 on RPM, row 1:51DE on load, 6 columns, stub 8:2918; the cell x 256 x 1:326A x 1:327E is 0x11CC (8:4C9C-8:4CC8), which with 1:3256 becomes the target 0x0132 the filtered exhaust temperature 0x0130 follows. The model is seeded from ECT x 64 (8:4C30-8:4C33), so a model count is 1/32 °F and a cell 8 °F. Run research/05-hardware-io/abar0-definition/trace/p04-probes/p04-r2-drive.jsonl: 0x11CC = 23068 (721 °F) at idle, 45220 (1413 °F) at 65 mph, 50828 (1588 °F) at wide-open throttle. 6 rows: the row curve tops at row 5"
+
+[axis.t_33b8_rows]
+name = "Load"
+unit = ""
+values = [0, 0.2, 0.4, 0.6, 0.8, 1.0]
+source = "function.f_51de"
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 9: the breakpoints where 1:51DE reaches each row (0 to 32768, Y 256 a row); the axis tool agreed (research/05-hardware-io/abar0-definition/trace/p04-probes/p04-axes.jsonl)"
+
+[axis.t_33b8_cols]
+name = "RPM"
+unit = "rpm"
+values = [1000, 2000, 3000, 4000, 5000, 6000]
+source = "function.f_5216"
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 9: the breakpoints where 1:5216 reaches each column (4000 to 24000 counts, Y 256 a column)"
+
+[function.f_326a]
+addr = "1:0x326A"
+name = "Exhaust temperature multiplier vs spark retard"
+group = "sensor"
+width = "byte"
+x_signed = false
+y_signed = false
+x_name = "Spark retard from MBT"
+x_scale = "1/4"
+x_unit = "°"
+y_scale = "1/128"
+y_unit = "×"
+y_decimals = 3
+reference = [[255, 164], [160, 179], [120, 163], [100, 152], [60, 141], [40, 134], [0, 128]]
+label = "FACT"
+field_labels = { x_name = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 9: 8:4CA1 (stub 8:27BE, input R30) x the cell (8:4CAB, 8:5C1A); R30 = (0x01E2 - 32 x spark 0x0110) / 32, clipped to 0-255 (8:4C5E-8:4C79, copy in 0x11BC). 0x01E2 is the spark table sum of 1:A36C-1:A3CF x 32 (INFERENCE: MBT); R30 = 112 (28 degrees) at idle, 23 at wide-open throttle (run research/05-hardware-io/abar0-definition/trace/p04-probes/p04-r2-drive.jsonl). More retard, hotter exhaust"
+
+[function.f_327e]
+addr = "1:0x327E"
+name = "Exhaust temperature multiplier vs EGR share"
+group = "sensor"
+width = "byte"
+x_signed = false
+y_signed = false
+x_name = "EGR share of the charge"
+x_scale = 1
+x_unit = "%"
+y_scale = "1/128"
+y_unit = "×"
+y_decimals = 3
+reference = [[255, 124], [80, 124], [20, 125], [0, 128]]
+label = "FACT"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_unit = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 9: 8:4CB1 (stub 8:27BE, input 0x1166) x the exhaust temperature (8:4CB8-8:4CC5). 0x1166 is filtered (8:62B2-8:62BD) from 100 x 0x1172 / (0x1172 / 32 + air charge rate) (8:6283-8:62AB); 0x1172 comes from curve 1:3D4C at 8:61B8; 0 in every run (INFERENCE: the EGR share in percent)"
+
+[function.f_3256]
+addr = "1:0x3256"
+name = "Exhaust temperature multiplier vs lambda"
+group = "sensor"
+width = "byte"
+x_signed = false
+y_signed = false
+x_name = "Lambda, byte form"
+x_scale = "1/128"
+x_unit = "λ"
+y_scale = "1/128"
+y_unit = "×"
+y_decimals = 3
+reference = [[255, 119], [154, 119], [141, 126], [128, 128], [115, 125], [90, 111], [83, 108], [0, 108]]
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 9: 8:4CCC (stub 8:27BE, input 0x028A) x 0x11CC >> 7 into the target 0x0132 (8:4CD3-8:4CE2). 0x028A is 0x80 in closed loop and the bank 1 lambda command high byte in open loop (1:A156-1:A160). Peak 1.0 at 128"
+
+[function.f_328c]
+addr = "1:0x328C"
+name = "Exhaust temperature time constant vs air charge rate"
+group = "sensor"
+width = "word"
+x_signed = false
+y_signed = false
+x_name = "Air charge rate"
+x_scale = 1
+x_unit = ""
+y_scale = "1/1024"
+y_unit = "s"
+y_decimals = 2
+reference = [[65535, 3072], [10240, 3072], [7424, 3686], [4096, 5427], [2048, 9626], [1536, 12288], [1024, 18432], [768, 25088], [512, 39936], [0, 61440]]
+label = "FACT"
+field_labels = { x_scale = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 9: 8:4CE5 (stub 8:2821, input 0x0102) is the time constant of 8:4BF2 / 8:28A8 (coefficient = pass time / (pass time + Y), pass time 0x025C in 1/1024 s, 1:8E5E) filtering 0x0130 toward 0x0132 every pass"
+
+[function.f_32b4]
+addr = "1:0x32B4"
+name = "Exhaust heat loss before the catalyst vs air charge rate"
+group = "sensor"
+width = "word"
+x_signed = false
+y_signed = false
+x_name = "Air charge rate"
+x_scale = 1
+x_unit = ""
+y_scale = "1/128"
+y_unit = "°F"
+y_decimals = 1
+reference = [[65535, 1280], [16384, 1280], [8192, 7680], [0, 12800]]
+label = "FACT"
+field_labels = { x_scale = "INFERENCE", y_scale = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 9: 8:4CF4 (stub 8:2821, input 0x0102) x 1:32D0 >> 9 (8:4BE3) is 0x11D0, taken from 0x0130 into 0x11C0 (8:4D0B-8:4D1A); with the speed multiplier at 128 a count is 1/128 °F: 100 °F at no flow, 10 °F from 16384"
+
+[function.f_32d0]
+addr = "1:0x32D0"
+name = "Exhaust heat loss multiplier vs vehicle speed"
+group = "sensor"
+width = "word"
+x_signed = false
+y_signed = false
+x_name = "Vehicle speed"
+x_scale = "1/2"
+x_unit = "mph"
+y_scale = "1/128"
+y_unit = "×"
+y_decimals = 3
+reference = [[65535, 128], [0, 128]]
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 9: 8:4D02 (stub 8:2821, input R2A = 0x130D, 8:4CFE) on 1:32B4 (8:4D09); 1.0 at every speed"
+
+[function.f_3324]
+addr = "1:0x3324"
+name = "Catalyst exotherm multiplier vs air charge rate"
+group = "sensor"
+width = "word"
+x_signed = false
+y_signed = false
+x_name = "Air charge rate"
+x_scale = 1
+x_unit = ""
+y_scale = "1/128"
+y_unit = "×"
+y_decimals = 3
+reference = [[65535, 128], [0, 128]]
+label = "FACT"
+field_labels = { name = "INFERENCE", x_scale = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 9: 8:4D1E (stub 8:2821, input 0x0102) x 1:3340 >> 9 (8:4D35) is 0x11CA, added to 0x11C0 into the catalyst target 0x11CE (8:4D3B-8:4D44); 1.0 at every flow"
+
+[function.f_3340]
+addr = "1:0x3340"
+name = "Catalyst exotherm vs lambda"
+group = "sensor"
+width = "word"
+x_signed = false
+y_signed = false
+x_name = "Lambda"
+x_scale = "1/32768"
+x_unit = "λ"
+y_scale = "1/128"
+y_unit = "°F"
+y_decimals = 1
+reference = [[65535, 10880], [136, 10880], [131, 14720], [127, 19200], [123, 14720], [119, 10880], [114, 10240], [96, 6400], [0, 6400]]
+label = "FACT"
+field_labels = { name = "INFERENCE", y_scale = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 9: 8:4D28-8:4D2E: the input R42 is the lambda byte 0x028A x 256 (ldb R43, clrb R42), so it reads 32768 at lambda 1 and every read lands on the top pair, 85 °F (run research/05-hardware-io/abar0-definition/trace/p04-probes/p04-axes.jsonl: input 32768 in every read). The breakpoints 96-136 are lambda byte values: the curve looks made for the byte (finding)"
+
+[function.f_3368]
+addr = "1:0x3368"
+name = "Catalyst temperature time constant vs air charge rate"
+group = "sensor"
+width = "word"
+x_signed = false
+y_signed = false
+x_name = "Air charge rate"
+x_scale = 1
+x_unit = ""
+y_scale = "1/1024"
+y_unit = "s"
+y_decimals = 2
+reference = [[65535, 320], [9216, 320], [5120, 576], [3072, 960], [1843, 1600], [1485, 1984], [1024, 2880], [614, 4800], [369, 8000], [0, 9600]]
+label = "FACT"
+field_labels = { x_scale = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 9: 8:4D51 (stub 8:2821, input 0x0102), the time constant of 8:4BF2 / 8:28A8 filtering 0x11C2 toward 0x11CE; run every 16 passes (counter 0x11BD, 8:4D48-8:4D7A), so the time constant counts 16 pass times"
+
+[function.f_32ec]
+addr = "1:0x32EC"
+name = "Catalyst heat loss vs air charge rate"
+group = "sensor"
+width = "word"
+x_signed = false
+y_signed = false
+x_name = "Air charge rate"
+x_scale = 1
+x_unit = ""
+y_scale = "1/128"
+y_unit = "°F"
+y_decimals = 1
+reference = [[65535, 0], [0, 0]]
+label = "FACT"
+field_labels = { x_scale = "INFERENCE", y_scale = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 9: 8:4D7E (stub 8:2821, input 0x0102) x 1:3308 >> 9 is 0x11BE, taken from 0x11C2 into 0x11C8 (8:4D93-8:4DA5); 0 here"
+
+[function.f_3308]
+addr = "1:0x3308"
+name = "Catalyst heat loss multiplier vs vehicle speed"
+group = "sensor"
+width = "word"
+x_signed = false
+y_signed = false
+x_name = "Vehicle speed"
+x_scale = "1/2"
+x_unit = "mph"
+y_scale = "1/128"
+y_unit = "×"
+y_decimals = 3
+reference = [[65535, 128], [0, 128]]
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 9: 8:4D8C (stub 8:2821, input R2A = 0x130D, 8:4D88) on 1:32EC; 1.0 at every speed"
+
+[function.f_3390]
+addr = "1:0x3390"
+name = "Second catalyst temperature time constant vs air charge rate"
+group = "sensor"
+width = "word"
+x_signed = false
+y_signed = false
+x_name = "Air charge rate"
+x_scale = 1
+x_unit = ""
+y_scale = "1/1024"
+y_unit = "s"
+y_decimals = 2
+reference = [[65535, 0], [0, 0]]
+label = "FACT"
+field_labels = { x_scale = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 9: 8:4DB2 (stub 8:2821, input 0x0102) when the counter 0x11BD is 16: the time constant filtering 0x11C6 toward 0x11C8; 0 = follows at once (0x11C6 = 0x11C2 + 1 in run research/05-hardware-io/abar0-definition/trace/p04-probes/p04-r2-drive.jsonl)"
+
+[scalar.s_2664]
+name = "Slow exhaust temperature time constant"
+addr = "1:0x2664"
+width = "word"
+signed = false
+scale = "1/1024"
+unit = "s"
+reference = 7680
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 9: 8:4D69-8:4D71: 8:28A8 with this time constant filters 0x11C4 toward 0x0130 every 16 passes (so the time constant counts 16 pass times): 7.5 x 16 pass times"
+
+[scalar.s_2660]
+name = "Soak temperature difference for the model start"
+addr = "1:0x2660"
+width = "byte"
+signed = false
+scale = 2
+unit = "°F"
+reference = 2
+label = "FACT"
+field_labels = { scale = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 9: 8:4C06-8:4C1D at the first pass: when |ACT - ECT| is below this (4 °F, a soaked engine) the catalyst temperatures 0x11C2 / 0x11C6 start from the inferred ambient 0x0862 and the exhaust from ECT; else all start from ACT"
+
+[scalar.s_265c]
+name = "Ambient estimate offset with the second air path"
+addr = "1:0x265C"
+width = "byte"
+signed = false
+scale = 2
+unit = "°F"
+reference = 8
+label = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 9: 8:4DC7-8:4DCA and 8:4DF6-8:4DF9: when Re8 bit 3 is set, this is also taken from ACT before the ambient estimate follows it (16 °F). What Re8 bit 3 selects is not traced"
+
+[scalar.s_265d]
+name = "Ambient estimate ceiling below ACT"
+addr = "1:0x265D"
+width = "byte"
+signed = false
+scale = 2
+unit = "°F"
+reference = 5
+label = "FACT"
+field_labels = { scale = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 9: 8:4E1F-8:4E41: the inferred ambient 0x0862 is held at or below (ACT - this) x 64 every pass (10 °F)"
+
+[scalar.s_265e]
+name = "Ambient estimate offset below ACT"
+addr = "1:0x265E"
+width = "byte"
+signed = false
+scale = 2
+unit = "°F"
+reference = 20
+label = "FACT"
+field_labels = { scale = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 9: 8:4DED-8:4DF0: the ambient estimate is filtered toward ACT less this (40 °F) when driving warm"
+
+[scalar.s_265f]
+name = "Lowest coolant temperature for the ambient estimate"
+addr = "1:0x265F"
+width = "byte"
+signed = true
+scale = 2
+unit = "°F"
+reference = 90
+label = "FACT"
+field_labels = { scale = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 9: 8:4DD2: the estimate follows ACT only above this (180 °F)"
+
+[scalar.s_2661]
+name = "Lowest road speed for the ambient estimate"
+addr = "1:0x2661"
+width = "byte"
+signed = false
+scale = "1/2"
+unit = "mph"
+reference = 40
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 9: 8:4DDD against 0x130D: only above this (20 mph)"
+
+[scalar.s_2662]
+name = "Ambient estimate time constant"
+addr = "1:0x2662"
+width = "word"
+signed = false
+scale = "1/1024"
+unit = "s"
+reference = 65472
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 9: 8:4E0F-8:4E1B: 8:28B2 with this time constant (64 s) filters 0x0862, run every 16 passes (counter 0x11BD at 16)"
+
+[ram.r_01aa]
+name = "Load relative to full load"
+addr = "0x01AA"
+width = "word"
+signed = false
+scale = "1/32768"
+unit = ""
+label = "FACT"
+field_labels = { name = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 3: written at 8:44F9: the load 0x01A4 x 0x7780 / (curve 1:266C on RPM x the kept BP word 0x0836) x 0x01AC / 0x8000, capped at 0x8000 when 1:30D4 is 0 (8:44AB-8:44F5). 0x7780 = 239 x 128 (the reference BP). Run research/05-hardware-io/abar0-definition/trace/p04-probes/p04-r2-drive.jsonl: 0x1F8E at warm idle, 0x8000 at wide-open throttle"
+
+[ram.r_01a8]
+name = "Load with the kept air correction"
+addr = "0x01A8"
+width = "word"
+signed = false
+scale = "1/32768"
+unit = ""
+label = "FACT"
+field_labels = { name = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 5: written at 8:44B5: load 0x01A4 x 0x01AC (0x8000, or the mean of curve 1:580A on the kept words 0x082E / 0x0830 when 1:3F73 is 1 or more) x 2 >> 16. Equal to the load in run research/05-hardware-io/abar0-definition/trace/p04-probes/p04-r3-speed.jsonl"
+
+[ram.r_00b1]
+name = "Time since start"
+addr = "0x00B1"
+width = "byte"
+signed = false
+scale = 1
+unit = "s"
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 3: the byte register B1, cleared while cranking (1:8B2E) and counted by the timer task; 6, 10, 14 at 4 s steps after a start (run research/05-hardware-io/abar0-definition/trace/p04-probes/p04-r1-coldstart.jsonl). The input of 1:21A4. The word access to Rb1 is RAM 0x01B0, another variable"
+
+[ram.r_130d]
+name = "Vehicle speed, half-mph byte"
+addr = "0x130D"
+width = "byte"
+signed = false
+scale = 0.5
+unit = "mph"
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 5: high byte of 0x130C, the filtered speed word (mph x 512) of the speed task 8:3CAD; 60 at 30 mph and 120 at 60 mph on the rollers, 0x1313 30 and 60 (run research/05-hardware-io/abar0-definition/trace/p04-probes/p04-r3-speed.jsonl)"
+
+[ram.r_00a6]
+name = "Throttle mode"
+addr = "0x00A6"
+width = "byte"
+signed = false
+scale = 1
+unit = ""
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 5: 8:2A43-8:2A84 on TP above closed (0x00A4): 0xFF at closed throttle (at or below 1:3B24), 0x01 at wide-open throttle (above 1:3B2A), 0 between, with hysteresis. Run research/05-hardware-io/abar0-definition/trace/p04-probes/p04-r3-speed.jsonl: 255 at idle, 0 at 20 % throttle, 1 at 100 %"
+
+[ram.r_0069]
+name = "Coolant temperature at start"
+addr = "0x0069"
+width = "byte"
+signed = true
+scale = 2
+unit = "°F"
+label = "INFERENCE"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 5: the byte register 69, stb R6a,R69 at 8:3348 while the start samples 0x1430 are fewer than 8 (8:331F-8:3348), else 8:337E; read by 1:2FEC and the after-start window (8:4B38-8:4B3E). The word access to R69 is RAM 0x0168, the row position"
+
+[ram.r_1318]
+name = "Vehicle acceleration"
+addr = "0x1318"
+width = "word"
+signed = true
+scale = "1/512"
+unit = "mph/s"
+label = "INFERENCE"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 5: written by the speed task 8:3CAD (cleared at 8:3CDD); 1500-1690 while the speed rose about 3.1 mph a second at full throttle (run research/05-hardware-io/abar0-definition/trace/p04-probes/p04-r3-speed.jsonl)"
+
+[ram.r_0281]
+name = "Idle speed control state"
+addr = "0x0281"
+width = "byte"
+signed = false
+scale = 1
+unit = ""
+label = "INFERENCE"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 6: 0 off closed throttle (8:9DA8), 2 at 8:9E63, 0 at 8:95C2; 1 at idle in P and 0 driving (run research/05-hardware-io/abar0-definition/trace/p04-probes/p04-r3-speed.jsonl). Read as signed above 0 at 8:4F35"
+
+[ram.r_0168]
+name = "Load row position, closed-loop tables"
+addr = "0x0168"
+width = "word"
+signed = false
+scale = "1/256"
+unit = "row"
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 6: the word access to R69; 8:5147 writes 1:21B2 on the load just before 8:4EBF reads it (8:4EEA, 8:514F). Other routines write it too (8:5720, 8:59A8, 8:5F30), so it holds this only inside the closed-loop pass"
+
+[ram.r_1386]
+name = "RPM column position, HEGO delay and amplitude"
+addr = "0x1386"
+width = "word"
+signed = false
+scale = "1/256"
+unit = "column"
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 6: written at 8:513C from 1:2A8C on RPM, read by 8:514B for 1:2AE0 and 1:2B00"
+
+[ram.r_1114]
+name = "Lambda command, bank 2"
+addr = "0x1114"
+width = "word"
+signed = false
+scale = "1/32768"
+unit = "λ"
+label = "INFERENCE"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 2: the second word of the per-bank store at 8:49EB ([R32+1112], R32 = 2), adjusted by the bank 2 closed loop (8:5054 with R26 = 2); 0x8000 = 1.0 as the bank 1 word"
+
+[ram.r_01c8]
+name = "HEGO bias, bank 1"
+addr = "0x01C8"
+width = "word"
+signed = true
+scale = "1/32768"
+unit = "λ"
+label = "FACT"
+field_labels = { scale = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 6: written at 8:4F23 ([R26+1C8], R26 = 0): cell of 1:2B20 x 1:2AD4 >> 7 + downstream trim 0x0856; -33 at 65 mph, 0 at idle (run research/05-hardware-io/abar0-definition/trace/p04-probes/p04-r2-drive.jsonl)"
+
+[ram.r_01ca]
+name = "HEGO bias, bank 2"
+addr = "0x01CA"
+width = "word"
+signed = true
+scale = "1/32768"
+unit = "λ"
+label = "FACT"
+field_labels = { scale = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 6: as 0x01C8 for bank 2 (R26 = 2)"
+
+[ram.r_1005]
+name = "HEGO amplitude, bank 1"
+addr = "0x1005"
+width = "byte"
+signed = false
+scale = "1/2048"
+unit = "λ"
+label = "FACT"
+field_labels = { scale = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 6: stb R44,[R26+1005] at 8:4F7C; 20 at idle, 56 at 65 mph (run research/05-hardware-io/abar0-definition/trace/p04-probes/p04-r2-drive.jsonl)"
+
+[ram.r_1007]
+name = "HEGO amplitude, bank 2"
+addr = "0x1007"
+width = "byte"
+signed = false
+scale = "1/2048"
+unit = "λ"
+label = "FACT"
+field_labels = { scale = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 6: as 0x1005 for bank 2"
+
+[ram.r_1142]
+name = "HEGO switch wait, bank 1"
+addr = "0x1142"
+width = "byte"
+signed = false
+scale = 1
+unit = "PIP events"
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 6: stb R41,[R24+1142] at 8:5112 after each switch: delay x 1:2254 or 16 x cylinders / 128; 40 at idle (run research/05-hardware-io/abar0-definition/trace/p04-probes/p04-cl.jsonl). The jump is scaled by the PIP count 0x00CA over this"
+
+[ram.r_1143]
+name = "HEGO switch wait, bank 2"
+addr = "0x1143"
+width = "byte"
+signed = false
+scale = 1
+unit = "PIP events"
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 6: as 0x1142 for bank 2"
+
+[ram.r_00ca]
+name = "PIP events since the HEGO switch, bank 1"
+addr = "0x00CA"
+width = "byte"
+signed = false
+scale = 1
+unit = "PIP events"
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 6: incb Rca in the PIP handler (1:68FC), cleared at each switch (8:50E8); 38 at a switch 39 events after the last (run research/05-hardware-io/abar0-definition/trace/p04-probes/p04-cl.jsonl)"
+
+[ram.r_00cb]
+name = "PIP events since the HEGO switch, bank 2"
+addr = "0x00CB"
+width = "byte"
+signed = false
+scale = 1
+unit = "PIP events"
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 6: as 0x00CA for bank 2 (1:6900)"
+
+[ram.r_002c]
+name = "HEGO bias over amplitude"
+addr = "0x002C"
+width = "byte"
+signed = false
+scale = "1/32"
+unit = ""
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 6: the register R2C, 32 x |bias| / amplitude (8:4F84-8:4F92), clipped at 255; the input of 1:2232, 1:223C, 1:224A and 1:2254 during the closed-loop pass"
+
+[ram.r_0856]
+name = "Downstream HEGO trim, bank 1"
+addr = "0x0856"
+width = "word"
+signed = true
+scale = "1/32768"
+unit = "λ"
+label = "FACT"
+field_labels = { scale = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 8: [R24+856] at 8:53BC, steps of 2 between 1:3BAC and 1:3BAA; added to the bias at 8:4F14; cleared when 1:255C is 0 or the keep-alive memory is lost (8:5257-8:5265)"
+
+[ram.r_0858]
+name = "Downstream HEGO trim, bank 2"
+addr = "0x0858"
+width = "word"
+signed = true
+scale = "1/32768"
+unit = "λ"
+label = "FACT"
+field_labels = { scale = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 8: as 0x0856 for bank 2; copied from bank 1 when 1:255C is 3 (8:531C-8:5320)"
+
+[ram.r_01c4]
+name = "Downstream HEGO trim integrator, bank 1"
+addr = "0x01C4"
+width = "word"
+signed = true
+scale = 1
+unit = ""
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 8: [R24+1C4] at 8:5381 and 8:53AB: sum of 1:2F48 x loop time / 120; each 0x4000 steps the trim"
+
+[ram.r_01c6]
+name = "Downstream HEGO trim integrator, bank 2"
+addr = "0x01C6"
+width = "word"
+signed = true
+scale = 1
+unit = ""
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 8: as 0x01C4 for bank 2"
+
+[ram.r_01cc]
+name = "Downstream HEGO voltage, bank 1"
+addr = "0x01CC"
+width = "word"
+signed = false
+scale = "1/1023"
+unit = "V"
+label = "FACT"
+field_labels = { scale = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 8: the word access to Rcd (RAM 0x01CC), 0x0396 (A/D 14) filtered by 1:3C14 (8:5233-8:5242); the input of 1:2F48"
+
+[ram.r_01ce]
+name = "Downstream HEGO voltage, bank 2"
+addr = "0x01CE"
+width = "word"
+signed = false
+scale = "1/1023"
+unit = "V"
+label = "FACT"
+field_labels = { scale = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 8: the word access to Rcf, 0x039E (A/D 15) filtered (8:5245-8:5254)"
+
+[ram.r_0392]
+name = "Upstream HEGO voltage, bank 1"
+addr = "0x0392"
+width = "word"
+signed = false
+scale = "1/1023"
+unit = "V"
+label = "FACT"
+field_labels = { scale = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 7: A/D 11 x 2560 / VCAL clamped at 5120 (8:5158-8:516B, 8:5219); 395-475 at idle in closed loop (run research/05-hardware-io/abar0-definition/trace/p04-probes/p04-r2-drive.jsonl)"
+
+[ram.r_039a]
+name = "Upstream HEGO voltage, bank 2"
+addr = "0x039A"
+width = "word"
+signed = false
+scale = "1/1023"
+unit = "V"
+label = "FACT"
+field_labels = { scale = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 7: A/D 4 as 0x0392 (README section 7)"
+
+[ram.r_0396]
+name = "Downstream HEGO voltage, bank 1, unfiltered"
+addr = "0x0396"
+width = "word"
+signed = false
+scale = "1/1023"
+unit = "V"
+label = "FACT"
+field_labels = { scale = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 7: A/D 14 as 0x0392; not driven by the plant"
+
+[ram.r_039e]
+name = "Downstream HEGO voltage, bank 2, unfiltered"
+addr = "0x039E"
+width = "word"
+signed = false
+scale = "1/1023"
+unit = "V"
+label = "FACT"
+field_labels = { scale = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 7: A/D 15 as 0x0392; not driven by the plant"
+
+[ram.r_00d6_b7]
+name = "HEGO rich, bank 1"
+addr = "0x00D6"
+bit = 7
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 7: set at 8:518F when the reading is above 1:24F4 (or 1:24F6), cleared at 8:5197; copied into R63 bit 4 for the closed loop (8:4E67)"
+
+[ram.r_00d6_b6]
+name = "HEGO switched, bank 1"
+addr = "0x00D6"
+bit = 6
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 7: cleared each pass (8:5172), set when bit 7 changes (8:519A); copied into R63 bit 3 (8:4E70), which takes the jumpback path"
+
+[ram.r_00d7_b7]
+name = "HEGO rich, bank 2"
+addr = "0x00D7"
+bit = 7
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 7: as 0x00D6 bit 7 for bank 2 (8:51E1, 8:51E9)"
+
+[ram.r_00d7_b6]
+name = "HEGO switched, bank 2"
+addr = "0x00D7"
+bit = 6
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 7: as 0x00D6 bit 6 for bank 2 (8:51EC)"
+
+[ram.r_1004]
+name = "Upstream switches since the trim step, bank 1"
+addr = "0x1004"
+width = "byte"
+signed = false
+scale = 1
+unit = ""
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md sections 7 and 8: counted at 8:51A2-8:51AA (saturating), cleared at 8:53C1 when the downstream trim steps; a step needs it above 0 (8:5386)"
+
+[ram.r_1006]
+name = "Upstream switches since the trim step, bank 2"
+addr = "0x1006"
+width = "byte"
+signed = false
+scale = 1
+unit = ""
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md sections 7 and 8: as 0x1004 for bank 2 (8:51F4-8:51FC)"
+
+[ram.r_16d4]
+name = "Time in closed loop"
+addr = "0x16D4"
+width = "byte"
+signed = false
+scale = 1
+unit = "s"
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 8: cleared while the lambda is open loop (Rde bit 4, 8:526A-8:526D); 24, 28, 32 at 4 s steps in closed loop (run research/05-hardware-io/abar0-definition/trace/p04-probes/p04-r2-drive.jsonl)"
+
+[ram.r_16d5]
+name = "Time in the downstream trim conditions"
+addr = "0x16D5"
+width = "byte"
+signed = false
+scale = 1
+unit = "s"
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 8: cleared at 8:52C1 when a condition of 8:527B-8:52BF fails; 0 through run research/05-hardware-io/abar0-definition/trace/p04-probes/p04-r2-drive.jsonl (load above 0.5 at 65 mph)"
+
+[ram.r_0130]
+name = "Inferred exhaust temperature"
+addr = "0x0130"
+width = "word"
+signed = false
+scale = "1/32"
+unit = "°F"
+label = "FACT"
+field_labels = { scale = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 9: the word access to R31: filtered toward the target 0x0132 with 1:328C (8:4CE5-8:4CF1); seeded with ACT or ECT x 64 (8:4C57-8:4C5A). 17529 (548 °F) at idle rising, 45220 (1413 °F) at 65 mph (run research/05-hardware-io/abar0-definition/trace/p04-probes/p04-r2-drive.jsonl)"
+
+[ram.r_0132]
+name = "Exhaust temperature target"
+addr = "0x0132"
+width = "word"
+signed = false
+scale = "1/32"
+unit = "°F"
+label = "FACT"
+field_labels = { scale = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 9: the word access to R33: 0x11CC x 1:3256 >> 7 (8:4CCC-8:4CE2)"
+
+[ram.r_11cc]
+name = "Steady exhaust temperature"
+addr = "0x11CC"
+width = "word"
+signed = false
+scale = "1/32"
+unit = "°F"
+label = "FACT"
+field_labels = { scale = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 9: 8:4CC8: cell of 1:33B8 x 256 x 1:326A x 1:327E (8:4C99-8:4CC5); 721 °F at idle, 1588 °F at wide-open throttle (run research/05-hardware-io/abar0-definition/trace/p04-probes/p04-r2-drive.jsonl)"
+
+[ram.r_11d0]
+name = "Exhaust heat loss before the catalyst"
+addr = "0x11D0"
+width = "word"
+signed = false
+scale = "1/32"
+unit = "°F"
+label = "FACT"
+field_labels = { scale = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 9: 8:4D0B, 1:32B4 x 1:32D0 >> 9"
+
+[ram.r_11c0]
+name = "Inferred catalyst inlet temperature"
+addr = "0x11C0"
+width = "word"
+signed = false
+scale = "1/32"
+unit = "°F"
+label = "FACT"
+field_labels = { scale = "INFERENCE", name = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 9: 8:4D1A, 0x0130 less 0x11D0, floor 0"
+
+[ram.r_11ca]
+name = "Inferred catalyst exotherm"
+addr = "0x11CA"
+width = "word"
+signed = false
+scale = "1/32"
+unit = "°F"
+label = "FACT"
+field_labels = { scale = "INFERENCE", name = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 9: 8:4D37, 1:3324 x 1:3340 >> 9"
+
+[ram.r_11ce]
+name = "Catalyst temperature target"
+addr = "0x11CE"
+width = "word"
+signed = false
+scale = "1/32"
+unit = "°F"
+label = "FACT"
+field_labels = { scale = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 9: 8:4D44, 0x11C0 + 0x11CA (saturating)"
+
+[ram.r_11c2]
+name = "Inferred catalyst temperature"
+addr = "0x11C2"
+width = "word"
+signed = false
+scale = "1/32"
+unit = "°F"
+label = "FACT"
+field_labels = { scale = "INFERENCE", name = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 9: 8:4D5E, filtered toward 0x11CE with 1:3368 every 16 passes; read by the monitor at 8:FADD against 1:2590"
+
+[ram.r_11c4]
+name = "Slow inferred exhaust temperature"
+addr = "0x11C4"
+width = "word"
+signed = false
+scale = "1/32"
+unit = "°F"
+label = "FACT"
+field_labels = { scale = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 9: 8:4D71, filtered toward 0x0130 with 1:2664 every 16 passes; read by the monitors at 8:ED9C, 8:F20C, 8:F2A5"
+
+[ram.r_11be]
+name = "Catalyst heat loss"
+addr = "0x11BE"
+width = "word"
+signed = false
+scale = "1/32"
+unit = "°F"
+label = "FACT"
+field_labels = { scale = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 9: 8:4D95, 1:32EC x 1:3308 >> 9"
+
+[ram.r_11c6]
+name = "Inferred catalyst temperature, after loss"
+addr = "0x11C6"
+width = "word"
+signed = false
+scale = "1/32"
+unit = "°F"
+label = "FACT"
+field_labels = { scale = "INFERENCE", name = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 9: 8:4DBF, filtered toward 0x11C2 less 0x11BE with 1:3390; read by the monitors at 8:EA07, 8:EDCD, 8:F105, 8:F201, 8:F294"
+
+[ram.r_0862]
+name = "Inferred ambient temperature"
+addr = "0x0862"
+width = "word"
+signed = true
+scale = "1/32"
+unit = "°F"
+label = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 9: 8:4E1B and 8:4E41: filtered toward (ACT - 1:265E) x 64 above 20 mph and 180 °F coolant, held at or below (ACT - 1:265D) x 64; seeds the catalyst temperatures of a soaked start (8:4C1F). It starts at 0 on fresh keep-alive memory and creeps up (152 after 3 minutes, run research/05-hardware-io/abar0-definition/trace/p04-probes/p04-r2-drive.jsonl)"
+
+[ram.r_0030]
+name = "Spark retard from MBT, exhaust model"
+addr = "0x0030"
+width = "byte"
+signed = false
+scale = 0.25
+unit = "°"
+label = "FACT"
+field_labels = { name = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 9: the register R30 = (0x01E2 - 32 x spark 0x0110) / 32 clipped to 0-255 (8:4C5E-8:4C79), copied to 0x11BC; the input of 1:326A"
+
+[ram.r_01e2]
+name = "MBT spark advance"
+addr = "0x01E2"
+width = "word"
+signed = true
+scale = "1/128"
+unit = "° BTDC"
+label = "INFERENCE"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 9: the word access to Re3, written at 1:A3CF from a spark table (Rf8 + 0x474) x 32 plus adders (1:A36C-1:A3CF); 5024 (39 degrees) at warm idle (run research/05-hardware-io/abar0-definition/trace/p04-probes/p04-r2-drive.jsonl)"
+
+[ram.r_028a]
+name = "Lambda byte for spark and exhaust"
+addr = "0x028A"
+width = "byte"
+signed = false
+scale = "1/128"
+unit = "λ"
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 9: 1:A156-1:A160: 0x80 in closed loop, the high byte of the bank 1 lambda command 0x1113 in open loop (Rde bit 4); the input of 1:3256 and, x 256, of 1:3340"
+
+[ram.r_1166]
+name = "EGR share of the charge"
+addr = "0x1166"
+width = "byte"
+signed = false
+scale = 1
+unit = "%"
+label = "INFERENCE"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 9: filtered at 8:62BA-8:62BD from 100 x 0x1172 / (0x1172 / 32 + 0x0102) (8:6283-8:62AB); 0x1172 from curve 1:3D4C (8:61B8); 0 in every run"
+
+[ram.r_0102]
+name = "Air charge rate"
+addr = "0x0102"
+width = "word"
+signed = false
+scale = 1
+unit = ""
+label = "FACT"
+field_labels = { unit = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 9: the word access to R3: cylinders x air per intake event (0x011E) x RPM word >> 15 (8:43AE-8:43C9); 619 at warm idle, 7672 at 3200 rpm (run research/05-hardware-io/abar0-definition/trace/p04-probes/p04-r2-drive.jsonl). The input of the exhaust model curves"
+
+[ram.r_00cd_b0]
+name = "Open loop, not ready"
+addr = "0x00CD"
+bit = 0
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 10: Rcd bit 0, J1979 fuel status 1: set at 8:4724 when the sensor wait (Re7 bit 5) is not over or bank 1 has fewer than 1:24CF switches; 0xA1 after a 20 C start, cleared at closed-loop entry (run research/05-hardware-io/abar0-definition/trace/p04-probes/p04-r1-coldstart.jsonl)"
+
+[ram.r_00cd_b2]
+name = "Open loop, driving conditions"
+addr = "0x00CD"
+bit = 2
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 10: Rcd bit 2, J1979 status 4: set at 8:4819 when bit 7 (any of the open-loop conditions of 8:4727-8:47B6: wide-open throttle, fuel shut-off recovery, rev or speed limit, monitor test) is set; 0xA4 at wide-open throttle (run research/05-hardware-io/abar0-definition/trace/p04-probes/p04-r2-drive.jsonl)"
+
+[ram.r_00cd_b3]
+name = "Open loop, fault"
+addr = "0x00CD"
+bit = 3
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 10: Rcd bit 3, J1979 status 8: set at 8:46EF each pass and cleared at 8:4714 unless a coil fault (Re2 bit 2), Red bit 1 or a sensor fault count (0x16EB / 0x16ED) holds it"
+
+[ram.r_00cd_b4]
+name = "Closed loop with a fault"
+addr = "0x00CD"
+bit = 4
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 10: Rcd bit 4, J1979 status 16: set at 8:47FD in place of bit 1 when one bank sensor is faulted or 1:30F0 is 1 (8:47D5-8:47FD)"
+
+[ram.r_00e7_b5]
+name = "Oxygen sensor warm-up wait over"
+addr = "0x00E7"
+bit = 5
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 10: Re7 bit 5, set at 8:464B when the seconds since start pass curve 1:2FEC on the start coolant plus 1:254A, or by the table 1:24CA (8:4635-8:4649); closed loop needs it (8:4717, 8:4759). Set 90 s after a 20 C start with the loop closing then (run research/05-hardware-io/abar0-definition/trace/p04-probes/p04-r1-coldstart.jsonl)"
+
+[ram.r_0056_b2]
+name = "Engine warm"
+addr = "0x0056"
+bit = 2
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 10: R56 bit 2, set at 1:8B10 and cleared at 1:8B1D unless the coolant has stayed above 1:24D0 (140 °F, Rdd bit 3 with hysteresis to 1:24D2) for more than 1:24D1 (30 s, timer 0x16CD). It selects the warm open-loop table (8:48B1); set 30 s after the coolant passed 140 °F (run research/05-hardware-io/abar0-definition/trace/p04-probes/p04-r1-coldstart.jsonl)"
+
+[ram.r_0056_b6]
+name = "Stopped in gear"
+addr = "0x0056"
+bit = 6
+label = "INFERENCE"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 5: R56 bit 6, set at 8:2F3F by 8:2D3A when at most 2 mph with the turbine word 0x125A low after it had run (Rd9 bit 1, Rdf bit 6) or Re5 bit 7; run research/05-hardware-io/abar0-definition/trace/p04-probes/p04-r4-ingear.jsonl: set in D at a standstill (0x125A 0), clear in P and N"
+
+[ram.r_00de_b4]
+name = "Open-loop lambda this pass"
+addr = "0x00DE"
+bit = 4
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 10: Rde bit 4, set at 8:481C on every open-loop pass and cleared at 8:4A1C in closed loop; it picks the lambda byte 0x028A (1:A159) and clears the closed-loop time 0x16D4 (8:526A)"
+
+[ram.r_1529_b7]
+name = "Oxygen sensor monitor fixed limit cycle"
+addr = "0x1529"
+bit = 7
+label = "INFERENCE"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 6: bit 7 of 0x1529, written by 8:ED1C-8:F003: the closed loop then takes 1:2F84 and 1:2FA8, the bias multiplier 1:265B and no downstream trim (8:4EBF-8:4F98), and the downstream trim stops (8:5274); clear in every run"
+
+[ram.r_1529_b6]
+name = "Downstream sensor test lambda forced"
+addr = "0x1529"
+bit = 6
+label = "INFERENCE"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 2: bit 6 of 0x1529, written by 8:FB08-8:FD5A: the open-loop lambda of a bank flagged in 0x152A is 1:24FA or 1:24FC (8:4884-8:48AA); forces open loop (8:4737); clear in every run"
+
+[ram.r_00eb_b0]
+name = "New-vehicle mode"
+addr = "0x00EB"
+bit = 0
+label = "INFERENCE"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 3: Reb bit 0, set by 8:6EFA when the kept word 0x075C holds its pattern, cleared by 8:6ED8 when the distance count passes 1:311C and by the keep-alive reset (8:2792); selects 1:25DC, curve 1:25AA and the spark tables at Rf8 + 0x22 (1:A128)"
+
+[ram.r_00e2_b2]
+name = "Ignition coil fault fuel mode"
+addr = "0x00E2"
+bit = 2
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 5: Re2 bit 2, set at 8:6E57 when a coil record P0351-P0354 (0x093A-0x0940) is failed, with the cylinder cut word 0x12C4; open loop for a fault (8:46F6) and the multiplier 1:5842"
+
+[ram.r_00e5_b2]
+name = "Very high road speed"
+addr = "0x00E5"
+bit = 2
+label = "FACT"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 5: Re5 bit 2, set at 8:4581 when R55 bit 4 is set: speed byte 0x1313 above 1:3B40 or Rdf bit 4 (above 1:3B3E, 160 mph); selects 1:298E"

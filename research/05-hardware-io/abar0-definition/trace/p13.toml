@@ -1,0 +1,2110 @@
+# p13: ABAR0 (EXIT) bank 8 8:D800-8:E7FF: the converter clutch (duty, slip target, apply and release,
+# its P0743, P0741 and P1741 monitors), the shift-time detection set-up, the A/C clutch and the two
+# cooling fan outputs. Research note: research/05-hardware-io/abar0-definition/trace/p13.md. Probes: research/05-hardware-io/abar0-definition/trace/p13-probes/
+
+[scalar.s_4194]
+name   = "Converter clutch control term limit"
+addr   = "1:0x4194"
+width  = "word"
+signed = false
+scale  = 1
+unit   = ""
+reference = 4160
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:D803 cmpw R2a,[Rfc+224] / 8:D80A ldw: the slip controller output (word 0x015E) x 1:418E, doubled, is clamped at this before it is doubled again into the clutch control term 0x122E (8:D7F5-8:D812); run p13-tcc-lock: 0x122E sits at 0x2080 = 2 x 4160 with the clutch locked in 4th (section 1); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_418a]
+name   = "Converter clutch control term gain"
+addr   = "1:0x418A"
+width  = "word"
+signed = false
+scale  = "1/16384"
+unit   = ""
+reference = 16384
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:D816 ldw R28,[Rfc+21a]; ml2w R28,R2a; shldw R28,2: the control term 0x122E x this / 16384 (0x4000 = 1.0) before the offset 1:4196 and the oil temperature multiplier (section 1); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_4196]
+name   = "Converter clutch apply command offset"
+addr   = "1:0x4196"
+width  = "word"
+signed = false
+scale  = 1
+unit   = ""
+reference = 2048
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:D821 ad2w R2a,[Rfc+226]: added to the scaled control term before the oil temperature multiplier 1:4990 and the line pressure limit 1:4A47; the sum is the apply command 0x122C, the row input of the duty table 1:4DE0 (section 1); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[function.f_4990]
+addr         = "1:0x4990"
+name         = "Converter clutch command oil temperature multiplier"
+group        = "transmission"
+width        = "word"
+x_signed     = true
+y_signed     = false
+x_name       = "Transmission fluid temperature"
+x_scale      = 0.125
+x_unit       = "°F"
+y_scale      = "1/64"
+y_unit       = ""
+y_decimals   = 2
+reference    = [[32767, 64], [32768, 64]]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:D826-8:D835: word curve 8:2811 (x signed), inline CA20 and input R34 = filtered oil temperature 0x1218; the result x the apply command term >> 6 (64 = 1.0, flat in this calibration) into 0x122C, saturating at 0xFFFF (section 1); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[function.f_4a47]
+addr         = "1:0x4A47"
+name         = "Converter clutch apply command limit"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "Line pressure demand"
+x_scale      = 1
+x_unit       = ""
+y_scale      = 32
+y_unit       = ""
+y_decimals   = 0
+reference    = [[255, 235], [88, 235], [14, 123], [0, 123]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE" }
+src          = "8:D842-8:D854: byte curve 8:27BE, inline CAD7 and input 0x1245 (the line pressure demand, section 1); the result x 32 caps the apply command 0x122C; run p13-tcc-lock: 0x122C = 0x1CE0 at 0x1245 = 0x54, the curve's 231 x 32 (section 1); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[function.f_49a8]
+addr         = "1:0x49A8"
+name         = "Line pressure to converter clutch duty column"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "Line pressure demand"
+x_scale      = 1
+x_unit       = ""
+y_scale      = 0.03125
+y_unit       = "column"
+y_decimals   = 2
+reference    = [[255, 160], [104, 160], [80, 128], [16, 0], [0, 0]]
+label        = "FACT"
+field_labels = { x_name = "INFERENCE" }
+src          = "8:D858-8:D862: byte curve 8:27BE, inline CA38 and input 0x1245; the result x 8 is the column position (8.8) R34 of the duty table 1:4DE0 (8:D86F-8:D877 ldzbw R38,6; call 2918), so y / 32 is the column; run p13-tcc-axis: column position 3.0 (section 1); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[function.f_4a54]
+addr         = "1:0x4A54"
+name         = "Converter clutch apply command to duty row"
+group        = "transmission"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Converter clutch apply command"
+x_scale      = 1
+x_unit       = ""
+y_scale      = "1/256"
+y_unit       = "row"
+y_decimals   = 2
+reference    = [[65535, 1792], [8320, 1792], [6720, 1536], [960, 0], [0, 0]]
+label        = "FACT"
+src          = "8:D865: word curve 8:2821, inline CAE4 and input 0x122C (the apply command written at 8:D854); its result is the row position R36 of the duty table 1:4DE0; run p13-tcc-axis: the axis tool names this curve the row normaliser (position 5.6, unambiguous) (section 1); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[axis.t_4de0_rows]
+name   = "Converter clutch apply command"
+unit   = ""
+values = [960, 1920, 2880, 3840, 4800, 5760, 6720, 8320]
+source = "function.f_4a54"
+label  = "FACT"
+src    = "the apply command 0x122C at each whole row: function 1:4A54 inverted (run p13-tcc-axis: the axis tool's breakpoints, the same values); raw units of the slip controller's command (section 1); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[axis.t_4de0_cols]
+name   = "Line pressure demand"
+unit   = ""
+values = [16, 32, 48, 64, 80, 104]
+source = "function.f_49a8"
+label  = "INFERENCE"
+src    = "the line pressure demand 0x1245 at each whole column: the column position is function 1:49A8 x 8 / 256 (8:D85F-8:D862), so column k sits where the curve gives 32k: 16, 32, 48, 64, 80, 104 (calc from the curve's pairs); the axis tool finds no normaliser for it because the position is the curve's value times 8 (section 1); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[table.t_4de0]
+addr         = "1:0x4DE0"
+name         = "Converter clutch duty"
+group        = "transmission"
+signed       = false
+scale        = 0.390625
+unit         = "%"
+decimals     = 1
+rows         = "t_4de0_rows"
+cols         = "t_4de0_cols"
+used_when    = "Converter clutch applied or slipping under control, before the oil temperature and supply voltage terms"
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:D86C-8:D87F: table 8:2918 (unsigned 8.8), R3c = Rfc + E70, R38 = 6 columns, row position from 1:4A54 on the apply command, column position from 1:49A8 x 8 on the line pressure demand; the byte x 128 (8:D87A-8:D87F) plus 1:4DB0 and 1:4DC8 is the desired duty 0x1262, 0x8000 = 100 % (FACT from the DUCE writer 8:E8BF: duty x period x 2 >> 16), so a count is 0.39 %; 8 rows: the row curve tops out at 1792 = row 7 (FACT); run p13-tcc-lock: 0x1262 = 0x6D57 in 4th locked, the table's row 5.6 / column 3 value 216 x 128 plus the two terms (calc 0x6DBD); run p13-tcc-axis (section 1); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[function.f_4db0]
+addr         = "1:0x4DB0"
+name         = "Converter clutch duty oil temperature term"
+group        = "transmission"
+width        = "word"
+x_signed     = true
+y_signed     = true
+x_name       = "Transmission fluid temperature"
+x_scale      = 0.125
+x_unit       = "°F"
+y_scale      = 0.0030517578125
+y_unit       = "%"
+y_decimals   = 2
+reference    = [[32767, 1769], [2160, 1769], [1360, 885], [920, 0], [520, 64094], [32768, 64094]]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:D882-8:D88E: word curve 8:2817 (both signed), inline CE40 and input 0x1218 (filtered oil temperature, 1/8 °F); added to the table duty (0x8000 = 100 %): -4.4 % at 65 °F, 0 at 115 °F, +2.7 % at 170 °F, +5.4 % from 270 °F (section 1); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[function.f_4dc8]
+addr         = "1:0x4DC8"
+name         = "Converter clutch duty supply voltage term"
+group        = "transmission"
+width        = "word"
+x_signed     = false
+y_signed     = true
+x_name       = "Battery voltage"
+x_scale      = 0.0625
+x_unit       = "V"
+y_scale      = 0.0030517578125
+y_unit       = "%"
+y_decimals   = 2
+reference    = [[65535, 63832], [255, 63832], [224, 64913], [208, 0], [176, 1901], [0, 1901]]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:D890-8:D8A6: word curve 8:281C (y signed), inline CE58 and input R34 = the supply byte 0x1144 (ram.vbat, 1/16 V); added to the duty, clamped 0 to 0x8000, into 0x1262: +5.8 % at 11 V, 0 at 13 V, -1.9 % at 14 V, -5.2 % from 15.9 V (section 1); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_3fdc]
+name   = "Converter clutch fault-mode apply speed"
+addr   = "1:0x3FDC"
+width  = "word"
+signed = false
+scale  = 0.25
+unit   = "rpm"
+reference = 10600
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:D8C7 ldw R3c,[Rfc+6c]: in 3rd and 4th (gear code above 4, 8:D8B8-8:D8BF) with the turbine or road speed sensor failed (Rdc bit 5 set after P0715 at 8:39F8, bit 6 after P0500 at 8:3F26) and the throttle sensor failed (Rdb bit 4, 8:3B5F), engine speed 0x1212 above this sets the fault-mode apply (Rb5 bit 4 and Rba bit 2, 8:D8EB), which makes the slip target the locked one 1:419E (8:DEB0-8:DEBE); with a good throttle the curve 1:441E gives the speed (section 2); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[function.f_441e]
+addr         = "1:0x441E"
+name         = "Converter clutch fault-mode apply speed by throttle"
+group        = "transmission"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "TP above closed"
+x_scale      = "1/64"
+x_unit       = "A/D counts"
+y_scale      = 0.25
+y_unit       = "rpm"
+y_decimals   = 0
+reference    = [[65535, 10600], [0, 10600]]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:D8CE: word curve 8:2821, inline C4AE and input 0x00A4 (throttle above closed, word, 1/64 count); used in place of 1:3FDC when the throttle sensor is good, with a speed sensor failed: engine speed 0x1212 above it sets the fault-mode apply; flat 2650 rpm (section 2); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_3fde]
+name   = "Converter clutch fault-mode apply speed ratio"
+addr   = "1:0x3FDE"
+width  = "word"
+signed = false
+scale  = "1/16384"
+unit   = ""
+reference = 12288
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:D8DF cmpw R46,[Rfc+6e] with R46 = the converter speed ratio 0x1236 (turbine over engine, 0x4000 = 1.0; runs p13-fan-ac-drive: 0x4000 in P and locked, 0x2419 in 2nd at 30 %): above 0.75 with the throttle sensor failed, or the fault-mode apply already set, it is set again (8:D8DB-8:D8EE) (section 2); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_41f0]
+name   = "Converter clutch duty, outputs off"
+addr   = "1:0x41F0"
+width  = "word"
+signed = false
+scale  = 0.0030517578125
+unit   = "%"
+reference = 0
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:D8F2 ldw R24,[Rfc+280]: the duty the output test with every output off (Rbf bit 6, set in the self-test code 1:8F5B-1:92FF) puts on 0x1264 (8:D938-8:D93E); the on-demand clutch test returns to it (8:D9A2); the P0743 off-state check runs only while 0x1264 is at or below it (8:D953) (section 3); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_41ee]
+name   = "Converter clutch duty, outputs on"
+addr   = "1:0x41EE"
+width  = "word"
+signed = false
+scale  = 0.0030517578125
+unit   = "%"
+reference = 27853
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:D8F7 ldw R32,[Rfc+27e]: the duty the output test with every output on (Rbf bit 7) puts on 0x1264 (8:D940-8:D943) and the on-demand clutch test steps to (8:D98B); the P0741 slip test runs only while the desired duty is at or above it (8:DA8A) (section 3); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_5669]
+name   = "Converter clutch monitor fault time"
+addr   = "1:0x5669"
+width  = "byte"
+signed = false
+scale  = 0.125
+unit   = "s"
+reference = 24
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:D966 ldb R34,[Rfe+9b]; cmpb R34,[R9c+ec]: with the duty at the off level and the monitor (Rab bit 5, LSI A bit 5) reading the on state, the 1/8 s counter 0x166C (timer block 1:5FE3, byte up 1/8 s) reaching this reports P0743 (record 0x0922, 8:D974); the counter is cleared while the duty is above the off level or the line reads off (8:D97C) (section 3); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_5666]
+name   = "Converter clutch circuit test enable"
+addr   = "1:0x5666"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+reference = 1
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:D981 ldb R34,[Rfe+98]; cmpb R34,1: the on-demand clutch circuit test (run once in the all-outputs-on test, 8:D911-8:D917) steps the duty to 1:41EE and times the monitor only when this is 1 (section 3); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_5667]
+name   = "Converter clutch circuit test response time"
+addr   = "1:0x5667"
+width  = "byte"
+signed = false
+scale  = 0.9765625
+unit   = "ms"
+reference = 200
+label  = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE" }
+src    = "8:D9C4 cmpb R40,[Rfe+99]: after the step to the on duty, the time (free-running timer / 0xB7, about 1 ms a count) the monitor may still read off; past it P0743 is reported (record 0x0922 through 8:80D7, 8:D9CD) (section 3); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_566b]
+name   = "Converter clutch slip fault recent count"
+addr   = "1:0x566B"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+reference = 5
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:D9E2 cmpb R44,[Rfe+9d]: with P0741's record 0x09E0 stored (byte 0 bit 5) and its byte 1 below this, R81 bit 1 is set (8:D9E9), which releases the clutch through Rb3 bit 2 (8:E099-8:E09C, section 7) (section 4); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_5664]
+name   = "Converter clutch slip test oil temperature limit"
+addr   = "1:0x5664"
+width  = "word"
+signed = true
+scale  = 0.125
+unit   = "°F"
+reference = 2200
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:D9FA / 8:DA55 ldw R44,[Rfe+96]; cmpw R44,[R94+98]: against the filtered oil temperature 0x1218 (1/8 °F): at or below it a slip failure adds to the P0741 count, above it only flags the failure (Rb5 bit 3, no count, 8:DA78-8:DA85); the failure flag is cleared at or below it (8:D9F1-8:DA05) (section 4); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_566d]
+name   = "Converter clutch slip test enable"
+addr   = "1:0x566D"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+reference = 1
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:DA12 cmpb R0,[Rfe+9f]: 0 stops the slip test (8:DA39 clears its timer and state) (section 4); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_5660]
+name   = "Converter clutch slip test target steadiness"
+addr   = "1:0x5660"
+width  = "word"
+signed = false
+scale  = 0.25
+unit   = "rpm"
+reference = 4
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:DA32 cmpw R44,[Rfe+92]: the change of the filtered slip target 0x12A4 since the last pass (against its copy 0x0154, 8:DA27-8:DA30) must be at most this for the slip test to run (section 4); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_5662]
+name   = "Converter clutch slip test error limit"
+addr   = "1:0x5662"
+width  = "word"
+signed = true
+scale  = 0.125
+unit   = "rpm"
+reference = 800
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:DA48 / 8:DA97 cmpw R42,[Rfe+94] with R42 = the size of the slip error 0x12A2 (2 x (filtered target - slip), 1/8 rpm, 8:E338-8:E351): above it at full duty for 1:566C the slip failure is seen (section 4); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_566e]
+name   = "Converter clutch slip fault time"
+addr   = "1:0x566E"
+width  = "byte"
+signed = false
+scale  = 0.125
+unit   = "s"
+reference = 24
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:DA5A cmpb R30,[Rfe+a0] with R30 = the 1/8 s counter 0x166B: with the slip failure seen, after this time at or below the oil temperature limit the failure is flagged (Rb5 bit 3) and 1:566A is added to the P0741 count (8:DA5A-8:DA74) (section 4); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_566a]
+name   = "Converter clutch slip fault count step"
+addr   = "1:0x566A"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+reference = 3
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:DA6A ad2b R28,[Rfe+9c]: added to the P0741 count 0x0419 at each slip failure (saturating at 255); the count falls by 1 a pass while the clutch is applied and no failure is flagged (8:DAA6-8:DAB5) (section 4); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_566f]
+name   = "Converter clutch slip fault time, hot"
+addr   = "1:0x566F"
+width  = "byte"
+signed = false
+scale  = 0.125
+unit   = "s"
+reference = 24
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:DA78 cmpb R30,[Rfe+a1]: with the slip failure seen and the oil above 1:5664, after this time the failure is flagged (Rb5 bit 3) without adding to the P0741 count (8:DA78-8:DA88) (section 4); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_566c]
+name   = "Converter clutch slip detection time"
+addr   = "1:0x566C"
+width  = "byte"
+signed = false
+scale  = 0.125
+unit   = "s"
+reference = 24
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:DA90 cmpb R30,[Rfe+9e]: with the desired duty at or above 1:41EE and the slip error above 1:5662 for longer than this (1/8 s counter 0x166B), the slip failure is seen (Ra3 bit 3, 8:DA9E) (section 4); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_5668]
+name   = "Converter clutch slip fault count limit"
+addr   = "1:0x5668"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+reference = 15
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:DAC5 cmpb R28,[Rfe+9a]: the P0741 count 0x0419 at or above this reports P0741 (record 0x09E0 through 8:80D7, 8:DACF); a count of 0 passes it (8:827E, 8:DADB) (section 4); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_4183]
+name   = "Converter clutch control fault hold count"
+addr   = "1:0x4183"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+reference = 14
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:DAF0 cmpb R46,[Rfc+213] with R46 = byte 1 of P1741's record 0x0A02: below it, with the record stored (byte 0 bit 5), the control fault flag 0x1257 bit 6 stays set; at or above it the flag is cleared (8:DAE4-8:DAFE) (section 5); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_41fc]
+name   = "Converter clutch control test error floor"
+addr   = "1:0x41FC"
+width  = "word"
+signed = true
+scale  = 0.125
+unit   = "rpm"
+reference = 160
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:DB01 / 8:DBAB cmpw R42,[Rfc+28c] with R42 = the size of the slip error 0x12A2 (1/8 rpm): below it the test tracks the least throttle 0x126C and torque 0x126B (8:DB08-8:DB1C) and its settle timer may end (8:DBAB-8:DBB6) (section 5); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_4184]
+name   = "Converter clutch control test enable"
+addr   = "1:0x4184"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+reference = 1
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:DB29 cmpb R0,[Rfc+214]: 0 holds the test in its reset state (8:DB7B) (section 5); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_41f8]
+name   = "Converter clutch control test target steadiness"
+addr   = "1:0x41F8"
+width  = "word"
+signed = false
+scale  = 0.25
+unit   = "rpm"
+reference = 4
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:DB3E cmpw R34,[Rfc+288] with R34 = the change of the filtered slip target 0x12A4 since the last pass (8:DB33-8:DB3C): above it the test resets (section 5); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_4186]
+name   = "Converter clutch control test torque rise limit"
+addr   = "1:0x4186"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+reference = 10
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:DB52 cmpb R34,[Rfc+216] with R34 = the engine torque byte 0x1248 (written 8:CDF6 by the torque model; its scale is UNKNOWN, raw here) less its least value in the test 0x126B: above it the test resets (section 5, blocker 4); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_565e]
+name   = "Converter clutch control test minimum throttle"
+addr   = "1:0x565E"
+width  = "word"
+signed = false
+scale  = "1/64"
+unit   = "A/D counts"
+reference = 1920
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:DB5C cmpw R34,[Rfe+90] with R34 = throttle above closed 0x00A4 (1/64 count): below it the test resets (section 5); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_41f4]
+name   = "Converter clutch control test throttle rise limit"
+addr   = "1:0x41F4"
+width  = "word"
+signed = false
+scale  = "1/64"
+unit   = "A/D counts"
+reference = 3200
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:DB69 cmpw R34,[Rfc+284] with R34 = throttle above closed less its least value in the test 0x126C: above it the test resets (section 5); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_4185]
+name   = "Converter clutch control test settle time"
+addr   = "1:0x4185"
+width  = "byte"
+signed = false
+scale  = 0.125
+unit   = "s"
+reference = 24
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:DB7B ldb R34,[Rfc+215]; stb R34,[R9c+1a]: loaded into the 1/8 s down-timer 0x169A at each reset; the test counts slip excursions only after it runs out with the error below 1:41FC (8:DBB2-8:DBE2) (section 5); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_41fa]
+name   = "Converter clutch control test error limit"
+addr   = "1:0x41FA"
+width  = "word"
+signed = true
+scale  = 0.125
+unit   = "rpm"
+reference = 480
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:DBB8 cmpw R42,[Rfc+28a]: a slip error above this starts an excursion (time stamp 0x041A/0x041C, 8:DBC7-8:DBDD); falling back to it ends it (section 5); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_41f6]
+name   = "Converter clutch control test event window"
+addr   = "1:0x41F6"
+width  = "word"
+signed = false
+scale  = 0.9765625
+unit   = "ms"
+reference = 3000
+label  = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE" }
+src    = "8:DC37 cmpw R38,[Rfc+286] with R38 = time since the last counted excursion (free-running timer / 0xB7, about 1 ms) into 0x0416: past it the excursion count 0x0418 restarts at 0 (section 5); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_41f2]
+name   = "Converter clutch control test event duration"
+addr   = "1:0x41F2"
+width  = "word"
+signed = false
+scale  = 0.9765625
+unit   = "ms"
+reference = 120
+label  = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE" }
+src    = "8:DC49 cmpw R36,[Rfc+282] with R36 = the length of the current excursion 0x0422 (about 1 ms a count, 8:DBEA-8:DC08): an excursion longer than this adds 1 to the count 0x0418 (8:DC50-8:DC6D) (section 5); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_4182]
+name   = "Converter clutch control test event limit"
+addr   = "1:0x4182"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+reference = 3
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:DC71 cmpb R34,[Rfc+212]: more excursions than this within the window set the control fault flag 0x1257 bit 6 and report P1741 (record 0x0A02 through 8:80D7, 8:DC7B) (section 5); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_415d]
+name   = "Converter slip control air temperature, off"
+addr   = "1:0x415D"
+width  = "byte"
+signed = true
+scale  = 2
+unit   = "°F"
+reference = 93
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:DE15 cmpb R6b,[Rfc+1ed]: intake air byte (r_006b, 2 °F) below it clears the slip control enable Rbe bit 5 (8:DE41); with it clear the clutch is held at the locked target (8:DF0E) (section 6); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_415f]
+name   = "Converter slip control coolant temperature, off"
+addr   = "1:0x415F"
+width  = "byte"
+signed = true
+scale  = 2
+unit   = "°F"
+reference = 93
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:DE1C cmpb R6a,[Rfc+1ef]: coolant byte (r_006a, 2 °F) below it clears the slip control enable Rbe bit 5 (section 6); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_4188]
+name   = "Converter slip control oil temperature, off"
+addr   = "1:0x4188"
+width  = "word"
+signed = true
+scale  = 0.125
+unit   = "°F"
+reference = 160
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:DE27 cmpw R46,[Rfc+218] with R46 = filtered oil temperature 0x1218 (1/8 °F): below it the slip control enable Rbe bit 5 is cleared (section 6); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_415e]
+name   = "Converter slip control air temperature, on"
+addr   = "1:0x415E"
+width  = "byte"
+signed = true
+scale  = 2
+unit   = "°F"
+reference = 100
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:DE2E cmpb R6b,[Rfc+1ee]: intake air at or above it (with the coolant at or above 1:4160) sets the slip control enable Rbe bit 5 (8:DE3C); between the off and on values it keeps its state (section 6); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_4160]
+name   = "Converter slip control coolant temperature, on"
+addr   = "1:0x4160"
+width  = "byte"
+signed = true
+scale  = 2
+unit   = "°F"
+reference = 93
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:DE35 cmpb R6a,[Rfc+1f0]: coolant at or above it (with the air at or above 1:415E) sets the slip control enable Rbe bit 5 (section 6); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[table.t_49b4]
+addr         = "1:0x49B4"
+name         = "Converter clutch target slip, 2nd gear"
+group        = "transmission"
+signed       = true
+scale        = 4
+unit         = "rpm"
+decimals     = 0
+rows         = "t_49b4_rows"
+cols         = "t_49b4_cols"
+used_when    = "Converter clutch applied in 2nd with slip control enabled; 3rd and 4th read the next two tables"
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:DE4F-8:DE8D: table 8:2913 (signed 8.8), R3c = Rfc + A44 + 0x31 x (gear code - 4) / 2, so 1:49B4 in 2nd, 1:49E5 in 3rd, 1:4A16 in 4th; R38 = 7 columns; column position R34 from 1:4A9C on the road speed byte 0x1220, row position R36 from 1:4D84 on throttle above closed (the row and column roles of 8:2913 as run p13-tcc-axis shows for 8:2918); read only with Rb3 bit 3 set and the gear past 1st (8:DE53-8:DE59); the byte x 16 (8:DE88-8:DE8D) is the target slip in rpm x 4 into 0x1228 and the slip target 0x014E, so a count is 4 rpm; 7 rows: 49 bytes to the next gear's table; every cell 0 in this calibration (section 6); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[axis.t_49b4_rows]
+name   = "TP above closed"
+unit   = "A/D counts"
+values = [900, 949.5, 999, 999.004, 999.008, 999.012, 999.016]
+source = "function.f_4d84"
+label  = "INFERENCE"
+src    = "throttle above closed 0x00A4 at each whole row: function 1:4D84 inverted (row 0 at 57600 / 64 = 900 counts, row 2 at 63936 / 64 = 999); the curve then jumps from row 2 to row 6 within one step of the word (1/64 count), so rows 3 to 6 are placed evenly inside that step (calc from the curve's pairs) (section 6); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[axis.t_49b4_cols]
+name   = "Vehicle speed"
+unit   = "mph"
+values = [99, 111, 111.1, 111.2, 111.3, 111.4, 111.5]
+source = "function.f_4a9c"
+label  = "INFERENCE"
+src    = "the road speed byte 0x1220 (0.5 mph, runs p13-fan-ac-drive and p13-tcc-drive: about 2 a mph) at each whole column: function 1:4A9C inverted (column 0 at 198 = 99 mph, column 1 at 222 = 111 mph); the curve then jumps to column 6 at the next count, 111.5 mph, so columns 2 to 5 are placed evenly inside that count (calc) (section 6); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[function.f_4a9c]
+addr         = "1:0x4A9C"
+name         = "Target slip column by road speed"
+group        = "transmission"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Vehicle speed"
+x_scale      = 0.5
+x_unit       = "mph"
+y_scale      = "1/256"
+y_unit       = "column"
+y_decimals   = 2
+reference    = [[65535, 1536], [222, 1536], [222, 256], [198, 0], [0, 0]]
+label        = "FACT"
+field_labels = { x_name = "INFERENCE" }
+src          = "8:DE5C-8:DE67: word curve 8:2821, inline CB2C and input R42 = the road speed byte 0x1220 (ldzbw at 8:DE5C); the result is the column position R34 of the target slip tables 1:49B4 / 1:49E5 / 1:4A16 (section 6); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[function.f_4d84]
+addr         = "1:0x4D84"
+name         = "Target slip row by throttle"
+group        = "transmission"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "TP above closed"
+x_scale      = "1/64"
+x_unit       = "A/D counts"
+y_scale      = "1/256"
+y_unit       = "row"
+y_decimals   = 2
+reference    = [[65535, 1536], [63936, 1536], [63936, 512], [57600, 0], [0, 0]]
+label        = "FACT"
+src          = "8:DE6A-8:DE71: word curve 8:2821, inline CE14 and input 0x00A4 (throttle above closed, 1/64 count, written 8:3B6F as the throttle word 0x0108 less the closed-throttle word 0x010A); the result is the row position R36 of the target slip tables (section 6); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_4202]
+name   = "Converter clutch full-lock target slip"
+addr   = "1:0x4202"
+width  = "word"
+signed = true
+scale  = 0.25
+unit   = "rpm"
+reference = 80
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:DE97 cmpw R2a,[Rfc+292] with R2a = the target slip 0x1228 (rpm x 4): at or below it Rb8 bit 3 is set (8:DE9E), which keeps the locked target 1:419E (8:DF14); above 1:4200 it is cleared (section 6); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_4200]
+name   = "Converter clutch slip mode target slip"
+addr   = "1:0x4200"
+width  = "word"
+signed = true
+scale  = 0.25
+unit   = "rpm"
+reference = 96
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:DEA3 cmpw R2a,[Rfc+290]: target slip 0x1228 at or above it clears Rb8 bit 3, so the slip target is the table's (8:DF11-8:DF1A) (section 6); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_419e]
+name   = "Converter clutch locked slip target"
+addr   = "1:0x419E"
+width  = "word"
+signed = true
+scale  = 0.25
+unit   = "rpm"
+reference = 65336
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:DEB3 / 8:DF00 ldw R28,[Rfc+22e]: the slip target 0x014E in the fault-mode apply and when the clutch locks (Rb8 bit 7, 8:DF00-8:DF08); a target below zero drives the duty to full apply; run p13-tcc-lock: 0x014E = 0xFF38 (-200, -50 rpm) with the clutch locked in 4th (section 6); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_419c]
+name   = "Converter slip target after an upshift"
+addr   = "1:0x419C"
+width  = "word"
+signed = true
+scale  = 0.25
+unit   = "rpm"
+reference = 320
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:DED0 ldw R28,[Rfc+22c]: the slip target while the post-upshift delay runs (Rbd bit 2, set at 8:E259 from the timer 0x1630 with Rb6 bit 5, the upshift flag set at 8:B504 when the wanted gear is above the present one), and when a pending gear 0x126F is above the commanded one (8:DEE0-8:DEF0) (section 6); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_419a]
+name   = "Converter slip target after a downshift"
+addr   = "1:0x419A"
+width  = "word"
+signed = true
+scale  = 0.25
+unit   = "rpm"
+reference = 800
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:DED8 ldw R30,[Rfc+22a]: the slip target while the post-downshift delay runs (Rbd bit 1, 8:E254) or with the slip mode held by Rbd bit 1 / Rb5 bit 0 (8:DEF7-8:DEFD) (section 6); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_420e]
+name   = "Converter clutch closed-throttle threshold"
+addr   = "1:0x420E"
+width  = "word"
+signed = false
+scale  = "1/64"
+unit   = "A/D counts"
+reference = 1280
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:DF25 ldw R34,[Rfc+29e]; cmpw Ra4,R34: throttle above closed 0x00A4 below it sets the closed-throttle flag Rbe bit 2 (8:DF3A), which starts the coast timers and releases the clutch (section 7); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_420c]
+name   = "Converter clutch closed-throttle hysteresis"
+addr   = "1:0x420C"
+width  = "word"
+signed = false
+scale  = "1/64"
+unit   = "A/D counts"
+reference = 448
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:DF3F ad2w R34,[Rfc+29c]: added to 1:420E; throttle at or above the sum clears Rbe bit 2 (8:DF4B) (section 7); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_41c4]
+name   = "Converter clutch closed-throttle delay"
+addr   = "1:0x41C4"
+width  = "word"
+signed = false
+scale  = 0.9765625
+unit   = "ms"
+reference = 0
+label  = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE" }
+src    = "8:DF56 ldw R34,[Rfc+254]; stw R34,[R9c+9e]: loaded into the millisecond down-timer 0x161E as the throttle closes; when it runs out the coast flag Rba bit 0 is set (8:DF62-8:DF68) and the 1/8 s coast counter 0x16A9 runs (section 7); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_4210]
+name   = "Converter clutch throttle rate split"
+addr   = "1:0x4210"
+width  = "word"
+signed = false
+scale  = "1/64"
+unit   = "A/D counts"
+reference = 12800
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:DF82 / 8:DFA2 cmpw Ra4,[Rfc+2a0]: throttle above closed at or above it selects the open-throttle rate limits 1:4214 / 1:4216, below it 1:4218 / 1:421A (section 7); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_4214]
+name   = "Converter clutch tip-in release, open throttle"
+addr   = "1:0x4214"
+width  = "word"
+signed = true
+scale  = "1/32"
+unit   = "A/D counts"
+reference = 4800
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:DF89 cmpw R34,[Rfc+2a4] with R34 = the throttle less its filtered value 0x123C ((0x0108 - 0x123A) / 2, 8:B194-8:B1A1, 1/32 count): at or above it with the throttle open past 1:4210 the release reason Rb7 bit 7 stays set (section 7); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_4218]
+name   = "Converter clutch tip-in release, small throttle"
+addr   = "1:0x4218"
+width  = "word"
+signed = true
+scale  = "1/32"
+unit   = "A/D counts"
+reference = 2880
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:DF92 cmpw R34,[Rfc+2a8]: as 1:4214 with the throttle below 1:4210 (section 7); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_4216]
+name   = "Converter clutch tip-out release, open throttle"
+addr   = "1:0x4216"
+width  = "word"
+signed = true
+scale  = "1/32"
+unit   = "A/D counts"
+reference = 61696
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:DFA9 cmpw R34,[Rfc+2a6]; jle: the throttle less its filtered value at or below this (a fall) with the throttle past 1:4210 keeps the release reason Rb7 bit 6 (section 7); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_421a]
+name   = "Converter clutch tip-out release, small throttle"
+addr   = "1:0x421A"
+width  = "word"
+signed = true
+scale  = "1/32"
+unit   = "A/D counts"
+reference = 63616
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:DFB2 cmpw R34,[Rfc+2aa]: as 1:4216 with the throttle below 1:4210 (section 7); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_420a]
+name   = "Converter clutch brake release throttle"
+addr   = "1:0x420A"
+width  = "word"
+signed = false
+scale  = "1/64"
+unit   = "A/D counts"
+reference = 6400
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:DFC2 cmpw Ra4,[Rfc+29a]: with Re8 bit 1 set (the switch on LSI B bit 0, Raa bit 0, copied at 8:3120-8:3123 when 1:30CE is not 0) and the throttle above closed at or below this, the release reason Rb7 bit 5 is set (8:DFBF-8:DFC9); that the switch is the brake is INFERENCE (section 7); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_4176]
+name   = "Converter clutch release ranges"
+addr   = "1:0x4176"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+reference = 113
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:DFD7 an2b R24,[Rfc+206] with R24 = the bit of the kept range code 0x1203 (8:D0BA with inline 5B12: code 2 bit 0, 4 bit 1, ... 0E bit 6): a range whose bit is set releases the clutch (Rb7 bit 4); 0x71 = manual 1, N, R and P (section 7); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_4171]
+name   = "Converter clutch minimum coolant temperature"
+addr   = "1:0x4171"
+width  = "byte"
+signed = true
+scale  = 2
+unit   = "°F"
+reference = 40
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E005 cmpb R6a,[Rfc+201]; jle: coolant (r_006a, 2 °F) at or below it releases the clutch (Rb7 bit 3, 8:E015) (section 7); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_416a]
+name   = "Converter clutch altitude hysteresis"
+addr   = "1:0x416A"
+width  = "byte"
+signed = false
+scale  = 0.125
+unit   = "inHg"
+reference = 8
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E028 ad2b R34,[Rfc+1fa] with R34 = 1:416B: the kept barometric pressure 0x0837 (r_0837, 1/8 inHg) at or below 1:416B sets the altitude flag Rbe bit 1 (8:E023), which releases the clutch (Rb7 bit 1, 8:E041); above 1:416B plus this it is cleared (section 7); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_41fe]
+name   = "Converter clutch minimum engine speed"
+addr   = "1:0x41FE"
+width  = "word"
+signed = false
+scale  = 0.25
+unit   = "rpm"
+reference = 4400
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E057 cmpw R34,[Rfc+28e] with R34 = engine speed 0x1212 (rpm x 4: 838 rpm reads 0xD0C at idle, run p13-fan-ac-drive): below it the release reason Rb4 bit 5 stays set (8:E050-8:E05C) (section 7); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_4181]
+name   = "Converter clutch minimum road speed"
+addr   = "1:0x4181"
+width  = "byte"
+signed = false
+scale  = 0.5
+unit   = "mph"
+reference = 30
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E062 cmpb R34,[Rfc+211] with R34 = the road speed byte 0x1220 (0.5 mph): below it, unless the road speed sensor has failed (Rdc bit 6), the release reason Rb4 bit 5 stays set (section 7); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_4206]
+name   = "Converter clutch apply speed ratio"
+addr   = "1:0x4206"
+width  = "word"
+signed = false
+scale  = "1/16384"
+unit   = ""
+reference = 9830
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E079 cmpw R34,[Rfc+296] with R34 = the converter speed ratio 0x1236 (turbine over engine, 0x4000 = 1.0): at or above it the release reason Rb4 bit 5 is cleared (8:E089); used while Rb4 bit 2 is clear (section 7); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_41ea]
+name   = "Converter clutch hold speed ratio"
+addr   = "1:0x41EA"
+width  = "word"
+signed = false
+scale  = "1/16384"
+unit   = ""
+reference = 9830
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E082 cmpw R34,[Rfc+27a]: with Rb4 bit 2 set (set at 8:D1AC in the converter clutch state code), a speed ratio below it keeps the release reason Rb4 bit 5, at or above it clears it (section 7); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_417f]
+name   = "Converter clutch delay after a shift into 4th"
+addr   = "1:0x417F"
+width  = "byte"
+signed = false
+scale  = 0.125
+unit   = "s"
+reference = 16
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E104 ldb R46,[Rfc+20f]: with a shift release request (Rb7 bit 0: a shift commanded, Rb9 bit 0, with the clutch released, Rb8 bit 4), the hold-off loaded into the 1/8 s down-timer 0x169D when the commanded gear is 4th and the previous gear 0x1209 is lower (8:E0F3-8:E145); the clutch stays released while it runs (8:E188) (section 7); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_417e]
+name   = "Converter clutch delay after an upshift into 3rd"
+addr   = "1:0x417E"
+width  = "byte"
+signed = false
+scale  = 0.125
+unit   = "s"
+reference = 16
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E118 ldb R46,[Rfc+20e]: as 1:417F, commanded 3rd with the previous gear lower (section 7); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_4170]
+name   = "Converter clutch delay after a downshift into 3rd"
+addr   = "1:0x4170"
+width  = "byte"
+signed = false
+scale  = 0.125
+unit   = "s"
+reference = 16
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E11F ldb R46,[Rfc+200]: as 1:417F, commanded 3rd with the previous gear higher (section 7); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_417d]
+name   = "Converter clutch delay after an upshift into 2nd"
+addr   = "1:0x417D"
+width  = "byte"
+signed = false
+scale  = 0.125
+unit   = "s"
+reference = 12
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E12D ldb R46,[Rfc+1fd]: as 1:417F, commanded 2nd with the previous gear lower (section 7); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_416f]
+name   = "Converter clutch delay after a downshift into 2nd"
+addr   = "1:0x416F"
+width  = "byte"
+signed = false
+scale  = 0.125
+unit   = "s"
+reference = 12
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E134 ldb R46,[Rfc+1ff]: as 1:417F, commanded 2nd with the previous gear higher (section 7); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_416e]
+name   = "Converter clutch delay after a downshift into 1st"
+addr   = "1:0x416E"
+width  = "byte"
+signed = false
+scale  = 0.125
+unit   = "s"
+reference = 12
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E140 ldb R46,[Rfc+1fe]: as 1:417F, commanded 1st with the previous gear higher (section 7); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_417c]
+name   = "Converter clutch coast release time"
+addr   = "1:0x417C"
+width  = "byte"
+signed = false
+scale  = 0.125
+unit   = "s"
+reference = 8
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E14D cmpb R46,[Rfc+20c] with R46 = the coast counter 0x16A9 (1/8 s while Rba bit 0): within this time of the throttle closing the clutch is released (Rb8 bit 4, 8:E154); after it, at or above the road speed 1:4180 the coast term no longer releases it (8:E159-8:E164) (section 7); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_4180]
+name   = "Converter clutch coast release road speed"
+addr   = "1:0x4180"
+width  = "byte"
+signed = false
+scale  = 0.5
+unit   = "mph"
+reference = 80
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E15D cmpb R46,[Rfc+210] with R46 = the road speed byte 0x1220: after 1:417C of closed throttle, below this the clutch is released (unless the road speed sensor has failed); run p13-tcc-drive: released through a closed-throttle coast at 65 to 70 mph, the hold-off 0x169D held at 2 s by the closed-throttle list 1:4161 (section 7); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_4234]
+name   = "Converter clutch delay at a shift command"
+addr   = "1:0x4234"
+width  = "word"
+signed = false
+scale  = 0.9765625
+unit   = "ms"
+reference = 4096
+label  = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE" }
+src    = "8:E211 ldw R36,[Rfc+2c4]: loaded into the millisecond down-timer 0x1630 when a shift is commanded (Rb9 bit 0, 8:E20E-8:E216); once the ratio change passes 1:4177 (upshift) or 1:4178 (downshift) of its way (0x120C, 8:E1A0) the per-gear values at 1:4224 / 1:422C shorten it (8:E22B-8:E241); while it runs Rbd bit 2 (upshift) or bit 1 (downshift) selects the slip targets 1:419C / 1:419A; run p13-tcc-drive: 0x1630 loaded at each shift (0x598 just after the 2-3) (section 8); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_41c6]
+name   = "Slip target filter, after an upshift"
+addr   = "1:0x41C6"
+width  = "word"
+signed = false
+scale  = "1/65536"
+unit   = ""
+reference = 1
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E287 ldw R3a,[Rfc+256]: the filter fraction (8:28B2: new = old + (target - old) x this / 65536 each pass) the slip target 0x014E is followed with into 0x0158 / 0x12A4 while the post-upshift delay runs (Rbd bit 2) or a pending gear is above the commanded one (8:E28C-8:E29D) (section 9); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_41c8]
+name   = "Slip target filter, after a downshift"
+addr   = "1:0x41C8"
+width  = "word"
+signed = false
+scale  = "1/65536"
+unit   = ""
+reference = 102
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E2A4 ldw R3a,[Rfc+258]: the filter fraction while the post-downshift delay runs (Rbd bit 1) (section 9); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_41ca]
+name   = "Slip target filter, apply gear"
+addr   = "1:0x41CA"
+width  = "word"
+signed = false
+scale  = "1/65536"
+unit   = ""
+reference = 256
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E2AB ldw R3a,[Rfc+25a]: the filter fraction with no post-shift delay and Rb3 bit 3 set (the gear in which the target slip tables apply; set in 4th in run p13-tcc-drive) (section 9); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_41cc]
+name   = "Slip target filter, other gears"
+addr   = "1:0x41CC"
+width  = "word"
+signed = false
+scale  = "1/65536"
+unit   = ""
+reference = 102
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E2B3 ldw R3a,[Rfc+25c]: the filter fraction with no post-shift delay and Rb3 bit 3 clear (section 9); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_4204]
+name   = "Converter clutch settled slip"
+addr   = "1:0x4204"
+width  = "word"
+signed = false
+scale  = 0.25
+unit   = "rpm"
+reference = 320
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E2C3 cmpw R40,[Rfc+294] with R40 = the size of the converter slip 0x1296 (engine less turbine, rpm x 4: 0x105A = 1046 rpm in 2nd at 30 %, run p13-fan-ac-drive): below it, while Rbd bit 7 is set, the pass count 0x12AB rises (section 9); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_41ec]
+name   = "Converter clutch settled slip passes"
+addr   = "1:0x41EC"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+reference = 4
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E2DF cmpb R3e,[Rfc+27c] with R3e = the pass count 0x12AB: at or above it the settled flag Rbd bit 5 is set (8:E2E6), which lets a locking (negative) slip target through the filter (8:E2F3-8:E2FF) (section 9); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_4192]
+name   = "Converter clutch lock entry slip"
+addr   = "1:0x4192"
+width  = "word"
+signed = true
+scale  = 0.25
+unit   = "rpm"
+reference = 20
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E2F8 cmpw R26,[Rfc+222] with R26 = the filtered slip target 0x12A4: a negative (locking) slip target is passed to the filter only once the slip has settled and the filtered target is at or below this; otherwise the filter heads for 0 (8:E2EC-8:E2FF) (section 9); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_4198]
+name   = "Converter clutch slip target snap band"
+addr   = "1:0x4198"
+width  = "word"
+signed = true
+scale  = 0.25
+unit   = "rpm"
+reference = 100
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E318 cmpw R34,[Rfc+228] with R34 = the target less the filtered target: within it the filtered target takes the target at once (8:E31F) (section 9); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_41d2]
+name   = "Converter clutch slip error small, on"
+addr   = "1:0x41D2"
+width  = "word"
+signed = true
+scale  = 0.125
+unit   = "rpm"
+reference = 120
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E37E cmpw R2c,[Rfc+262] with R2c = the size of the slip error 0x12A2 (1/8 rpm): below it Rbe bit 6 is set (section 9); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_41d0]
+name   = "Converter clutch slip error small, off"
+addr   = "1:0x41D0"
+width  = "word"
+signed = true
+scale  = 0.125
+unit   = "rpm"
+reference = 240
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E388 cmpw R2c,[Rfc+260]: the slip error at or above it clears Rbe bit 6 (section 9); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_4276]
+name   = "Shift timing minimum throttle"
+addr   = "1:0x4276"
+width  = "byte"
+signed = false
+scale  = 4
+unit   = "A/D counts"
+reference = 0
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E3CF cmpb R44,[Rfc+306] with R44 = throttle above closed, high byte (0x00A5, 4 counts): at a shift command (Rb9 bit 0) with the throttle at or below it the shift timing is not armed (8:E53D clears R5D bits 1-3) (section 10); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_427a]
+name   = "Shift timing time limit"
+addr   = "1:0x427A"
+width  = "word"
+signed = false
+scale  = 0.9765625
+unit   = "ms"
+reference = 2000
+label  = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE" }
+src    = "8:E3EE cmpw R44,[Rfc+30a] with R44 = the millisecond counter 0x160E (cleared when the shift is armed, 8:E513): past it the shift timing is disarmed (section 10); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_4278]
+name   = "Shift timing throttle rise limit"
+addr   = "1:0x4278"
+width  = "byte"
+signed = false
+scale  = 4
+unit   = "A/D counts"
+reference = 255
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E3F9 ad3b R40,R44,[Rfc+308] with R44 = the throttle high byte kept at the shift 0x12AA: throttle now above the kept value plus this disarms the shift timing (255: no limit) (section 10); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_4277]
+name   = "Shift timing throttle fall limit"
+addr   = "1:0x4277"
+width  = "byte"
+signed = false
+scale  = 4
+unit   = "A/D counts"
+reference = 255
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E406 sb2b R44,[Rfc+307]: throttle now below the kept value less this disarms the shift timing (255: no limit) (section 10); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[function.f_43b2]
+addr         = "1:0x43B2"
+name         = "Upshift end period margin"
+group        = "transmission"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Expected turbine speed"
+x_scale      = 1
+x_unit       = "rpm"
+y_scale      = 0.0053333
+y_unit       = "ms"
+y_decimals   = 3
+reference    = [[65535, 8], [6000, 8], [2000, 10], [1500, 50], [0, 200]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", y_scale = "INFERENCE" }
+src          = "8:E44E-8:E45D: word curve 8:2821, inline C442 and input R32 = output speed 0x1214 (rpm x 4) x the commanded gear ratio 0x1230 (0x4000 = 1.0; 9E56 / 5E56 / 4000 / 3000 in 1st-4th, run p13-tcc-drive) >> 16, the turbine speed the new gear will give; the result goes to 0x03D0, which the turbine speed interrupt (1:6BA9-1:6BC4) takes from the new gear's turbine period 0x03C6 to judge the upshift ended; turbine periods count 5.33 us (r-transmission.md section 4) (section 10); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[function.f_43ea]
+addr         = "1:0x43EA"
+name         = "Upshift start period margin, 1-2"
+group        = "transmission"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Turbine speed"
+x_scale      = 0.25
+x_unit       = "rpm"
+y_scale      = 0.0053333
+y_unit       = "ms"
+y_decimals   = 3
+reference    = [[65535, 8], [8000, 8], [0, 35]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", y_scale = "INFERENCE" }
+src          = "8:E466: word curve 8:2821, inline C47A and input 0x125C (turbine speed, rpm x 4: it equals the engine speed in P and with the clutch locked, run p13-fan-ac-drive); with 2nd commanded (gear code 4) its result goes to 0x03D2, the margin above the least turbine period 0x03CE at which the interrupt judges the shift started (1:6BCC-1:6BEF) (section 10); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[function.f_43ce]
+addr         = "1:0x43CE"
+name         = "Upshift start period margin, 2-3 and 3-4"
+group        = "transmission"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Turbine speed"
+x_scale      = 0.25
+x_unit       = "rpm"
+y_scale      = 0.0053333
+y_unit       = "ms"
+y_decimals   = 3
+reference    = [[65535, 8], [8000, 8], [0, 35]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", y_scale = "INFERENCE" }
+src          = "8:E47A: word curve 8:2821, inline C45E and input 0x125C; as 1:43EA with 3rd or 4th commanded (section 10); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[function.f_4382]
+addr         = "1:0x4382"
+name         = "Desired 1-2 shift time"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "TP above closed, high byte"
+x_scale      = 4
+x_unit       = "A/D counts"
+y_scale      = 1
+y_unit       = ""
+y_decimals   = 0
+reference    = [[255, 60], [175, 60], [100, 45], [75, 35], [50, 27], [0, 25]]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:E471: byte curve 8:27BE, inline C412 and input 0x00A5 (throttle above closed, high byte); with 2nd commanded its result is the desired shift time 0x03C4 / 0x03C5, which the shift adapt 8:6FB4 divides by the measured shift time 0x03CC (8:CE2B) into its pressure correction; the time unit is UNKNOWN (section 10); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[function.f_4392]
+addr         = "1:0x4392"
+name         = "Desired 2-3 shift time"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "TP above closed, high byte"
+x_scale      = 4
+x_unit       = "A/D counts"
+y_scale      = 1
+y_unit       = ""
+y_decimals   = 0
+reference    = [[255, 60], [175, 60], [150, 55], [125, 45], [100, 37], [75, 35], [50, 27], [0, 25]]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:E48A: byte curve 8:27BE, inline C422 and input 0x00A5; as 1:4382 with 3rd commanded (gear code 6, 8:E485) (section 10); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[function.f_43a2]
+addr         = "1:0x43A2"
+name         = "Desired 3-4 shift time"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "TP above closed, high byte"
+x_scale      = 4
+x_unit       = "A/D counts"
+y_scale      = 1
+y_unit       = ""
+y_decimals   = 0
+reference    = [[255, 60], [100, 60], [100, 255], [0, 255]]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:E493: byte curve 8:27BE, inline C432 and input 0x00A5; as 1:4382 with 4th commanded; 255 below 400 counts of throttle (section 10); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_4265]
+name   = "Desired downshift time into 1st"
+addr   = "1:0x4265"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+reference = 60
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E4AD ldb R3c,[Rfc+2f5]: the desired shift time 0x03C4 for a downshift with 1st commanded (gear code 2); unit UNKNOWN as the curves 1:4382 (section 10); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_4266]
+name   = "Desired downshift time into 2nd"
+addr   = "1:0x4266"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+reference = 55
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E4B7 ldb R3c,[Rfc+2f6]: as 1:4265 with 2nd commanded (section 10); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_4267]
+name   = "Desired downshift time into 3rd"
+addr   = "1:0x4267"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+reference = 55
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E4C7 ldb R3c,[Rfc+2f7]: as 1:4265 with 3rd commanded (section 10); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_4268]
+name   = "Downshift detection ratio fraction"
+addr   = "1:0x4268"
+width  = "byte"
+signed = false
+count  = 3
+scale  = "1/128"
+unit   = ""
+reference = [90, 64, 64]
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E4E3 ldzbw R34,[R2a] with R2a = 1:4268 + 0, 1 or 2 for 1st, 2nd or 3rd commanded (8:E3BF, 8:E4BC, 8:E4CC): the fraction (/128) of the way from the next gear's ratio to the commanded gear's ratio at which the measured ratio judges the downshift ended (0x03CA, 8:E4E3-8:E508; tested in the interrupt at 1:6B8C) (section 10); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_4271]
+name   = "Desired shift time speed scaling off"
+addr   = "1:0x4271"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+reference = 1
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E51E cmpb R0,[Rfc+301]: 0 scales the desired shift time by 0x5210 over the engine speed 0x1212 into 0x03C5 (8:E525-8:E537); any other value copies it (section 10); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_4088]
+name   = "Gear ratio by gear code"
+addr   = "1:0x4088"
+width  = "word"
+signed = false
+count  = 5
+scale  = "1/16384"
+unit   = ""
+reference = [1536, 40534, 24150, 16384, 12288]
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "pointer reads [Rfc+118 + gear code]: 8:E1BB (the previous gear 0x1209) and 8:E1D4 (the commanded gear 0x1201) for the ratio change progress 0x120C, 8:E4EB / 8:E4EE for the downshift threshold, and 8:BF93 into the commanded ratio 0x1230 (run p13-tcc-axis: read watch, 1:4090 read at 8:BF93 in 4th); words for gear codes 0, 2, 4, 6, 8: 0x9E56 = 2.474, 0x5E56 = 1.474, 0x4000 = 1.000, 0x3000 = 0.750, the A4LD ratios (r-transmission.md section 1); code 0 holds 0x0600 (section 10); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_572f]
+name   = "A/C demand self-test time"
+addr   = "1:0x572F"
+width  = "byte"
+signed = false
+scale  = 0.125
+unit   = "s"
+reference = 40
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E588 cmpb R46,[Rfe+161] with R46 = the 1/8 s counter 0x167B (cleared while the A/C demand switch, LSI B bit 4 as Raa bit 4, reads off or no self-test runs, 8:E579): with the switch on during the self-test (Rc6 bit 7 or Rc0 bit 0) longer than this P1464 is reported (record 0x0A26, 8:E58F) (section 11); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_31bb]
+name   = "A/C cut-out coolant temperature, on"
+addr   = "1:0x31BB"
+width  = "byte"
+signed = true
+scale  = 2
+unit   = "°F"
+reference = 125
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E59D cmpb R6a,[Rf6+f5]: coolant above it sets the A/C cut-out Re9 bit 6, which keeps the A/C clutch off (8:E632) (section 11); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_31ba]
+name   = "A/C cut-out coolant temperature, off"
+addr   = "1:0x31BA"
+width  = "byte"
+signed = true
+scale  = 2
+unit   = "°F"
+reference = 120
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E5A9 cmpb R6a,[Rf6+f4]: coolant below it clears Re9 bit 6 (section 11); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_31c4]
+name   = "A/C cut-out low engine speed, on"
+addr   = "1:0x31C4"
+width  = "word"
+signed = false
+scale  = 0.25
+unit   = "rpm"
+reference = 1920
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E5B3 cmpw Rd,[Rf6+fe] with the engine speed word 0x010C (rpm x 4): below it Re9 bit 4 is set and the A/C clutch stays off (section 11); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_31c2]
+name   = "A/C cut-out low engine speed, off"
+addr   = "1:0x31C2"
+width  = "word"
+signed = false
+scale  = 0.25
+unit   = "rpm"
+reference = 2000
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E5BF cmpw Rd,[Rf6+fc]: above it Re9 bit 4 is cleared (section 11); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_31c0]
+name   = "A/C cut-out high engine speed, on"
+addr   = "1:0x31C0"
+width  = "word"
+signed = false
+scale  = 0.25
+unit   = "rpm"
+reference = 24000
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E5C9 cmpw Rd,[Rf6+fa]: above it Re9 bit 7 is set and the A/C clutch stays off (section 11); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_31be]
+name   = "A/C cut-out high engine speed, off"
+addr   = "1:0x31BE"
+width  = "word"
+signed = false
+scale  = 0.25
+unit   = "rpm"
+reference = 22000
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E5D5 cmpw Rd,[Rf6+f8]: below it Re9 bit 7 is cleared (section 11); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_31bd]
+name   = "A/C wide-open cut-out re-arm time"
+addr   = "1:0x31BD"
+width  = "byte"
+signed = false
+scale  = 0.125
+unit   = "s"
+reference = 40
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E5DF / 8:E600 cmpb R46,[Rf6+f7] with R46 = the 1/8 s counter 0x167C, which runs while the throttle is below 1:31C8 (8:E666-8:E66D): past it the wide-open cut-out is armed (Rec bit 0) and an active cut-out (Rec bit 1) ends (section 11); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_31ca]
+name   = "A/C wide-open cut-out throttle"
+addr   = "1:0x31CA"
+width  = "word"
+signed = false
+scale  = "1/64"
+unit   = "A/D counts"
+reference = 44800
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E5F1 cmpw Ra4,[Rf6+104]: throttle above closed above it, with the cut-out armed, sets Rec bit 1 (A/C off) and disarms it (section 11); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_31cc]
+name   = "A/C wide-open cut-out maximum time"
+addr   = "1:0x31CC"
+width  = "byte"
+signed = false
+scale  = 0.25
+unit   = "s"
+reference = 60
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E607 cmpb R34,[Rf6+106] with R34 = the high byte of the A/C off-time counter 0x164A (milliseconds while the clutch request is off, timer block 1:5FE3; a count of the high byte is 0.25 s): past it the wide-open cut-out ends (section 11); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_31ce]
+name   = "A/C first engagement engine speed"
+addr   = "1:0x31CE"
+width  = "word"
+signed = false
+scale  = 0.25
+unit   = "rpm"
+reference = 4800
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E622 cmpw Rd,[Rf6+108]: until the kept flag 0x0842 bit 4 is set (at the first clutch engagement, 8:E611-8:E61B), the A/C clutch is requested only at or below this engine speed (section 11); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_31c6]
+name   = "A/C delay after start"
+addr   = "1:0x31C6"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "s"
+reference = 5
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E63E cmpb Rb1,[Rf6+100] with Rb1 = seconds since the start (the 1 s counter 0x16E3, running while not cranking; Rb1 rose 1 a second in run p13-fan-ac-drive): below it the A/C clutch stays off (section 11); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_31bc]
+name   = "A/C minimum off time"
+addr   = "1:0x31BC"
+width  = "byte"
+signed = false
+scale  = 0.25
+unit   = "s"
+reference = 8
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E648 cmpb R34,[Rf6+f6] with R34 = the A/C off-time high byte (0x164B): with the clutch request off, it is not set again before this (section 11); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_31cd]
+name   = "A/C hold-off after a range sensor event"
+addr   = "1:0x31CD"
+width  = "byte"
+signed = false
+scale  = 0.125
+unit   = "s"
+reference = 20
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E656 cmpb R46,[Rf6+107] with R46 = the 1/8 s counter 0x1693 (cleared at 8:8D96 and 8:8E0C): with R57 bit 4 set (8:37A4, in the range sensor code) the A/C clutch is not requested before this; what the event and the flag are is UNKNOWN (section 11, blockers); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_31c8]
+name   = "A/C cut-out part-throttle limit"
+addr   = "1:0x31C8"
+width  = "word"
+signed = false
+scale  = "1/64"
+unit   = "A/D counts"
+reference = 37760
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E666 cmpw Ra4,[Rf6+102]: at or above it the part-throttle counter 0x167C is cleared, so 1:31BD counts time below it (section 11); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_31d0]
+name   = "A/C recent use time"
+addr   = "1:0x31D0"
+width  = "byte"
+signed = false
+scale  = 0.25
+unit   = "s"
+reference = 220
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E68B / 8:E728 cmpb with the A/C off-time high byte (0x164B): past it the recent-use flag R67 bit 2 is cleared (8:E692) and the low fan request the A/C holds ends (8:E724-8:E72D, section 12) (section 11); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_2640]
+name   = "A/C idle load delay"
+addr   = "1:0x2640"
+width  = "byte"
+signed = false
+scale  = 0.25
+unit   = "s"
+reference = 8
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E6A9 ldb R46,[Rf4+1a0]: with the clutch requested and no recent use, A/C on-time 0x1648 (high byte, 0.25 s) past this sets R67 bit 0 (8:E6BF-8:E6C5), which the idle speed code reads (8:9965-8:9A72) (section 11); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_31b6]
+name   = "A/C clutch delay"
+addr   = "1:0x31B6"
+width  = "word"
+signed = false
+scale  = 0.9765625
+unit   = "ms"
+reference = 2253
+label  = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE" }
+src    = "8:E6AE ldw R34,[Rf6+f0]: with the clutch requested and no recent use, the A/C on-time counter 0x1648 (ms) must pass this before the clutch output engages: Rc9 bit 6 is cleared (8:E6D4), and 8:E84A then sends HSO 13 its off-level command 0x0D (0x2D while Rc9 bit 6 is set); Re8 bit 3 is set as engaged (section 11); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_2641]
+name   = "A/C idle load delay, recent use"
+addr   = "1:0x2641"
+width  = "byte"
+signed = false
+scale  = 0.25
+unit   = "s"
+reference = 0
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E6B5 ldb R46,[Rf4+1a1]: as 1:2640 when the A/C was in use within 1:31D0 (R67 bit 2) (section 11); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_31b8]
+name   = "A/C clutch delay, recent use"
+addr   = "1:0x31B8"
+width  = "word"
+signed = false
+scale  = 0.9765625
+unit   = "ms"
+reference = 205
+label  = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE" }
+src    = "8:E6BA ldw R34,[Rf6+f2]: as 1:31B6 when the A/C was in use within 1:31D0 (section 11); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_31e3]
+name   = "Fan hot coolant temperature, on"
+addr   = "1:0x31E3"
+width  = "byte"
+signed = true
+scale  = 2
+unit   = "°F"
+reference = 109
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E6E2 cmpb R6a,[Rf6+11d]: coolant above it sets the hot flag Re0 bit 2, which requests the low fan (Re3 bit 0, 8:E707) (section 12); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_31e2]
+name   = "Fan hot coolant temperature, off"
+addr   = "1:0x31E2"
+width  = "byte"
+signed = true
+scale  = 2
+unit   = "°F"
+reference = 107
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E6EE cmpb R6a,[Rf6+11c]: coolant below it clears Re0 bit 2 (section 12); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_31e5]
+name   = "Low fan A/C road speed limit"
+addr   = "1:0x31E5"
+width  = "byte"
+signed = false
+scale  = 0.5
+unit   = "mph"
+reference = 150
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E711 cmpb R46,[Rf6+11f] with R46 = the road speed byte 0x130D (0.5 mph: 0x24 at 18 mph, 0x96 at 78 mph, run p13-fan-ac-drive): with the A/C clutch requested (Re8 bit 7) and the road speed below it the low fan is requested (section 12); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_31e4]
+name   = "Low fan road speed limit"
+addr   = "1:0x31E4"
+width  = "byte"
+signed = false
+scale  = 0.5
+unit   = "mph"
+reference = 160
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E71D cmpb R46,[Rf6+11e]: above it the low fan request is dropped (8:E722) (section 12); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_31dc]
+name   = "High fan coolant temperature"
+addr   = "1:0x31DC"
+width  = "byte"
+signed = true
+scale  = 2
+unit   = "°F"
+reference = 112
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E759 cmpb R6a,[Rf6+116]: coolant at or above it requests the high fan (Re3 bit 3, 8:E787) (section 12); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_31e0]
+name   = "High fan load request engine speed"
+addr   = "1:0x31E0"
+width  = "byte"
+signed = false
+scale  = 16
+unit   = "rpm"
+reference = 113
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E764 cmpb R46,[Rf6+11a] with R46 = the engine speed byte 0x1136 (the rpm word >> 6, 16 rpm a count, 8:4108-8:4116; 0x34 at 838 rpm, run p13-fan-ac-drive): with the load at or above 1:31DE, the road speed at or below 1:31E1 and the coolant at or above 1:31DB, at or above this speed the high fan is requested (section 12); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_31de]
+name   = "High fan load request load"
+addr   = "1:0x31DE"
+width  = "word"
+signed = false
+scale  = "1/32768"
+unit   = ""
+reference = 49152
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E76E cmpw R46,[Rf6+118] with R46 = the load word 0x01A4 (ram.load, Ra5 as a word): at or above it, with the other three conditions, the high fan is requested (section 12); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_31e1]
+name   = "High fan load request road speed"
+addr   = "1:0x31E1"
+width  = "byte"
+signed = false
+scale  = 0.5
+unit   = "mph"
+reference = 80
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E779 cmpb R46,[Rf6+11b] with the road speed byte 0x130D: above it the load request does not apply (section 12); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_31db]
+name   = "High fan load request coolant temperature"
+addr   = "1:0x31DB"
+width  = "byte"
+signed = true
+scale  = 2
+unit   = "°F"
+reference = 113
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E780 cmpb R6a,[Rf6+115]: below it the load request does not apply (section 12); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_31da]
+name   = "High fan run-on coolant temperature"
+addr   = "1:0x31DA"
+width  = "byte"
+signed = true
+scale  = 2
+unit   = "°F"
+reference = 108
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E78C cmpb R6a,[Rf6+114]: with the coolant at or above it the high fan request is kept (section 12); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_31d7]
+name   = "High fan run-on time"
+addr   = "1:0x31D7"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "s"
+reference = 60
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E797 cmpb R46,[Rf6+111] with R46 = the 1 s counter 0x16D7, cleared while the fan switch R67 bit 4 is on (8:E735-8:E738): with the coolant below 1:31DA, past this the high fan request is dropped (section 12); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_31d4]
+name   = "Low fan delay"
+addr   = "1:0x31D4"
+width  = "word"
+signed = false
+scale  = 0.9765625
+unit   = "ms"
+reference = 0
+label  = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE" }
+src    = "8:E7AF cmpw R46,[Rf6+10e] with R46 = the fan millisecond counter 0x1604 (cleared while no fan is requested or on, 8:E7FE): with the low fan requested, past this the low fan output R64 bit 4 is set (8:E7C0) (section 12); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_31d9]
+name   = "Low fan off with high fan"
+addr   = "1:0x31D9"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+reference = 0
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E7B6 / 8:E7C8 cmpb R0,[Rf6+113]: not 0 switches the low fan output off while the high fan output is on (8:E7BD, 8:E7C5-8:E7CD); 0 runs both (section 12); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_31e6]
+name   = "Low fan minimum on time"
+addr   = "1:0x31E6"
+width  = "byte"
+signed = false
+scale  = 0.25
+unit   = "s"
+reference = 16
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E7CF cmpb R47,[Rf6+120] with R47 = the high byte of 0x1604: once the low fan is no longer wanted, its output R64 bit 4 is cleared only past this (section 12); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_31d6]
+name   = "High fan staging delay"
+addr   = "1:0x31D6"
+width  = "byte"
+signed = false
+scale  = 0.25
+unit   = "s"
+reference = 24
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E7E3 cmpb R47,[Rf6+110]: with the high fan requested, past this (from the first fan request) the high fan output R64 bit 3 is set (8:E7EA) (section 12); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[ram.r_00a4]
+name   = "Throttle above closed"
+addr   = "0x00A4"
+width  = "word"
+signed = false
+scale  = "1/64"
+unit   = "A/D counts"
+label  = "FACT"
+src    = "8:3B67-8:3B6F: the throttle word 0x0108 (A/D 7 x 64, filtered) less the closed-throttle word 0x010A, clamped at 0; run p13-tcc-lock: 0x3640 at 30 % and 0x15C0 at 12 % with 0x010A = 0x2C00 (176 counts, closed) (section 7); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[ram.r_00a5]
+name   = "Throttle above closed, high byte"
+addr   = "0x00A5"
+width  = "byte"
+signed = false
+scale  = 4
+unit   = "A/D counts"
+label  = "FACT"
+src    = "the high byte of 0x00A4 (a byte read of register 0xA5): 4 A/D counts a count (section 10); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[ram.r_1218]
+name   = "Transmission oil temperature, filtered"
+addr   = "0x1218"
+width  = "word"
+signed = true
+scale  = 0.125
+unit   = "°F"
+label  = "FACT"
+field_labels = { scale = "INFERENCE" }
+src    = "written 8:391A / 8:3994 from ram.tot (0x1434) through the filter 8:38F7-8:391A (r-transmission.md section 3); 0x05F5 = 190 °F with the oil at 88 °C (run p13-tcc-lock) (section 1); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[ram.r_1245]
+name   = "Line pressure demand"
+addr   = "0x1245"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "INFERENCE"
+src    = "written 8:C80E in the line pressure code 8:C3BF (clamped by gear at [Rfc+152..157], 8:C7C6-8:C80B) and passed through the tester override to 0x121C and 1:94CA, the pressure control; 0x37 at idle, 0x82-0x9A at 30 % and 0x40-0x54 at 12 % (run p13-fan-ac-drive); that it is the pressure demand is INFERENCE, its unit UNKNOWN (section 1); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[ram.r_122c]
+name   = "Converter clutch apply command"
+addr   = "0x122C"
+width  = "word"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "written 8:D854 (and 0 at 8:D7EC): the slip controller term with gain, offset and oil temperature multiplier, capped by 1:4A47; the row input of the duty table 1:4DE0; unit UNKNOWN (raw, blocker 3); 0x18C0-0x1D60 with the clutch locked in 4th (run p13-tcc-lock) (section 1); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[ram.r_1262]
+name   = "Converter clutch desired duty"
+addr   = "0x1262"
+width  = "word"
+signed = false
+scale  = 0.0030517578125
+unit   = "%"
+label  = "FACT"
+src    = "written 8:D8AA (and 8:D12A, 8:D7E8): table 1:4DE0 plus the oil temperature and supply voltage terms; 0x8000 = 100 % (8:E8BF); taken through the tester override 8:DC89 (item 15) into 0x1264 (section 1); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[ram.r_1264]
+name   = "Converter clutch duty"
+addr   = "0x1264"
+width  = "word"
+signed = false
+scale  = 0.0030517578125
+unit   = "%"
+label  = "FACT"
+src    = "written 8:D946 (the desired duty, or the output test duties), 8:D98B, 8:D9A2; sent to DCO 3 by 8:E556 (index 6 through 8:E8BF); 0x6D57 = 85 % with the clutch locked in 4th (run p13-tcc-lock) (section 3); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[ram.r_1220]
+name   = "Road speed byte, transmission"
+addr   = "0x1220"
+width  = "byte"
+signed = false
+scale  = 0.5
+unit   = "mph"
+label  = "FACT"
+field_labels = { scale = "INFERENCE" }
+src    = "written 8:B1CD; read by the converter clutch code as the road speed: 0x23 at 18 mph, 0x51 at 41 mph, 0x97 at 78 mph (run p13-fan-ac-drive), 2 a mph (section 7); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[ram.r_130d]
+name   = "Road speed byte"
+addr   = "0x130D"
+width  = "byte"
+signed = false
+scale  = 0.5
+unit   = "mph"
+label  = "FACT"
+field_labels = { scale = "INFERENCE" }
+src    = "the high byte of 0x130C (the speed task 8:3CAD-8:3E79, r-transmission.md section 4); 0x24 at 18 mph and 0x96 at 78 mph (run p13-fan-ac-drive) (section 12); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[ram.r_125c]
+name   = "Turbine speed"
+addr   = "0x125C"
+width  = "word"
+signed = false
+scale  = 0.25
+unit   = "rpm"
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "written 8:AFD1 / 8:B038; 0x0D18 (838 rpm) in P at 838 rpm and the engine speed with the clutch locked, 0x14F0 (1340 rpm) in 2nd at 2404 rpm slipping (run p13-fan-ac-drive) (section 10); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[ram.r_1212]
+name   = "Engine speed, transmission copy"
+addr   = "0x1212"
+width  = "word"
+signed = false
+scale  = 0.25
+unit   = "rpm"
+label  = "FACT"
+src    = "written 8:AF0A / 8:AF57; equals the engine speed: 0x0D0C at 838 rpm, 0x2579 at 2404 rpm (run p13-fan-ac-drive) (section 7); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[ram.r_1236]
+name   = "Converter speed ratio"
+addr   = "0x1236"
+width  = "word"
+signed = false
+scale  = "1/16384"
+unit   = ""
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "written 8:B12E; turbine over engine: 0x4000 in P and locked, 0x2419 (0.56) in 2nd at 30 % with the turbine at 1340 and the engine at 2404 rpm (run p13-fan-ac-drive) (section 7); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[ram.r_1296]
+name   = "Converter slip"
+addr   = "0x1296"
+width  = "word"
+signed = true
+scale  = 0.25
+unit   = "rpm"
+label  = "FACT"
+src    = "written 8:B114; engine less turbine: 0x105A (1046 rpm) in 2nd at 30 %, about 0 locked (run p13-fan-ac-drive) (section 9); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[ram.r_12a2]
+name   = "Converter slip error"
+addr   = "0x12A2"
+width  = "word"
+signed = true
+scale  = 0.125
+unit   = "rpm"
+label  = "FACT"
+src    = "8:E338-8:E351: 2 x (filtered slip target - slip 0x1296), saturating (section 9); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[ram.r_014e]
+name   = "Converter slip target"
+addr   = "0x014E"
+width  = "word"
+signed = true
+scale  = 0.25
+unit   = "rpm"
+label  = "FACT"
+src    = "written 8:DF1D (stw R28,R4f; a word write to the odd register R4f): the locked target 1:419E, a post-shift target or the table target 0x1228; 0xFF38 locked in 4th, 0x0FF0 released (run p13-tcc-drive) (section 6); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[ram.r_1228]
+name   = "Converter target slip from table"
+addr   = "0x1228"
+width  = "word"
+signed = true
+scale  = 0.25
+unit   = "rpm"
+label  = "FACT"
+src    = "written 8:DE93: the target slip table byte x 16 (or 1:417A when the table is not read) (section 6); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[ram.r_123c]
+name   = "Throttle above its filtered value"
+addr   = "0x123C"
+width  = "word"
+signed = true
+scale  = "1/32"
+unit   = "A/D counts"
+label  = "FACT"
+src    = "8:B194-8:B1A1: (throttle word 0x0108 - its filtered value 0x123A) / 2; 0x76 on a tip-in, 0xFF72 on a tip-out (run p13-tcc-drive) (section 7); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[ram.r_1230]
+name   = "Commanded gear ratio"
+addr   = "0x1230"
+width  = "word"
+signed = false
+scale  = "1/16384"
+unit   = ""
+label  = "FACT"
+src    = "written 8:BF98 from the gear ratio list 1:4088 (read at 8:BF93); 0x9E56, 0x5E56, 0x4000, 0x3000 in 1st to 4th (run p13-tcc-drive) (section 10); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[ram.r_1214]
+name   = "Output shaft speed"
+addr   = "0x1214"
+width  = "word"
+signed = false
+scale  = 0.25
+unit   = "rpm"
+label  = "INFERENCE"
+src    = "written 8:B1E8; divides the turbine speed into the measured ratio in the turbine speed interrupt (1:6B7F); about the turbine speed over the gear ratio (run p13-tcc-drive) (section 10); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[ram.r_1136]
+name   = "Engine speed byte"
+addr   = "0x1136"
+width  = "byte"
+signed = false
+scale  = 16
+unit   = "rpm"
+label  = "FACT"
+src    = "8:4108-8:4116: the rpm word 0x010C >> 6, 255 above; 0x34 at 838 rpm (run p13-fan-ac-drive) (section 12); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[ram.r_1201]
+name   = "Commanded gear code"
+addr   = "0x1201"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "written 8:2782 / 8:BB0F: 2 1st, 4 2nd, 6 3rd, 8 4th (emulator/tests/exit_trans.rs; run p13-tcc-drive) (section 7); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[ram.r_00e8_b7]
+name   = "A/C clutch request"
+addr   = "0x00E8"
+bit    = 7
+label  = "FACT"
+src    = "set 8:E65D, cleared 8:E662 by the A/C logic 8:E595 (section 11); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[ram.r_00e8_b2]
+name   = "A/C demand switch"
+addr   = "0x00E8"
+bit    = 2
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E56A-8:E570: Raa bit 4, the debounced LSI B bit 4 (section 11); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[ram.r_00e8_b3]
+name   = "A/C clutch engaged"
+addr   = "0x00E8"
+bit    = 3
+label  = "FACT"
+src    = "set 8:E6D7 when the clutch output engages, cleared 8:E6A1 (section 11); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[ram.r_00c9_b6]
+name   = "A/C clutch output off"
+addr   = "0x00C9"
+bit    = 6
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "set 8:E69E, cleared 8:E6D4; 8:E84A sends HSO 13 0x2D while it is set and 0x0D while it is clear (section 11); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[ram.r_00e3_b0]
+name   = "Low fan request"
+addr   = "0x00E3"
+bit    = 0
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "set 8:E718, cleared 8:E732 (section 12); set at warm idle in run p13-fan-ac-drive because the high fan request was; research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[ram.r_00e3_b3]
+name   = "High fan request"
+addr   = "0x00E3"
+bit    = 3
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "set 8:E787, cleared 8:E79E (section 12); set in run p13-fan-ac-drive by the fan switch R67 bit 4; research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[ram.r_0064_b4]
+name   = "Low fan output"
+addr   = "0x0064"
+bit    = 4
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "set 8:E7C0, cleared 8:E7D6; written as 0 or 0xFFFF to the DUCE register 0x0F52 (DCO 4's width, period 0) at 8:E809-8:E820 (section 12); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[ram.r_0064_b3]
+name   = "High fan output"
+addr   = "0x0064"
+bit    = 3
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "set 8:E7EA, cleared 8:E7EF; written as 0 or 0xFFFF to 0x0F56 (DCO 5's width) at 8:E82C-8:E833 (section 12); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[ram.r_0067_b4]
+name   = "Fan switch input"
+addr   = "0x0067"
+bit    = 4
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:2FC4-8:2FDA: Raa bit 1 (LSI B bit 1, inverted by Raa = LSI B ^ 0x82) when 1:31D3 and 1:3F72 are not 0; requests the high fan (8:E753) and restarts its run-on (8:E735); under the loopback rule it reads on (run p13-fan-ac-drive: R67 = 0x18). That it is the A/C pressure switch's fan request is INFERENCE (section 12); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[ram.r_00b8_b4]
+name   = "Converter clutch release request"
+addr   = "0x00B8"
+bit    = 4
+label  = "FACT"
+src    = "set 8:E193 for any release reason (Rb7, Rb4 bit 5, the coast term, the post-shift hold-off), cleared 8:E18E (section 7); set in P, clear in 4th locked (runs p13-tcc-drive); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[ram.r_00b8_b7]
+name   = "Converter clutch locked"
+addr   = "0x00B8"
+bit    = 7
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:DEBB / 8:DF05-8:DF1A: the lock state that takes the locked slip target 1:419E; set in 4th locked (Rb8 = 0x8A, run p13-tcc-drive) (section 6); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[ram.r_00b1]
+name   = "Time since start"
+addr   = "0x00B1"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "s"
+label  = "FACT"
+src    = "the 1 s counter 0x16E3 (timer block 1:5FE3: up while Rdd bit 7 is clear) copied in and out at 1:8EC0 / 1:8F4D; rose 1 a second after the start (run p13-fan-ac-drive) (section 11); research/05-hardware-io/abar0-definition/trace/p13.md"

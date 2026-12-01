@@ -1,0 +1,9 @@
+{"cmd":"plant","plant":"engine"}
+{"cmd":"track_reads","on":true}
+{"cmd":"routine","builtin":"city-drive"}
+{"cmd":"read_heat","lo":"1:0x3D00","hi":"1:0x3D1F"}
+{"cmd":"read_heat","lo":"1:0x3FE0","hi":"1:0x3FEF"}
+{"cmd":"routine","builtin":"highway"}
+{"cmd":"read_heat","lo":"1:0x3D00","hi":"1:0x3D1F"}
+{"cmd":"routine","builtin":"cold-start"}
+{"cmd":"read_heat","lo":"1:0x3D00","hi":"1:0x3D1F"}

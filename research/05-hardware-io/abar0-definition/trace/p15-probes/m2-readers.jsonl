@@ -1,0 +1,72 @@
+{"cmd": "load", "path": "../../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 10\n", "max_seconds": 30}
+{"cmd": "watch", "addr": "0x00DD", "on": "read", "condition": "bank != 1 || pc < 0x8AF3 || pc > 0x8E5E"}
+{"cmd": "watch", "addr": "0x00DE", "on": "read", "condition": "bank != 1 || pc < 0x8AF3 || pc > 0x8E5E"}
+{"cmd": "watch", "addr": "0x00E6", "on": "read", "condition": "bank != 1 || pc < 0x8AF3 || pc > 0x8E5E"}
+{"cmd": "watch", "addr": "0x00EE", "on": "read", "condition": "bank != 1 || pc < 0x8AF3 || pc > 0x8E5E"}
+{"cmd": "watch", "addr": "0x0054", "on": "read", "condition": "bank != 1 || pc < 0x8AF3 || pc > 0x8E5E"}
+{"cmd": "watch", "addr": "0x0056", "on": "read", "condition": "bank != 1 || pc < 0x8AF3 || pc > 0x8E5E"}
+{"cmd": "watch", "addr": "0x00EB", "on": "read", "condition": "bank != 1 || pc < 0x8AF3 || pc > 0x8E5E"}
+{"cmd": "watch", "addr": "0x0055", "on": "read", "condition": "bank != 1 || pc < 0x8AF3 || pc > 0x8E5E"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unwatch"}

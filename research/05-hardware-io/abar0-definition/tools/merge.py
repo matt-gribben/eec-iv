@@ -8,7 +8,8 @@ whose header the ledger already has replaces that entry; a new one goes after th
 its kind (or before `[signals]` when the ledger has none of that kind). `[signals]` and the other
 profile sections are not taken from fragments. Two fragments defining the same `[kind.id]` with
 different text, or two entries at one address (a `[scalar]`/`[flag]`/`[ram]` address and bit), are
-reported and the first is kept. Prints a summary; exit 1 on a clash.
+reported and the first is kept. A fragment line `#! drop <kind>.<id>` removes that entry from the
+result (an entry another fragment replaces under a new id). Prints a summary; exit 1 on a clash.
 """
 import re, sys
 
@@ -107,6 +108,16 @@ def main():
         bl[last] = (prev[0], prev[1], prev[2], pl + [""])
         bl.insert(last + 1, (f"[{k}.{i}]", k, i, lines + trail))
         index = {(b[1], b[2]): n for n, b in enumerate(bl) if b[2]}
+    drops = set()
+    for frag in sys.argv[3:]:
+        for line in open(frag, encoding="utf-8").read().splitlines():
+            if line.startswith("#! drop "):
+                k, _, i = line[8:].strip().partition(".")
+                drops.add((k, i))
+    kept = [b for b in bl if (b[1], b[2]) not in drops]
+    if len(kept) != len(bl):
+        print(f"dropped {len(bl) - len(kept)}")
+    bl = kept
     out = "\n".join(l for b in bl for l in b[3])
     if not out.endswith("\n"):
         out += "\n"

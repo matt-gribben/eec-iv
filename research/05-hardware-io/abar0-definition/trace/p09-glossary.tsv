@@ -1,0 +1,3 @@
+Vehicle speed, slow filter	Vehicle speed, slow filter\nRoad speed through a slower filter than the main speed reading, two counts per mph.
+In-gear RPM above desired idle	In-gear RPM above idle target\nThe engine speed the gearbox output turns the engine at in the current gear, less the idle target.
+Held RPM above desired idle	Held RPM above idle target\nEngine speed held from when the throttle closed, following it only downward, less the idle target.

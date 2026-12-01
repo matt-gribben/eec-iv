@@ -1,0 +1,12 @@
+{"cmd":"track_reads","on":true}
+{"cmd":"plant","plant":"engine"}
+{"cmd":"run","seconds":4}
+{"cmd":"scan_connect","link":"scp"}
+{"cmd":"scan_self_test","test":"koeo"}
+{"cmd":"read_heat","lo":"1:0x2490","hi":"1:0x24D0"}
+{"cmd":"read_heat","lo":"1:0x30B0","hi":"1:0x30C6"}
+{"cmd":"read_heat","lo":"1:0x4040","hi":"1:0x4070"}
+{"cmd":"read_heat","lo":"1:0x4340","hi":"1:0x4390"}
+{"cmd":"read_heat","lo":"1:0x5300","hi":"1:0x53D0"}
+{"cmd":"read_heat","lo":"1:0x4C90","hi":"1:0x4D00"}
+{"cmd":"read_heat","lo":"1:0x49E0","hi":"1:0x4A50"}

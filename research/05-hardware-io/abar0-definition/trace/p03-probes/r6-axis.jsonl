@@ -1,0 +1,9 @@
+{"cmd":"plant","plant":"engine"}
+{"cmd":"routine","text":"ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 20\nbrake 100\nlever D\nwait 3\nbrake 0\nthrottle 30\nwait 15\n","max_seconds":60}
+{"cmd":"axis","addr":"1:0x275E"}
+{"cmd":"axis","addr":"1:0x3093"}
+{"cmd":"axis","addr":"1:0x307A"}
+{"cmd":"axis","addr":"1:0x2374"}
+{"cmd":"lookup_details","addr":"1:0x275E","kind":"table"}
+{"cmd":"lookup_details","addr":"1:0x3093","kind":"table"}
+{"cmd":"lookup_details","addr":"1:0x307A","kind":"table"}

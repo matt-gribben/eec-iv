@@ -1,0 +1,227 @@
+//! EXIT (ABAR0, Scorpio Cosworth 2.9 24V BOB, EEC-V, automatic): the completeness checks of
+//! `docs/agent-tools.md` section 6.4 on the repository's ledger.
+//!
+//! - **Nothing undefined.** After each built-in routine, run from a fresh load, `undefined` lists
+//!   no lookup and read heat lists no calibration byte the ledger does not define; the same after
+//!   two automatic drives (the built-in drives are written for a manual gearbox: their `gear`
+//!   steps refuse an automatic, so these drive EXIT's own car through its lever).
+//! - **Every analogue input wired.** Each analogue signal has its class and its open,
+//!   short-to-ground and short-to-reference levels; the module's internal reference (VCAL, A/D 1),
+//!   which has no wire, is the one exception.
+//! - **Every wire fault sets its code.** On a warm idle in Park (the HEGO circuit-high tests need
+//!   their exhaust model warm, about 60 s), each fault the ledger gives an `expect` code for makes
+//!   EXIT's own range test report that code: its record (code table 1:5878, records from 0x0900)
+//!   takes the reported bit (byte 0 bit 7, r-obd.md section 1).
+//! - **`reverify` passes** (every curve's pairs, scalar references, tables inside the image).
+//!
+//! Nothing here writes the module's RAM, calibration or code. The faults are wiring faults a car
+//! can have (a connector pulled, a wire chafed to ground or to the 5 V reference).
+mod common;
+
+use eec_emu::session::{Command, PlantKind, RoutineSource, RunLength, Session, Value};
+
+fn exit() -> Option<Session> {
+    let rom = common::required("ABAR0/roms/EXIT.bin")?;
+    let mut s = Session::with_registry(common::library().clone());
+    s.execute(Command::Load { path: "EXIT.bin".into(), image: rom, layout: None }).unwrap();
+    Some(s)
+}
+
+fn run(s: &mut Session, seconds: f64) {
+    s.execute(Command::Run(RunLength::Seconds(seconds))).unwrap();
+}
+
+fn routine(s: &mut Session, source: RoutineSource) -> Value {
+    let r = s.execute(Command::Routine { source, max_seconds: Some(1800.0) }).unwrap();
+    assert_eq!(r.get("status").and_then(Value::as_str), Some("finished"), "{r:?}");
+    r
+}
+
+/// The lookups `undefined` lists, and the calibration runs read heat lists that no entry
+/// defines, after `source` from a fresh load.
+fn undefined_after(source: RoutineSource) -> (Vec<String>, Vec<String>) {
+    let Some(mut s) = exit() else { return (vec![], vec![]) };
+    s.execute(Command::TrackReads { on: true }).unwrap();
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    routine(&mut s, source);
+    let u = s.execute(Command::Undefined { details: false }).unwrap();
+    let lookups: Vec<String> = u.get("lookups").and_then(Value::as_list).unwrap().iter().map(|l| format!("{l:?}")).collect();
+    let h = s.execute(Command::ReadHeat { lo: None, hi: None, undefined: true, limit: Some(20000) }).unwrap();
+    let runs: Vec<String> = h.get("runs").and_then(Value::as_list).unwrap().iter().map(|r| format!("{}-{}", r.get("lo").and_then(Value::as_str).unwrap(), r.get("hi").and_then(Value::as_str).unwrap())).collect();
+    (lookups, runs)
+}
+
+macro_rules! nothing_undefined {
+    ($($name:ident => $source:expr;)*) => {$(
+        #[test]
+        fn $name() {
+            let (lookups, runs) = undefined_after($source);
+            assert!(lookups.is_empty(), "undefined lookups: {lookups:?}");
+            assert!(runs.is_empty(), "calibration read and not defined: {runs:?}");
+        }
+    )*};
+}
+
+fn builtin(name: &str) -> RoutineSource {
+    RoutineSource::Builtin(name.into())
+}
+
+/// A drive in D through the gears, a light cruise, a kickdown and an overrun to rest, then
+/// reverse, manual 2 and manual 1, and back to Park.
+const AUTO_DRIVE: &str = "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 30\nbrake 100\nlever D\nwait 3\nbrake 0\nthrottle 30\nwait 40\nthrottle 12\nwait 30\nthrottle 100\nwait 8\nthrottle 0\nwait 25\nbrake 100\nwait 15\nlever N\nwait 3\nlever R\nwait 4\nlever N\nwait 2\nlever 2\nwait 2\nbrake 0\nthrottle 40\nwait 15\nthrottle 0\nbrake 100\nwait 10\nlever 1\nbrake 0\nthrottle 40\nwait 10\nthrottle 0\nbrake 100\nwait 8\nlever P\nwait 5\n";
+/// A light cruise in D, a kickdown at speed and a long coast.
+const AUTO_KICKDOWN: &str = "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 30\nbrake 100\nlever D\nwait 3\nbrake 0\nthrottle 20\nwait 50\nthrottle 100\nwait 6\nthrottle 5\nwait 30\nthrottle 0\nwait 40\n";
+
+nothing_undefined! {
+    nothing_undefined_after_koeo => builtin("koeo");
+    nothing_undefined_after_key_start => builtin("key-start");
+    nothing_undefined_after_cold_start => builtin("cold-start");
+    nothing_undefined_after_hot_restart => builtin("hot-restart");
+    nothing_undefined_after_city_drive => builtin("city-drive");
+    nothing_undefined_after_highway => builtin("highway");
+    nothing_undefined_after_wot_pull => builtin("wot-pull");
+    nothing_undefined_after_zero_to_sixty => builtin("zero-to-sixty");
+    nothing_undefined_after_dyno_sweep => builtin("dyno-sweep");
+    nothing_undefined_after_koer => builtin("koer");
+    nothing_undefined_after_stall => builtin("stall");
+    nothing_undefined_after_flood_clear => builtin("flood-clear");
+    nothing_undefined_after_wire_fault_koeo => builtin("wire-fault-koeo");
+    nothing_undefined_after_scan_codes => builtin("scan-codes");
+    nothing_undefined_after_an_automatic_drive => RoutineSource::Text(AUTO_DRIVE.into());
+    nothing_undefined_after_a_kickdown => RoutineSource::Text(AUTO_KICKDOWN.into());
+}
+
+/// Every analogue signal but the internal reference carries its wiring.
+#[test]
+fn every_analogue_input_is_wired() {
+    let Some(mut s) = exit() else { return };
+    let t = s.execute(Command::FaultTargets).unwrap();
+    let targets = t.get("targets").and_then(Value::as_list).unwrap();
+    assert!(targets.len() >= 14, "{targets:?}");
+    let mut bare = Vec::new();
+    for x in targets {
+        let name = x.get("name").and_then(Value::as_str).unwrap();
+        if name == "vcal" {
+            continue;
+        }
+        let level = |k: &str| x.get(k).and_then(|l| l.get("counts")).and_then(Value::as_f64);
+        if x.get("class").and_then(Value::as_str).is_none() || level("open").is_none() || level("short_ground").is_none() || level("short_vref").is_none() {
+            bare.push(name.to_string());
+        }
+    }
+    assert!(bare.is_empty(), "analogue inputs without class and three levels: {bare:?}");
+}
+
+/// The record of `code` (code table 1:5878, one word per record from 0x0900).
+fn record_of(s: &Session, code: &str) -> u16 {
+    let bus = &s.cpu().unwrap().bus;
+    (0..166u16)
+        .find(|i| {
+            let at = eec_emu::addr::Addr::banked(1, 0x5878 + 2 * i);
+            eec_emu::ledger::CodeFormat::Obd2.code(u16::from_le_bytes([bus.rom_at(at), bus.rom_at(at.offset(1))])).as_deref() == Some(code)
+        })
+        .map(|i| 0x0900 + 2 * i)
+        .unwrap_or_else(|| panic!("{code} is not in the code table"))
+}
+
+/// A warm idle in Park, the fault, and the seconds until EXIT reports `code` (its record's
+/// reported bit, seen on two reads in a row), or `None` within `max` seconds.
+fn fault_sets(target: &str, kind: &str, code: &str, max: f64) -> Option<f64> {
+    let mut s = exit()?;
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    // The oxygen sensors' circuit-high tests run once the modelled exhaust passes 400 F (1:2554,
+    // trace/p14.md section 13), which a warm idle does not reach: those are driven at a steady
+    // 20 % in D instead.
+    let setup = if target.starts_with("ego") { "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 20\nbrake 100\nlever D\nwait 3\nbrake 0\nthrottle 20\nwait 30\n" } else { "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 20\n" };
+    routine(&mut s, RoutineSource::Text(setup.into()));
+    let rec = record_of(&s, code);
+    let reported = |s: &Session| s.cpu().unwrap().bus.peek8(rec) & 0x80 != 0;
+    assert!(!reported(&s), "{code} reported before the fault");
+    let spec = format!("{target} {kind}");
+    let r = s.execute(Command::FaultAdd { spec: eec_emu::faults::parse_spec(&spec).unwrap() }).unwrap();
+    assert_eq!(r.get("state").and_then(Value::as_str), Some("active"), "{spec}: {r:?}");
+    let mut seen = false;
+    for n in 0..(max * 4.0) as u32 {
+        if reported(&s) {
+            if seen {
+                return Some(f64::from(n) / 4.0);
+            }
+            seen = true;
+        }
+        run(&mut s, 0.25);
+    }
+    None
+}
+
+macro_rules! wire_faults {
+    ($($name:ident => ($target:expr, $kind:expr, $code:expr, $max:expr);)*) => {$(
+        #[test]
+        fn $name() {
+            if exit().is_none() {
+                return;
+            }
+            let t = fault_sets($target, $kind, $code, $max);
+            assert!(t.is_some(), "{} {}: {} not reported within {} s", $target, $kind, $code, $max);
+        }
+    )*};
+}
+
+// Every `expect` code of the ledger's analogue signals, with a bound above the persistence the
+// trace measured (trace/p02.md section 3: about 5 s for the temperatures and the range sensor,
+// 1.1 s for TP, 6.3 s for the MAF; the HEGO circuit tests 60 s once their exhaust model is warm).
+wire_faults! {
+    ect_open_sets_p0118 => ("ect", "open", "P0118", 15.0);
+    ect_short_ground_sets_p0117 => ("ect", "short-ground", "P0117", 15.0);
+    ect_short_vref_sets_p0118 => ("ect", "short-vref", "P0118", 15.0);
+    act_open_sets_p0113 => ("act", "open", "P0113", 15.0);
+    act_short_ground_sets_p0112 => ("act", "short-ground", "P0112", 15.0);
+    act_short_vref_sets_p0113 => ("act", "short-vref", "P0113", 15.0);
+    tft_open_sets_p0713 => ("tft", "open", "P0713", 15.0);
+    tft_short_ground_sets_p0712 => ("tft", "short-ground", "P0712", 15.0);
+    tft_short_vref_sets_p0713 => ("tft", "short-vref", "P0713", 15.0);
+    tp_open_sets_p0122 => ("tp", "open", "P0122", 10.0);
+    tp_short_ground_sets_p0122 => ("tp", "short-ground", "P0122", 10.0);
+    tp_short_vref_sets_p0123 => ("tp", "short-vref", "P0123", 10.0);
+    maf_short_vref_sets_p0103 => ("maf", "short-vref", "P0103", 15.0);
+    range_open_sets_p0708 => ("range", "open", "P0708", 15.0);
+    range_short_ground_sets_p0707 => ("range", "short-ground", "P0707", 15.0);
+    range_short_vref_sets_p0708 => ("range", "short-vref", "P0708", 15.0);
+    dpfe_open_sets_p1400 => ("dpfe", "open", "P1400", 10.0);
+    dpfe_short_ground_sets_p1400 => ("dpfe", "short-ground", "P1400", 10.0);
+    dpfe_short_vref_sets_p1401 => ("dpfe", "short-vref", "P1401", 10.0);
+    ego1_short_vref_sets_p0132 => ("ego1", "short-vref", "P0132", 120.0);
+    ego2_short_vref_sets_p0152 => ("ego2", "short-vref", "P0152", 120.0);
+    ego3_short_vref_sets_p0138 => ("ego3", "short-vref", "P0138", 180.0);
+    ego4_short_vref_sets_p0158 => ("ego4", "short-vref", "P0158", 180.0);
+    epc_monitor_open_sets_p1747 => ("epc_monitor", "open", "P1747", 60.0);
+    epc_monitor_short_ground_sets_p1747 => ("epc_monitor", "short-ground", "P1747", 60.0);
+}
+
+/// The MAF's low-range code is tested only off idle: with the wire shorted to ground at part
+/// throttle in D, EXIT reports P0102 and runs on its throttle air.
+#[test]
+fn maf_short_ground_off_idle_sets_p0102() {
+    let Some(mut s) = exit() else { return };
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    routine(&mut s, RoutineSource::Text("ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 20\nbrake 100\nlever D\nwait 3\nbrake 0\nthrottle 20\nwait 10\n".into()));
+    let rec = record_of(&s, "P0102");
+    s.execute(Command::FaultAdd { spec: eec_emu::faults::parse_spec("maf short-ground").unwrap() }).unwrap();
+    let mut t = None;
+    for n in 0..80 {
+        if s.cpu().unwrap().bus.peek8(rec) & 0x80 != 0 {
+            t = Some(n);
+            break;
+        }
+        run(&mut s, 0.25);
+    }
+    assert!(t.is_some(), "P0102 not reported in 20 s at 20 % throttle with the MAF wire grounded");
+}
+
+#[test]
+fn reverify_passes() {
+    let Some(s) = exit() else { return };
+    let no_logs = |_: &mut Session, _: &str, _: &std::path::Path| -> Result<(String, Value), String> { unreachable!("logs off") };
+    let r = s.reverify(None, false, &[], &no_logs).unwrap();
+    assert_eq!(r.get("passed"), Some(&Value::Bool(true)), "{:?}", r.get("failed"));
+    assert!(r.get("checks").and_then(Value::as_f64).unwrap() > 1500.0);
+}

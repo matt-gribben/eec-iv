@@ -1,0 +1,21 @@
+{"cmd":"load","path":"../../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd":"plant","plant":"engine"}
+{"cmd":"routine","text":"ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 30\nbrake 100\nlever D\nwait 3\nbrake 0\nthrottle 25\nwait 12\n","max_seconds":120}
+{"cmd":"engine"}
+{"cmd":"read","addr":"0x130C","len":2}
+{"cmd":"read","addr":"0x1300","len":2}
+{"cmd":"read","addr":"0x118E","len":2}
+{"cmd":"read","addr":"0x1200","len":12}
+{"cmd":"read","addr":"0x0264","len":2}
+{"cmd":"read","addr":"0x0278","len":2}
+{"cmd":"read","addr":"0x010C","len":2}
+{"cmd":"read","addr":"0x0108","len":4}
+{"cmd":"read","addr":"0x026E","len":2}
+{"cmd":"read","addr":"0x00A6","len":1}
+{"cmd":"break","addr":"8:0x9D9C","log":"t {t} tpm {byte[0xA6]} rpm4 {word[0x10C]} des {byte[0x280]} dp {word[0x264]} R2a {R2a} R28 {R28} tracked {word[0x278]} gearspd {word[0x118E]} spd {byte[0x130D]} spd2 {byte[0x1301]} gear {byte[0x1201]} st {byte[0x281]} tp {word[0x108]} tpf {word[0x26E]} ref {word[0x10A]}"}
+{"cmd":"run","seconds":0.5}
+{"cmd":"engine","throttle":0}
+{"cmd":"run","seconds":6}
+{"cmd":"engine"}
+{"cmd":"debug_log","last":200}
+{"cmd":"unbreak"}

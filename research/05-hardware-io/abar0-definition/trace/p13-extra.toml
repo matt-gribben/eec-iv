@@ -1,0 +1,130 @@
+# p13-extra: rows of p16 whose readers lie in p13's code (8:DDF9-8:E3BA): the converter clutch release hold-offs,
+# the shift progress thresholds and post-shift delays, the slip error filters, the controller limit fractions and the
+# 3rd and 4th gear target slip tables. They replace p16's entries by id. Research note: research/05-hardware-io/abar0-definition/trace/p13.md section 14
+
+[scalar.s_4161]
+name   = "Converter clutch release hold-offs"
+addr   = "1:0x4161"
+width  = "byte"
+signed = false
+count  = 8
+scale  = 0.125
+unit   = "s"
+reference = [12, 16, 5, 5, 4, 8, 4, 12]
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E09F-8:E0F1 with 8:E197 (cmpb R46,[R36]; jc; ldb R46,[R36]: the larger is kept): the 1/8 s down-timer 0x169D (timer block 1:5FE3) takes the largest hold-off of the release reasons present, and the clutch stays released while it runs (8:E188); R36 walks the list from 1:4161, stepping past one of each pair by Rb4 bit 2: 1:4161 closed throttle (coast flag Rba bit 0) with Rb4 bit 2, 1:4162 closed throttle without it, 1:4163 tip-in (Rb7 bit 7), 1:4164 tip-out (Rb7 bit 6), 1:4165 the switch on LSI B bit 0 (Rb7 bit 5, INFERENCE the brake) with Rb4 bit 2, 1:4166 the same without it, 1:4167 a release range (Rb7 bit 4), 1:4168 any other reason (0x0424 bit 4, Rb4 bit 5, Rb7 bits 1-3, Rb3 bit 2); run p13-tcc-drive: 0x169D held at 16 (1:4162, 2 s) on a closed-throttle coast with Rb4 bit 2 clear. Replaces p16's s_4162 (1:4162-1:4167), which left out 1:4161 and 1:4168; research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_4177]
+name   = "Shift progress for the post-shift clutch delay"
+addr   = "1:0x4177"
+width  = "byte"
+signed = false
+count  = 2
+scale  = "1/128"
+unit   = ""
+reference = [115, 115]
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E230 ldzbw R38,[R28+207] with R28 = Rfc + 1 for a downshift (Rb6 bit 5 clear, 8:E222-8:E229): 1:4177 for an upshift, 1:4178 for a downshift; once the ratio change progress 0x120C (8:E1A0: 0x80 = the whole change) reaches it, the per-gear delay 1:4224 shortens the converter clutch delay timer 0x1630 (8:E235-8:E241); 0x73 = 90 % of the change (section 8); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_4224]
+name   = "Converter clutch delay after a shift by gear"
+addr   = "1:0x4224"
+width  = "word"
+signed = false
+count  = 8
+scale  = 0.9765625
+unit   = "ms"
+reference = [256, 256, 1536, 1536, 256, 1536, 1536, 1536]
+label  = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE" }
+src    = "8:E22B ldw R36,[R26+2b2] with R26 = Rfc + the commanded gear code 0x1201 (+8 for a downshift): 1:4224, 1:4226, 1:4228, 1:422A for an upshift into gear code 2, 4, 6, 8 and 1:422C-1:4233 for a downshift; compared with and, when smaller, stored into the converter clutch delay timer 0x1630 (8:E23B cmpw R36,[R9c+b0]: R9c = 0x1680 with the short offset 0xB0 = -0x50, so 0x1630, not 0x16B0; written 8:E241, read 8:E24B; a word down-counter at the millisecond tick in the timer block 1:5FE3, 125/128 ms a count) once the shift progress passes 1:4177 / 1:4178; while 0x1630 runs Rbd bit 2 (upshift) or bit 1 (downshift) picks the slip targets 1:419C / 1:419A; 256 = 250 ms, 1536 = 1.5 s (section 8); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_41b4]
+name   = "Converter slip error filter fractions"
+addr   = "1:0x41B4"
+width  = "word"
+signed = false
+count  = 3
+scale  = "1/65536"
+unit   = ""
+reference = [102, 102, 102]
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E35A-8:E37B: for R32 = 4, 2, 0 the filter 8:28B2 (new = old + (input - old) x fraction / 65536 each pass) takes the slip error 0x12A2 into 0x0142 with 1:41B8, 0x0140 with 1:41B6 and 0x013E with 1:41B4 ([R24+244] with R24 = Rfc + R32, read at 8:E36A); 0x013E is copied to 0x12A6 (8:E331-8:E334), which the controller 8:D611 reads (8:D6E3) (section 9); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[scalar.s_4157]
+name   = "Converter clutch controller limit fractions"
+addr   = "1:0x4157"
+width  = "byte"
+signed = false
+count  = 2
+scale  = "1/128"
+unit   = ""
+reference = [90, 115]
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "8:E392-8:E3B7: for R26 = 2 then 1, the byte at Rfc + R26 + 0x1E6 (1:4158, then 1:4157) x 0x014A >> 7 against 0x014C: 0x014C above 1:4158 x 0x014A / 128 (0.90) sets Rbe bit 3, at or below 1:4157 x 0x014A / 128 (0.70) clears it; 0x014A = (0x1293 << 16) / (turbine speed 0x125A x 1:418C) >> 2 (8:E25D-8:E277) and 0x014C = the filtered slip target plus the controller term 0x0150 (8:D72C-8:D75A); Rbe bit 3 bypasses a step of the controller (8:D57B). What 0x014A stands for (the controller's limit) is INFERENCE, its unit UNKNOWN (p12's controller) (section 9); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[table.t_49e5]
+addr         = "1:0x49E5"
+name         = "Converter clutch target slip, 3rd gear"
+group        = "transmission"
+signed       = true
+scale        = 4
+unit         = "rpm"
+decimals     = 0
+rows         = "t_49e5_rows"
+cols         = "t_49e5_cols"
+used_when    = "Converter clutch applied in 3rd with slip control enabled"
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:DE4F-8:DE8D: the target slip table 8:2913 (signed 8.8) at R3c = Rfc + A44 + 0x31 x (gear code - 4) / 2: 1:49E5 with 3rd commanded (gear code 6); 7 columns (R38) from 1:4A9C on the road speed byte 0x1220, rows from 1:4D84 on throttle above closed; the byte x 16 (rpm x 4) is the target slip 0x1228, 4 rpm a count; 7 rows: 49 bytes to the 4th gear table; read only with Rb3 bit 3 set; every cell 0 in this calibration; same shape as t_49b4 (section 6); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[axis.t_49e5_rows]
+name   = "TP above closed"
+unit   = "A/D counts"
+values = [900, 949.5, 999, 999.004, 999.008, 999.012, 999.016]
+source = "function.f_4d84"
+label  = "INFERENCE"
+src    = "as t_49b4_rows: throttle above closed 0x00A4 at each whole row through function 1:4D84 inverted; rows 3 to 6 lie inside one step of the word where the curve jumps from row 2 to row 6 (section 6); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[axis.t_49e5_cols]
+name   = "Vehicle speed"
+unit   = "mph"
+values = [99, 111, 111.1, 111.2, 111.3, 111.4, 111.5]
+source = "function.f_4a9c"
+label  = "INFERENCE"
+src    = "as t_49b4_cols: the road speed byte 0x1220 (0.5 mph) at each whole column through function 1:4A9C inverted; columns 2 to 5 lie inside the one count where the curve jumps to column 6 (section 6); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[table.t_4a16]
+addr         = "1:0x4A16"
+name         = "Converter clutch target slip, 4th gear"
+group        = "transmission"
+signed       = true
+scale        = 4
+unit         = "rpm"
+decimals     = 0
+rows         = "t_4a16_rows"
+cols         = "t_4a16_cols"
+used_when    = "Converter clutch applied in 4th with slip control enabled"
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:DE4F-8:DE8D: as t_49e5 with 4th commanded (gear code 8): R3c = Rfc + A44 + 0x62 = 1:4A16; 7 x 7 signed, 4 rpm a count; Rb3 bit 3 reads set in 4th (run p13-tcc-drive), but the slip control enable Rbe bit 5 needs intake air at 200 °F, so the target is the locked one (section 6); every cell 0; research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[axis.t_4a16_rows]
+name   = "TP above closed"
+unit   = "A/D counts"
+values = [900, 949.5, 999, 999.004, 999.008, 999.012, 999.016]
+source = "function.f_4d84"
+label  = "INFERENCE"
+src    = "as t_49b4_rows (section 6); research/05-hardware-io/abar0-definition/trace/p13.md"
+
+[axis.t_4a16_cols]
+name   = "Vehicle speed"
+unit   = "mph"
+values = [99, 111, 111.1, 111.2, 111.3, 111.4, 111.5]
+source = "function.f_4a9c"
+label  = "INFERENCE"
+src    = "as t_49b4_cols (section 6); research/05-hardware-io/abar0-definition/trace/p13.md"

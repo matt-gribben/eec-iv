@@ -1,0 +1,120 @@
+{"cmd": "load", "path": "../../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 30\n", "max_seconds": 40}
+{"cmd": "read", "addr": "0x0914", "len": 2}
+{"cmd": "fault_add", "spec": "tp counts 1023"}
+{"cmd": "watch", "addr": "0x0914", "len": 1, "on": "change"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "read", "addr": "0x0914", "len": 2}
+{"cmd": "load", "path": "../../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 30\n", "max_seconds": 40}
+{"cmd": "read", "addr": "0x0912", "len": 2}
+{"cmd": "fault_add", "spec": "tp counts 0"}
+{"cmd": "watch", "addr": "0x0912", "len": 1, "on": "change"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "read", "addr": "0x0912", "len": 2}
+{"cmd": "load", "path": "../../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 30\n", "max_seconds": 40}
+{"cmd": "read", "addr": "0x0910", "len": 2}
+{"cmd": "fault_add", "spec": "tp counts 60"}
+{"cmd": "watch", "addr": "0x0910", "len": 1, "on": "change"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "read", "addr": "0x0910", "len": 2}
+{"cmd": "load", "path": "../../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 30\n", "max_seconds": 40}
+{"cmd": "read", "addr": "0x090E", "len": 2}
+{"cmd": "fault_add", "spec": "maf counts 1023"}
+{"cmd": "watch", "addr": "0x090E", "len": 1, "on": "change"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "read", "addr": "0x090E", "len": 2}
+{"cmd": "load", "path": "../../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 30\n", "max_seconds": 40}
+{"cmd": "read", "addr": "0x091E", "len": 2}
+{"cmd": "fault_add", "spec": "range counts 1023"}
+{"cmd": "watch", "addr": "0x091E", "len": 1, "on": "change"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "read", "addr": "0x091E", "len": 2}
+{"cmd": "load", "path": "../../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 30\n", "max_seconds": 40}
+{"cmd": "read", "addr": "0x091C", "len": 2}
+{"cmd": "fault_add", "spec": "range counts 20"}
+{"cmd": "watch", "addr": "0x091C", "len": 1, "on": "change"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "read", "addr": "0x091C", "len": 2}
+{"cmd": "load", "path": "../../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 30\n", "max_seconds": 40}
+{"cmd": "read", "addr": "0x09D4", "len": 2}
+{"cmd": "fault_add", "spec": "tft counts 0"}
+{"cmd": "watch", "addr": "0x09D4", "len": 1, "on": "change"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "read", "addr": "0x09D4", "len": 2}
+{"cmd": "load", "path": "../../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 30\n", "max_seconds": 40}
+{"cmd": "read", "addr": "0x09D6", "len": 2}
+{"cmd": "fault_add", "spec": "tft counts 1023"}
+{"cmd": "watch", "addr": "0x09D6", "len": 1, "on": "change"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "read", "addr": "0x09D6", "len": 2}
+{"cmd": "load", "path": "../../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 30\n", "max_seconds": 40}
+{"cmd": "read", "addr": "0x0902", "len": 2}
+{"cmd": "fault_add", "spec": "act short-ground"}
+{"cmd": "watch", "addr": "0x0902", "len": 1, "on": "change"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "read", "addr": "0x0902", "len": 2}
+{"cmd": "load", "path": "../../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 30\n", "max_seconds": 40}
+{"cmd": "read", "addr": "0x0904", "len": 2}
+{"cmd": "fault_add", "spec": "act open"}
+{"cmd": "watch", "addr": "0x0904", "len": 1, "on": "change"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "read", "addr": "0x0904", "len": 2}
+{"cmd": "load", "path": "../../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 30\n", "max_seconds": 40}
+{"cmd": "read", "addr": "0x0906", "len": 2}
+{"cmd": "fault_add", "spec": "ect short-ground"}
+{"cmd": "watch", "addr": "0x0906", "len": 1, "on": "change"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "read", "addr": "0x0906", "len": 2}
+{"cmd": "load", "path": "../../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 30\n", "max_seconds": 40}
+{"cmd": "read", "addr": "0x0908", "len": 2}
+{"cmd": "fault_add", "spec": "ect open"}
+{"cmd": "watch", "addr": "0x0908", "len": 1, "on": "change"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "read", "addr": "0x0908", "len": 2}

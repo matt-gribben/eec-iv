@@ -1,0 +1,14 @@
+{"cmd":"plant","plant":"engine"}
+{"cmd":"routine","text":"ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 30\nbrake 100\nlever D\nwait 3\nbrake 0\nthrottle 30\n"}
+{"cmd":"watch","addr":"1:0x3D0A","len":2,"on":"read"}
+{"cmd":"run","seconds":15}
+{"cmd":"stack"}
+{"cmd":"routine","text":"throttle 100\n"}
+{"cmd":"run","seconds":8}
+{"cmd":"stack"}
+{"cmd":"routine","text":"throttle 0\n"}
+{"cmd":"run","seconds":15}
+{"cmd":"stack"}
+{"cmd":"routine","text":"brake 60\n"}
+{"cmd":"run","seconds":15}
+{"cmd":"stack"}

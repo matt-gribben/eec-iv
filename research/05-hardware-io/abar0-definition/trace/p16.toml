@@ -1,0 +1,1853 @@
+# p16: items with no static read site (curves passed in registers or read by a wrapper, lists walked by a
+# pointer, calibration read through a pointer). Note: trace/p16.md. Probes: trace/p16-probes/.
+
+[function.f_5216]
+addr         = "1:0x5216"
+name         = "RPM to column, six-column tables"
+group        = "spark"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "RPM"
+x_scale      = 0.25
+x_unit       = "rpm"
+y_scale      = "1/256"
+y_unit       = "column"
+y_decimals   = 2
+reference    = [[65535, 1280], [24000, 1280], [4000, 0], [0, 0]]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 2: inline word curve on the rpm word 0x010C at 8:4C7D (R34, the column of table 1:33B8 through 8:2918 with 6 columns, 8:4C94-8:4C99), at 8:CD43 (table 1:53FE) and at 1:A372 (the spark term table 1:3A30 through 8:2918, 6 columns); lookup_details in research/05-hardware-io/abar0-definition/trace/p16-probes/p16-ld-drive.jsonl; y is the column in 1/256 (8.8 position, stub 8:2918); breakpoints in research/05-hardware-io/abar0-definition/trace/p16-probes/p16-bp2.jsonl"
+
+[function.f_51de]
+addr         = "1:0x51DE"
+name         = "Load to row, six-column tables"
+group        = "spark"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Load"
+x_scale      = "1/32768"
+x_unit       = ""
+y_scale      = "1/256"
+y_unit       = "row"
+y_decimals   = 2
+reference    = [[65535, 1280], [32768, 1280], [0, 0]]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 2: inline word curve on the load word 0x01A4 at 8:4C87 (R36, the row of table 1:33B8 with f_5216 as its column) and at 8:CD4D (table 1:53FE); y the row in 1/256 (8.8, stub 8:2918); research/05-hardware-io/abar0-definition/trace/p16-probes/p16-ld-drive.jsonl"
+
+[function.f_21b2]
+addr         = "1:0x21B2"
+name         = "Load to adaptive fuel cell row"
+group        = "fuel"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Load"
+x_scale      = "1/32768"
+x_unit       = ""
+y_scale      = "1/256"
+y_unit       = "row"
+y_decimals   = 2
+reference    = [[65535, 1792], [26214, 1792], [13107, 1024], [6881, 512], [5571, 256], [4588, 0], [0, 0]]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md sections 2 and 9: inline word curve on the load word 0x01A4 at 8:5734 (into R69, the row of table 1:2B20) and at 8:59A1 in the adaptive fuel update 8:5962: the high byte of its result x 10 plus the RPM column byte 0x1193 picks the cell index of the kept cells 0x0B00 (bank 1) and 0x0B56 (bank 2) through the cell map 1:2EEE (8:59AB-8:59C8); y the row in 1/256; research/05-hardware-io/abar0-definition/trace/p16-probes/p16-ld-drive.jsonl"
+
+[function.f_26cc]
+addr         = "1:0x26CC"
+name         = "Temperature to position, temperature-and-pressure table"
+group        = "fuel"
+width        = "byte"
+x_signed     = true
+y_signed     = false
+x_name       = "ACT"
+x_scale      = 2
+x_unit       = "°F"
+y_scale      = "1/16"
+y_unit       = "position"
+y_decimals   = 2
+reference    = [[127, 112], [50, 64], [35, 48], [15, 32], [241, 0], [128, 0]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 2: inline byte curve (x signed) called twice at 8:4279 on the air temperature byte 0x006B (into R34) and at 8:4283 on the coolant byte 0x006A (into R36), the two positions of table 1:275E (Rf4+0x2BE, 8 columns, stub 8:2906, which takes 4.4 positions: y / 16 is the position, the X maximum pair gives 7, the last of 8); the cell x the kept barometric byte 0x0837 into R24 (8:4298-8:429F), scaled by the rpm-normalised table 1:2374 (8:42B9-8:42CF). The ACT and ECT bytes are 2 °F a count (p00-common). What the product drives is not traced: the name says what the code does; research/05-hardware-io/abar0-definition/trace/p16-probes/p16-ld-drive.jsonl"
+
+[function.f_580a]
+addr         = "1:0x580A"
+name         = "Load factor from the kept adaptive words"
+group        = "fuel"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Kept adaptive word"
+x_scale      = 1
+x_unit       = ""
+y_scale      = "1/32768"
+y_unit       = "ratio"
+y_decimals   = 3
+reference    = [[65535, 46334], [512, 46334], [384, 40174], [320, 36667], [256, 32768], [192, 28443], [128, 23233], [0, 0]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 2: inline word curve at 8:448A on the kept word 0x082E and at 8:449B on 0x0830 (inline input R42 = [R8a+ae] / [R8a+b0]); the two results halved and added into 0x01AC (Rad as a word, 8:44A5-8:44A8), else 0x8000 when 1:3F73 ([Rfc+3]) is 0 (8:447D-8:4484): so 0x8000 = 1.0 (INFERENCE from the default); then load 0x01A4 x the factor x 2 into 0x01A8 (8:44AB-8:44B5), the corrected load the spark terms read (section 4). 0x082E and 0x0830 are written by the adaptive update 8:5A44-8:5A55 (per bank, INFERENCE); their unit is not traced"
+
+[function.f_266c]
+addr         = "1:0x266C"
+name         = "Reference load by RPM"
+group        = "fuel"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "RPM"
+x_scale      = 0.25
+x_unit       = "rpm"
+y_scale      = "1/32768"
+y_unit       = ""
+y_decimals   = 3
+reference    = [[65535, 27525], [24000, 27525], [22000, 27853], [20000, 29164], [18000, 31130], [17000, 31457], [16000, 29819], [14000, 26870], [12000, 28180], [10000, 25559], [8000, 24248], [0, 24248]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", y_scale = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 2: inline word curve on the rpm word 0x010C at 8:44CC (when 1:30D4 = [Rf6+e] is above 1: 0x7780 x [0x0836] x the curve, divided into the factor, into 0x01AA, 8:44D3-8:44F9) and at 8:A030 in the idle air code (load 0x01A4 / the curve into 0x1190, 8:A037-8:A049: the row input of the idle duty table's row curve isc_row). A load reference by RPM by its use (INFERENCE); research/05-hardware-io/abar0-definition/trace/p16-probes/p16-ld-drive.jsonl"
+
+[function.f_2ffa]
+addr         = "1:0x2FFA"
+name         = "Blended temperature to position, start temperature table"
+group        = "fuel"
+width        = "word"
+x_signed     = true
+y_signed     = false
+x_name       = "ECT/ACT blend"
+x_scale      = 2
+x_unit       = "°F"
+y_scale      = "1/256"
+y_unit       = "position"
+y_decimals   = 2
+reference    = [[32767, 1024], [127, 1024], [113, 768], [108, 512], [100, 256], [93, 0], [32768, 0]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 2: 8:458A-8:4598: the helper 8:28B6 blends the coolant and air bytes with the weight 1:2FF8 ([Rf4+b58]) into R42, then the inline curve (x signed) on R42 (the column, R34) and at 8:45A6 on the signed byte 0x113C (the row, R36) of table 1:3093 (Rf4+0xBF3, 5 columns, stub 8:2918, 8.8 positions); the cell is multiplied with table 1:307A (8:45BB-8:45E1). The table's role is not traced (name INFERENCE); research/05-hardware-io/abar0-definition/trace/p16-probes/p16-ld-drive.jsonl"
+
+[function.f_2fec]
+addr         = "1:0x2FEC"
+name         = "Coolant limit on the start counter"
+group        = "fuel"
+width        = "byte"
+x_signed     = true
+y_signed     = false
+x_name       = "Untraced input"
+x_scale      = 1
+x_unit       = ""
+y_scale      = 1
+y_unit       = ""
+y_decimals   = 0
+reference    = [[127, 5], [15, 5], [10, 10], [128, 10]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 2 (blocker): inline byte curve (x signed) on the byte 0x0069 at 8:462E (while cranking, Rdd bit 7: the result plus 1:254A [Rf4+aa] is compared with the byte Rb1) and at 8:F2B0 (compared with Rb1 when the word 0x11C4 is above 1:2548); what 0x0069 and Rb1 hold is not traced (breakpoint run research/05-hardware-io/abar0-definition/trace/p16-probes/p16-bp2.jsonl: called from 8:4635)"
+
+[function.f_21d2]
+addr         = "1:0x21D2"
+name         = "Row position from a selected temperature"
+group        = "fuel"
+width        = "byte"
+x_signed     = true
+y_signed     = false
+x_name       = "Untraced input"
+x_scale      = 1
+x_unit       = ""
+y_scale      = "1/16"
+y_unit       = "position"
+y_decimals   = 2
+reference    = [[127, 144], [120, 144], [241, 0], [128, 0]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 2 (blocker): inline byte curve (x signed) at 8:48BC and 8:4903 on R34 as the helper 8:4B8F leaves it (after loading 1:24E4 / 1:24E5, [Rf4+44] / [Rf4+45]); the first result is a position of table 1:25DC (Rf4+0x13C, 10 columns, with 1:2216 on 0x01AA), the second of table 1:29EC (Rf4+0x54C, 10 columns, stub 8:2906), the table README section 3 found moving the spark 1.1 degrees under a poke; the helper's input is not traced"
+
+[function.f_21a4]
+addr         = "1:0x21A4"
+name         = "Column position of the spark term table"
+group        = "spark"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "Untraced input"
+x_scale      = 1
+x_unit       = ""
+y_scale      = "1/16"
+y_unit       = "position"
+y_decimals   = 2
+reference    = [[255, 112], [30, 96], [10, 48], [6, 32], [0, 0]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 2: inline byte curve at 8:490D on the byte 0x00B1 (Rb1), the other position of table 1:29EC (stub 8:2906, 4.4 positions), and at 8:5B7B through a register; 1:29EC moved the fired advance (r-definition.md section 3); what Rb1 counts is not traced (blocker)"
+
+[function.f_22ec]
+addr         = "1:0x22EC"
+name         = "Throttle to row, throttle-and-RPM tables"
+group        = "fuel"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Throttle position word"
+x_scale      = 1
+x_unit       = ""
+y_scale      = "1/256"
+y_unit       = "position"
+y_decimals   = 2
+reference    = [[65535, 2304], [51200, 2304], [6400, 512], [0, 0]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 2: inline word curve on the word 0x00A4 at 8:2A91 (R36 and R32): the row of tables 1:23D8 (Rf2+0x150) and 1:2374 (Rf2+0xEC), 10 columns, their columns from the RPM curve 1:2328 (8:2A85-8:2AC5); their difference into 0x0246. 0x00A4 is read by the shift schedule (its high byte 0x00A5 is the input of every shift line, section 5): throttle by INFERENCE, its unit not traced"
+
+[function.f_2358]
+addr         = "1:0x2358"
+name         = "Idle air duty to column"
+group        = "air"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Idle-air valve duty"
+x_scale      = "1/327.68"
+x_unit       = "%"
+y_scale      = "1/256"
+y_unit       = "position"
+y_decimals   = 2
+reference    = [[65535, 2560], [31130, 2560], [14746, 1536], [6554, 256], [0, 0]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_scale = "INFERENCE", y_scale = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 2: inline word curve on the idle air duty word 0x0104 (0x8000 = 100 %, README section 6) at 8:2AD4: R34, the column of table 1:243C (Rf2+0x1B4, 11 columns, stub 8:2918, 8:2AE6-8:2AEE) whose cell goes to 0x024A; breakpoint research/05-hardware-io/abar0-definition/trace/p16-probes/p16-bp1.jsonl"
+
+[function.f_2344]
+addr         = "1:0x2344"
+name         = "Row position of the idle duty correction table"
+group        = "air"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Untraced input"
+x_scale      = 1
+x_unit       = ""
+y_scale      = "1/256"
+y_unit       = "position"
+y_decimals   = 2
+reference    = [[65535, 2048], [32768, 2048], [0, 0]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 2 (blocker): inline word curve on the word 0x0250 at 8:2ADD: R36, the row of table 1:243C with f_2358 as its column (8:2AD4-8:2AEE); what 0x0250 holds is not traced"
+
+[function.f_2746]
+addr         = "1:0x2746"
+name         = "Air temperature term of a temperature sum"
+group        = "fuel"
+width        = "byte"
+x_signed     = true
+y_signed     = true
+x_name       = "ACT"
+x_scale      = 2
+x_unit       = "°F"
+y_scale      = 1
+y_unit       = ""
+y_decimals   = 0
+reference    = [[127, 0], [128, 0]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 2 (blocker): inline byte curve (both signed) on the air byte 0x006B at 8:2DF1; f_2752 on the coolant byte 0x006A at 8:2DFB; the two results are added into R40 (8:2DF8-8:2E04) beside the word 0x0294; where the sum goes is not traced"
+
+[function.f_2752]
+addr         = "1:0x2752"
+name         = "Coolant temperature term of a temperature sum"
+group        = "fuel"
+width        = "byte"
+x_signed     = true
+y_signed     = true
+x_name       = "ECT"
+x_scale      = 2
+x_unit       = "°F"
+y_scale      = 1
+y_unit       = ""
+y_decimals   = 0
+reference    = [[127, 0], [128, 0]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 2 (blocker): see f_2746 (8:2DFB, breakpoint research/05-hardware-io/abar0-definition/trace/p16-probes/p16-bp1.jsonl)"
+
+[function.f_2878]
+addr         = "1:0x2878"
+name         = "Coolant limit of a key-on coolant test, upper"
+group        = "diagnostics"
+width        = "byte"
+x_signed     = true
+y_signed     = false
+x_name       = "ECT"
+x_scale      = 2
+x_unit       = "°F"
+y_scale      = 1
+y_unit       = ""
+y_decimals   = 0
+reference    = [[127, 0], [97, 10], [50, 8], [20, 19], [2, 1], [246, 38], [128, 38]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 2 (blocker): inline byte curve (x signed) on the coolant byte at 8:2EC7 when Rbc bit 0 is clear; its result is compared with the byte R40 (8:2ECE), which is also compared with 1:4290 [Rfc+320]; f_2886 is the other limit (8:2EBD). Read in the self-test census condition; what R40 holds is not traced"
+
+[function.f_2886]
+addr         = "1:0x2886"
+name         = "Coolant limit of a key-on coolant test, lower"
+group        = "diagnostics"
+width        = "byte"
+x_signed     = true
+y_signed     = false
+x_name       = "ECT"
+x_scale      = 2
+x_unit       = "°F"
+y_scale      = 1
+y_unit       = ""
+y_decimals   = 0
+reference    = [[127, 10], [89, 6], [43, 7], [25, 14], [15, 24], [246, 36], [128, 36]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 2 (blocker): inline byte curve on the coolant byte at 8:2EBD, after R40 is compared with 1:319A [Rf6+d4]; see f_2878"
+
+[function.f_39b4]
+addr         = "1:0x39B4"
+name         = "Spark term limit by time"
+group        = "spark"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Spark limit timer"
+x_scale      = 1
+x_unit       = "s"
+y_scale      = 1
+y_unit       = ""
+y_decimals   = 0
+reference    = [[65535, 240], [255, 240], [0, 255]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 4: inline word curve at 1:A2FF (return 1:A308, read from the stack at the lookup, research/05-hardware-io/abar0-definition/trace/p16-probes/p16-bp2.jsonl) on the timer 0x16BA (a word counting down at 1 s while 0x0055 bit 0 or 1 is set, timer table 1:5FE3, section 7), into R2a: the ceiling of the sum of tables 1:39D0 and 1:39FA before it is stored x 32 in 0x01E0 (1:A358-1:A368). The timer's start condition is not traced (x_name INFERENCE)"
+
+[function.f_3a18]
+addr         = "1:0x3A18"
+name         = "Spark term by an untraced signed byte"
+group        = "spark"
+width        = "byte"
+x_signed     = false
+y_signed     = true
+x_name       = "Untraced input"
+x_scale      = 1
+x_unit       = ""
+y_scale      = 1
+y_unit       = ""
+y_decimals   = 0
+reference    = [[255, 0], [128, 0], [109, 242], [96, 237], [83, 234], [70, 233], [0, 233]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 4 (blocker): inline byte curve (y signed) at 1:A3BE on the byte 0x028A; the result sign-extended x 32 is the last term of the spark sum stored in 0x01E2 (1:A3C7-1:A3CF); 0x028A not traced; research/05-hardware-io/abar0-definition/trace/p16-probes/p16-bp2.jsonl"
+
+[function.f_3a26]
+addr         = "1:0x3A26"
+name         = "Spark term by corrected load"
+group        = "spark"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "Load"
+x_scale      = "1/128"
+x_unit       = ""
+y_scale      = 1
+y_unit       = ""
+y_decimals   = 0
+reference    = [[255, 14], [128, 14], [64, 29], [13, 16], [0, 16]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_scale = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 4: inline byte curve at 1:A3AB on the byte 0x01A9 (the high byte of the corrected load 0x01A8, f_580a), x the byte 0x1166 ([R92+e6]), added to the spark sum into 0x01E2 (1:A3B4-1:A3CF); research/05-hardware-io/abar0-definition/trace/p16-probes/p16-bp2.jsonl"
+
+[function.f_51fa]
+addr         = "1:0x51FA"
+name         = "Corrected load to row, spark term table"
+group        = "spark"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Load"
+x_scale      = "1/32768"
+x_unit       = ""
+y_scale      = "1/256"
+y_unit       = "row"
+y_decimals   = 2
+reference    = [[65535, 1280], [32768, 1280], [0, 0]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_scale = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 4: inline word curve at 1:A37E (return 1:A387, research/05-hardware-io/abar0-definition/trace/p16-probes/p16-bp2.jsonl) on the corrected load 0x01A8: R36, the row of table 1:3A30 (Rf8+0x474, 6 columns, 8:2918) with the RPM column from f_5216 (1:A372)"
+
+[table.t_39d0]
+addr         = "1:0x39D0"
+name         = "Spark term by coolant and run time"
+group        = "spark"
+signed       = false
+scale        = 1
+unit         = ""
+decimals     = 0
+rows         = "t_39d0_rows"
+cols         = "t_39d0_cols"
+used_when    = "Every spark pass; added to the coolant spark table and capped by the time limit curve"
+label        = "FACT"
+field_labels = { rows = "INFERENCE", name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 4: 1:A31C-1:A348 (lookup return 1:A348, research/05-hardware-io/abar0-definition/trace/p16-probes/p16-bp2.jsonl): column (R34) from the coolant curve 1:33F0 (inline on 0x006A), row (R36) from 1:33DC on the timer byte 0x16E9 (1 s, counting while 0x00DD bit 2 is clear, section 7) shifted right by 4, 7 columns (stub 8:2906); added to table 1:39FA and capped by f_39b4 into 0x01E0 x 32 (1:A34B-1:A368). 6 rows by the spacing (r-definition.md)"
+
+[table.t_39fa]
+addr         = "1:0x39FA"
+name         = "Spark term by load and RPM, added to the coolant term"
+group        = "spark"
+signed       = false
+scale        = 1
+unit         = ""
+decimals     = 0
+rows         = "t_39fa_rows"
+cols         = "t_39fa_cols"
+used_when    = "Every spark pass; added to the coolant and run time spark table"
+label        = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 4: read through 1:A42B (1:A34B-1:A350): row byte 0x0286 ([R82+6]) and column byte 0x0289 ([R82+9]), which the axis tool finds written from 1:3962 (load) and 1:39A6 (rpm) (research/05-hardware-io/abar0-definition/trace/p16-probes/p16-axis.jsonl), 6 columns (stub 8:2906); added to table 1:39D0 (1:A352-1:A355); 5 rows by the spacing and the row curve's top position 4"
+
+[table.t_3a30]
+addr         = "1:0x3A30"
+name         = "Spark term by RPM and corrected load"
+group        = "spark"
+signed       = false
+scale        = 1
+unit         = ""
+decimals     = 0
+rows         = "t_3a30_rows"
+cols         = "t_3a30_cols"
+used_when    = "Every spark pass; the first term of the spark sum"
+label        = "FACT"
+field_labels = { rows = "INFERENCE", name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 4: 1:A36C-1:A397: column RPM (f_5216), row corrected load (f_51fa), 6 columns (stub 8:2918, lookup return 1:A397, research/05-hardware-io/abar0-definition/trace/p16-probes/p16-bp2.jsonl); the cell x 32 starts the sum stored in 0x01E2, the previous sum kept in 0x01E4 (1:A36C-1:A36F)"
+
+[table.t_3a54]
+addr         = "1:0x3A54"
+name         = "Spark term by corrected load and coolant"
+group        = "spark"
+signed       = true
+scale        = 1
+unit         = ""
+decimals     = 0
+rows         = "t_3a54_rows"
+cols         = "t_3a54_cols"
+used_when    = "Every spark pass; the second term of the spark sum"
+label        = "FACT"
+field_labels = { rows = "INFERENCE", name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 4: 1:A39B-1:A3A8 through 1:A46A: signed (stub 8:2901), 6 columns, 5 rows (the row curve 1:396E tops at position 4; the ledger had 10 by the spacing); the row byte 0x0287 ([R82+7], written from 1:396E on 0x01A9, the axis tool), the column from the coolant curve 1:35D0 or 1:36B0 (inline on 0x006A, 1:A45F-1:A473); the cell x 16 added to the spark sum into 0x01E2"
+
+[function.f_42a2]
+addr         = "1:0x42A2"
+name         = "Row position of the transmission pressure table"
+group        = "transmission"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Untraced input"
+x_scale      = 1
+x_unit       = ""
+y_scale      = "1/16"
+y_unit       = "position"
+y_decimals   = 2
+reference    = [[65535, 144], [51200, 144], [6400, 32], [0, 0]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5 (blocker): inline word curve on the word 0x03D4 at 8:B46A: R36 of table 1:431E (Rfc+0x3AE, 10 columns, stub 8:2906; its cell into 0x120F, 8:B474-8:B47F); f_42ce gives R34. The run read rows to 1:4381: table 1:431E has 10 rows, not the 5 the ledger has (finding)"
+
+[function.f_42ce]
+addr         = "1:0x42CE"
+name         = "Column position of the transmission pressure table"
+group        = "transmission"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Untraced input"
+x_scale      = 1
+x_unit       = ""
+y_scale      = "1/16"
+y_unit       = "position"
+y_decimals   = 2
+reference    = [[65535, 144], [24000, 144], [20000, 128], [4000, 0], [0, 0]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5 (blocker): inline word curve at 8:B460 on R34 = the word 0x1212 ([R94+92]) into R34 of table 1:431E (see f_42a2)"
+
+[function.f_4312]
+addr         = "1:0x4312"
+name         = "Transmission term by an untraced signed word"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = true
+x_name       = "Untraced input"
+x_scale      = 1
+x_unit       = ""
+y_scale      = 1
+y_unit       = ""
+y_decimals   = 0
+reference    = [[255, 0], [0, 0]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5 (blocker): inline byte curve (y signed) at 8:B49E on R2a (0x80 when the quotient before it overflows, 8:B495-8:B49A) into 0x120E (8:B4A5); research/05-hardware-io/abar0-definition/trace/p16-probes/p16-bp1.jsonl"
+
+[function.f_42fa]
+addr         = "1:0x42FA"
+name         = "Temperature limit, transmission check, first"
+group        = "transmission"
+width        = "word"
+x_signed     = true
+y_signed     = true
+x_name       = "Untraced input"
+x_scale      = 1
+x_unit       = ""
+y_scale      = 1
+y_unit       = ""
+y_decimals   = 0
+reference    = [[32767, 480], [480, 480], [240, 336], [0, 240], [65216, 160], [32768, 160]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5 (blocker): inline word curve (both signed) at 8:B299 on the word 0x1438; the result is compared with the filtered transmission fluid temperature 0x1218 (8:B2A0) and the word 0x1644 with 1:3FCC (8:B2A6-8:B2AE)"
+
+[function.f_4406]
+addr         = "1:0x4406"
+name         = "Temperature limit, transmission check, second"
+group        = "transmission"
+width        = "word"
+x_signed     = true
+y_signed     = true
+x_name       = "Untraced input"
+x_scale      = 1
+x_unit       = ""
+y_scale      = 1
+y_unit       = ""
+y_decimals   = 0
+reference    = [[32767, 800], [800, 800], [40, 280], [65216, 40], [32768, 40]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5 (blocker): inline word curve (both signed) at 8:B2C2 on 0x1438, read only when the coolant byte is at least 1:4279 [Rfc+309] and R5d bit 0 is clear; the result against 0x1218 sets or clears R5d bit 0 (8:B2C9-8:B2D4)"
+
+[function.f_4544]
+addr         = "1:0x4544"
+name         = "Throttle to column, transmission table"
+group        = "transmission"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Throttle position word"
+x_scale      = 1
+x_unit       = ""
+y_scale      = "1/256"
+y_unit       = "position"
+y_decimals   = 2
+reference    = [[65535, 1792], [0, 0]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5: inline word curve on 0x00A4 at 8:B394 (R34) with f_4560 on 0x123E (R36), the positions of table 1:457C (Rfc+0x60C, 8 columns, stub 8:2918) unless Rb8 bit 1 is set (8:B3A8-8:B3B4); throttle INFERENCE as f_22ec"
+
+[function.f_4560]
+addr         = "1:0x4560"
+name         = "Row position of the transmission throttle table"
+group        = "transmission"
+width        = "word"
+x_signed     = true
+y_signed     = false
+x_name       = "Untraced input"
+x_scale      = 1
+x_unit       = ""
+y_scale      = "1/256"
+y_unit       = "position"
+y_decimals   = 2
+reference    = [[32767, 1792], [32768, 0]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5 (blocker): inline word curve (x signed) on the word 0x123E at 8:B39E, R36 of table 1:457C (see f_4544)"
+
+[function.f_4e10]
+addr         = "1:0x4E10"
+name         = "Transmission term by fluid temperature"
+group        = "transmission"
+width        = "word"
+x_signed     = true
+y_signed     = false
+x_name       = "Transmission fluid temperature"
+x_scale      = 0.125
+x_unit       = "°F"
+y_scale      = 1
+y_unit       = "psi"
+y_decimals   = 0
+reference    = [[32767, 60], [1800, 60], [1200, 50], [0, 100], [65376, 120], [32768, 120]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_scale = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5: inline word curve (x signed) at 8:C83E on the filtered fluid temperature 0x1218 (r-transmission.md section 3, 1/8 °F INFERENCE); what its result drives is not traced (blocker; return 8:C845, research/05-hardware-io/abar0-definition/trace/p16-probes/p16-bp2.jsonl)"
+
+[function.f_4ef8]
+addr         = "1:0x4EF8"
+name         = "Transmission curve by fluid temperature, set member"
+group        = "transmission"
+width        = "word"
+x_signed     = true
+y_signed     = false
+x_name       = "Transmission fluid temperature"
+x_scale      = 0.125
+x_unit       = "°F"
+y_scale      = "1/128"
+y_unit       = ""
+y_decimals   = 0
+reference    = [[32767, 192], [2000, 132], [1600, 128], [1208, 128], [1200, 122], [800, 96], [400, 96], [160, 115], [0, 141], [65376, 192], [32768, 224]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_scale = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5 (blocker): register word curve 8:2828 at 8:C750 (R36 = 1:4EC8 + R28, the set 1:4EC8 [Rfc+0xF58] by an index; input 0x1218); read 78 times in the drive; what the index selects is not traced"
+
+[function.f_5072]
+addr         = "1:0x5072"
+name         = "Temperature limit, transmission check, third"
+group        = "transmission"
+width        = "word"
+x_signed     = true
+y_signed     = true
+x_name       = "Untraced input"
+x_scale      = 1
+x_unit       = ""
+y_scale      = 1
+y_unit       = ""
+y_decimals   = 0
+reference    = [[32767, 240], [32768, 240]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5 (blocker): inline word curve (both signed) at 8:BDCA on 0x1438; the result compared with the fluid temperature 0x1218 (8:BDD1) and 0x1644 with 1:413A [Rfc+1ca]"
+
+[function.f_527a]
+addr         = "1:0x527A"
+name         = "Pressure control temperature factor"
+group        = "transmission"
+width        = "word"
+x_signed     = true
+y_signed     = false
+x_name       = "Transmission fluid temperature"
+x_scale      = 0.125
+x_unit       = "°F"
+y_scale      = 1
+y_unit       = ""
+y_decimals   = 0
+reference    = [[32767, 128], [32768, 128]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_scale = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5: inline word curve (x signed) at 1:94F2 on 0x1218 unless Rc6 bit 7 or Rbf bit 6 is set; x the byte 0x121C >> 7 into R28 (1:94FB-1:9509), the input of f_5232, whose result with f_524a becomes the EPC command 0x120B (written 1:953D, r-transmission.md section 5)"
+
+[function.f_5232]
+addr         = "1:0x5232"
+name         = "Pressure control command curve"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "Untraced input"
+x_scale      = 1
+x_unit       = ""
+y_scale      = 1
+y_unit       = ""
+y_decimals   = 0
+reference    = [[255, 0], [184, 0], [182, 46], [177, 69], [148, 94], [123, 120], [103, 148], [77, 173], [46, 201], [13, 227], [3, 252], [0, 255]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5: inline byte curve at 1:950C on R28 (f_527a x 0x121C, section 5) into R24, plus f_524a (1:9515-1:9521), into the EPC command 0x120B (1:953D)"
+
+[function.f_524a]
+addr         = "1:0x524A"
+name         = "Pressure control temperature offset"
+group        = "transmission"
+width        = "word"
+x_signed     = true
+y_signed     = true
+x_name       = "Transmission fluid temperature"
+x_scale      = 0.125
+x_unit       = "°F"
+y_scale      = 1
+y_unit       = ""
+y_decimals   = 0
+reference    = [[32767, 65531], [2560, 65531], [688, 0], [112, 7], [32768, 7]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_scale = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5: inline word curve (both signed) at 1:9518 on 0x1218, added to f_5232's result (1:9521, floored at 0) on the way to the EPC command 0x120B"
+
+[function.f_44f4]
+addr         = "1:0x44F4"
+name         = "Transmission throttle curve, first of the second pair"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "Throttle position, high byte"
+x_scale      = 1
+x_unit       = ""
+y_scale      = 1
+y_unit       = ""
+y_decimals   = 0
+reference    = [[255, 0], [165, 0], [165, 22], [155, 8], [125, 24], [100, 22], [75, 22], [50, 20], [25, 4], [0, 8]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5 (blocker on the role): inline byte curve on the byte 0x00A5 at 8:B6F3 in 8:B54B (8:B698-8:B746): two groups of four (8:B698-8:B6CD and 8:B6E0-8:B713), each ending in the comparison helper 8:B8AF; the byte is the high byte of 0x00A4 (throttle, INFERENCE). Which shift or event each group decides is not traced; breakpoints research/05-hardware-io/abar0-definition/trace/p16-probes/p16-bp1.jsonl"
+
+[function.f_451c]
+addr         = "1:0x451C"
+name         = "Transmission throttle curve, first of the first pair"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "Throttle position, high byte"
+x_scale      = 1
+x_unit       = ""
+y_scale      = 1
+y_unit       = ""
+y_decimals   = 0
+reference    = [[255, 0], [165, 0], [165, 32], [155, 24], [125, 28], [100, 28], [75, 26], [50, 26], [25, 10], [0, 10]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5 (blocker on the role): inline byte curve on the byte 0x00A5 at 8:B6AB in 8:B54B (8:B698-8:B746): two groups of four (8:B698-8:B6CD and 8:B6E0-8:B713), each ending in the comparison helper 8:B8AF; the byte is the high byte of 0x00A4 (throttle, INFERENCE). Which shift or event each group decides is not traced; breakpoints research/05-hardware-io/abar0-definition/trace/p16-probes/p16-bp1.jsonl"
+
+[function.f_4624]
+addr         = "1:0x4624"
+name         = "Transmission throttle curve, second of the second pair"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = true
+x_name       = "Throttle position, high byte"
+x_scale      = 1
+x_unit       = ""
+y_scale      = 1
+y_unit       = ""
+y_decimals   = 0
+reference    = [[255, 0], [0, 0]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5 (blocker on the role): inline byte curve on the byte 0x00A5 at 8:B6E9 in 8:B54B (8:B698-8:B746): two groups of four (8:B698-8:B6CD and 8:B6E0-8:B713), each ending in the comparison helper 8:B8AF; the byte is the high byte of 0x00A4 (throttle, INFERENCE). Which shift or event each group decides is not traced; breakpoints research/05-hardware-io/abar0-definition/trace/p16-probes/p16-bp1.jsonl"
+
+[function.f_4668]
+addr         = "1:0x4668"
+name         = "Transmission throttle curve, third of the second pair"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "Throttle position, high byte"
+x_scale      = 1
+x_unit       = ""
+y_scale      = 1
+y_unit       = ""
+y_decimals   = 0
+reference    = [[255, 156], [165, 156], [165, 134], [155, 134], [125, 80], [75, 53], [50, 44], [25, 42], [0, 32]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5 (blocker on the role): inline byte curve on the byte 0x00A5 at 8:B70C in 8:B54B (8:B698-8:B746): two groups of four (8:B698-8:B6CD and 8:B6E0-8:B713), each ending in the comparison helper 8:B8AF; the byte is the high byte of 0x00A4 (throttle, INFERENCE). Which shift or event each group decides is not traced; breakpoints research/05-hardware-io/abar0-definition/trace/p16-probes/p16-bp1.jsonl"
+
+[function.f_467c]
+addr         = "1:0x467C"
+name         = "Transmission throttle curve, second of the first pair"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = true
+x_name       = "Throttle position, high byte"
+x_scale      = 1
+x_unit       = ""
+y_scale      = 1
+y_unit       = ""
+y_decimals   = 0
+reference    = [[255, 0], [0, 0]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5 (blocker on the role): inline byte curve on the byte 0x00A5 at 8:B6A1 in 8:B54B (8:B698-8:B746): two groups of four (8:B698-8:B6CD and 8:B6E0-8:B713), each ending in the comparison helper 8:B8AF; the byte is the high byte of 0x00A4 (throttle, INFERENCE). Which shift or event each group decides is not traced; breakpoints research/05-hardware-io/abar0-definition/trace/p16-probes/p16-bp1.jsonl"
+
+[function.f_46c0]
+addr         = "1:0x46C0"
+name         = "Transmission throttle curve, third of the first pair"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "Throttle position, high byte"
+x_scale      = 1
+x_unit       = ""
+y_scale      = 1
+y_unit       = ""
+y_decimals   = 0
+reference    = [[255, 230], [165, 230], [165, 198], [155, 198], [125, 138], [100, 114], [75, 96], [50, 88], [25, 84], [0, 84]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5 (blocker on the role): inline byte curve on the byte 0x00A5 at 8:B6C4 in 8:B54B (8:B698-8:B746): two groups of four (8:B698-8:B6CD and 8:B6E0-8:B713), each ending in the comparison helper 8:B8AF; the byte is the high byte of 0x00A4 (throttle, INFERENCE). Which shift or event each group decides is not traced; breakpoints research/05-hardware-io/abar0-definition/trace/p16-probes/p16-bp1.jsonl"
+
+[function.f_47a4]
+addr         = "1:0x47A4"
+name         = "Transmission throttle curve, fourth of the second pair"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = true
+x_name       = "Throttle position, high byte"
+x_scale      = 1
+x_unit       = ""
+y_scale      = 1
+y_unit       = ""
+y_decimals   = 0
+reference    = [[255, 208], [165, 208], [165, 222], [125, 224], [100, 228], [75, 234], [50, 250], [25, 252], [0, 252]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5 (blocker on the role): inline byte curve on the byte 0x00A5 at 8:B702 in 8:B54B (8:B698-8:B746): two groups of four (8:B698-8:B6CD and 8:B6E0-8:B713), each ending in the comparison helper 8:B8AF; the byte is the high byte of 0x00A4 (throttle, INFERENCE). Which shift or event each group decides is not traced; breakpoints research/05-hardware-io/abar0-definition/trace/p16-probes/p16-bp1.jsonl"
+
+[function.f_47cc]
+addr         = "1:0x47CC"
+name         = "Transmission throttle curve, fourth of the first pair"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = true
+x_name       = "Throttle position, high byte"
+x_scale      = 1
+x_unit       = ""
+y_scale      = 1
+y_unit       = ""
+y_decimals   = 0
+reference    = [[255, 186], [165, 186], [165, 208], [155, 208], [125, 232], [100, 246], [75, 250], [50, 0], [25, 250], [0, 250]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5 (blocker on the role): inline byte curve on the byte 0x00A5 at 8:B6BA in 8:B54B (8:B698-8:B746): two groups of four (8:B698-8:B6CD and 8:B6E0-8:B713), each ending in the comparison helper 8:B8AF; the byte is the high byte of 0x00A4 (throttle, INFERENCE). Which shift or event each group decides is not traced; breakpoints research/05-hardware-io/abar0-definition/trace/p16-probes/p16-bp1.jsonl"
+
+[function.f_4b40]
+addr         = "1:0x4B40"
+name         = "Shift schedule line by throttle, first curve of the first test, set one"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "Throttle position, high byte"
+x_scale      = 1
+x_unit       = ""
+y_scale      = 0.5
+y_unit       = "mph"
+y_decimals   = 1
+reference    = [[255, 160], [165, 160], [165, 144], [155, 144], [125, 110], [100, 94], [75, 76], [50, 70], [25, 60], [0, 60]]
+field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+label        = "FACT"
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5: register byte curve 8:27C5 at 8:D310 in the shift schedule helper 8:D30B (called from 8:D251 / 8:D2B0, return 8:D253), input the byte 0x00A5 (8:D30D, 8:D31E): the curve address is a base (1:4AB0-1:4E00 by Rfc offsets, 8:D240-8:D2AC, chosen by Rb4 bit 2, R26 bit 7 and the gear byte 0x1203) plus R24. Read in the drive research/05-hardware-io/abar0-definition/trace/p16-probes/p16-bp1.jsonl at D253. Which upshift or downshift each line is (the gear index R24) is not traced: name INFERENCE, a blocker for the shift names"
+
+[function.f_4ac8]
+addr         = "1:0x4AC8"
+name         = "Shift schedule line by throttle, second curve of the first test, set one"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = true
+x_name       = "Throttle position, high byte"
+x_scale      = 1
+x_unit       = ""
+y_scale      = 0.5
+y_unit       = "mph"
+y_decimals   = 1
+reference    = [[255, 0], [0, 0]]
+field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+label        = "FACT"
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5: register byte curve 8:27C5 at 8:D324 in the shift schedule helper 8:D30B (called from 8:D251 / 8:D2B0, return 8:D253), input the byte 0x00A5 (8:D30D, 8:D31E): the curve address is a base (1:4AB0-1:4E00 by Rfc offsets, 8:D240-8:D2AC, chosen by Rb4 bit 2, R26 bit 7 and the gear byte 0x1203) plus R24. Read in the drive research/05-hardware-io/abar0-definition/trace/p16-probes/p16-bp1.jsonl at D253. Which upshift or downshift each line is (the gear index R24) is not traced: name INFERENCE, a blocker for the shift names"
+
+[function.f_4d20]
+addr         = "1:0x4D20"
+name         = "Shift schedule line by throttle, third curve of the first test, set one"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = true
+x_name       = "Throttle position, high byte"
+x_scale      = 1
+x_unit       = ""
+y_scale      = 0.5
+y_unit       = "mph"
+y_decimals   = 1
+reference    = [[255, 40], [165, 40], [165, 56], [155, 56], [125, 90], [100, 106], [75, 124], [50, 126], [0, 126]]
+field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+label        = "FACT"
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5: register byte curve 8:27C5 at 8:D35C in the shift schedule helper 8:D30B (called from 8:D251 / 8:D2B0, return 8:D253), input the byte 0x00A5 (8:D30D, 8:D31E): the curve address is a base (1:4AB0-1:4E00 by Rfc offsets, 8:D240-8:D2AC, chosen by Rb4 bit 2, R26 bit 7 and the gear byte 0x1203) plus R24. Read in the drive research/05-hardware-io/abar0-definition/trace/p16-probes/p16-bp1.jsonl at D253. Which upshift or downshift each line is (the gear index R24) is not traced: name INFERENCE, a blocker for the shift names"
+
+[function.f_4bcc]
+addr         = "1:0x4BCC"
+name         = "Shift schedule line by throttle, first curve of the second test, set one"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "Throttle position, high byte"
+x_scale      = 1
+x_unit       = ""
+y_scale      = 0.5
+y_unit       = "mph"
+y_decimals   = 1
+reference    = [[255, 144], [175, 144], [175, 110], [155, 110], [125, 78], [100, 68], [75, 60], [50, 56], [0, 56]]
+field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+label        = "FACT"
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5: register byte curve 8:27C5 at 8:D310 in the shift schedule helper 8:D30B (called from 8:D251 / 8:D2B0, return 8:D2B2), input the byte 0x00A5 (8:D30D, 8:D31E): the curve address is a base (1:4AB0-1:4E00 by Rfc offsets, 8:D240-8:D2AC, chosen by Rb4 bit 2, R26 bit 7 and the gear byte 0x1203) plus R24. Read in the drive research/05-hardware-io/abar0-definition/trace/p16-probes/p16-bp1.jsonl at D2B2. Which upshift or downshift each line is (the gear index R24) is not traced: name INFERENCE, a blocker for the shift names"
+
+[function.f_4b04]
+addr         = "1:0x4B04"
+name         = "Shift schedule line by throttle, second curve of the second test, set one"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = true
+x_name       = "Throttle position, high byte"
+x_scale      = 1
+x_unit       = ""
+y_scale      = 0.5
+y_unit       = "mph"
+y_decimals   = 1
+reference    = [[255, 0], [0, 0]]
+field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+label        = "FACT"
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5: register byte curve 8:27C5 at 8:D324 in the shift schedule helper 8:D30B (called from 8:D251 / 8:D2B0, return 8:D2B2), input the byte 0x00A5 (8:D30D, 8:D31E): the curve address is a base (1:4AB0-1:4E00 by Rfc offsets, 8:D240-8:D2AC, chosen by Rb4 bit 2, R26 bit 7 and the gear byte 0x1203) plus R24. Read in the drive research/05-hardware-io/abar0-definition/trace/p16-probes/p16-bp1.jsonl at D2B2. Which upshift or downshift each line is (the gear index R24) is not traced: name INFERENCE, a blocker for the shift names"
+
+[function.f_4d5c]
+addr         = "1:0x4D5C"
+name         = "Shift schedule line by throttle, third curve of the second test, set one"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = true
+x_name       = "Throttle position, high byte"
+x_scale      = 1
+x_unit       = ""
+y_scale      = 0.5
+y_unit       = "mph"
+y_decimals   = 1
+reference    = [[255, 132], [175, 132], [175, 166], [155, 166], [125, 198], [100, 208], [75, 216], [50, 220], [0, 220]]
+field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+label        = "FACT"
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5: register byte curve 8:27C5 at 8:D35C in the shift schedule helper 8:D30B (called from 8:D251 / 8:D2B0, return 8:D2B2), input the byte 0x00A5 (8:D30D, 8:D31E): the curve address is a base (1:4AB0-1:4E00 by Rfc offsets, 8:D240-8:D2AC, chosen by Rb4 bit 2, R26 bit 7 and the gear byte 0x1203) plus R24. Read in the drive research/05-hardware-io/abar0-definition/trace/p16-probes/p16-bp1.jsonl at D2B2. Which upshift or downshift each line is (the gear index R24) is not traced: name INFERENCE, a blocker for the shift names"
+
+[function.f_4b54]
+addr         = "1:0x4B54"
+name         = "Shift schedule line by throttle, first curve of the first test, set two"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "Throttle position, high byte"
+x_scale      = 1
+x_unit       = ""
+y_scale      = 0.5
+y_unit       = "mph"
+y_decimals   = 1
+reference    = [[255, 226], [165, 226], [165, 194], [155, 194], [125, 152], [100, 124], [75, 106], [50, 86], [25, 80], [0, 80]]
+field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+label        = "FACT"
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5: register byte curve 8:27C5 at 8:D310 in the shift schedule helper 8:D30B (called from 8:D251 / 8:D2B0, return 8:D253), input the byte 0x00A5 (8:D30D, 8:D31E): the curve address is a base (1:4AB0-1:4E00 by Rfc offsets, 8:D240-8:D2AC, chosen by Rb4 bit 2, R26 bit 7 and the gear byte 0x1203) plus R24. Read in the drive research/05-hardware-io/abar0-definition/trace/p16-probes/p16-bp1.jsonl at D253. Which upshift or downshift each line is (the gear index R24) is not traced: name INFERENCE, a blocker for the shift names"
+
+[function.f_4adc]
+addr         = "1:0x4ADC"
+name         = "Shift schedule line by throttle, second curve of the first test, set two"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = true
+x_name       = "Throttle position, high byte"
+x_scale      = 1
+x_unit       = ""
+y_scale      = 0.5
+y_unit       = "mph"
+y_decimals   = 1
+reference    = [[255, 0], [0, 0]]
+field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+label        = "FACT"
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5: register byte curve 8:27C5 at 8:D324 in the shift schedule helper 8:D30B (called from 8:D251 / 8:D2B0, return 8:D253), input the byte 0x00A5 (8:D30D, 8:D31E): the curve address is a base (1:4AB0-1:4E00 by Rfc offsets, 8:D240-8:D2AC, chosen by Rb4 bit 2, R26 bit 7 and the gear byte 0x1203) plus R24. Read in the drive research/05-hardware-io/abar0-definition/trace/p16-probes/p16-bp1.jsonl at D253. Which upshift or downshift each line is (the gear index R24) is not traced: name INFERENCE, a blocker for the shift names"
+
+[function.f_4d34]
+addr         = "1:0x4D34"
+name         = "Shift schedule line by throttle, third curve of the first test, set two"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = true
+x_name       = "Throttle position, high byte"
+x_scale      = 1
+x_unit       = ""
+y_scale      = 0.5
+y_unit       = "mph"
+y_decimals   = 1
+reference    = [[255, 202], [165, 202], [165, 212], [155, 212], [125, 230], [100, 244], [75, 248], [50, 12], [25, 18], [0, 18]]
+field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+label        = "FACT"
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5: register byte curve 8:27C5 at 8:D35C in the shift schedule helper 8:D30B (called from 8:D251 / 8:D2B0, return 8:D253), input the byte 0x00A5 (8:D30D, 8:D31E): the curve address is a base (1:4AB0-1:4E00 by Rfc offsets, 8:D240-8:D2AC, chosen by Rb4 bit 2, R26 bit 7 and the gear byte 0x1203) plus R24. Read in the drive research/05-hardware-io/abar0-definition/trace/p16-probes/p16-bp1.jsonl at D253. Which upshift or downshift each line is (the gear index R24) is not traced: name INFERENCE, a blocker for the shift names"
+
+[function.f_4be0]
+addr         = "1:0x4BE0"
+name         = "Shift schedule line by throttle, first curve of the second test, set two"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "Throttle position, high byte"
+x_scale      = 1
+x_unit       = ""
+y_scale      = 0.5
+y_unit       = "mph"
+y_decimals   = 1
+reference    = [[255, 212], [175, 212], [175, 170], [155, 170], [125, 104], [75, 80], [50, 76], [0, 76]]
+field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+label        = "FACT"
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5: register byte curve 8:27C5 at 8:D310 in the shift schedule helper 8:D30B (called from 8:D251 / 8:D2B0, return 8:D2B2), input the byte 0x00A5 (8:D30D, 8:D31E): the curve address is a base (1:4AB0-1:4E00 by Rfc offsets, 8:D240-8:D2AC, chosen by Rb4 bit 2, R26 bit 7 and the gear byte 0x1203) plus R24. Read in the drive research/05-hardware-io/abar0-definition/trace/p16-probes/p16-bp1.jsonl at D2B2. Which upshift or downshift each line is (the gear index R24) is not traced: name INFERENCE, a blocker for the shift names"
+
+[function.f_4b18]
+addr         = "1:0x4B18"
+name         = "Shift schedule line by throttle, second curve of the second test, set two"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = true
+x_name       = "Throttle position, high byte"
+x_scale      = 1
+x_unit       = ""
+y_scale      = 0.5
+y_unit       = "mph"
+y_decimals   = 1
+reference    = [[255, 0], [0, 0]]
+field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+label        = "FACT"
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5: register byte curve 8:27C5 at 8:D324 in the shift schedule helper 8:D30B (called from 8:D251 / 8:D2B0, return 8:D2B2), input the byte 0x00A5 (8:D30D, 8:D31E): the curve address is a base (1:4AB0-1:4E00 by Rfc offsets, 8:D240-8:D2AC, chosen by Rb4 bit 2, R26 bit 7 and the gear byte 0x1203) plus R24. Read in the drive research/05-hardware-io/abar0-definition/trace/p16-probes/p16-bp1.jsonl at D2B2. Which upshift or downshift each line is (the gear index R24) is not traced: name INFERENCE, a blocker for the shift names"
+
+[function.f_4d70]
+addr         = "1:0x4D70"
+name         = "Shift schedule line by throttle, third curve of the second test, set two"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = true
+x_name       = "Throttle position, high byte"
+x_scale      = 1
+x_unit       = ""
+y_scale      = 0.5
+y_unit       = "mph"
+y_decimals   = 1
+reference    = [[255, 208], [175, 208], [175, 220], [155, 220], [125, 244], [100, 242], [75, 252], [50, 0], [0, 0]]
+field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+label        = "FACT"
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5: register byte curve 8:27C5 at 8:D35C in the shift schedule helper 8:D30B (called from 8:D251 / 8:D2B0, return 8:D2B2), input the byte 0x00A5 (8:D30D, 8:D31E): the curve address is a base (1:4AB0-1:4E00 by Rfc offsets, 8:D240-8:D2AC, chosen by Rb4 bit 2, R26 bit 7 and the gear byte 0x1203) plus R24. Read in the drive research/05-hardware-io/abar0-definition/trace/p16-probes/p16-bp1.jsonl at D2B2. Which upshift or downshift each line is (the gear index R24) is not traced: name INFERENCE, a blocker for the shift names"
+
+[function.f_4ca8]
+addr         = "1:0x4CA8"
+name         = "Shift schedule line by throttle, first not reached"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = true
+x_name       = "Throttle position, high byte"
+x_scale      = 1
+x_unit       = ""
+y_scale      = 0.5
+y_unit       = "mph"
+y_decimals   = 1
+reference    = [[255, 0], [175, 0], [175, 14], [155, 14], [125, 34], [100, 28], [75, 18], [50, 12], [0, 12]]
+field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+label        = "FACT"
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5 (blocker): sits among the shift lines of 8:D30B (1:4AB0-1:4E00) with their layout; no drive read it (breakpoints research/05-hardware-io/abar0-definition/trace/p16-probes/p16-bp1.jsonl); the base and index that reach it are not traced"
+
+[function.f_4ce4]
+addr         = "1:0x4CE4"
+name         = "Shift schedule line by throttle, second not reached"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = true
+x_name       = "Throttle position, high byte"
+x_scale      = 1
+x_unit       = ""
+y_scale      = 0.5
+y_unit       = "mph"
+y_decimals   = 1
+reference    = [[255, 0], [165, 0], [165, 16], [155, 6], [125, 30], [100, 36], [75, 34], [50, 16], [0, 16]]
+field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+label        = "FACT"
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5 (blocker): sits among the shift lines of 8:D30B (1:4AB0-1:4E00) with their layout; no drive read it (breakpoints research/05-hardware-io/abar0-definition/trace/p16-probes/p16-bp1.jsonl); the base and index that reach it are not traced"
+
+[table.t_49e5]
+addr         = "1:0x49E5"
+name         = "Transmission table among the shift lines, first"
+group        = "transmission"
+signed       = false
+scale        = 1
+unit         = ""
+decimals     = 0
+rows         = "t_49e5_rows"
+cols         = "t_49e5_cols"
+used_when    = "Not read in a warm drive in D with throttle steps, wide open and coasting"
+label        = "FACT"
+field_labels = { rows = "INFERENCE", name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE", used_when = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5 (blocker): a table between the shift lines (Rfc+0xA75 / Rfc+0xAA6); the census read it once in engine-idle .. engine-wot through a register table entry; the breakpoint run research/05-hardware-io/abar0-definition/trace/p16-probes/p16-bp1.jsonl did not reach it; its caller is not traced"
+
+[table.t_4a16]
+addr         = "1:0x4A16"
+name         = "Transmission table among the shift lines, second"
+group        = "transmission"
+signed       = false
+scale        = 1
+unit         = ""
+decimals     = 0
+rows         = "t_4a16_rows"
+cols         = "t_4a16_cols"
+used_when    = "Not read in a warm drive in D with throttle steps, wide open and coasting"
+label        = "FACT"
+field_labels = { rows = "INFERENCE", name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE", used_when = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5 (blocker): a table between the shift lines (Rfc+0xA75 / Rfc+0xAA6); the census read it once in engine-idle .. engine-wot through a register table entry; the breakpoint run research/05-hardware-io/abar0-definition/trace/p16-probes/p16-bp1.jsonl did not reach it; its caller is not traced"
+
+[axis.t_39d0_rows]
+name   = "Time since leaving underspeed"
+unit   = "s"
+values = [0, 5, 10, 40, 110, 180]
+source = "function.f_33dc"
+label  = "INFERENCE"
+src    = "research/05-hardware-io/abar0-definition/trace/p16.md section 4: the row is 1:33DC on the timer byte 0x16E9 shifted right by 4 (1:A328-1:A338) into a 4.4 position; its pairs (180, 1280), (40, 768), (10, 512), (0, 0) inverted at each whole row"
+
+[axis.t_39d0_cols]
+name   = "ECT"
+unit   = "°F"
+values = [0, 30, 50, 70, 100, 160, 220]
+source = "function.f_33f0"
+label  = "INFERENCE"
+src    = "research/05-hardware-io/abar0-definition/trace/p16.md section 4: the column is 1:33F0 on the coolant byte 0x006A (1:A31C, 4.4 position); its pairs inverted at each whole column, 2 °F a count"
+
+[axis.t_39fa_rows]
+name   = "Load"
+unit   = ""
+values = [0.398, 0.602, 0.699, 0.797, 1.0]
+source = "function.f_3962"
+label  = "INFERENCE"
+src    = "research/05-hardware-io/abar0-definition/trace/p16.md section 4: the row byte 0x0286 is written from 1:3962 on the load's high byte 0x01A5 (the axis tool, research/05-hardware-io/abar0-definition/trace/p16-probes/p16-axis.jsonl); pairs (128, 64), (102, 48), (77, 16), (51, 0) inverted at each whole row, the byte / 128 as load"
+
+[axis.t_39fa_cols]
+name   = "RPM"
+unit   = "rpm"
+values = [1024, 1824, 2624, 3424, 4224, 6016]
+source = "function.f_39a6"
+label  = "INFERENCE"
+src    = "research/05-hardware-io/abar0-definition/trace/p16.md section 4: the column byte 0x0289 is written from 1:39A6 on the rpm word's high byte 0x010D (the axis tool, research/05-hardware-io/abar0-definition/trace/p16-probes/p16-axis.jsonl); pairs (94, 80), (66, 64), (16, 0) inverted, the byte x 64 as rpm"
+
+[axis.t_3a30_rows]
+name   = "Load"
+unit   = ""
+values = [0, 0.2, 0.4, 0.6, 0.8, 1.0]
+source = "function.f_51fa"
+label  = "INFERENCE"
+src    = "research/05-hardware-io/abar0-definition/trace/p16.md section 4: the row is f_51fa on the corrected load 0x01A8 (8.8 position); pairs (32768, 1280), (0, 0) inverted, 0x8000 = 1.0"
+
+[axis.t_3a30_cols]
+name   = "RPM"
+unit   = "rpm"
+values = [1000, 2000, 3000, 4000, 5000, 6000]
+source = "function.f_5216"
+label  = "INFERENCE"
+src    = "research/05-hardware-io/abar0-definition/trace/p16.md section 4: the column is f_5216 on the rpm word 0x010C (8.8 position); pairs (24000, 1280), (4000, 0) inverted, rpm x 4"
+
+[axis.t_3a54_rows]
+name   = "Load"
+unit   = ""
+values = [0.398, 0.602, 0.699, 0.797, 1.0]
+source = "function.f_396e"
+label  = "INFERENCE"
+src    = "research/05-hardware-io/abar0-definition/trace/p16.md section 4: the row byte 0x0287 is written from 1:396E on the corrected load's high byte 0x01A9 (the axis tool, research/05-hardware-io/abar0-definition/trace/p16-probes/p16-axis.jsonl); its positions stop at 4, so 5 rows (the 10 by the spacing were too many); pairs as 1:3962"
+
+[axis.t_3a54_cols]
+name   = "ECT"
+unit   = "°F"
+values = [-50, 0, 60, 70, 100, 254]
+source = "function.f_36b0"
+label  = "INFERENCE"
+src    = "research/05-hardware-io/abar0-definition/trace/p16.md section 4: the column is 1:36B0 or 1:35D0 (the same pairs) on the coolant byte 0x006A (1:A45F-1:A473, 4.4 position): pairs (127, 80), (50, 64), (35, 48), (30, 32), (0, 16), (-25, 0) inverted, 2 °F a count. The axis tool had taken 1:33DC (whose inverse is the row axis of 1:39D0)"
+
+[axis.t_49e5_rows]
+name   = "Untraced input"
+unit   = ""
+values = [0, 1, 2, 3, 4, 5, 6]
+label  = "UNKNOWN"
+src    = "research/05-hardware-io/abar0-definition/trace/p16.md section 5 (blocker): the table was not read in the p16 drives, so its inputs are not traced; the values are positions"
+
+[axis.t_49e5_cols]
+name   = "Untraced input"
+unit   = ""
+values = [0, 1, 2, 3, 4, 5, 6]
+label  = "UNKNOWN"
+src    = "research/05-hardware-io/abar0-definition/trace/p16.md section 5 (blocker): the table was not read in the p16 drives, so its inputs are not traced; the values are positions"
+
+[axis.t_4a16_rows]
+name   = "Untraced input"
+unit   = ""
+values = [0, 1, 2, 3, 4, 5, 6]
+label  = "UNKNOWN"
+src    = "research/05-hardware-io/abar0-definition/trace/p16.md section 5 (blocker): the table was not read in the p16 drives, so its inputs are not traced; the values are positions"
+
+[axis.t_4a16_cols]
+name   = "Untraced input"
+unit   = ""
+values = [0, 1, 2, 3, 4, 5, 6]
+label  = "UNKNOWN"
+src    = "research/05-hardware-io/abar0-definition/trace/p16.md section 5 (blocker): the table was not read in the p16 drives, so its inputs are not traced; the values are positions"
+
+[function.f_533a]
+addr         = "1:0x533A"
+name         = "Transmission curve by an untraced word, gear set member"
+group        = "transmission"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Untraced input"
+x_scale      = 1
+x_unit       = ""
+y_scale      = 1
+y_unit       = ""
+y_decimals   = 0
+reference    = [[65535, 60], [8000, 44], [4000, 40], [3600, 36], [2800, 30], [0, 30]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5 (blocker on the role): register word curve 8:2828 at 8:C97B: R36 = 1:531E ([Rfc+0x13AE]) + R24 x 0x1C, so a set of curves of 7 word pairs (28 bytes) chosen by the byte R24; input the word 0x1258 ([R94+d8]); the result into R42 (8:C97E). Read as entry 1 in the drive (research/05-hardware-io/abar0-definition/trace/p16-probes/p16-drive.jsonl: reads at 1:533E-1:534A from 8:2829). The pairs as stored to the X-zero pair (the seventh pair repeats the sixth); the heat runs 1:533E, 1:5342, 1:5346, 1:534A are its pairs"
+
+[function.f_53aa]
+addr         = "1:0x53AA"
+name         = "Transmission curve by an untraced word, second gear set member"
+group        = "transmission"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Untraced input"
+x_scale      = 1
+x_unit       = ""
+y_scale      = 1
+y_unit       = ""
+y_decimals   = 0
+reference    = [[65535, 70], [4000, 70], [3600, 80], [2800, 80], [2000, 50], [0, 50]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5 (blocker on the role): register word curve 8:2828 at 8:C998 when R64 bit 0 is clear: R36 = 1:538E ([Rfc+0x141E]) + R24 x 0x1C, input 0x1258; entry 1 read in the drive (research/05-hardware-io/abar0-definition/trace/p16-probes/p16-drive.jsonl); the heat runs 1:53AE-1:53C1 are its pairs"
+
+[function.f_4bb8]
+addr         = "1:0x4BB8"
+name         = "Shift schedule line by throttle, from the heat run"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "Throttle position, high byte"
+x_scale      = 1
+x_unit       = ""
+y_scale      = 1
+y_unit       = ""
+y_decimals   = 0
+reference    = [[255, 90], [175, 90], [150, 70], [145, 30], [25, 20], [0, 20]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5: register byte curve 8:27C5 at 8:D310 in the shift helper 8:D30B (return 8:D313, called from 8:D2B0) on the byte 0x00A5: the watch on read in research/05-hardware-io/abar0-definition/trace/p16-probes/p16-drive.jsonl stopped at 8:27C6 (`cmpb R38,[R36+2]`, which reads each next pair's X: so the curve starts at 1:4BB8, its first X at 1:4BB8 is not read) at 1:4BBA, 1:4BBC, 1:4BBE, 1:4BC0; 6 byte pairs to the X-zero pair"
+
+[scalar.s_5b6e]
+addr      = "1:0x5B6E"
+name      = "Power-up RAM initial values"
+width     = "byte"
+signed    = false
+count     = 171
+scale     = 1
+unit      = ""
+reference = [0, 11, 168, 32, 96, 8, 222, 16, 221, 132, 205, 128, 98, 6, 203, 1, 202, 1, 166, 255, 107, 30, 106, 30, 1, 11, 191, 76, 190, 192, 173, 128, 111, 8, 110, 190, 109, 8, 108, 190, 25, 16, 24, 98, 16, 40, 6, 1, 2, 8, 127, 11, 126, 64, 117, 1, 116, 213, 115, 1, 75, 64, 3, 1, 2, 1, 3, 2, 141, 32, 140, 1, 4, 1, 79, 231, 17, 10, 179, 4, 117, 162, 116, 128, 68, 200, 67, 1, 66, 1, 29, 128, 27, 128, 21, 128, 19, 128, 18, 13, 111, 2, 105, 10, 53, 64, 33, 8, 16, 128, 14, 64, 9, 2, 8, 2, 7, 2, 6, 2, 3, 14, 2, 2, 0, 2, 19, 3, 116, 20, 115, 20, 110, 240, 20, 7, 55, 1, 54, 224, 53, 1, 52, 224, 46, 60, 44, 127, 40, 60, 21, 1, 86, 1, 22, 7, 243, 255, 140, 255, 132, 255, 124, 255, 110, 255, 49, 255, 48, 245, 255]
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p16.md section 6: walked once at power-up by 8:2109-8:2124 (read watch at 8:210D, 0.009 s, research/05-hardware-io/abar0-definition/trace/p16-probes/p16-boot.jsonl): groups of a page byte (the address high byte; FF ends), a count, then count pairs (address low byte, value) stored to RAM: 74 values, among them 0x1269 = 0A (range N) and 0x1203 = 0E; the list is in the note"
+
+[scalar.s_59c4]
+addr      = "1:0x59C4"
+name      = "Background analogue channel list"
+width     = "byte"
+signed    = false
+count     = 40
+scale     = 1
+unit      = ""
+reference = [0, 156, 1, 1, 182, 1, 2, 178, 1, 3, 158, 1, 4, 152, 3, 7, 184, 1, 8, 188, 1, 9, 186, 1, 10, 192, 1, 11, 144, 3, 12, 190, 1, 14, 148, 3, 15, 156, 3, 255]
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p16.md section 6 and README section 4: three bytes a channel (channel, result RAM word) ended by FF (1:59EB), walked by the background A/D loop 8:26F6 (read watch at 8:26FB, research/05-hardware-io/abar0-definition/trace/p16-probes/p16-boot.jsonl): 0 -> 0x019C, 1 -> 0x01B6, 2 -> 0x01B2, 3 -> 0x019E, 4 -> 0x0398, 7 -> 0x01B8, 8 -> 0x01BC, 9 -> 0x01BA, 10 -> 0x01C0, 11 -> 0x0390, 12 -> 0x01BE, 14 -> 0x0394, 15 -> 0x039C"
+
+[scalar.s_59f0]
+addr      = "1:0x59F0"
+name      = "Range codes for the outer range sensor windows"
+width     = "byte"
+signed    = false
+count     = 6
+scale     = 1
+unit      = ""
+reference = [14, 12, 10, 8, 4, 2]
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p16.md section 6: 8:35DD-8:35E4 writes [1:59F0 + window - 1] to the range code 0x1269 (`ldb R38,[R36+59f0]`, read watch at 8:35DF in the drive, research/05-hardware-io/abar0-definition/trace/p16-probes/p16-drive.jsonl): 0E, 0C, 0A, 08, 04, 02 (P, R, N, D, 2, 1; r-transmission.md section 2), window 5 taking 1:3F8F instead"
+
+[scalar.s_59f6]
+addr      = "1:0x59F6"
+name      = "Engine speed constant by cylinder count, high words"
+width     = "word"
+signed    = false
+count     = 3
+scale     = 1
+unit      = ""
+reference = [343, 228, 171]
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p16.md section 6: 8:41A7-8:41B0 takes R38 = the cylinder count 1:30EF and reads the words [1:59F2 + count] (high) and [1:59F8 + count] (low) (read watches at 8:41AB and 8:41B0 while cranking, research/05-hardware-io/abar0-definition/trace/p16-probes/p16-crank.jsonl): 4, 6, 8 cylinders give 0x0157 52A0 = 22,500,000, 0x00E4 E1C0 = 15,000,000 and 0x00AB A950 = 11,250,000: the dividend of rpm x 4 over the PIP period in 5.33 us ticks (60 x 4 x 187500 / PIPs a revolution)"
+
+[scalar.s_59fc]
+addr      = "1:0x59FC"
+name      = "Engine speed constant by cylinder count, low words"
+width     = "word"
+signed    = false
+count     = 3
+scale     = 1
+unit      = ""
+reference = [21152, 57792, 43344]
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p16.md section 6: see s_59f6 (8:41B0, `ldw R34,[R38+59f8]`)"
+
+[scalar.s_5c24]
+addr         = "1:0x5C24"
+name         = "PIP period limit by cylinder count"
+width        = "word"
+signed       = false
+count        = 3
+scale        = 1
+unit         = ""
+reference    = [2880, 1920, 1440]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 6: 8:417E-8:418A pushes [1:5C24 + cylinders - 4] into 0x027E (read watch at 8:4186, research/05-hardware-io/abar0-definition/trace/p16-probes/p16-boot.jsonl): 2880, 1920, 1440 for 4, 6, 8 cylinders, the same engine speed (5760 ticks a revolution: about 1950 rpm at 5.33 us); the PIP handler compares the PIP period with it and clears R68 bit 3 at or below it (1:68C8-1:68CE). What R68 bit 3 gates is not traced"
+
+[scalar.s_2086]
+addr         = "1:0x2086"
+name         = "PIP handler constant by cylinder count"
+width        = "word"
+signed       = false
+count        = 3
+scale        = 1
+unit         = ""
+reference    = [865, 546, 432]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 6 (blocker on the role): 8:418D-8:4194 pushes [Rf0 + 0x26 + cylinders - 4] (1:2086, 1:2088, 1:208A: 865, 546, 432) into 0x0274 (read watch at 8:4190, research/05-hardware-io/abar0-definition/trace/p16-probes/p16-boot.jsonl); the PIP handler loads it into R4c at 1:67EE; its use there is not traced"
+
+[scalar.s_5c2a]
+addr         = "1:0x5C2A"
+name         = "PIP period to 30 degree time factor by cylinder count"
+width        = "word"
+signed       = false
+count        = 3
+scale        = "1/65536"
+unit         = ""
+reference    = [10923, 16384, 21845]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 6: 1:6D22-1:6D26 `ml3w R48,Rae,[R48+5c26]` with R48 = the cylinder count (read watch at 1:6D26 while cranking, research/05-hardware-io/abar0-definition/trace/p16-probes/p16-crank.jsonl): 0x2AAB, 0x4000, 0x5555 (1/6, 1/4, 1/3) for 4, 6, 8 cylinders, so the PIP period (180, 120 or 90 degrees) times it is the time of 30 crank degrees (INFERENCE from the values). The heat run 1:5C26 (8:4186 reads 1:5C26 as the 6-cylinder entry of s_5c24) is s_5c24's"
+
+[scalar.s_2eee]
+addr         = "1:0x2EEE"
+name         = "Adaptive fuel cell map"
+width        = "byte"
+signed       = true
+count        = 90
+scale        = 1
+unit         = ""
+reference    = [15, 12, 11, 9, 7, 5, 4, 3, 3, 3, 15, 12, 11, 9, 7, 5, 4, 3, 3, 3, 13, 10, 9, 8, 6, 5, 4, 3, 3, 2, 10, 8, 7, 6, 5, 4, 4, 3, 3, 2, 10, 8, 7, 6, 5, 4, 4, 3, 3, 2, 9, 7, 6, 6, 5, 4, 3, 3, 177, 177, 177, 177, 177, 177, 177, 79, 177, 177, 177, 177, 177, 177, 177, 177, 177, 177, 177, 177, 177, 177, 12, 12, 12, 12, 177, 177, 177, 177, 177, 177]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 9: 8:5A5A-8:5A70: R38 = signed byte [1:2EEE + cell], and a negative byte replaces the cell index with its magnitude (cells 0xB1 = -79 share cell 79); called by the adaptive fuel update 8:5962 for the cells 0-79 (load row x 10 + RPM column, 8:59A1-8:59F2) and 80-89 (the idle cells, 0x50 + [0x0282], 8:598C-8:5993) of the kept cells 0x0B00 and 0x0B56 (read watches at 8:5A65, research/05-hardware-io/abar0-definition/trace/p16-probes/p16-crank.jsonl and research/05-hardware-io/abar0-definition/trace/p16-probes/p16-drive.jsonl). What a positive value means (it is returned in R38, unused by these callers) is not traced. The heat runs 1:2F07-1:2F3E and 1:2F40 are cells of it"
+
+[scalar.s_5fe3]
+addr      = "1:0x5FE3"
+name      = "Timer table"
+width     = "byte"
+signed    = false
+count     = 170
+scale     = 1
+unit      = ""
+reference = [34, 15, 38, 21, 35, 2, 35, 128, 232, 43, 128, 232, 32, 4, 66, 3, 70, 5, 64, 58, 68, 9, 65, 8, 65, 8, 159, 65, 64, 221, 81, 128, 235, 69, 64, 235, 65, 64, 237, 65, 8, 85, 81, 4, 238, 77, 4, 238, 65, 1, 186, 65, 8, 101, 130, 7, 131, 7, 147, 1, 85, 135, 2, 85, 131, 1, 221, 147, 16, 204, 135, 128, 204, 147, 16, 225, 143, 16, 225, 147, 8, 225, 143, 8, 225, 139, 4, 221, 131, 16, 210, 128, 22, 132, 5, 129, 18, 137, 128, 221, 129, 64, 84, 129, 4, 84, 129, 32, 84, 145, 2, 230, 133, 1, 230, 129, 64, 237, 137, 4, 221, 129, 1, 208, 145, 64, 160, 133, 128, 160, 145, 4, 160, 133, 8, 160, 145, 16, 160, 133, 32, 160, 145, 1, 160, 133, 2, 160, 129, 32, 214, 129, 32, 215, 129, 128, 84, 145, 128, 100, 133, 64, 100, 137, 2, 204, 129, 8, 211, 0]
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p16.md section 7: walked each pass by 1:8EC4-1:8F47 (read watch at 1:8ED1, research/05-hardware-io/abar0-definition/trace/p16-probes/p16-boot.jsonl) over the timers from RAM 0x1600: groups of a control byte (0 ends) and a count; bit 1 word timers (aligned even), bit 5 steps of 1/1024 s, else bit 6 of 1/8 s, else 1 s; bit 2 counts down to 0, else up and saturating; bit 0 adds per-timer conditions of three bytes (control, mask, RAM byte; bit 3 counts when the bits are clear, bit 4 chains another). 245 timers 0x1600-0x16F4, listed in the note; table length 170 bytes to 1:608C"
+
+[scalar.s_e83a]
+addr         = "8:0xE83A"
+name         = "Duty cycle output periods"
+width        = "word"
+signed       = false
+count        = 8
+scale        = 0.003
+unit         = "ms"
+reference    = [2083, 3332, 3332, 8332, 0, 0, 0, 1666]
+label        = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 8: 8:E8BF `rombank 8; ml2w R38,[R36+e83a]`: the width of DUCE channel n is its duty word x [8:E83A + 2n] x 2 >> 16, stored at 0x119C + 2n and 0x0F42 + 4n (read watch at 8:E8BF, research/05-hardware-io/abar0-definition/trace/p16-probes/p16-boot.jsonl; README section 6). Periods 2083, 3332, 3332, 8332, 0, 0, 0, 1666 DUCE cycles: at 18 states a cycle at 6 MHz states (emulator companion.rs, HWREF 17-3) 6.25 ms (160 Hz, DCO0 idle air), 10 ms, 10 ms, 25 ms (DCO3 converter clutch), 5 ms (DCO7)"
+
+[scalar.s_e8b8]
+addr      = "8:0xE8B8"
+name      = "Limp-home output set-up values"
+width     = "byte"
+signed    = false
+count     = 7
+scale     = 1
+unit      = ""
+reference = [207, 7, 1, 4, 232, 3, 16]
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p16.md section 8: 8:E888-8:E8B6 writes the keys ED / CB before each of the words 8:E8B8 (0x07CF), 8:E8BA (0x0401), 8:E8BC (0x03E8) to the DUCE's limp-home registers 0x0F64 (idle air period), 0x0F66 (idle air width), 0x0F68 (injector width), and the byte 8:E8BE (0x10) to 0x0F6C (default outputs); the family's HLOS block (boards/eec-v/rom-evidence-v4r.md section 3). In DUCE cycles of 3 us: 6.0 ms period, 3.1 ms width (51 %), 3.0 ms injector pulse (INFERENCE on the cycle). Read watch at 8:E89E, research/05-hardware-io/abar0-definition/trace/p16-probes/p16-boot.jsonl"
+
+[scalar.s_e002]
+addr         = "1:0xE002"
+name         = "Development memory probe word"
+width        = "word"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 65535
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 8: 8:FF22-8:FF3A complements the word at 0xE002 in the data bank, writes it back and compares (interrupts off), then restores it: a write test of memory there (fill FF in the image, ROM on the car); on a match with 0x1F1C = F2 it calls 0x1F1C. INFERENCE: a test for development memory; read watch at 8:FF26, research/05-hardware-io/abar0-definition/trace/p16-probes/p16-boot.jsonl"
+
+[scalar.s_5a02]
+addr         = "1:0x5A02"
+name         = "Monitor record groups for the readiness updates"
+width        = "byte"
+signed       = false
+count        = 40
+scale        = 1
+unit         = ""
+reference    = [188, 9, 196, 9, 78, 10, 59, 8, 16, 170, 9, 188, 9, 102, 10, 59, 8, 128, 0, 9, 158, 9, 188, 9, 196, 9, 78, 10, 59, 8, 16, 170, 9, 188, 9, 102, 10, 59, 8, 128]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 10: argument blocks copied into R2a-R32 by the helper 8:90B2 from an inline pointer and an inline count (calls at 8:77C9 -> 8:7D72 with 1:5A02 and 9 bytes, 8:77CE -> 8:7E1F with 1:5A0B, 8:77D3 -> 8:7C25 with 1:5A14 and 4 bytes, 8:77F4 -> 8:7D46 with 1:5A18, 8:77F9 -> 8:7D3E with 1:5A21): first and last trouble record (0x09BC-0x09C4, 0x09AA-0x09BC, 0x0900-0x099E ...), a record word, the RAM byte 0x083B and a bit mask; the routines walk the records and set or clear the mask bit in 0x083B (read watch at 8:90CD, research/05-hardware-io/abar0-definition/trace/p16-probes/p16-boot.jsonl). 0x083B is ANDed with 1:577B for the lamp flash (8:7807-8:7810); that it is J1979 readiness is INFERENCE"
+
+[scalar.s_5a70]
+addr         = "1:0x5A70"
+name         = "Monitor groups for the power-up record review"
+width        = "byte"
+signed       = false
+count        = 118
+scale        = 1
+unit         = ""
+reference    = [54, 9, 78, 9, 80, 9, 82, 9, 74, 9, 90, 9, 92, 9, 2, 4, 59, 8, 123, 87, 4, 0, 92, 9, 100, 9, 3, 8, 59, 8, 123, 87, 8, 0, 100, 9, 140, 9, 4, 32, 59, 8, 123, 87, 32, 0, 140, 9, 158, 9, 5, 64, 59, 8, 123, 87, 64, 0, 0, 9, 90, 9, 1, 2, 59, 8, 123, 87, 2, 0, 170, 9, 170, 9, 7, 1, 59, 8, 123, 87, 1, 0, 170, 9, 188, 9, 8, 128, 59, 8, 123, 87, 128, 0, 188, 9, 196, 9, 9, 16, 59, 8, 123, 87, 16, 0, 158, 9, 170, 9, 6, 32, 66, 8, 136, 87, 1, 0]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 10: 8:9403-8:9420 walks 9 records of 12 bytes from 1:5A7A (record range start and end, a monitor number byte and mask byte, the RAM byte 0x083B, then 1:577B and a mask word that this walk skips) and updates 0x083B through 8:9472 (read watches at 8:940E, research/05-hardware-io/abar0-definition/trace/p16-probes/p16-boot.jsonl); 1:5A70-1:5A79 are five more record words (0x0936, 0x094E, 0x0950, 0x0952, 0x094A) read by the census heat in the same run (reader not stopped by the watch, which hit 1:5A7A first): kept in this entry. The heat runs 1:5A86-1:5ADA are its records"
+
+[scalar.s_5ae6]
+addr      = "1:0x5AE6"
+name      = "State to mask conversion records"
+width     = "byte"
+signed    = false
+count     = 48
+scale     = 1
+unit      = ""
+reference = [3, 18, 70, 0, 33, 18, 71, 0, 1, 18, 50, 0, 3, 18, 70, 0, 10, 18, 42, 0, 3, 18, 48, 0, 33, 18, 49, 0, 2, 18, 50, 0, 6, 18, 51, 0, 1, 18, 68, 0, 10, 18, 42, 0, 3, 18, 36, 0]
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p16.md section 10: 12 records of 4 bytes (source RAM byte, destination RAM byte) used by 8:D0BA, called with an inline pointer to one record (callers with inline pointers, raw search of call 8:D0BA: 8:B4B2 1:5AE6, 8:B4B7 1:5AEA, 8:B54B 1:5AEE, 8:BA7F 1:5AF2, 8:C357 1:5AF6, 8:C3BF-8:C3D3 1:5AFA-1:5B0A, 8:DFCF 1:5B12; 1:5B0E has no caller found): it reads the source byte v and stores 1 if v is odd, else 2 to the power v / 2, into the destination (8:D0DB-8:D102): the gear and range state bytes 0x1203, 0x1221, 0x1201, 0x120A, 0x1230 into one-hot masks (R46, R47, 0x0032, 0x002A, 0x0030, 0x0044). Read watches at 8:D0DB, research/05-hardware-io/abar0-definition/trace/p16-probes/p16-boot.jsonl"
+
+[scalar.s_5b1a]
+addr         = "1:0x5B1A"
+name         = "Per-sensor oxygen sensor RAM and record addresses"
+width        = "word"
+signed       = false
+count        = 32
+scale        = 1
+unit         = ""
+reference    = [1792, 1826, 1822, 1856, 5867, 5869, 5868, 5870, 2406, 2422, 2414, 2430, 2408, 2424, 2412, 2428, 2410, 2426, 2418, 2434, 5458, 5459, 5460, 5461, 5454, 5455, 5456, 5457, 2142, 2143, 2144, 2145]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 10: 8:F5EA-8:F60F reads [1:5B1A + R30] with R30 = 0 or 2 (0x0700, 0x0722: kept per-bank blocks) and stores the switch point 1:24F4 into six of its words; 8:F1C9-8:F1DD reads [1:5B42 + 2n] and [1:5B4A + 2n] (0x1552-0x1555, 0x154E-0x1551, per-sensor bytes) and masks [1:5B5E + n]; between them 0x0740, 0x16EB-0x16EE (the 1 s timers counting while 0x00A0 bits are set) and the records 0x0966-0x0982 (oxygen sensor codes). Read watches at 8:F5F6 and 8:F1D5, research/05-hardware-io/abar0-definition/trace/p16-probes/p16-boot.jsonl. The heat runs 1:5B1A and 1:5B3A are in it; the masks 1:5B5A-1:5B6D are kept in s_5b5a"
+
+[scalar.s_5b5a]
+addr         = "1:0x5B5A"
+name         = "Per-sensor oxygen sensor bit masks"
+width        = "byte"
+signed       = false
+count        = 20
+scale        = 1
+unit         = ""
+reference    = [16, 32, 64, 128, 128, 32, 64, 16, 128, 64, 32, 16, 8, 4, 2, 1, 128, 64, 32, 16]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 10: the masks 10 20 40 80, 80 20 40 10, 80 40 20 10 08 04 02 01, 80 40 20 10 read by 8:F1EB (`an2b R34,[R44+5b5e]`) beside s_5b1a; the heat run 1:5B3A (40 bytes to 1:5B61) ends in it"
+
+[scalar.s_5cbc]
+addr      = "1:0x5CBC"
+name      = "Bus message descriptor pointers"
+width     = "word"
+signed    = false
+count     = 20
+scale     = 1
+unit      = ""
+reference = [23600, 23608, 23615, 23621, 23628, 23635, 23642, 23650, 23656, 23661, 23668, 23675, 23682, 23689, 23696, 23703, 23710, 23717, 23724, 23731]
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p16.md section 11: the transmit builder 1:7DAE reads [1:5CBC + 2 x message] (`ad2w R46,5cbc; ldw R46,[R46]`) for each queued message (1:8A9D, called with the message number: 0 from 8:7116, 0x24, the PATS query, from 8:70F0); read watches at 1:7DB2 and 1:7DB5, research/05-hardware-io/abar0-definition/trace/p16-probes/p16-boot.jsonl"
+
+[scalar.s_5c30]
+addr      = "1:0x5C30"
+name      = "Bus message descriptors"
+width     = "byte"
+signed    = false
+count     = 140
+scale     = 1
+unit      = ""
+reference = [142, 82, 67, 151, 0, 145, 10, 110, 135, 2, 65, 107, 113, 248, 23, 141, 3, 65, 107, 68, 0, 139, 2, 65, 107, 49, 229, 23, 138, 2, 65, 107, 65, 229, 23, 136, 2, 65, 107, 97, 229, 23, 136, 3, 65, 107, 69, 81, 229, 23, 135, 1, 196, 113, 248, 23, 141, 2, 196, 84, 0, 135, 2, 196, 99, 97, 229, 23, 138, 2, 196, 98, 49, 229, 23, 137, 2, 196, 98, 65, 229, 23, 136, 2, 196, 127, 81, 236, 23, 135, 2, 196, 106, 97, 241, 23, 138, 2, 65, 107, 65, 229, 23, 137, 2, 65, 107, 81, 229, 23, 135, 2, 65, 107, 113, 229, 23, 135, 2, 196, 98, 97, 229, 23, 140, 2, 97, 147, 33, 91, 8, 138, 4, 196, 103, 1, 0, 1, 38, 16]
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p16.md section 11: 20 descriptors of 5 to 8 bytes at the addresses of s_5cbc; byte 0 goes to the bus controller's address port 0x0F00, byte 1 low nibble a length, byte 2 low nibble the kind (3 toggles the 0x083D sequence 32 / 52 / 72), then the header bytes (43 97 for the PATS query, 61 93 for function 0x93; README section 8) (1:7DB5-1:7DF0)"
+
+[scalar.s_56ea]
+addr         = "1:0x56EA"
+name         = "Road speed filter constants"
+width        = "word"
+signed       = false
+count        = 3
+scale        = 1
+unit         = ""
+reference    = [51, 51, 512]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 11: 8:3DF0-8:3E0C, in the speed task 8:3CAD: for each of three speed words [0x1318 + n] the filter helper 8:28B2 with the constant [Rfe + 0x11C + n] (1:56EA, 1:56EC, 1:56EE: 0x0033, 0x009A, 0x0033) into the word again; the coefficient form of 8:28B2 (x / 65536 per pass) is INFERENCE. Read watch at 8:3DFF, research/05-hardware-io/abar0-definition/trace/p16-probes/p16-boot.jsonl"
+
+[scalar.s_360a]
+addr         = "1:0x360A"
+name         = "Coolant spark term switch"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 1
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 4: 1:A30B `cmpb R0,[Rf8+4e]`: with 1:360A = 0 and the byte 0x00A6 not FF the run-time spark term takes 1:35CC ([Rf8+10]) instead of the tables 1:39D0 + 1:39FA (1:A311-1:A31A); 01 in this image. Read watch at 1:A30B, research/05-hardware-io/abar0-definition/trace/p16-probes/p16-boot.jsonl"
+
+[scalar.s_360c]
+addr         = "1:0x360C"
+name         = "Spark limits and constants of the run-time spark term"
+width        = "byte"
+signed       = false
+count        = 20
+scale        = 1
+unit         = ""
+reference    = [0, 2, 0, 0, 0, 64, 0, 0, 154, 1, 0, 8, 0, 2, 0, 25, 51, 115, 66, 0]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 4 (blocker on each member's role): read as words [Rf8 + 0x50..0x62] by the spark routine in bank 1 (1:A77E `cmpw R38,[Rf8+60]`, 1:A790 [Rf8+5e] as a floor on the result of the coolant curve 1:3AFA on 0x01F2); read watch at 1:A77E, research/05-hardware-io/abar0-definition/trace/p16-probes/p16-boot.jsonl. The program database does not walk this code (finding), so each member's reader was not listed"
+
+[scalar.s_3622]
+addr         = "1:0x3622"
+name         = "Spark limit on the idle spark term"
+width        = "word"
+signed       = false
+count        = 3
+scale        = 1
+unit         = ""
+reference    = [4000, 32, 10476]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 4 (blocker): 1:A700 `sb2w R34,[Rf8+66]` subtracts 1:3622 (4000) from R34, clamps, and compares with 0x11D6 (1:A70E); 1:3624-1:3627 read with it (heat). Read watch at 1:A700, research/05-hardware-io/abar0-definition/trace/p16-probes/p16-boot.jsonl"
+
+[scalar.s_2666]
+addr         = "1:0x2666"
+name         = "Limit on the coolant rise in the spark routine"
+width        = "word"
+signed       = false
+count        = 3
+scale        = 1
+unit         = ""
+reference    = [50, 13107, 200]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 4 (blocker): 1:A518 `cmpw R36,[Rf4+1c6]` compares the difference of two words ([Rf6+c0] or [Rf6+be] minus 0) with 1:2666 (50) and sets R24 bit 0; read watch at 1:A518 while cranking, research/05-hardware-io/abar0-definition/trace/p16-probes/p16-crank.jsonl; the other four bytes of the run are read with it (heat)"
+
+[scalar.s_3fe0]
+addr         = "1:0x3FE0"
+name         = "Transmission word pair by gear, first"
+width        = "word"
+signed       = false
+count        = 7
+scale        = 1
+unit         = ""
+reference    = [65384, 63936, 63936, 63936, 22400, 22800, 22800]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5 (blocker on the role): 8:B670 and 8:B675: R34 = Rfc + the gear byte 0x1201 ([R94+81]); R36 = [R34+0x76] (1:3FE6 + gear) and R38 = [R34+0x70] (1:3FE0 + gear) go to the helper 8:B887 (a signed scale by 0x120E, 8:B887-8:B8A1); the drive read gear 2 at 1:3FE2 and 1:3FE8 (read watches 8:B670, 8:B675). Both word arrays kept here as 1:3FE0-1:3FED"
+
+[scalar.s_4054]
+addr         = "1:0x4054"
+name         = "Transmission time limit by gear"
+width        = "word"
+signed       = false
+count        = 8
+scale        = 1
+unit         = ""
+reference    = [47872, 51200, 187, 65281, 1024, 512, 922, 2048]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5 (blocker on the role): 8:BD99-8:BDA1: [Rfc + 0xEC + 6 or 8] (1:4062 or 1:4064, chosen by Rb9 bit 6) into the word 0x16B6 ([R9c+b6], a 1 s timer); 8:BD9C also reads 1:405C (watch, {P}p16-boot.jsonl and {P}p16-drive.jsonl); the array 1:4054-1:4063 by its index"
+
+[scalar.s_4050]
+addr         = "1:0x4050"
+name         = "Transmission word compared at key-on"
+width        = "word"
+signed       = false
+count        = 2
+scale        = 1
+unit         = ""
+reference    = [1536, 1536]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5 (blocker on the role): 8:BCD5 `ldw R2a,[R2e+dc]` (R2e = Rfc + an index) into 0x16BC ([R9c+bc]) and compared with 1:4052 ([Rfc+e2]) (read watch at 8:BCD5 at 0.38 s on the bench, {P}p16-bench.jsonl)"
+
+[scalar.s_40b4]
+addr         = "1:0x40B4"
+name         = "Pressure control limit by index"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 0
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5 (blocker on the role): 1:9555-1:9558 `cmpb R34,[R32+144]` (R32 = Rfc + an index: 1:40B4), in the EPC command code 1:94CA (read watch at 1:9558, {P}p16-boot.jsonl)"
+
+[scalar.s_40c8]
+addr         = "1:0x40C8"
+name         = "Transmission word by gear, pressure branch"
+width        = "word"
+signed       = false
+count        = 4
+scale        = 1
+unit         = ""
+reference    = [819, 1434, 819, 1638]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5 (blocker on the role): 8:C961-8:C964 `ldw R2c,[R36+158]` (R36 = Rfc + gear index: 1:40C8 + index) next to the curve sets f_533a / f_53aa (read watch at 8:C964 in the drive, {P}p16-drive.jsonl: index 4 read)"
+
+[scalar.s_4141]
+addr         = "1:0x4141"
+name         = "Transmission bytes of a scaled sum"
+width        = "byte"
+signed       = false
+count        = 6
+scale        = 1
+unit         = ""
+reference    = [9, 25, 8, 64, 82, 77]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5 (blocker on the role): 8:CBA1-8:CBB4: R28 = [R2e] x R26 << 2 + 0x8000, then the signed byte [R2c] added (read watches at 8:CBA1 (1:4145) and 8:CBB1 (1:4141), {P}p16-drive.jsonl); the pointers R2e / R2c come from 8:CB34; 1:4141-1:4146 kept as one run"
+
+[scalar.s_4157]
+addr         = "1:0x4157"
+name         = "Transmission scale by an index, shift helper"
+width        = "byte"
+signed       = false
+count        = 2
+scale        = 1
+unit         = ""
+reference    = [90, 115]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5 (blocker on the role): 8:E392-8:E39E `ldzbw R34,[R38+1e6]` (R38 = Rfc + 2: 1:4158) x R4b (read watch at 8:E399, {P}p16-boot.jsonl); 1:4157 beside it"
+
+[scalar.s_4162]
+addr         = "1:0x4162"
+name         = "Transmission byte limits by gear"
+width        = "byte"
+signed       = false
+count        = 6
+scale        = 1
+unit         = ""
+reference    = [16, 5, 5, 4, 8, 4]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5 (blocker on the role): 8:E197-8:E19F: the byte at [R36] is a ceiling on R46 (called with R36 at 1:4162 and 1:4167 from 8:E0B2 and 8:E0DD, read watches at 8:E197, {P}p16-boot.jsonl); 1:4162-1:4167"
+
+[scalar.s_4177]
+addr         = "1:0x4177"
+name         = "Transmission threshold byte by index"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 115
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5 (blocker on the role): 8:E230 `ldzbw R38,[R28+207]` (R28 = Rfc or Rfc + 1 by Rb6 bit 5: 1:4177 or 1:4178) compared with the byte 0x120C ([R94+8c]) (read watch at 8:E230, {P}p16-boot.jsonl)"
+
+[scalar.s_41b4]
+addr         = "1:0x41B4"
+name         = "Transmission filter constants"
+width        = "word"
+signed       = false
+count        = 3
+scale        = 1
+unit         = ""
+reference    = [102, 102, 102]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5 (blocker on the role): 8:E361-8:E372: for each index R32 the filter helper 8:28B2 with [Rfc + R32 + 0x244] (1:41B4 + n) on the word [R32 + 0x13E] (read watch at 8:E36A, {P}p16-boot.jsonl); 3 words 1:41B4-1:41B9"
+
+[scalar.s_4224]
+addr         = "1:0x4224"
+name         = "Transmission time limits by gear"
+width        = "word"
+signed       = false
+count        = 2
+scale        = 1
+unit         = ""
+reference    = [256, 256]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5 (blocker on the role): 8:E22B `ldw R36,[R26+2b2]` (R26 = Rfc + gear byte 0x1201 (+8 when Rb6 bit 5 is clear): 1:4224 + gear) compared with 0x16B0 ([R9c+b0]) (read watch at 8:E22B, {P}p16-boot.jsonl)"
+
+[scalar.s_52a8]
+addr         = "1:0x52A8"
+name         = "Transmission bytes by gear, shift event"
+width        = "byte"
+signed       = false
+count        = 4
+scale        = 1
+unit         = ""
+reference    = [77, 150, 100, 125]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5 (blocker on the role): 8:CE42-8:CE51: [Rfc + 0x1338 + gear byte 0x1201 / 2] (1:52A8 + index; Rbc bit 0 forces index 0) into 0x1290 and compared with R32 (sets or clears Rb8 bit 0) (read watch at 8:CE4C, {P}p16-boot.jsonl)"
+
+[scalar.s_2e3f]
+addr      = "1:0x2E3F"
+name      = "Injector bank by cylinder"
+width     = "byte"
+signed    = false
+count     = 8
+scale     = 1
+unit      = ""
+reference = [0, 0, 0, 2, 2, 2, 0, 0]
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p16.md section 6 and README section 3: 00 00 00 02 02 02 (00 00 pad): the scheduler takes [1:2E3F + cylinder index] at 1:749E (read watch while cranking, research/05-hardware-io/abar0-definition/trace/p16-probes/p16-crank.jsonl) and picks the bank's pulse word 0x110E or 0x1110 by it (1:749E-1:74A3, README section 11)"
+
+[scalar.s_2e47]
+addr      = "1:0x2E47"
+name      = "Firing order"
+width     = "byte"
+signed    = false
+count     = 8
+scale     = 1
+unit      = ""
+reference = [1, 4, 2, 5, 3, 6, 7, 8]
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p16.md section 6 and README section 3: 01 04 02 05 03 06 (07 08 pad), read by the injector scheduler at 1:7452 by the PIP index (read watch while cranking, research/05-hardware-io/abar0-definition/trace/p16-probes/p16-crank.jsonl); the six used for six cylinders (1:30EF)"
+
+[ram.r_00a4]
+addr         = "0x00A4"
+name         = "Throttle position word"
+width        = "word"
+signed       = false
+scale        = 1
+unit         = ""
+label        = "INFERENCE"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5: the input of the shift schedule (its high byte 0x00A5 into every shift line 8:D30D) and of the throttle-and-RPM tables (f_22ec); throttle by those uses (INFERENCE); its writer and scale not traced"
+
+[ram.r_00a5]
+addr         = "0x00A5"
+name         = "Throttle position, high byte"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+label        = "INFERENCE"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 5: the high byte of r_00a4, the input of the shift lines (8:D30D, 8:D31E, 8:B6A1-8:B70C)"
+
+[ram.r_0104]
+addr   = "0x0104"
+name   = "Idle-air valve duty"
+width  = "word"
+signed = false
+scale  = "1/327.68"
+unit   = "%"
+label  = "FACT"
+src    = "README section 6: table 1:3550 x 256 x 1:263A >> 16 + 1:263C (8:A092-8:A0C8); DCO0's duty word (8:A254); 0x8000 = 100 %"
+
+[ram.r_01a8]
+addr   = "0x01A8"
+name   = "Load, corrected by the adaptive factor"
+width  = "word"
+signed = false
+scale  = "1/32768"
+unit   = ""
+label  = "INFERENCE"
+src    = "research/05-hardware-io/abar0-definition/trace/p16.md section 2: load 0x01A4 x f_580a's factor x 2 (8:44AB-8:44B5); the row input of the spark term table (f_51fa); scale as load (INFERENCE)"
+
+[ram.r_1218]
+addr         = "0x1218"
+name         = "Transmission fluid temperature, filtered"
+width        = "word"
+signed       = true
+scale        = 0.125
+unit         = "°F"
+label        = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src          = "r-transmission.md section 3: a filter of 0x1434 written 8:38F7-8:391A"
+
+[ram.r_120b]
+addr         = "0x120B"
+name         = "Pressure control command"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "r-transmission.md section 5: written 1:953D, to the EPC register 0x0F63 at 1:959D"
+
+[ram.r_1201]
+addr   = "0x1201"
+name   = "Transmission gear index"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "INFERENCE"
+src    = "research/05-hardware-io/abar0-definition/trace/p16.md section 5: the index of the per-gear arrays s_3fe0, s_4224, s_52a8 ([R94+81]); even codes as the gear codes of r-transmission.md section 5 (INFERENCE)"
+
+[ram.r_16ba]
+addr         = "0x16BA"
+name         = "Spark limit timer"
+width        = "word"
+signed       = false
+scale        = 1
+unit         = "s"
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 7: timer table 1:5FE3, a word counting down at 1 s while 0x0055 bit 0 or bit 1 is set; the input of f_39b4"
+
+[ram.r_16e9]
+addr         = "0x16E9"
+name         = "Time since leaving underspeed"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = "s"
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 7: timer table, a byte counting up at 1 s while 0x00DD bit 2 (underspeed) is clear; the column input of table 1:39D0 through 1:33DC ([R9c+69], 1:A328)"
+
+[ram.r_1608]
+addr   = "0x1608"
+name   = "Time since the last PIP"
+width  = "word"
+signed = false
+scale  = "1/1024"
+unit   = "s"
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p16.md section 7: timer table (word, 1/1024 s, up), cleared by the PIP handler (1:6816 `stw R0,[R9c+88]`); coordinator's run: 998 after 1 s with no engine"
+
+[ram.r_1610]
+addr   = "0x1610"
+name   = "PATS query timer"
+width  = "word"
+signed = false
+scale  = "1/1024"
+unit   = "s"
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p16.md section 7 and README section 8: timer table (word, 1/1024 s, up); U1451 recorded when it reaches 0x400 (1 s)"

@@ -1,0 +1,18 @@
+{"cmd":"load","path":"../../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd":"plant","plant":"engine"}
+{"cmd":"routine","text":"ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 20\nbrake 100\nlever N\nwait 3\n","max_seconds":300}
+{"cmd":"break","addr":"8:0xC4EA","log":"N-D engage t {t} 1626 {R3c} tot {word[0x1218]}"}
+{"cmd":"break","addr":"8:0xC500","log":"N-D hold t {t} 1628 {R3c}"}
+{"cmd":"break","addr":"8:0xC532","log":"R engage t {t} 1626 {R3c} 162A {word[0x162A]} curve {R36}"}
+{"cmd":"break","addr":"8:0xC5A6","log":"engaged t {t} 1628 {R34} turbine {word[0x125A]} rpm-at-engage {word[0x1258]}"}
+{"cmd":"break","addr":"8:0xC80E","log":"pressure t {t} cmd {R3c.b} range {byte[0x1203]} gear {byte[0x1201]} rbb {byte[0xBB]}"}
+{"cmd":"routine","text":"lever D\n","max_seconds":60}
+{"cmd":"run","seconds":0.3}
+{"cmd":"debug_log","last":8}
+{"cmd":"run","seconds":2}
+{"cmd":"debug_log","last":2}
+{"cmd":"routine","text":"lever N\nwait 2\nlever R\n","max_seconds":60}
+{"cmd":"run","seconds":0.3}
+{"cmd":"debug_log","last":8}
+{"cmd":"run","seconds":3}
+{"cmd":"debug_log","last":3}

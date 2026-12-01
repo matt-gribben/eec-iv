@@ -1,0 +1,11 @@
+{"cmd":"plant","plant":"engine"}
+{"cmd":"routine","text":"ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 30\nbrake 100\nlever D\nwait 3\nbrake 0\nthrottle 30\n"}
+{"cmd":"watch","addr":"0x1318","len":4,"on":"write"}
+{"cmd":"run","seconds":3}
+{"cmd":"run","seconds":3}
+{"cmd":"run","seconds":3}
+{"cmd":"read","addr":"0x1318","len":4}
+{"cmd":"unwatch"}
+{"cmd":"break","addr":"8:0xB54B","log":"rbc {byte[0xBC]} r64 {byte[0x64]} raa {byte[0xAA]} lsib {byte[0x17]} p1768 {byte[0x09F8]} rb8 {byte[0xB8]} rab {byte[0xAB]} w1242 {word[0x1242]} w1210 {byte[0x1210]}"}
+{"cmd":"run","seconds":0.1}
+{"cmd":"debug_log","last":3}

@@ -1,0 +1,3 @@
+Corrected load	Corrected load\nThe engine load times the module's correction factor: 1.0 is a full cylinder of standard air.
+Tip-in time	Tip-in time\nHow long the throttle has been opened past the tip-in line, counted up during a tip-in and down after it.
+Expected turbine speed	Expected turbine speed\nThe turbine speed the gearbox should have from road speed, the final drive and the gear's ratio.

@@ -1,0 +1,262 @@
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "break", "addr": "8:0xC86E", "log": "C86E R36={R36} R38={R38} bank={bank}"}
+{"cmd": "break", "addr": "8:0xC8E8", "log": "C8E8 R36={R36} R38={R38} bank={bank}"}
+{"cmd": "break", "addr": "8:0xC951", "log": "C951 R36={R36} R38={R38} bank={bank}"}
+{"cmd": "break", "addr": "8:0xC97B", "log": "C97B R36={R36} R38={R38} bank={bank}"}
+{"cmd": "break", "addr": "8:0xC998", "log": "C998 R36={R36} R38={R38} bank={bank}"}
+{"cmd": "break", "addr": "8:0xC9AC", "log": "C9AC R36={R36} R38={R38} bank={bank}"}
+{"cmd": "break", "addr": "8:0xCF18", "log": "CF18 R36={R36} R38={R38} bank={bank}"}
+{"cmd": "break", "addr": "8:0xCF24", "log": "CF24 R36={R36} R38={R38} bank={bank}"}
+{"cmd": "break", "addr": "8:0xD310", "log": "D310 R36={R36} R38={R38} bank={bank}"}
+{"cmd": "break", "addr": "8:0xD324", "log": "D324 R36={R36} R38={R38} bank={bank}"}
+{"cmd": "break", "addr": "8:0xD35C", "log": "D35C R36={R36} R38={R38} bank={bank}"}
+{"cmd": "break", "addr": "8:0xCA4B", "log": "CA4B R36={R36} R38={R38} bank={bank}"}
+{"cmd": "break", "addr": "8:0xCED7", "log": "CED7 R3c={R3c} R34={R34} R36={R36} R38={R38}"}
+{"cmd": "break", "addr": "8:0xCEE4", "log": "CEE4 R3c={R3c} R34={R34} R36={R36} R38={R38}"}
+{"cmd": "break", "addr": "8:0xCFE7", "log": "CFE7 R3c={R3c} R34={R34} R36={R36} R38={R38}"}
+{"cmd": "break", "addr": "8:0xCD6F", "log": "CD6F R3c={R3c} R34={R34} R36={R36} R38={R38}"}
+{"cmd": "break", "addr": "8:0xCD86", "log": "CD86 R3c={R3c} R34={R34} R36={R36} R38={R38}"}
+{"cmd": "break", "addr": "8:0xCBA1", "log": "cba1 R2e={R2e} R2c={R2c} R26={R26} R32={R32}"}
+{"cmd": "break", "addr": "8:0xC80E", "log": "epc R3c={R3c.b} rng={byte[0x1203]} g={byte[0x1201]} b9={byte[0xB9]} bb={byte[0xBB]} b4={byte[0xB4]} b6={byte[0xB6]} e8={byte[0xE8]}"}
+{"cmd": "break", "addr": "8:0xCB64", "log": "epc2 R3c={R3c.b}"}
+{"cmd": "break", "addr": "8:0xD43F", "log": "d43f R3a={R3a} R36={R36} R38={R38}"}
+{"cmd": "break", "addr": "8:0xD251", "log": "d251 R36={R36} R40={R40} R42={R42} g={byte[0x1201]}"}
+{"cmd": "break", "addr": "8:0xD2B0", "log": "d2b0 R36={R36} R40={R40} R42={R42} g={byte[0x1201]}"}
+{"cmd": "break", "addr": "8:0xC852", "log": "c852"}
+{"cmd": "break", "addr": "8:0xC873", "log": "c873"}
+{"cmd": "break", "addr": "8:0xCA97", "log": "ca97"}
+{"cmd": "break", "addr": "8:0xC83E", "log": "c83e"}
+{"cmd": "break", "addr": "8:0xC696", "log": "c696"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 15\n"}
+{"cmd": "routine", "text": "brake 100\n"}
+{"cmd": "eval", "expr": "t"}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "routine", "text": "lever D\n"}
+{"cmd": "eval", "expr": "t"}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "routine", "text": "throttle 40\n"}
+{"cmd": "eval", "expr": "t"}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "routine", "text": "throttle 0\n"}
+{"cmd": "eval", "expr": "t"}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "routine", "text": "brake 0\nthrottle 30\n"}
+{"cmd": "eval", "expr": "t"}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "routine", "text": "throttle 12\n"}
+{"cmd": "eval", "expr": "t"}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "routine", "text": "throttle 0\n"}
+{"cmd": "eval", "expr": "t"}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "routine", "text": "throttle 80\n"}
+{"cmd": "eval", "expr": "t"}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "routine", "text": "throttle 0\nbrake 100\n"}
+{"cmd": "eval", "expr": "t"}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "routine", "text": "lever R\n"}
+{"cmd": "eval", "expr": "t"}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "routine", "text": "brake 0\nthrottle 20\n"}
+{"cmd": "eval", "expr": "t"}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "routine", "text": "throttle 0\nbrake 100\n"}
+{"cmd": "eval", "expr": "t"}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "routine", "text": "lever 2\nbrake 0\nthrottle 30\n"}
+{"cmd": "eval", "expr": "t"}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "routine", "text": "throttle 0\n"}
+{"cmd": "eval", "expr": "t"}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "routine", "text": "brake 100\n"}
+{"cmd": "eval", "expr": "t"}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "routine", "text": "lever 1\nbrake 0\nthrottle 30\n"}
+{"cmd": "eval", "expr": "t"}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "routine", "text": "throttle 0\n"}
+{"cmd": "eval", "expr": "t"}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "debug_log", "last": 1000}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1000}

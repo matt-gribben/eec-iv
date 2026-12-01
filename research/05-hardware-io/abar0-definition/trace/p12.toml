@@ -1,0 +1,2915 @@
+# p12: gearbox line pressure, shift feel, the torque model and the converter clutch (8:C800-8:D7FF).
+# Evidence: research/05-hardware-io/abar0-definition/trace/p12.md; runs in trace/p12-probes/. Generated whole entries; see the note for each section.
+
+[axis.t_53fe_rows]
+name   = "Load"
+unit   = ""
+values = [0, 0.2, 0.4, 0.6, 0.8, 1]
+source = "function.f_51de"
+label  = "INFERENCE"
+src    = "the breakpoints where the normaliser 1:0x51DE (inline 6E D2 A4 01 at 8:CD4D, input 0x01A4) reaches each row; 0x8000 = 1.0 as ram.load (INFERENCE); r-definition.md; trace/p12.md section 6"
+
+[axis.t_53fe_cols]
+name   = "RPM"
+unit   = "rpm"
+values = [1000, 2000, 3000, 4000, 5000, 6000]
+source = "function.f_5216"
+label  = "INFERENCE"
+src    = "the breakpoints where the normaliser 1:0x5216 (inline A6 D2 0C 01 at 8:CD43, input 0x010C, rpm x 4) reaches each column; trace/p12.md section 6"
+
+[axis.t_5422_rows]
+name   = "Load"
+unit   = ""
+values = [0, 0.2, 0.4, 0.6, 0.8, 1]
+source = "function.f_51de"
+label  = "INFERENCE"
+src    = "the same row position as 1:53FE (8:CD78-8:CD7E reuse R24 / R26); trace/p12.md section 6"
+
+[axis.t_5422_cols]
+name   = "RPM"
+unit   = "rpm"
+values = [1000, 2000, 3000, 4000, 5000, 6000]
+source = "function.f_5216"
+label  = "INFERENCE"
+src    = "the same column position as 1:53FE; trace/p12.md section 6"
+
+[axis.t_50c2_rows]
+name   = "Vehicle speed"
+unit   = "mph"
+values = [20, 30, 38, 44, 44.5, 50.5, 57, 65]
+source = "function.f_4806"
+label  = "INFERENCE"
+src    = "the road speed 0x1220 (0.5 mph) where the normaliser 1:4806 (8:D0A2 / 8:CFC0, inline 96 C8 20 12) reaches each row (position x 16: 40, 60, 76, 88, 88, 101, 114, 130 counts); the curve steps from row 3 to row 4 at 88 counts, so row 4 is written at 44.5 mph, the next half mph; trace/p12.md section 7"
+
+[axis.t_50c2_cols]
+name   = "Relative throttle"
+unit   = "A/D counts"
+values = [0, 100, 200, 300, 400, 500, 700, 1020]
+source = "function.f_47f4"
+label  = "INFERENCE"
+src    = "0x00A5 x 4 where the normaliser 1:47F4 (8:D0AC / 8:CFCA, inline 84 C8 24 00, input R24 = the shift-feel throttle) reaches each column (0, 25, 50, 75, 100, 125, 175, 255); trace/p12.md section 7"
+
+[axis.t_5102_rows]
+name   = "Vehicle speed"
+unit   = "mph"
+values = [20, 30, 38, 44, 44.5, 50.5, 57, 65]
+source = "function.f_4806"
+label  = "INFERENCE"
+src    = "the road speed 0x1220 (0.5 mph) where the normaliser 1:4806 (8:D0A2 / 8:CFC0, inline 96 C8 20 12) reaches each row (position x 16: 40, 60, 76, 88, 88, 101, 114, 130 counts); the curve steps from row 3 to row 4 at 88 counts, so row 4 is written at 44.5 mph, the next half mph; trace/p12.md section 7"
+
+[axis.t_5102_cols]
+name   = "Relative throttle"
+unit   = "A/D counts"
+values = [0, 100, 200, 300, 400, 500, 700, 1020]
+source = "function.f_47f4"
+label  = "INFERENCE"
+src    = "0x00A5 x 4 where the normaliser 1:47F4 (8:D0AC / 8:CFCA, inline 84 C8 24 00, input R24 = the shift-feel throttle) reaches each column (0, 25, 50, 75, 100, 125, 175, 255); trace/p12.md section 7"
+
+[axis.t_4468_rows]
+name   = "Vehicle speed"
+unit   = "mph"
+values = [20, 30, 38, 44, 44.5, 50.5, 57, 65]
+source = "function.f_4806"
+label  = "INFERENCE"
+src    = "the road speed 0x1220 (0.5 mph) where the normaliser 1:4806 (8:D0A2 / 8:CFC0, inline 96 C8 20 12) reaches each row (position x 16: 40, 60, 76, 88, 88, 101, 114, 130 counts); the curve steps from row 3 to row 4 at 88 counts, so row 4 is written at 44.5 mph, the next half mph; trace/p12.md section 7"
+
+[axis.t_4468_cols]
+name   = "Relative throttle"
+unit   = "A/D counts"
+values = [0, 100, 200, 300, 400, 500, 700, 1020]
+source = "function.f_47f4"
+label  = "INFERENCE"
+src    = "0x00A5 x 4 where the normaliser 1:47F4 (8:D0AC / 8:CFCA, inline 84 C8 24 00, input R24 = the shift-feel throttle) reaches each column (0, 25, 50, 75, 100, 125, 175, 255); trace/p12.md section 7"
+
+[axis.t_54ee_rows]
+name   = "Vehicle speed"
+unit   = "mph"
+values = [20, 30, 38, 44, 44.5, 50.5, 57, 65]
+source = "function.f_4806"
+label  = "INFERENCE"
+src    = "the road speed 0x1220 (0.5 mph) where the normaliser 1:4806 (8:D0A2 / 8:CFC0, inline 96 C8 20 12) reaches each row (position x 16: 40, 60, 76, 88, 88, 101, 114, 130 counts); the curve steps from row 3 to row 4 at 88 counts, so row 4 is written at 44.5 mph, the next half mph; trace/p12.md section 7"
+
+[axis.t_54ee_cols]
+name   = "Relative throttle"
+unit   = "A/D counts"
+values = [0, 100, 200, 300, 400, 500, 700, 1020]
+source = "function.f_47f4"
+label  = "INFERENCE"
+src    = "0x00A5 x 4 where the normaliser 1:47F4 (8:D0AC / 8:CFCA, inline 84 C8 24 00, input R24 = the shift-feel throttle) reaches each column (0, 25, 50, 75, 100, 125, 175, 255); trace/p12.md section 7"
+
+[axis.t_552e_rows]
+name   = "Vehicle speed"
+unit   = "mph"
+values = [20, 30, 38, 44, 44.5, 50.5, 57, 65]
+source = "function.f_4806"
+label  = "INFERENCE"
+src    = "the road speed 0x1220 (0.5 mph) where the normaliser 1:4806 (8:D0A2 / 8:CFC0, inline 96 C8 20 12) reaches each row (position x 16: 40, 60, 76, 88, 88, 101, 114, 130 counts); the curve steps from row 3 to row 4 at 88 counts, so row 4 is written at 44.5 mph, the next half mph; trace/p12.md section 7"
+
+[axis.t_552e_cols]
+name   = "Relative throttle"
+unit   = "A/D counts"
+values = [0, 100, 200, 300, 400, 500, 700, 1020]
+source = "function.f_47f4"
+label  = "INFERENCE"
+src    = "0x00A5 x 4 where the normaliser 1:47F4 (8:D0AC / 8:CFCA, inline 84 C8 24 00, input R24 = the shift-feel throttle) reaches each column (0, 25, 50, 75, 100, 125, 175, 255); trace/p12.md section 7"
+
+[table.t_53fe]
+addr      = "1:0x53FE"
+name      = "Engine indicated torque by load and engine speed"
+group     = "transmission"
+signed    = false
+scale     = 1
+unit      = ""
+decimals  = 0
+rows      = "t_53fe_rows"
+cols      = "t_53fe_cols"
+used_when = "Always; the gearbox's estimate of engine torque"
+label     = "FACT"
+src       = "8:CD61-8:CD6F: R34 = load position, R36 = rpm position, 6 columns, table 8:2918; R3f x the lambda multiplier (1:529A) / 4, x the spark torque ratio 0x028F / 128, less the friction table 1:5422 and the accessory curve 1:51CA (x 32 each), into 0x124A (8:CD72-8:CDD2); 6 x 6 (the next block 1:5422 is 36 bytes on); the unit is the torque table's own and its absolute scale is not settled (131 at full load and 6000 rpm against the 2.9 24V's 275 Nm); read in every census condition; trace/p12.md section 6"
+
+[table.t_5422]
+addr      = "1:0x5422"
+name      = "Engine friction torque by load and engine speed"
+group     = "transmission"
+signed    = false
+scale     = 1
+unit      = ""
+decimals  = 0
+rows      = "t_5422_rows"
+cols      = "t_5422_cols"
+used_when = "Always; subtracted from the indicated torque"
+label     = "FACT"
+src       = "8:CD78-8:CD89: same positions, table 8:2918, R2c = R3f then + 1:51CA (+ 1:51D4 with Re8 bit 3), x 32 and subtracted at 8:CDB1; 6 x 6 (1:5446 after it is the garage shift table the code at 8:C466 points to); trace/p12.md section 6"
+
+[table.t_50c2]
+addr         = "1:0x50C2"
+name         = "Downshift pressure adder into 2nd by road speed and throttle"
+group        = "transmission"
+signed       = true
+scale        = 2
+unit         = "psi"
+decimals     = 0
+rows         = "t_50c2_rows"
+cols         = "t_50c2_cols"
+used_when    = "Shifts down into 2nd"
+label        = "FACT"
+field_labels = { unit = "INFERENCE" }
+src          = "8:CEC8-8:CEDA: with the scheduled gear 2nd and Rb6 bit 5 clear (a downshift), D0A2 gives the positions, R3c = Rfc + 0x1152, 8 columns, signed table 8:2901; R44 = the result, the first part of 0x1247; 8 x 8 by the normalisers (rows 0-7 of 1:4806, the next table 1:5102 64 bytes on); read in engine-cold by the census; trace/p12.md section 7"
+
+[table.t_5102]
+addr         = "1:0x5102"
+name         = "Downshift pressure adder into 2nd by road speed and throttle, second set"
+group        = "transmission"
+signed       = true
+scale        = 2
+unit         = "psi"
+decimals     = 0
+rows         = "t_5102_rows"
+cols         = "t_5102_cols"
+used_when    = "Shifts down into 2nd while the shift sequencer's second state is set"
+label        = "FACT"
+field_labels = { unit = "INFERENCE", used_when = "INFERENCE" }
+src          = "8:CECF-8:CED2: R3c = Rfc + 0x1192 instead of 1:50C2 when Rb4 bit 6 is set (8:BCFF-8:BD0E: the word timer 0x1640 running or 0x1207 = 8; what that state means is not traced); not logged; the address is the caller's immediate; trace/p12.md section 7"
+
+[table.t_4468]
+addr         = "1:0x4468"
+name         = "Downshift pressure adder into 2nd, weighted part, by road speed and throttle"
+group        = "transmission"
+signed       = true
+scale        = 2
+unit         = "psi"
+decimals     = 0
+rows         = "t_4468_rows"
+cols         = "t_4468_cols"
+used_when    = "Shifts down into 2nd"
+label        = "FACT"
+field_labels = { unit = "INFERENCE" }
+src          = "8:CEDD-8:CEE7: the same positions, R3c = Rfc + 0x4F8, signed table 8:2901, R3c = the result, x 0x1242 / 65536 at 8:CF27; 8 x 8 (1:44A8 follows 64 bytes on); trace/p12.md section 7"
+
+[table.t_54ee]
+addr         = "1:0x54EE"
+name         = "Downshift ramp pressure into 2nd by road speed and throttle"
+group        = "transmission"
+signed       = true
+scale        = 2
+unit         = "psi"
+decimals     = 0
+rows         = "t_54ee_rows"
+cols         = "t_54ee_cols"
+used_when    = "Shifts down into 2nd, once the shift has started to progress"
+label        = "FACT"
+field_labels = { unit = "INFERENCE" }
+src          = "8:CFC0-8:CFEA: not at the shift start (Rb9 bit 0 clear), scheduled gear 2nd, the timer 0x163E out and Rb4 bit 3 clear, after a downshift and with the shift progress 0x120C at least [1:40DC]: R3c = Rfc + 0x157E, 8 columns, signed table 8:2901; R36 = the ramp amount into 0x1272 with the ramp time [1:40D8] (8:CFF3-8:D03C); 8 x 8 (1:552E follows 64 bytes on); read in engine-cold by the census; trace/p12.md section 7"
+
+[table.t_552e]
+addr         = "1:0x552E"
+name         = "Downshift ramp pressure into 2nd by road speed and throttle, second set"
+group        = "transmission"
+signed       = true
+scale        = 2
+unit         = "psi"
+decimals     = 0
+rows         = "t_552e_rows"
+cols         = "t_552e_cols"
+used_when    = "Shifts down into 2nd while the shift sequencer's second state is set"
+label        = "FACT"
+field_labels = { unit = "INFERENCE", used_when = "INFERENCE" }
+src          = "8:CFD9-8:CFDC: R3c = Rfc + 0x15BE when Rb4 bit 6 is set, with the progress threshold [1:40DD] and the ramp time [1:40DA]; the address is the caller's immediate; trace/p12.md section 7"
+
+[function.f_4e10]
+addr         = "1:0x4E10"
+name         = "Line pressure in park and neutral vs oil temperature"
+group        = "transmission"
+width        = "word"
+x_signed     = true
+y_signed     = false
+x_name       = "Transmission fluid temperature"
+x_scale      = 0.125
+x_unit       = "°F"
+y_scale      = 1
+y_unit       = "psi"
+y_decimals   = 0
+reference    = [[32767, 60], [1800, 60], [1200, 50], [0, 100], [65376, 120], [32768, 120]]
+label        = "FACT"
+field_labels = { y_unit = "INFERENCE" }
+src          = "8:C83E call 8:2811 (x signed) inline A0 CE 18 12: input 0x1218; taken in P and N (8:C639-8:C63F jump to 8:C83E); 55 in P at 190 °F (run p12-lookup-sites, the curve gives 55.4); trace/p12.md section 2"
+
+[function.f_5142]
+addr         = "1:0x5142"
+name         = "Closed-throttle line pressure vs road speed, 1st gear"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "Vehicle speed"
+x_scale      = 0.5
+x_unit       = "mph"
+y_scale      = 1
+y_unit       = "psi"
+y_decimals   = 0
+reference    = [[255, 100], [0, 100]]
+label        = "FACT"
+field_labels = { y_unit = "INFERENCE" }
+src          = "8:C852-8:C86E: R36 = 1:5142 + 6 x (0x1201 - 2), or 1:515A when the gear being output (0x1202) is 4th; byte curve 8:27C5 on 0x1220; taken with the throttle closed (Rb9 bit 6 clear) in the manual ranges or with Rb9 bit 4 (8:C666-8:C688); pointers 0x514E in 2 and 0x5142 in 1 logged at 8:C86E (run p12-lookup-sites); trace/p12.md section 3"
+
+[function.f_514e]
+addr         = "1:0x514E"
+name         = "Closed-throttle line pressure vs road speed, 2nd gear"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "Vehicle speed"
+x_scale      = 0.5
+x_unit       = "mph"
+y_scale      = 1
+y_unit       = "psi"
+y_decimals   = 0
+reference    = [[255, 110], [100, 110], [60, 90], [20, 66], [0, 66]]
+label        = "FACT"
+field_labels = { y_unit = "INFERENCE" }
+src          = "8:C852-8:C86E: R36 = 1:5142 + 6 x (0x1201 - 2), or 1:515A when the gear being output (0x1202) is 4th; byte curve 8:27C5 on 0x1220; taken with the throttle closed (Rb9 bit 6 clear) in the manual ranges or with Rb9 bit 4 (8:C666-8:C688); pointers 0x514E in 2 and 0x5142 in 1 logged at 8:C86E (run p12-lookup-sites); trace/p12.md section 3"
+
+[function.f_515a]
+addr         = "1:0x515A"
+name         = "Closed-throttle line pressure vs road speed, 3rd and 4th gear"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "Vehicle speed"
+x_scale      = 0.5
+x_unit       = "mph"
+y_scale      = 1
+y_unit       = "psi"
+y_decimals   = 0
+reference    = [[255, 110], [150, 70], [140, 10], [50, 10], [30, 20], [0, 70]]
+label        = "FACT"
+field_labels = { y_unit = "INFERENCE" }
+src          = "8:C852-8:C86E: R36 = 1:5142 + 6 x (0x1201 - 2), or 1:515A when the gear being output (0x1202) is 4th; byte curve 8:27C5 on 0x1220; taken with the throttle closed (Rb9 bit 6 clear) in the manual ranges or with Rb9 bit 4 (8:C666-8:C688); pointers 0x514E in 2 and 0x5142 in 1 logged at 8:C86E (run p12-lookup-sites); the 3rd-gear curve also serves 4th, since 0x1202 = 8 picks it; trace/p12.md section 3"
+
+[function.f_4e28]
+addr         = "1:0x4E28"
+name         = "Launch line pressure vs oil temperature, light throttle"
+group        = "transmission"
+width        = "word"
+x_signed     = true
+y_signed     = false
+x_name       = "Transmission fluid temperature"
+x_scale      = 0.125
+x_unit       = "°F"
+y_scale      = 1
+y_unit       = "psi"
+y_decimals   = 0
+reference    = [[32767, 100], [0, 100], [65456, 120], [65416, 142], [65376, 160], [65336, 180], [32768, 180]]
+label        = "FACT"
+field_labels = { y_unit = "INFERENCE" }
+src          = "8:C8DC-8:C8E8: R36 = Rfc + 0xEB8 = 1:4E28, R38 = 0x1218, x signed (orb Rec,20), word curve 8:2828; in the launch branch below both bands with Rb3 bit 5 set; the address is the caller's immediate (FACT); trace/p12.md section 3"
+
+[function.f_517a]
+addr         = "1:0x517A"
+name         = "Launch line pressure floor vs throttle, forward ranges"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "Relative throttle"
+x_scale      = 4
+x_unit       = "A/D counts"
+y_scale      = 1
+y_unit       = "psi"
+y_decimals   = 0
+reference    = [[255, 190], [255, 180], [50, 180], [25, 140], [12, 0], [0, 0]]
+label        = "FACT"
+field_labels = { y_unit = "INFERENCE" }
+src          = "8:C9D2 call 8:27BE inline 0A D2 A5 00: input 0x00A5; 8:C9E3 takes the larger of it and the launch value; always outside a garage shift, inside one when [1:40BC] is set or [1:40BD] is 0 and 0x00A4 reaches [1:40BE] (8:C9B8-8:C9D0); trace/p12.md section 3"
+
+[function.f_518a]
+addr         = "1:0x518A"
+name         = "Launch line pressure floor vs throttle, reverse"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "Relative throttle"
+x_scale      = 4
+x_unit       = "A/D counts"
+y_scale      = 1
+y_unit       = "psi"
+y_decimals   = 0
+reference    = [[255, 200], [100, 200], [75, 170], [12, 140], [5, 120], [0, 20]]
+label        = "FACT"
+field_labels = { y_unit = "INFERENCE" }
+src          = "8:C9DC call 8:27BE inline 1A D2 A5 00, replacing 1:517A in R (R30 bit 6, 8:C9D9); trace/p12.md section 3"
+
+[function.f_52ae]
+addr         = "1:0x52AE"
+name         = "Garage shift fill pressure vs oil temperature, drive to reverse"
+group        = "transmission"
+width        = "word"
+x_signed     = true
+y_signed     = false
+x_name       = "Transmission fluid temperature"
+x_scale      = 0.125
+x_unit       = "°F"
+y_scale      = 1
+y_unit       = "psi"
+y_decimals   = 0
+reference    = [[32767, 80], [32768, 80]]
+label        = "FACT"
+field_labels = { y_unit = "INFERENCE" }
+src          = "8:C93F-8:C951: R36 = 1:52AE + 28 x n (n = 0: Rbb bit 6, the shift type set at 8:C451-8:C4CC), x signed, R38 = 0x1218; used while the garage-shift timer 0x1626 runs, plus [1:40D0+n] when R58 bit 6 (8:CA8A); pointer 0x52AE logged in D to R (run p12-lookup-sites); trace/p12.md section 4"
+
+[function.f_531e]
+addr         = "1:0x531E"
+name         = "Garage shift start pressure vs engine speed, drive to reverse"
+group        = "transmission"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Engine speed at engagement"
+x_scale      = 0.25
+x_unit       = "rpm"
+y_scale      = 1
+y_unit       = "psi"
+y_decimals   = 0
+reference    = [[65535, 60], [4000, 56], [3600, 44], [2800, 40], [2400, 36], [0, 36]]
+label        = "FACT"
+field_labels = { y_unit = "INFERENCE" }
+src          = "8:C961-8:C97B: R36 = 1:531E + 28 x n (n = 0), R38 = 0x1258; the value the ramp starts from once 0x1626 has run out; pointers 0x533A in P to D and 0x531E in D to R logged (run p12-lookup-sites); trace/p12.md section 4"
+
+[function.f_538e]
+addr         = "1:0x538E"
+name         = "Garage shift end pressure vs engine speed, drive to reverse"
+group        = "transmission"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Engine speed at engagement"
+x_scale      = 0.25
+x_unit       = "rpm"
+y_scale      = 1
+y_unit       = "psi"
+y_decimals   = 0
+reference    = [[65535, 80], [8000, 70], [4000, 60], [3600, 60], [2800, 50], [0, 50]]
+label        = "FACT"
+field_labels = { y_unit = "INFERENCE" }
+src          = "8:C989-8:C99B: R36 = 1:538E + 28 x n (n = 0), R38 = 0x1258; 8:CA33 ramps from the start value to this as the timer 0x1628 runs out (R64 bit 0 clear); pointers 0x53AA (P to D) and 0x538E (D to R) logged (run p12-lookup-sites); trace/p12.md section 4"
+
+[function.f_52ca]
+addr         = "1:0x52CA"
+name         = "Garage shift fill pressure vs oil temperature, park or neutral to drive"
+group        = "transmission"
+width        = "word"
+x_signed     = true
+y_signed     = false
+x_name       = "Transmission fluid temperature"
+x_scale      = 0.125
+x_unit       = "°F"
+y_scale      = 1
+y_unit       = "psi"
+y_decimals   = 0
+reference    = [[32767, 40], [320, 40], [0, 80], [65456, 100], [65376, 180], [32768, 180]]
+label        = "FACT"
+field_labels = { y_unit = "INFERENCE" }
+src          = "8:C93F-8:C951: R36 = 1:52AE + 28 x n (n = 1: Rbb bit 3, the shift type set at 8:C451-8:C4CC), x signed, R38 = 0x1218; used while the garage-shift timer 0x1626 runs, plus [1:40D0+n] when R58 bit 6 (8:CA8A); pointer 0x52AE logged in D to R (run p12-lookup-sites); trace/p12.md section 4"
+
+[function.f_533a]
+addr         = "1:0x533A"
+name         = "Garage shift start pressure vs engine speed, park or neutral to drive"
+group        = "transmission"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Engine speed at engagement"
+x_scale      = 0.25
+x_unit       = "rpm"
+y_scale      = 1
+y_unit       = "psi"
+y_decimals   = 0
+reference    = [[65535, 60], [8000, 44], [4000, 40], [3600, 36], [2800, 30], [0, 30]]
+label        = "FACT"
+field_labels = { y_unit = "INFERENCE" }
+src          = "8:C961-8:C97B: R36 = 1:531E + 28 x n (n = 1), R38 = 0x1258; the value the ramp starts from once 0x1626 has run out; pointers 0x533A in P to D and 0x531E in D to R logged (run p12-lookup-sites); trace/p12.md section 4"
+
+[function.f_53aa]
+addr         = "1:0x53AA"
+name         = "Garage shift end pressure vs engine speed, park or neutral to drive"
+group        = "transmission"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Engine speed at engagement"
+x_scale      = 0.25
+x_unit       = "rpm"
+y_scale      = 1
+y_unit       = "psi"
+y_decimals   = 0
+reference    = [[65535, 70], [4000, 70], [3600, 80], [2800, 80], [2000, 50], [0, 50]]
+label        = "FACT"
+field_labels = { y_unit = "INFERENCE" }
+src          = "8:C989-8:C99B: R36 = 1:538E + 28 x n (n = 1), R38 = 0x1258; 8:CA33 ramps from the start value to this as the timer 0x1628 runs out (R64 bit 0 clear); pointers 0x53AA (P to D) and 0x538E (D to R) logged (run p12-lookup-sites); trace/p12.md section 4"
+
+[function.f_52e6]
+addr         = "1:0x52E6"
+name         = "Garage shift fill pressure vs oil temperature, park or neutral to reverse"
+group        = "transmission"
+width        = "word"
+x_signed     = true
+y_signed     = false
+x_name       = "Transmission fluid temperature"
+x_scale      = 0.125
+x_unit       = "°F"
+y_scale      = 1
+y_unit       = "psi"
+y_decimals   = 0
+reference    = [[32767, 90], [1000, 90], [560, 60], [0, 80], [65456, 140], [65336, 160], [32768, 160]]
+label        = "FACT"
+field_labels = { y_unit = "INFERENCE" }
+src          = "8:C93F-8:C951: R36 = 1:52AE + 28 x n (n = 2: Rbb bit 2, the shift type set at 8:C451-8:C4CC), x signed, R38 = 0x1218; used while the garage-shift timer 0x1626 runs, plus [1:40D0+n] when R58 bit 6 (8:CA8A); pointer 0x52AE logged in D to R (run p12-lookup-sites); trace/p12.md section 4"
+
+[function.f_5356]
+addr         = "1:0x5356"
+name         = "Garage shift start pressure vs engine speed, park or neutral to reverse"
+group        = "transmission"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Engine speed at engagement"
+x_scale      = 0.25
+x_unit       = "rpm"
+y_scale      = 1
+y_unit       = "psi"
+y_decimals   = 0
+reference    = [[65535, 70], [8000, 70], [8000, 62], [4800, 46], [3600, 38], [2800, 34], [0, 32]]
+label        = "FACT"
+field_labels = { y_unit = "INFERENCE" }
+src          = "8:C961-8:C97B: R36 = 1:531E + 28 x n (n = 2), R38 = 0x1258; the value the ramp starts from once 0x1626 has run out; pointers 0x533A in P to D and 0x531E in D to R logged (run p12-lookup-sites); trace/p12.md section 4"
+
+[function.f_53c6]
+addr         = "1:0x53C6"
+name         = "Garage shift end pressure vs engine speed, park or neutral to reverse"
+group        = "transmission"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Engine speed at engagement"
+x_scale      = 0.25
+x_unit       = "rpm"
+y_scale      = 1
+y_unit       = "psi"
+y_decimals   = 0
+reference    = [[65535, 80], [8000, 72], [6000, 68], [4800, 60], [2800, 56], [0, 56]]
+label        = "FACT"
+field_labels = { y_unit = "INFERENCE" }
+src          = "8:C989-8:C99B: R36 = 1:538E + 28 x n (n = 2), R38 = 0x1258; 8:CA33 ramps from the start value to this as the timer 0x1628 runs out (R64 bit 0 clear); pointers 0x53AA (P to D) and 0x538E (D to R) logged (run p12-lookup-sites); trace/p12.md section 4"
+
+[function.f_5302]
+addr         = "1:0x5302"
+name         = "Garage shift fill pressure vs oil temperature, reverse to drive"
+group        = "transmission"
+width        = "word"
+x_signed     = true
+y_signed     = false
+x_name       = "Transmission fluid temperature"
+x_scale      = 0.125
+x_unit       = "°F"
+y_scale      = 1
+y_unit       = "psi"
+y_decimals   = 0
+reference    = [[32767, 60], [320, 60], [0, 100], [65456, 120], [65376, 170], [32768, 170]]
+label        = "FACT"
+field_labels = { y_unit = "INFERENCE" }
+src          = "8:C93F-8:C951: R36 = 1:52AE + 28 x n (n = 3: Rbb bit 1, the shift type set at 8:C451-8:C4CC), x signed, R38 = 0x1218; used while the garage-shift timer 0x1626 runs, plus [1:40D0+n] when R58 bit 6 (8:CA8A); pointer 0x52AE logged in D to R (run p12-lookup-sites); trace/p12.md section 4"
+
+[function.f_5372]
+addr         = "1:0x5372"
+name         = "Garage shift start pressure vs engine speed, reverse to drive"
+group        = "transmission"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Engine speed at engagement"
+x_scale      = 0.25
+x_unit       = "rpm"
+y_scale      = 1
+y_unit       = "psi"
+y_decimals   = 0
+reference    = [[65535, 60], [8000, 48], [4000, 40], [3600, 38], [2800, 32], [2400, 24], [0, 24]]
+label        = "FACT"
+field_labels = { y_unit = "INFERENCE" }
+src          = "8:C961-8:C97B: R36 = 1:531E + 28 x n (n = 3), R38 = 0x1258; the value the ramp starts from once 0x1626 has run out; pointers 0x533A in P to D and 0x531E in D to R logged (run p12-lookup-sites); trace/p12.md section 4"
+
+[function.f_53e2]
+addr         = "1:0x53E2"
+name         = "Garage shift end pressure vs engine speed, reverse to drive"
+group        = "transmission"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Engine speed at engagement"
+x_scale      = 0.25
+x_unit       = "rpm"
+y_scale      = 1
+y_unit       = "psi"
+y_decimals   = 0
+reference    = [[65535, 80], [8000, 60], [4000, 52], [0, 52]]
+label        = "FACT"
+field_labels = { y_unit = "INFERENCE" }
+src          = "8:C989-8:C99B: R36 = 1:538E + 28 x n (n = 3), R38 = 0x1258; 8:CA33 ramps from the start value to this as the timer 0x1628 runs out (R64 bit 0 clear); pointers 0x53AA (P to D) and 0x538E (D to R) logged (run p12-lookup-sites); trace/p12.md section 4"
+
+[function.f_4e60]
+addr         = "1:0x4E60"
+name         = "Garage shift pressure adder vs oil temperature"
+group        = "transmission"
+width        = "word"
+x_signed     = true
+y_signed     = false
+x_name       = "Transmission fluid temperature"
+x_scale      = 0.125
+x_unit       = "°F"
+y_scale      = 1
+y_unit       = "psi"
+y_decimals   = 0
+reference    = [[32767, 20], [320, 8], [160, 30], [32768, 30]]
+label        = "FACT"
+field_labels = { y_unit = "INFERENCE" }
+src          = "8:C99D-8:C9AF: R36 = Rfc + 0xEF0, x signed, R38 = 0x1218, added to the ramp value (clamped at 255); logged with 0x1218 = 1522-1534 in P to D and D to R (run p12-lookup-sites); trace/p12.md section 4"
+
+[function.f_519a]
+addr       = "1:0x519A"
+name       = "Converter torque ratio vs speed ratio"
+group      = "transmission"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Speed ratio (turbine / engine)"
+x_scale    = "1/16384"
+x_unit     = ""
+y_scale    = "1/16384"
+y_unit     = ""
+y_decimals = 3
+reference  = [[65535, 16220], [13763, 16220], [0, 41779]]
+label      = "FACT"
+src        = "8:CAB1 and 8:CDFA call 8:2821 inline 2A D2 36 12: input 0x1236 (turbine / engine, 0x4000 = 1); the result multiplies the engine torque into the turbine torque (8:CBF6-8:CC34 into 0x124C / 0x124E; 8:CE01-8:CE0F into 0x1294); 2.55 at stall, 0.99 above 0.84; read in every census condition; trace/p12.md section 5"
+
+[function.f_529a]
+addr         = "1:0x529A"
+name         = "Engine torque multiplier vs commanded lambda"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "Commanded lambda"
+x_scale      = "1/128"
+x_unit       = ""
+y_scale      = "1/128"
+y_unit       = ""
+y_decimals   = 2
+reference    = [[255, 108], [157, 108], [141, 121], [128, 128], [114, 130], [97, 129], [0, 128]]
+label        = "FACT"
+field_labels = { x_name = "INFERENCE" }
+src          = "8:CD57 call 8:27BE inline 2A D3 8A 02: input 0x028A; R2e = table 1:53FE x the result / 4 (8:CD72-8:CD75); 1.0 at lambda 1.0, 0.84 lean, 1.01-1.02 rich; read in every census condition; trace/p12.md section 6"
+
+[function.f_51ca]
+addr         = "1:0x51CA"
+name         = "Engine accessory torque vs engine speed"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "Engine speed (transmission block)"
+x_scale      = 16
+x_unit       = "rpm"
+y_scale      = 1
+y_unit       = ""
+y_decimals   = 0
+reference    = [[255, 4], [125, 4], [75, 3], [0, 4]]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:CD8C call 8:27BE inline 5A D2 36 11: input 0x1136 (rpm / 16); added to the friction table and subtracted from the torque (8:CD93-8:CDB1); read in every census condition; trace/p12.md section 6"
+
+[function.f_51d4]
+addr         = "1:0x51D4"
+name         = "Engine torque loss adder vs engine speed, second load"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "Engine speed (transmission block)"
+x_scale      = 16
+x_unit       = "rpm"
+y_scale      = 1
+y_unit       = ""
+y_decimals   = 0
+reference    = [[255, 9], [188, 6], [0, 4]]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "8:CD96-8:CDA0: added like 1:51CA when Re8 bit 3 is set (set at 8:E6D7); which load Re8 bit 3 marks is not traced (an A/C request on the plant did not engage the clutch or set the bit, run p12-ac-load); trace/p12.md section 6"
+
+[function.f_5018]
+addr         = "1:0x5018"
+name         = "Shift pressure adder vs throttle, downshift into 1st"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = true
+x_name       = "Relative throttle"
+x_scale      = 4
+x_unit       = "A/D counts"
+y_scale      = 2
+y_unit       = "psi"
+y_decimals   = 0
+reference    = [[255, 8], [0, 8]]
+label        = "FACT"
+field_labels = { y_unit = "INFERENCE" }
+src          = "8:CF15-8:CF1B: byte curve 8:27C5 with signed Y (orb Rec,10), R36 = the scheduled gear 1st (8:CEAB, 8:CEB0), R38 = 0x00A5; the result goes to 0x1247 (+ the weighted part) at 8:CF37; pointer logged at 8:CF18 (run p12-lookup-sites); trace/p12.md section 7"
+
+[function.f_4444]
+addr         = "1:0x4444"
+name         = "Shift pressure adder, weighted part, vs throttle, downshift into 1st"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = true
+x_name       = "Relative throttle"
+x_scale      = 4
+x_unit       = "A/D counts"
+y_scale      = 2
+y_unit       = "psi"
+y_decimals   = 0
+reference    = [[255, 0], [0, 0]]
+label        = "FACT"
+field_labels = { y_unit = "INFERENCE" }
+src          = "8:CF1E-8:CF34: byte curve 8:27C5 with signed Y, R36 = the scheduled gear 1st (8:CEAB, 8:CEB0), R38 = 0x00A5; x 0x1242 / 65536 and added to the first part into 0x1247; pointer logged at 8:CF24 (run p12-lookup-sites); trace/p12.md section 7"
+
+[function.f_502a]
+addr         = "1:0x502A"
+name         = "Shift pressure adder vs throttle, 1-2 upshift"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = true
+x_name       = "Relative throttle"
+x_scale      = 4
+x_unit       = "A/D counts"
+y_scale      = 2
+y_unit       = "psi"
+y_decimals   = 0
+reference    = [[255, 0], [0, 0]]
+label        = "FACT"
+field_labels = { y_unit = "INFERENCE" }
+src          = "8:CF15-8:CF1B: byte curve 8:27C5 with signed Y (orb Rec,10), R36 = the scheduled gear 2nd after an upshift (8:CEBB, 8:CEC0), R38 = 0x00A5; the result goes to 0x1247 (+ the weighted part) at 8:CF37; pointer logged at 8:CF18 (run p12-lookup-sites); trace/p12.md section 7"
+
+[function.f_4432]
+addr         = "1:0x4432"
+name         = "Shift pressure adder, weighted part, vs throttle, 1-2 upshift"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = true
+x_name       = "Relative throttle"
+x_scale      = 4
+x_unit       = "A/D counts"
+y_scale      = 2
+y_unit       = "psi"
+y_decimals   = 0
+reference    = [[255, 251], [125, 251], [75, 252], [50, 5], [0, 5]]
+label        = "FACT"
+field_labels = { y_unit = "INFERENCE" }
+src          = "8:CF1E-8:CF34: byte curve 8:27C5 with signed Y, R36 = the scheduled gear 2nd after an upshift (8:CEBB, 8:CEC0), R38 = 0x00A5; x 0x1242 / 65536 and added to the first part into 0x1247; pointer logged at 8:CF24 (run p12-lookup-sites); trace/p12.md section 7"
+
+[function.f_503c]
+addr         = "1:0x503C"
+name         = "Shift pressure adder vs throttle, 2-3 upshift"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = true
+x_name       = "Relative throttle"
+x_scale      = 4
+x_unit       = "A/D counts"
+y_scale      = 2
+y_unit       = "psi"
+y_decimals   = 0
+reference    = [[255, 7], [150, 4], [125, 0], [50, 0], [25, 3], [0, 3]]
+label        = "FACT"
+field_labels = { y_unit = "INFERENCE" }
+src          = "8:CF15-8:CF1B: byte curve 8:27C5 with signed Y (orb Rec,10), R36 = the scheduled gear 3rd after an upshift (8:CEEF, 8:CEF4), R38 = 0x00A5; the result goes to 0x1247 (+ the weighted part) at 8:CF37; pointer logged at 8:CF18 (run p12-lookup-sites); trace/p12.md section 7"
+
+[function.f_4456]
+addr         = "1:0x4456"
+name         = "Shift pressure adder, weighted part, vs throttle, 2-3 upshift"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = true
+x_name       = "Relative throttle"
+x_scale      = 4
+x_unit       = "A/D counts"
+y_scale      = 2
+y_unit       = "psi"
+y_decimals   = 0
+reference    = [[255, 0], [0, 0]]
+label        = "FACT"
+field_labels = { y_unit = "INFERENCE" }
+src          = "8:CF1E-8:CF34: byte curve 8:27C5 with signed Y, R36 = the scheduled gear 3rd after an upshift (8:CEEF, 8:CEF4), R38 = 0x00A5; x 0x1242 / 65536 and added to the first part into 0x1247; pointer logged at 8:CF24 (run p12-lookup-sites); trace/p12.md section 7"
+
+[function.f_504e]
+addr         = "1:0x504E"
+name         = "Shift pressure adder vs throttle, downshift into 3rd"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = true
+x_name       = "Relative throttle"
+x_scale      = 4
+x_unit       = "A/D counts"
+y_scale      = 2
+y_unit       = "psi"
+y_decimals   = 0
+reference    = [[255, 241], [0, 241]]
+label        = "FACT"
+field_labels = { y_unit = "INFERENCE" }
+src          = "8:CF15-8:CF1B: byte curve 8:27C5 with signed Y (orb Rec,10), R36 = the scheduled gear 3rd after a downshift (8:CEFC, 8:CF01), R38 = 0x00A5; the result goes to 0x1247 (+ the weighted part) at 8:CF37; not logged (no downshift into 3rd in the runs); the address is the caller's immediate; trace/p12.md section 7"
+
+[function.f_44ba]
+addr         = "1:0x44BA"
+name         = "Shift pressure adder, weighted part, vs throttle, downshift into 3rd"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = true
+x_name       = "Relative throttle"
+x_scale      = 4
+x_unit       = "A/D counts"
+y_scale      = 2
+y_unit       = "psi"
+y_decimals   = 0
+reference    = [[255, 0], [0, 0]]
+label        = "FACT"
+field_labels = { y_unit = "INFERENCE" }
+src          = "8:CF1E-8:CF34: byte curve 8:27C5 with signed Y, R36 = the scheduled gear 3rd after a downshift (8:CEFC, 8:CF01), R38 = 0x00A5; x 0x1242 / 65536 and added to the first part into 0x1247; the address is the caller's immediate; trace/p12.md section 7"
+
+[function.f_5060]
+addr         = "1:0x5060"
+name         = "Shift pressure adder vs throttle, 3-4 upshift"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = true
+x_name       = "Relative throttle"
+x_scale      = 4
+x_unit       = "A/D counts"
+y_scale      = 2
+y_unit       = "psi"
+y_decimals   = 0
+reference    = [[255, 0], [0, 0]]
+label        = "FACT"
+field_labels = { y_unit = "INFERENCE" }
+src          = "8:CF15-8:CF1B: byte curve 8:27C5 with signed Y (orb Rec,10), R36 = the scheduled gear 4th (8:CF0B, 8:CF10), R38 = 0x00A5; the result goes to 0x1247 (+ the weighted part) at 8:CF37; pointer logged at 8:CF18 (run p12-lookup-sites); trace/p12.md section 7"
+
+[function.f_44a8]
+addr         = "1:0x44A8"
+name         = "Shift pressure adder, weighted part, vs throttle, 3-4 upshift"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = true
+x_name       = "Relative throttle"
+x_scale      = 4
+x_unit       = "A/D counts"
+y_scale      = 2
+y_unit       = "psi"
+y_decimals   = 0
+reference    = [[255, 0], [150, 0], [125, 5], [25, 5], [12, 0], [0, 0]]
+label        = "FACT"
+field_labels = { y_unit = "INFERENCE" }
+src          = "8:CF1E-8:CF34: byte curve 8:27C5 with signed Y, R36 = the scheduled gear 4th (8:CF0B, 8:CF10), R38 = 0x00A5; x 0x1242 / 65536 and added to the first part into 0x1247; pointer logged at 8:CF24 (run p12-lookup-sites); trace/p12.md section 7"
+
+[function.f_4ea8]
+addr         = "1:0x4EA8"
+name         = "Shift ramp pressure vs throttle, downshift into 1st"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = true
+x_name       = "Relative throttle"
+x_scale      = 4
+x_unit       = "A/D counts"
+y_scale      = 2
+y_unit       = "psi"
+y_decimals   = 0
+reference    = [[255, 246], [0, 246]]
+label        = "FACT"
+field_labels = { y_unit = "INFERENCE" }
+src          = "8:CF66 call 8:27B9 (signed Y) inline 38 CF 24 00: input R24 = the shift-feel throttle; at the shift start (Rb9 bit 0) of a downshift (Rb6 bit 7) into 1st: R36 = the ramp amount into 0x1272, the ramp time [1:40E8] (8:CF5B-8:CF78); 8:D049-8:D074 adds amount x (time - 0x1638) / time to 0x1247 as the word timer 0x1638 runs out; trace/p12.md section 7"
+
+[function.f_4e98]
+addr         = "1:0x4E98"
+name         = "Shift ramp pressure vs throttle, 1-2 upshift"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = true
+x_name       = "Relative throttle"
+x_scale      = 4
+x_unit       = "A/D counts"
+y_scale      = 2
+y_unit       = "psi"
+y_decimals   = 0
+reference    = [[255, 0], [0, 0]]
+label        = "FACT"
+field_labels = { y_unit = "INFERENCE" }
+src          = "8:CF8A call 8:27B9 inline 28 CF 24 00: at the shift start of an upshift (Rb6 bit 5) into 2nd; ramp time [1:40D6]; trace/p12.md section 7"
+
+[function.f_4eb8]
+addr         = "1:0x4EB8"
+name         = "Shift ramp pressure vs throttle, downshift into 3rd"
+group        = "transmission"
+width        = "byte"
+x_signed     = false
+y_signed     = true
+x_name       = "Relative throttle"
+x_scale      = 4
+x_unit       = "A/D counts"
+y_scale      = 2
+y_unit       = "psi"
+y_decimals   = 0
+reference    = [[255, 226], [0, 226]]
+label        = "FACT"
+field_labels = { y_unit = "INFERENCE" }
+src          = "8:D00E call 8:27B9 inline 48 CF 24 00: at the shift start of a downshift into 3rd with Rb4 bit 6 clear; ramp time [1:40E6]; trace/p12.md section 7"
+
+[function.f_4b2c]
+addr       = "1:0x4B2C"
+name       = "Converter lock speed vs throttle, 2nd gear"
+group      = "transmission"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Relative throttle"
+x_scale    = 4
+x_unit     = "A/D counts"
+y_scale    = 0.5
+y_unit     = "mph"
+y_decimals = 1
+reference  = [[255, 200], [0, 200]]
+label      = "FACT"
+src        = "8:D1F6-8:D251 lock side, scall 8:D30B: the base line (unsigned) x 128 + adders, compared with 0x1220 (0.5 mph); above it Re0 bit 3 is set; R2c = Rfc + 0xBBC + R24 (index 0 of the 20-byte stride, 8:D1D5 R24 = 10 x (gear code - 4)); pointer logged at 8:D251 / 8:D2B0 (run p12-lookup-sites); trace/p12.md section 8"
+
+[function.f_4b40]
+addr       = "1:0x4B40"
+name       = "Converter lock speed vs throttle, 3rd gear"
+group      = "transmission"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Relative throttle"
+x_scale    = 4
+x_unit     = "A/D counts"
+y_scale    = 0.5
+y_unit     = "mph"
+y_decimals = 1
+reference  = [[255, 160], [165, 160], [165, 144], [155, 144], [125, 110], [100, 94], [75, 76], [50, 70], [25, 60], [0, 60]]
+label      = "FACT"
+src        = "8:D1F6-8:D251 lock side, scall 8:D30B: the base line (unsigned) x 128 + adders, compared with 0x1220 (0.5 mph); above it Re0 bit 3 is set; R2c = Rfc + 0xBBC + R24 (index 1 of the 20-byte stride, 8:D1D5 R24 = 10 x (gear code - 4)); pointer logged at 8:D251 / 8:D2B0 (run p12-lookup-sites); trace/p12.md section 8"
+
+[function.f_4b54]
+addr       = "1:0x4B54"
+name       = "Converter lock speed vs throttle, 4th gear"
+group      = "transmission"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Relative throttle"
+x_scale    = 4
+x_unit     = "A/D counts"
+y_scale    = 0.5
+y_unit     = "mph"
+y_decimals = 1
+reference  = [[255, 226], [165, 226], [165, 194], [155, 194], [125, 152], [100, 124], [75, 106], [50, 86], [25, 80], [0, 80]]
+label      = "FACT"
+src        = "8:D1F6-8:D251 lock side, scall 8:D30B: the base line (unsigned) x 128 + adders, compared with 0x1220 (0.5 mph); above it Re0 bit 3 is set; R2c = Rfc + 0xBBC + R24 (index 2 of the 20-byte stride, 8:D1D5 R24 = 10 x (gear code - 4)); pointer logged at 8:D251 / 8:D2B0 (run p12-lookup-sites); trace/p12.md section 8"
+
+[function.f_4bb8]
+addr       = "1:0x4BB8"
+name       = "Converter unlock speed vs throttle, 2nd gear"
+group      = "transmission"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Relative throttle"
+x_scale    = 4
+x_unit     = "A/D counts"
+y_scale    = 0.5
+y_unit     = "mph"
+y_decimals = 1
+reference  = [[255, 90], [175, 90], [150, 70], [145, 30], [25, 20], [0, 20]]
+label      = "FACT"
+src        = "8:D255-8:D2B2 unlock side: below the line Re0 bit 3 clears; R2c = Rfc + 0xC48 + R24 (index 0 of the 20-byte stride, 8:D1D5 R24 = 10 x (gear code - 4)); pointer logged at 8:D251 / 8:D2B0 (run p12-lookup-sites); trace/p12.md section 8"
+
+[function.f_4bcc]
+addr       = "1:0x4BCC"
+name       = "Converter unlock speed vs throttle, 3rd gear"
+group      = "transmission"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Relative throttle"
+x_scale    = 4
+x_unit     = "A/D counts"
+y_scale    = 0.5
+y_unit     = "mph"
+y_decimals = 1
+reference  = [[255, 144], [175, 144], [175, 110], [155, 110], [125, 78], [100, 68], [75, 60], [50, 56], [0, 56]]
+label      = "FACT"
+src        = "8:D255-8:D2B2 unlock side: below the line Re0 bit 3 clears; R2c = Rfc + 0xC48 + R24 (index 1 of the 20-byte stride, 8:D1D5 R24 = 10 x (gear code - 4)); pointer logged at 8:D251 / 8:D2B0 (run p12-lookup-sites); trace/p12.md section 8"
+
+[function.f_4be0]
+addr       = "1:0x4BE0"
+name       = "Converter unlock speed vs throttle, 4th gear"
+group      = "transmission"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Relative throttle"
+x_scale    = 4
+x_unit     = "A/D counts"
+y_scale    = 0.5
+y_unit     = "mph"
+y_decimals = 1
+reference  = [[255, 212], [175, 212], [175, 170], [155, 170], [125, 104], [75, 80], [50, 76], [0, 76]]
+label      = "FACT"
+src        = "8:D255-8:D2B2 unlock side: below the line Re0 bit 3 clears; R2c = Rfc + 0xC48 + R24 (index 2 of the 20-byte stride, 8:D1D5 R24 = 10 x (gear code - 4)); pointer logged at 8:D251 / 8:D2B0 (run p12-lookup-sites); trace/p12.md section 8"
+
+[function.f_4ab4]
+addr       = "1:0x4AB4"
+name       = "Converter lock speed adder vs throttle, load weighted, 2nd gear"
+group      = "transmission"
+width      = "byte"
+x_signed   = false
+y_signed   = true
+x_name     = "Relative throttle"
+x_scale    = 4
+x_unit     = "A/D counts"
+y_scale    = 0.5
+y_unit     = "mph"
+y_decimals = 1
+reference  = [[255, 0], [0, 0]]
+label      = "FACT"
+src        = "8:D1F6-8:D251 lock side, scall 8:D30B: the base line (unsigned) x 128 + adders, compared with 0x1220 (0.5 mph); above it Re0 bit 3 is set; R40 = Rfc + 0xB44 + R24, signed Y, x the lock line load weight 0x120E / 64 (8:D31B-8:D33F) (index 0 of the 20-byte stride, 8:D1D5 R24 = 10 x (gear code - 4)); pointer logged at 8:D251 / 8:D2B0 (run p12-lookup-sites); trace/p12.md section 8"
+
+[function.f_4ac8]
+addr       = "1:0x4AC8"
+name       = "Converter lock speed adder vs throttle, load weighted, 3rd gear"
+group      = "transmission"
+width      = "byte"
+x_signed   = false
+y_signed   = true
+x_name     = "Relative throttle"
+x_scale    = 4
+x_unit     = "A/D counts"
+y_scale    = 0.5
+y_unit     = "mph"
+y_decimals = 1
+reference  = [[255, 0], [0, 0]]
+label      = "FACT"
+src        = "8:D1F6-8:D251 lock side, scall 8:D30B: the base line (unsigned) x 128 + adders, compared with 0x1220 (0.5 mph); above it Re0 bit 3 is set; R40 = Rfc + 0xB44 + R24, signed Y, x the lock line load weight 0x120E / 64 (8:D31B-8:D33F) (index 1 of the 20-byte stride, 8:D1D5 R24 = 10 x (gear code - 4)); pointer logged at 8:D251 / 8:D2B0 (run p12-lookup-sites); trace/p12.md section 8"
+
+[function.f_4adc]
+addr       = "1:0x4ADC"
+name       = "Converter lock speed adder vs throttle, load weighted, 4th gear"
+group      = "transmission"
+width      = "byte"
+x_signed   = false
+y_signed   = true
+x_name     = "Relative throttle"
+x_scale    = 4
+x_unit     = "A/D counts"
+y_scale    = 0.5
+y_unit     = "mph"
+y_decimals = 1
+reference  = [[255, 0], [0, 0]]
+label      = "FACT"
+src        = "8:D1F6-8:D251 lock side, scall 8:D30B: the base line (unsigned) x 128 + adders, compared with 0x1220 (0.5 mph); above it Re0 bit 3 is set; R40 = Rfc + 0xB44 + R24, signed Y, x the lock line load weight 0x120E / 64 (8:D31B-8:D33F) (index 2 of the 20-byte stride, 8:D1D5 R24 = 10 x (gear code - 4)); pointer logged at 8:D251 / 8:D2B0 (run p12-lookup-sites); trace/p12.md section 8"
+
+[function.f_4af0]
+addr       = "1:0x4AF0"
+name       = "Converter unlock speed adder vs throttle, load weighted, 2nd gear"
+group      = "transmission"
+width      = "byte"
+x_signed   = false
+y_signed   = true
+x_name     = "Relative throttle"
+x_scale    = 4
+x_unit     = "A/D counts"
+y_scale    = 0.5
+y_unit     = "mph"
+y_decimals = 1
+reference  = [[255, 0], [0, 0]]
+label      = "FACT"
+src        = "8:D255-8:D2B2 unlock side: below the line Re0 bit 3 clears; R40 = Rfc + 0xB80 + R24, signed Y, x 0x120E / 64 (index 0 of the 20-byte stride, 8:D1D5 R24 = 10 x (gear code - 4)); pointer logged at 8:D251 / 8:D2B0 (run p12-lookup-sites); trace/p12.md section 8"
+
+[function.f_4b04]
+addr       = "1:0x4B04"
+name       = "Converter unlock speed adder vs throttle, load weighted, 3rd gear"
+group      = "transmission"
+width      = "byte"
+x_signed   = false
+y_signed   = true
+x_name     = "Relative throttle"
+x_scale    = 4
+x_unit     = "A/D counts"
+y_scale    = 0.5
+y_unit     = "mph"
+y_decimals = 1
+reference  = [[255, 0], [0, 0]]
+label      = "FACT"
+src        = "8:D255-8:D2B2 unlock side: below the line Re0 bit 3 clears; R40 = Rfc + 0xB80 + R24, signed Y, x 0x120E / 64 (index 1 of the 20-byte stride, 8:D1D5 R24 = 10 x (gear code - 4)); pointer logged at 8:D251 / 8:D2B0 (run p12-lookup-sites); trace/p12.md section 8"
+
+[function.f_4b18]
+addr       = "1:0x4B18"
+name       = "Converter unlock speed adder vs throttle, load weighted, 4th gear"
+group      = "transmission"
+width      = "byte"
+x_signed   = false
+y_signed   = true
+x_name     = "Relative throttle"
+x_scale    = 4
+x_unit     = "A/D counts"
+y_scale    = 0.5
+y_unit     = "mph"
+y_decimals = 1
+reference  = [[255, 0], [0, 0]]
+label      = "FACT"
+src        = "8:D255-8:D2B2 unlock side: below the line Re0 bit 3 clears; R40 = Rfc + 0xB80 + R24, signed Y, x 0x120E / 64 (index 2 of the 20-byte stride, 8:D1D5 R24 = 10 x (gear code - 4)); pointer logged at 8:D251 / 8:D2B0 (run p12-lookup-sites); trace/p12.md section 8"
+
+[function.f_4d0c]
+addr       = "1:0x4D0C"
+name       = "Converter lock speed adder vs throttle, mode switch on, 2nd gear"
+group      = "transmission"
+width      = "byte"
+x_signed   = false
+y_signed   = true
+x_name     = "Relative throttle"
+x_scale    = 4
+x_unit     = "A/D counts"
+y_scale    = 0.5
+y_unit     = "mph"
+y_decimals = 1
+reference  = [[255, 120], [0, 120]]
+label      = "FACT"
+src        = "8:D1F6-8:D251 lock side, scall 8:D30B: the base line (unsigned) x 128 + adders, compared with 0x1220 (0.5 mph); above it Re0 bit 3 is set; R42 = Rfc + 0xD9C + R24 when Rbc bit 4 (the gearbox mode switch on LSI B bit 7, r-transmission.md section 9) is set, signed Y, added in full (8:D369-8:D36C) (index 0 of the 20-byte stride, 8:D1D5 R24 = 10 x (gear code - 4)); pointer logged at 8:D251 / 8:D2B0 (run p12-lookup-sites); trace/p12.md section 8"
+
+[function.f_4d20]
+addr       = "1:0x4D20"
+name       = "Converter lock speed adder vs throttle, mode switch on, 3rd gear"
+group      = "transmission"
+width      = "byte"
+x_signed   = false
+y_signed   = true
+x_name     = "Relative throttle"
+x_scale    = 4
+x_unit     = "A/D counts"
+y_scale    = 0.5
+y_unit     = "mph"
+y_decimals = 1
+reference  = [[255, 40], [165, 40], [165, 56], [155, 56], [125, 90], [100, 106], [75, 124], [50, 126], [0, 126]]
+label      = "FACT"
+src        = "8:D1F6-8:D251 lock side, scall 8:D30B: the base line (unsigned) x 128 + adders, compared with 0x1220 (0.5 mph); above it Re0 bit 3 is set; R42 = Rfc + 0xD9C + R24 when Rbc bit 4 (the gearbox mode switch on LSI B bit 7, r-transmission.md section 9) is set, signed Y, added in full (8:D369-8:D36C) (index 1 of the 20-byte stride, 8:D1D5 R24 = 10 x (gear code - 4)); pointer logged at 8:D251 / 8:D2B0 (run p12-lookup-sites); trace/p12.md section 8"
+
+[function.f_4d34]
+addr       = "1:0x4D34"
+name       = "Converter lock speed adder vs throttle, mode switch on, 4th gear"
+group      = "transmission"
+width      = "byte"
+x_signed   = false
+y_signed   = true
+x_name     = "Relative throttle"
+x_scale    = 4
+x_unit     = "A/D counts"
+y_scale    = 0.5
+y_unit     = "mph"
+y_decimals = 1
+reference  = [[255, 202], [165, 202], [165, 212], [155, 212], [125, 230], [100, 244], [75, 248], [50, 12], [25, 18], [0, 18]]
+label      = "FACT"
+src        = "8:D1F6-8:D251 lock side, scall 8:D30B: the base line (unsigned) x 128 + adders, compared with 0x1220 (0.5 mph); above it Re0 bit 3 is set; R42 = Rfc + 0xD9C + R24 when Rbc bit 4 (the gearbox mode switch on LSI B bit 7, r-transmission.md section 9) is set, signed Y, added in full (8:D369-8:D36C) (index 2 of the 20-byte stride, 8:D1D5 R24 = 10 x (gear code - 4)); pointer logged at 8:D251 / 8:D2B0 (run p12-lookup-sites); trace/p12.md section 8"
+
+[function.f_4d48]
+addr       = "1:0x4D48"
+name       = "Converter unlock speed adder vs throttle, mode switch on, 2nd gear"
+group      = "transmission"
+width      = "byte"
+x_signed   = false
+y_signed   = true
+x_name     = "Relative throttle"
+x_scale    = 4
+x_unit     = "A/D counts"
+y_scale    = 0.5
+y_unit     = "mph"
+y_decimals = 1
+reference  = [[255, 120], [0, 120]]
+label      = "FACT"
+src        = "8:D255-8:D2B2 unlock side: below the line Re0 bit 3 clears; R42 = Rfc + 0xDD8 + R24 when Rbc bit 4 is set, signed Y, in full (index 0 of the 20-byte stride, 8:D1D5 R24 = 10 x (gear code - 4)); pointer logged at 8:D251 / 8:D2B0 (run p12-lookup-sites); trace/p12.md section 8"
+
+[function.f_4d5c]
+addr       = "1:0x4D5C"
+name       = "Converter unlock speed adder vs throttle, mode switch on, 3rd gear"
+group      = "transmission"
+width      = "byte"
+x_signed   = false
+y_signed   = true
+x_name     = "Relative throttle"
+x_scale    = 4
+x_unit     = "A/D counts"
+y_scale    = 0.5
+y_unit     = "mph"
+y_decimals = 1
+reference  = [[255, 132], [175, 132], [175, 166], [155, 166], [125, 198], [100, 208], [75, 216], [50, 220], [0, 220]]
+label      = "FACT"
+src        = "8:D255-8:D2B2 unlock side: below the line Re0 bit 3 clears; R42 = Rfc + 0xDD8 + R24 when Rbc bit 4 is set, signed Y, in full (index 1 of the 20-byte stride, 8:D1D5 R24 = 10 x (gear code - 4)); pointer logged at 8:D251 / 8:D2B0 (run p12-lookup-sites); trace/p12.md section 8"
+
+[function.f_4d70]
+addr       = "1:0x4D70"
+name       = "Converter unlock speed adder vs throttle, mode switch on, 4th gear"
+group      = "transmission"
+width      = "byte"
+x_signed   = false
+y_signed   = true
+x_name     = "Relative throttle"
+x_scale    = 4
+x_unit     = "A/D counts"
+y_scale    = 0.5
+y_unit     = "mph"
+y_decimals = 1
+reference  = [[255, 208], [175, 208], [175, 220], [155, 220], [125, 244], [100, 242], [75, 252], [50, 0], [0, 0]]
+label      = "FACT"
+src        = "8:D255-8:D2B2 unlock side: below the line Re0 bit 3 clears; R42 = Rfc + 0xDD8 + R24 when Rbc bit 4 is set, signed Y, in full (index 2 of the 20-byte stride, 8:D1D5 R24 = 10 x (gear code - 4)); pointer logged at 8:D251 / 8:D2B0 (run p12-lookup-sites); trace/p12.md section 8"
+
+[function.f_4cd0]
+addr       = "1:0x4CD0"
+name       = "Converter lock speed adder vs throttle, adder weighted, 2nd gear"
+group      = "transmission"
+width      = "byte"
+x_signed   = false
+y_signed   = true
+x_name     = "Relative throttle"
+x_scale    = 4
+x_unit     = "A/D counts"
+y_scale    = 0.5
+y_unit     = "mph"
+y_decimals = 1
+reference  = [[255, 40], [0, 40]]
+label      = "FACT"
+src        = "8:D1F6-8:D251 lock side, scall 8:D30B: the base line (unsigned) x 128 + adders, compared with 0x1220 (0.5 mph); above it Re0 bit 3 is set; R42 = Rfc + 0xD60 + R24 when Rbc bit 4 is clear, signed Y, x the high byte of 0x1242 / 256 (8:D371-8:D378) (index 0 of the 20-byte stride, 8:D1D5 R24 = 10 x (gear code - 4)); trace/p12.md section 8"
+
+[function.f_4ce4]
+addr       = "1:0x4CE4"
+name       = "Converter lock speed adder vs throttle, adder weighted, 3rd gear"
+group      = "transmission"
+width      = "byte"
+x_signed   = false
+y_signed   = true
+x_name     = "Relative throttle"
+x_scale    = 4
+x_unit     = "A/D counts"
+y_scale    = 0.5
+y_unit     = "mph"
+y_decimals = 1
+reference  = [[255, 0], [165, 0], [165, 16], [155, 6], [125, 30], [100, 36], [75, 34], [50, 16], [0, 16]]
+label      = "FACT"
+src        = "8:D1F6-8:D251 lock side, scall 8:D30B: the base line (unsigned) x 128 + adders, compared with 0x1220 (0.5 mph); above it Re0 bit 3 is set; R42 = Rfc + 0xD60 + R24 when Rbc bit 4 is clear, signed Y, x the high byte of 0x1242 / 256 (8:D371-8:D378) (index 1 of the 20-byte stride, 8:D1D5 R24 = 10 x (gear code - 4)); trace/p12.md section 8"
+
+[function.f_4cf8]
+addr       = "1:0x4CF8"
+name       = "Converter lock speed adder vs throttle, adder weighted, 4th gear"
+group      = "transmission"
+width      = "byte"
+x_signed   = false
+y_signed   = true
+x_name     = "Relative throttle"
+x_scale    = 4
+x_unit     = "A/D counts"
+y_scale    = 0.5
+y_unit     = "mph"
+y_decimals = 1
+reference  = [[255, 0], [165, 0], [165, 32], [155, 26], [125, 28], [100, 28], [75, 26], [50, 26], [25, 10], [0, 10]]
+label      = "FACT"
+src        = "8:D1F6-8:D251 lock side, scall 8:D30B: the base line (unsigned) x 128 + adders, compared with 0x1220 (0.5 mph); above it Re0 bit 3 is set; R42 = Rfc + 0xD60 + R24 when Rbc bit 4 is clear, signed Y, x the high byte of 0x1242 / 256 (8:D371-8:D378) (index 2 of the 20-byte stride, 8:D1D5 R24 = 10 x (gear code - 4)); trace/p12.md section 8"
+
+[function.f_4c94]
+addr       = "1:0x4C94"
+name       = "Converter unlock speed adder vs throttle, adder weighted, 2nd gear"
+group      = "transmission"
+width      = "byte"
+x_signed   = false
+y_signed   = true
+x_name     = "Relative throttle"
+x_scale    = 4
+x_unit     = "A/D counts"
+y_scale    = 0.5
+y_unit     = "mph"
+y_decimals = 1
+reference  = [[255, 0], [0, 0]]
+label      = "FACT"
+src        = "8:D255-8:D2B2 unlock side: below the line Re0 bit 3 clears; R42 = Rfc + 0xD24 + R24 when Rbc bit 4 is clear, signed Y, x the high byte of 0x1242 / 256 (index 0 of the 20-byte stride, 8:D1D5 R24 = 10 x (gear code - 4)); trace/p12.md section 8"
+
+[function.f_4ca8]
+addr       = "1:0x4CA8"
+name       = "Converter unlock speed adder vs throttle, adder weighted, 3rd gear"
+group      = "transmission"
+width      = "byte"
+x_signed   = false
+y_signed   = true
+x_name     = "Relative throttle"
+x_scale    = 4
+x_unit     = "A/D counts"
+y_scale    = 0.5
+y_unit     = "mph"
+y_decimals = 1
+reference  = [[255, 0], [175, 0], [175, 14], [155, 14], [125, 34], [100, 28], [75, 18], [50, 12], [0, 12]]
+label      = "FACT"
+src        = "8:D255-8:D2B2 unlock side: below the line Re0 bit 3 clears; R42 = Rfc + 0xD24 + R24 when Rbc bit 4 is clear, signed Y, x the high byte of 0x1242 / 256 (index 1 of the 20-byte stride, 8:D1D5 R24 = 10 x (gear code - 4)); trace/p12.md section 8"
+
+[function.f_4cbc]
+addr       = "1:0x4CBC"
+name       = "Converter unlock speed adder vs throttle, adder weighted, 4th gear"
+group      = "transmission"
+width      = "byte"
+x_signed   = false
+y_signed   = true
+x_name     = "Relative throttle"
+x_scale    = 4
+x_unit     = "A/D counts"
+y_scale    = 0.5
+y_unit     = "mph"
+y_decimals = 1
+reference  = [[255, 0], [175, 0], [175, 2], [155, 2], [125, 46], [100, 36], [75, 32], [50, 20], [25, 4], [0, 4]]
+label      = "FACT"
+src        = "8:D255-8:D2B2 unlock side: below the line Re0 bit 3 clears; R42 = Rfc + 0xD24 + R24 when Rbc bit 4 is clear, signed Y, x the high byte of 0x1242 / 256 (index 2 of the 20-byte stride, 8:D1D5 R24 = 10 x (gear code - 4)); trace/p12.md section 8"
+
+[function.f_4b68]
+addr       = "1:0x4B68"
+name       = "Converter lock speed vs throttle, 1st gear, hot mode"
+group      = "transmission"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Relative throttle"
+x_scale    = 4
+x_unit     = "A/D counts"
+y_scale    = 0.5
+y_unit     = "mph"
+y_decimals = 1
+reference  = [[255, 255], [0, 0]]
+label      = "FACT"
+src        = "8:D230-8:D24D lock side in the gearbox hot mode (Rb4 bit 2): R2c = Rfc + 0xC0C + R24, or Rfc + 0xBF8 in 1st; 8:D30B takes no adders in hot mode (8:D318); index 0 is 1st (8:D245-8:D248) (index 0 of the 20-byte stride, 8:D1D5 R24 = 10 x (gear code - 4)); trace/p12.md section 8"
+
+[function.f_4b7c]
+addr       = "1:0x4B7C"
+name       = "Converter lock speed vs throttle, 2nd gear, hot mode"
+group      = "transmission"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Relative throttle"
+x_scale    = 4
+x_unit     = "A/D counts"
+y_scale    = 0.5
+y_unit     = "mph"
+y_decimals = 1
+reference  = [[255, 56], [0, 56]]
+label      = "FACT"
+src        = "8:D230-8:D24D lock side in the gearbox hot mode (Rb4 bit 2): R2c = Rfc + 0xC0C + R24, or Rfc + 0xBF8 in 1st; 8:D30B takes no adders in hot mode (8:D318); index 0 is 1st (8:D245-8:D248) (index 1 of the 20-byte stride, 8:D1D5 R24 = 10 x (gear code - 4)); trace/p12.md section 8"
+
+[function.f_4b90]
+addr       = "1:0x4B90"
+name       = "Converter lock speed vs throttle, 3rd gear, hot mode"
+group      = "transmission"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Relative throttle"
+x_scale    = 4
+x_unit     = "A/D counts"
+y_scale    = 0.5
+y_unit     = "mph"
+y_decimals = 1
+reference  = [[255, 60], [0, 60]]
+label      = "FACT"
+src        = "8:D230-8:D24D lock side in the gearbox hot mode (Rb4 bit 2): R2c = Rfc + 0xC0C + R24, or Rfc + 0xBF8 in 1st; 8:D30B takes no adders in hot mode (8:D318); index 0 is 1st (8:D245-8:D248) (index 2 of the 20-byte stride, 8:D1D5 R24 = 10 x (gear code - 4)); trace/p12.md section 8"
+
+[function.f_4ba4]
+addr       = "1:0x4BA4"
+name       = "Converter lock speed vs throttle, 4th gear, hot mode"
+group      = "transmission"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Relative throttle"
+x_scale    = 4
+x_unit     = "A/D counts"
+y_scale    = 0.5
+y_unit     = "mph"
+y_decimals = 1
+reference  = [[255, 80], [0, 80]]
+label      = "FACT"
+src        = "8:D230-8:D24D lock side in the gearbox hot mode (Rb4 bit 2): R2c = Rfc + 0xC0C + R24, or Rfc + 0xBF8 in 1st; 8:D30B takes no adders in hot mode (8:D318); index 0 is 1st (8:D245-8:D248) (index 3 of the 20-byte stride, 8:D1D5 R24 = 10 x (gear code - 4)); trace/p12.md section 8"
+
+[function.f_4bf4]
+addr       = "1:0x4BF4"
+name       = "Converter unlock speed vs throttle, 1st gear, hot mode"
+group      = "transmission"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Relative throttle"
+x_scale    = 4
+x_unit     = "A/D counts"
+y_scale    = 0.5
+y_unit     = "mph"
+y_decimals = 1
+reference  = [[255, 255], [0, 0]]
+label      = "FACT"
+src        = "8:D28F-8:D2AC unlock side in hot mode: R2c = Rfc + 0xC98 + R24, or Rfc + 0xC84 in 1st; index 0 is 1st (index 0 of the 20-byte stride, 8:D1D5 R24 = 10 x (gear code - 4)); trace/p12.md section 8"
+
+[function.f_4c08]
+addr       = "1:0x4C08"
+name       = "Converter unlock speed vs throttle, 2nd gear, hot mode"
+group      = "transmission"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Relative throttle"
+x_scale    = 4
+x_unit     = "A/D counts"
+y_scale    = 0.5
+y_unit     = "mph"
+y_decimals = 1
+reference  = [[255, 50], [0, 50]]
+label      = "FACT"
+src        = "8:D28F-8:D2AC unlock side in hot mode: R2c = Rfc + 0xC98 + R24, or Rfc + 0xC84 in 1st; index 0 is 1st (index 1 of the 20-byte stride, 8:D1D5 R24 = 10 x (gear code - 4)); trace/p12.md section 8"
+
+[function.f_4c1c]
+addr       = "1:0x4C1C"
+name       = "Converter unlock speed vs throttle, 3rd gear, hot mode"
+group      = "transmission"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Relative throttle"
+x_scale    = 4
+x_unit     = "A/D counts"
+y_scale    = 0.5
+y_unit     = "mph"
+y_decimals = 1
+reference  = [[255, 54], [0, 54]]
+label      = "FACT"
+src        = "8:D28F-8:D2AC unlock side in hot mode: R2c = Rfc + 0xC98 + R24, or Rfc + 0xC84 in 1st; index 0 is 1st (index 2 of the 20-byte stride, 8:D1D5 R24 = 10 x (gear code - 4)); trace/p12.md section 8"
+
+[function.f_4c30]
+addr       = "1:0x4C30"
+name       = "Converter unlock speed vs throttle, 4th gear, hot mode"
+group      = "transmission"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Relative throttle"
+x_scale    = 4
+x_unit     = "A/D counts"
+y_scale    = 0.5
+y_unit     = "mph"
+y_decimals = 1
+reference  = [[255, 74], [0, 74]]
+label      = "FACT"
+src        = "8:D28F-8:D2AC unlock side in hot mode: R2c = Rfc + 0xC98 + R24, or Rfc + 0xC84 in 1st; index 0 is 1st (index 3 of the 20-byte stride, 8:D1D5 R24 = 10 x (gear code - 4)); trace/p12.md section 8"
+
+[function.f_4c58]
+addr       = "1:0x4C58"
+name       = "Converter lock speed vs throttle, manual 2"
+group      = "transmission"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Relative throttle"
+x_scale    = 4
+x_unit     = "A/D counts"
+y_scale    = 0.5
+y_unit     = "mph"
+y_decimals = 1
+reference  = [[255, 255], [0, 255]]
+label      = "FACT"
+src        = "8:D1FC-8:D20F: with the range code 0x1203 = 4 (manual 2) R36 = Rfc + 0xCE8, no gear index; the second adder is zero in manual 2 (8:D342-8:D351); pointer logged at 8:D251 in 2 (run p12-lookup-sites); trace/p12.md section 8"
+
+[function.f_4a74]
+addr       = "1:0x4A74"
+name       = "Converter lock speed adder vs throttle, load weighted, manual 2"
+group      = "transmission"
+width      = "byte"
+x_signed   = false
+y_signed   = true
+x_name     = "Relative throttle"
+x_scale    = 4
+x_unit     = "A/D counts"
+y_scale    = 0.5
+y_unit     = "mph"
+y_decimals = 1
+reference  = [[255, 0], [0, 0]]
+label      = "FACT"
+src        = "8:D20A: R40 = Rfc + 0xB04 in manual 2, x 0x120E / 64; logged (run p12-lookup-sites); trace/p12.md section 8"
+
+[function.f_4c80]
+addr       = "1:0x4C80"
+name       = "Converter unlock speed vs throttle, manual 2"
+group      = "transmission"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Relative throttle"
+x_scale    = 4
+x_unit     = "A/D counts"
+y_scale    = 0.5
+y_unit     = "mph"
+y_decimals = 1
+reference  = [[255, 255], [0, 255]]
+label      = "FACT"
+src        = "8:D25B-8:D26E: R36 = Rfc + 0xD10 in manual 2; trace/p12.md section 8"
+
+[function.f_4a88]
+addr       = "1:0x4A88"
+name       = "Converter unlock speed adder vs throttle, load weighted, manual 2"
+group      = "transmission"
+width      = "byte"
+x_signed   = false
+y_signed   = true
+x_name     = "Relative throttle"
+x_scale    = 4
+x_unit     = "A/D counts"
+y_scale    = 0.5
+y_unit     = "mph"
+y_decimals = 1
+reference  = [[255, 0], [0, 0]]
+label      = "FACT"
+src        = "8:D269: R40 = Rfc + 0xB18 in manual 2; logged at 8:D2B0 (run p12-lookup-sites); trace/p12.md section 8"
+
+[function.f_4c44]
+addr       = "1:0x4C44"
+name       = "Converter lock speed vs throttle, manual 2, hot mode"
+group      = "transmission"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Relative throttle"
+x_scale    = 4
+x_unit     = "A/D counts"
+y_scale    = 0.5
+y_unit     = "mph"
+y_decimals = 1
+reference  = [[255, 56], [0, 56]]
+label      = "FACT"
+src        = "8:D230-8:D23E: R36 = Rfc + 0xCD4 in manual 2 with the hot mode; trace/p12.md section 8"
+
+[function.f_4c6c]
+addr       = "1:0x4C6C"
+name       = "Converter unlock speed vs throttle, manual 2, hot mode"
+group      = "transmission"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Relative throttle"
+x_scale    = 4
+x_unit     = "A/D counts"
+y_scale    = 0.5
+y_unit     = "mph"
+y_decimals = 1
+reference  = [[255, 50], [0, 50]]
+label      = "FACT"
+src        = "8:D28F-8:D29D: R36 = Rfc + 0xCFC in manual 2 with the hot mode; trace/p12.md section 8"
+
+[scalar.s_4123]
+name         = "Line pressure floor in a closed-throttle shift"
+addr         = "1:0x4123"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = "psi"
+reference    = 20
+label        = "FACT"
+field_labels = { unit = "INFERENCE" }
+src          = "8:C801 ldb R24,[Rfc+1B3], then 8:C806 R3c = max(R3c, R24) before the store to 0x1245 (8:C80E); taken when the shift timer runs (Rb9 bit 7) or Rb9 bit 2 or Rb4 bit 7 is set with the throttle closed (Rb9 bit 6 clear; open, [1:40C2] instead, 8:C7F9-8:C7FE); trace/p12.md section 2"
+
+[scalar.s_414e]
+name         = "Line pressure command filter time"
+addr         = "1:0x414E"
+width        = "word"
+signed       = false
+scale        = "1/1024"
+unit         = "s"
+reference    = 102
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "8:C81D ldw R3a,[Rfc+1DE] then 8:28A8 (gain = dt x 65536 / (R3a + dt), dt the loop time 0x025C) from 0x121C toward 0x1245; 102 = 0.1 s; trace/p12.md section 2"
+
+[scalar.s_40f1]
+name         = "Line pressure in park and neutral, fixed"
+addr         = "1:0x40F1"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = "psi"
+reference    = 180
+label        = "FACT"
+field_labels = { unit = "INFERENCE", name = "INFERENCE" }
+src          = "8:C84B: in P or N (R30 bits 5, 7) the pressure is the curve 1:4E10 of oil temperature (8:C83E), or this byte when Rb3 bit 4 is set and Rea bit 7 is clear; what Rb3 bit 4 is is not traced; trace/p12.md section 2"
+
+[scalar.s_40f4]
+name         = "Launch line pressure, high"
+addr         = "1:0x40F4"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = "psi"
+reference    = 180
+label        = "FACT"
+field_labels = { unit = "INFERENCE" }
+src          = "8:C89B: R3e = [Rfc+184] in the launch branch (converter speed ratio at or below [1:4114] and road speed at or below [1:40D2], 8:C641-8:C664) when the throttle reaches [1:4116], the engine speed [1:411A] or (Rbb bit 4) the road speed [1:40F6]; 180 at a stall check on the brake (run p12-lookup-sites); trace/p12.md section 3"
+
+[scalar.s_40f5]
+name         = "Launch line pressure, low"
+addr         = "1:0x40F5"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = "psi"
+reference    = 80
+label        = "FACT"
+field_labels = { unit = "INFERENCE" }
+src          = "8:C8D2: R3e = [Rfc+185] in the launch branch inside the hysteresis bands (throttle between [1:4118] and [1:4116], engine speed between [1:411C] and [1:411A], road speed between [1:40F7] and [1:40F6]); trace/p12.md section 3"
+
+[scalar.s_40f6]
+name      = "Launch line pressure, road speed for the high value"
+addr      = "1:0x40F6"
+width     = "byte"
+signed    = false
+scale     = 0.5
+unit      = "mph"
+reference = 30
+label     = "FACT"
+src       = "8:C880 and 8:C8AC compare 0x1220 with [Rfc+186] when Rbb bit 4 is set: at or above it the high value; trace/p12.md section 3"
+
+[scalar.s_40f7]
+name      = "Launch line pressure, road speed band start"
+addr      = "1:0x40F7"
+width     = "byte"
+signed    = false
+scale     = 0.5
+unit      = "mph"
+reference = 20
+label     = "FACT"
+src       = "8:C8A5 compares 0x1220 with [Rfc+187]: above it and below [1:40F6] the low value; trace/p12.md section 3"
+
+[scalar.s_4116]
+name      = "Launch line pressure, throttle for the high value"
+addr      = "1:0x4116"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 7680
+label     = "FACT"
+src       = "8:C88D and 8:C8BD compare 0x00A4 (relative throttle x 64) with [Rfc+1A6] when Re8 bit 5 is set: at or above it the high value; 7680 = 120 counts; trace/p12.md section 3"
+
+[scalar.s_4118]
+name      = "Launch line pressure, throttle band start"
+addr      = "1:0x4118"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 5760
+label     = "FACT"
+src       = "8:C8B6 compares 0x00A4 with [Rfc+1A8]: above it and below [1:4116] the low value; 5760 = 90 counts; trace/p12.md section 3"
+
+[scalar.s_411a]
+name      = "Launch line pressure, engine speed for the high value"
+addr      = "1:0x411A"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 10000
+label     = "FACT"
+src       = "8:C894 and 8:C8CB compare 0x1212 (rpm x 4) with [Rfc+1AA]: at or above it the high value; 10000 = 2500 rpm; trace/p12.md section 3"
+
+[scalar.s_411c]
+name      = "Launch line pressure, engine speed band start"
+addr      = "1:0x411C"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 6000
+label     = "FACT"
+src       = "8:C8C4 compares 0x1212 with [Rfc+1AC]: above it and below [1:411A] the low value; 6000 = 1500 rpm; trace/p12.md section 3"
+
+[scalar.s_40c0]
+name         = "Launch line pressure adder in reverse"
+addr         = "1:0x40C0"
+width        = "byte"
+signed       = true
+scale        = 1
+unit         = "psi"
+reference    = 0
+label        = "FACT"
+field_labels = { unit = "INFERENCE" }
+src          = "8:C8EE-8:C90B: in R (R30 bit 6) the signed byte [Rfc+150] is added to the launch value (bit 7 tested at 8:C8F6 as its sign), clamped 0-255; 0 here; trace/p12.md section 3"
+
+[scalar.s_40bd]
+name      = "Garage shift throttle floor, off switch"
+addr      = "1:0x40BD"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "8:C9C4: during a garage shift (Rbb bit 5) a non-zero [Rfc+14D] skips the throttle floor curves 1:517A / 1:518A; 0 here; trace/p12.md section 3"
+
+[scalar.s_40be]
+name      = "Garage shift throttle for the pressure floor"
+addr      = "1:0x40BE"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 6400
+label     = "FACT"
+src       = "8:C9CB: during a garage shift the throttle floor applies when 0x00A4 reaches [Rfc+14E]; 6400 = 100 counts; trace/p12.md section 3"
+
+[scalar.s_411e]
+name      = "Launch pressure hold on a throttle drop"
+addr      = "1:0x411E"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 6400
+label     = "FACT"
+src       = "8:C9EB-8:CA03: when the filtered throttle 0x1250 is more than [Rfc+1AE] above the throttle word 0x0108, the launch value does not fall below the last 0x1245; 6400 = 100 counts; trace/p12.md section 3"
+
+[scalar.s_40f2]
+name         = "Reverse launch line pressure cap, high"
+addr         = "1:0x40F2"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = "psi"
+reference    = 180
+label        = "FACT"
+field_labels = { unit = "INFERENCE", name = "INFERENCE" }
+src          = "8:CA0A-8:CA1F: in R the launch value is capped at [Rfc+182] when Reb bit 2 is set; trace/p12.md section 3"
+
+[scalar.s_40f3]
+name         = "Reverse launch line pressure cap, low"
+addr         = "1:0x40F3"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = "psi"
+reference    = 80
+label        = "FACT"
+field_labels = { unit = "INFERENCE", name = "INFERENCE" }
+src          = "8:CA12-8:CA1F: in R with Reb bit 2 clear the cap is [Rfc+183] when Rb3 bit 5 is set, none otherwise; what Reb bit 2 and Rb3 bit 5 are is not traced (8:B2F5, 8:B302); trace/p12.md section 3"
+
+[scalar.s_40b6]
+name         = "Launch line pressure floor outside a garage shift"
+addr         = "1:0x40B6"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = "psi"
+reference    = 120
+label        = "FACT"
+field_labels = { unit = "INFERENCE" }
+src          = "8:CA25-8:CA2C: with Rbb bit 5 clear the launch value is raised to [Rfc+146]; trace/p12.md section 3"
+
+[scalar.s_4120]
+name      = "Tip-in throttle rise for the line pressure boost"
+addr      = "1:0x4120"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 3200
+label     = "FACT"
+src       = "8:CB6B-8:CB77: outside a shift, when 0x0108 is more than [Rfc+1B0] above its filtered copy 0x1250, [1:40F8] is added; 3200 = 50 counts; trace/p12.md section 5"
+
+[scalar.s_40f8]
+name         = "Line pressure boost on a tip-in"
+addr         = "1:0x40F8"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = "psi"
+reference    = 40
+label        = "FACT"
+field_labels = { unit = "INFERENCE" }
+src          = "8:CB79 ad2b R3c,[Rfc+188] (saturating at 255); trace/p12.md section 5"
+
+[scalar.s_4140]
+name         = "Line pressure offset by gear"
+addr         = "1:0x4140"
+width        = "byte"
+signed       = true
+count        = 4
+scale        = 2
+unit         = "psi"
+reference    = [0, 9, 25, 8]
+label        = "FACT"
+field_labels = { unit = "INFERENCE" }
+src          = "8:CAD3-8:CAF5 and 8:CB07-8:CB32: R2c = 1:413F + gear code / 2 (1st 1:4140 to 4th 1:4143), added by 8:CBA1 (R2a += sbyte[R2c]); the result is doubled into the pressure (0x1246 = 2 x value, 0x121A then x 2 at 8:CB48); sites logged 1:4140-1:4143 (run p12-lookup-sites); trace/p12.md section 5"
+
+[scalar.s_4144]
+name      = "Line pressure per unit of turbine torque by gear"
+addr      = "1:0x4144"
+width     = "byte"
+signed    = false
+count     = 4
+scale     = "1/64"
+unit      = "psi"
+reference = [64, 82, 77, 72]
+label     = "FACT"
+src       = "8:CAEA: R2e = 1:4143 + 0x1201 / 2 (1st 1:4144 to 4th 1:4147); 8:CBA1: slope x turbine torque (0x1248 x 128 x the converter torque ratio, 8:CBF6) / 16384, plus the offset, x 2 into 0x1246, the steady line pressure; logged 1:4144-1:4147 (run p12-lookup-sites); psi per torque-table unit; trace/p12.md section 5"
+
+[scalar.s_4148]
+name      = "Shift line pressure per unit of turbine torque by target gear"
+addr      = "1:0x4148"
+width     = "byte"
+signed    = false
+count     = 4
+scale     = "1/64"
+unit      = "psi"
+reference = [13, 44, 26, 64]
+label     = "FACT"
+src       = "8:CB0E: R2e = 1:4147 + 0x120A / 2 (1:4148 into 1st to 1:414B into 4th) for the pressure during a shift (Rb9 bit 7) into 0x121A; upshifts into 2nd and 3rd use 1:414C / 1:414D instead; logged 1:4148 and 1:414B (run p12-lookup-sites); trace/p12.md section 5"
+
+[scalar.s_414c]
+name      = "Upshift line pressure per unit of turbine torque, into 2nd and 3rd"
+addr      = "1:0x414C"
+width     = "byte"
+signed    = false
+count     = 2
+scale     = "1/64"
+unit      = "psi"
+reference = [51, 32]
+label     = "FACT"
+src       = "8:CB16-8:CB2A: with Rb6 bit 5 (an upshift) the target gear code / 2 of 2 takes 1:414C and of 3 takes 1:414D; logged both (run p12-lookup-sites); trace/p12.md section 5"
+
+[scalar.s_40d3]
+name         = "Line pressure adder in hot mode by gear"
+addr         = "1:0x40D3"
+width        = "byte"
+signed       = false
+count        = 3
+scale        = 1
+unit         = "psi"
+reference    = [10, 10, 10]
+label        = "FACT"
+field_labels = { unit = "INFERENCE" }
+src          = "8:CB80-8:CB99: with the gearbox hot mode (Rb4 bit 2) [Rfc+163 + (0x1201 - 4) / 2] is added: 1:40D3 2nd, 1:40D4 3rd, 1:40D5 4th; trace/p12.md section 5"
+
+[scalar.s_4294]
+name         = "Engine torque filter time"
+addr         = "1:0x4294"
+width        = "word"
+signed       = false
+scale        = "1/1024"
+unit         = "s"
+reference    = 26
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "8:CDEA ldw R3a,[Rfc+324] then 8:28A8 from 0x1292 toward 2 x 0x124A (not below 0); 26 = 25 ms; trace/p12.md section 6"
+
+[scalar.s_52a8]
+name      = "Gearbox input torque limit by gear"
+addr      = "1:0x52A8"
+width     = "byte"
+signed    = false
+count     = 5
+scale     = 2
+unit      = ""
+reference = [77, 150, 100, 125, 124]
+label     = "FACT"
+src       = "8:CE3D-8:CE51: [Rfc+1338 + 0x1201 / 2] (1:52A8 when Rbc bit 0, else 1:52A9 1st to 1:52AC 4th) into 0x1290, compared with the turbine torque / 2; above it Rb8 bit 0 is set and 0x1291 = the allowed fraction (128 = 1, 8:CE5F-8:CE89); 0x1290 = 100 in 2nd, 125 in 3rd, 124 in 4th (run p12-drive-log); trace/p12.md section 6"
+
+[scalar.s_4122]
+name      = "Shift feel throttle source"
+addr      = "1:0x4122"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "8:CE91-8:CE9E: during a shift (Rb9 bit 7) a value of 1 takes the throttle byte held at the shift start (0x12AA, 8:CAA3) as the input of the shift-feel curves; otherwise the live 0x00A5; 0 here; trace/p12.md section 7"
+
+[scalar.s_40e8]
+name      = "Shift ramp time, downshift into 1st"
+addr      = "1:0x40E8"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 1024
+label     = "FACT"
+src       = "8:CF70 ldw R34,[Rfc+178] into 0x1270 and the word timer 0x1638 (8:D034-8:D038); 1024 = 1.0 s (the timer falls 1024 a second, run p12-word-timers); trace/p12.md section 7"
+
+[scalar.s_40d6]
+name      = "Shift ramp time, 1-2 upshift"
+addr      = "1:0x40D6"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 2048
+label     = "FACT"
+src       = "8:CF94 ldw R34,[Rfc+166]; 2048 = 2.0 s; trace/p12.md section 7"
+
+[scalar.s_40de]
+name      = "Shift ramp time, 2-3 upshift"
+addr      = "1:0x40DE"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 1536
+label     = "FACT"
+src       = "8:D01F-8:D02B: R38 = Rfc + 0x16E for an upshift into 3rd (+4 into 4th), R34 = [R38] into 0x1270; 0x1270 = 1536 at the 2-3 upshift of run p12-word-timers; 1.5 s; trace/p12.md section 7"
+
+[scalar.s_40e0]
+name         = "Shift ramp pressure, 2-3 upshift"
+addr         = "1:0x40E0"
+width        = "byte"
+signed       = true
+scale        = 2
+unit         = "psi"
+reference    = 0
+label        = "FACT"
+field_labels = { unit = "INFERENCE" }
+src          = "8:D02E ldb R36,[R38]: the ramp amount into 0x1272 for an upshift into 3rd; 0x1272 = 0 at the 2-3 upshift (run p12-word-timers); trace/p12.md section 7"
+
+[scalar.s_40e2]
+name      = "Shift ramp time, 3-4 upshift"
+addr      = "1:0x40E2"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 1536
+label     = "FACT"
+src       = "8:D027-8:D02B: R38 = Rfc + 0x172 for an upshift into 4th; 1536 = 1.5 s; trace/p12.md section 7"
+
+[scalar.s_40e4]
+name         = "Shift ramp pressure, 3-4 upshift"
+addr         = "1:0x40E4"
+width        = "byte"
+signed       = true
+scale        = 2
+unit         = "psi"
+reference    = 7
+label        = "FACT"
+field_labels = { unit = "INFERENCE" }
+src          = "8:D02E: the ramp amount into 0x1272 for an upshift into 4th; 0x1272 = 7 after the 3-4 upshift (run p12-drive-log); trace/p12.md section 7"
+
+[scalar.s_40e6]
+name      = "Shift ramp time, downshift into 3rd"
+addr      = "1:0x40E6"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 717
+label     = "FACT"
+src       = "8:D018 ldw R34,[Rfc+176]; 717 = 0.7 s; trace/p12.md section 7"
+
+[scalar.s_40dc]
+name         = "Downshift into 2nd, shift progress to start the ramp"
+addr         = "1:0x40DC"
+width        = "byte"
+signed       = false
+scale        = "1/128"
+unit         = ""
+reference    = 6
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "8:CFB5-8:CFBE: after a downshift into 2nd the table ramp 1:54EE starts once the shift progress 0x120C reaches [Rfc+16C]; 6; trace/p12.md section 7"
+
+[scalar.s_40dd]
+name         = "Downshift into 2nd, shift progress to start the ramp, second set"
+addr         = "1:0x40DD"
+width        = "byte"
+signed       = false
+scale        = "1/128"
+unit         = ""
+reference    = 6
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "8:CFAA: [Rfc+16D] in place of [1:40DC] when Rb4 bit 6 is set; 6; trace/p12.md section 7"
+
+[scalar.s_40d8]
+name      = "Downshift ramp time into 2nd"
+addr      = "1:0x40D8"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 0
+label     = "FACT"
+src       = "8:CFF3 ldw R34,[Rfc+168] with the table ramp 1:54EE; 0; trace/p12.md section 7"
+
+[scalar.s_40da]
+name      = "Downshift ramp time into 2nd, second set"
+addr      = "1:0x40DA"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 256
+label     = "FACT"
+src       = "8:CFFB ldw R34,[Rfc+16A] when Rb4 bit 6 is set; 256 = 0.25 s; trace/p12.md section 7"
+
+[scalar.s_5705]
+name         = "Shift pressure adder floor in a timed downshift into 2nd"
+addr         = "1:0x5705"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = "psi"
+reference    = 80
+label        = "FACT"
+field_labels = { unit = "INFERENCE" }
+src          = "8:D081-8:D09A: scheduled gear 2nd after a downshift (Rb6 bit 7) with the word timer 0x163E running: 0x1247 is raised to [Rfe+137] / 2, which the x 2 of 8:CB48 makes the byte's own value in psi; 80; trace/p12.md section 7"
+
+[scalar.s_415a]
+name      = "Converter clutch test mode"
+addr      = "1:0x415A"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "8:D107-8:D159: 0 runs the clutch schedule and control (8:D15C); 1 sets the duty 0x1262 to [1:41A0]; 2 sets the controller's slip target 0x014C to [1:41A2]; 3 runs the slip control on [1:41A2]; 4-7 (bit 2, tested at 8:D119) set the command 0x015E to [1:41A6]; 0 here; trace/p12.md section 8"
+
+[scalar.s_41a0]
+name      = "Converter clutch duty, test mode 1"
+addr      = "1:0x41A0"
+width     = "word"
+signed    = false
+scale     = 0.0030517578125
+unit      = "%"
+reference = 0
+label     = "FACT"
+src       = "8:D125-8:D12A: stored to 0x1262 (0x8000 = full) when [1:415A] = 1; trace/p12.md section 8"
+
+[scalar.s_41a2]
+name         = "Converter slip target, test modes 2 and 3"
+addr         = "1:0x41A2"
+width        = "word"
+signed       = false
+scale        = 0.25
+unit         = "rpm"
+reference    = 0
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "8:D13A-8:D150: into 0x014C (mode 2) or into 0x0158 / 0x014E before the slip control 8:D611 (mode 3); rpm x 4 as 0x1296; trace/p12.md section 8"
+
+[scalar.s_41a6]
+name      = "Converter clutch command, test modes 4 to 7"
+addr      = "1:0x41A6"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "8:D12F-8:D134: stored to 0x015E, then scaled to the duty by 8:D7DB; trace/p12.md section 8"
+
+[scalar.s_4173]
+name      = "Gearbox hot mode, coolant temperature to enter"
+addr      = "1:0x4173"
+width     = "byte"
+signed    = false
+scale     = 2
+unit      = "°F"
+reference = 125
+label     = "FACT"
+src       = "8:D17D cmpb R6a,[Rfc+203]; jge: the coolant byte 0x006A (2 °F) at or above it sets Rb4 bit 2; 125 = 250 °F; trace/p12.md section 8"
+
+[scalar.s_4175]
+name      = "Gearbox hot mode, oil temperature to enter"
+addr      = "1:0x4175"
+width     = "byte"
+signed    = true
+scale     = 4
+unit      = "°F"
+reference = 65
+label     = "FACT"
+src       = "8:D184-8:D190: [Rfc+205] << 5 against 0x1218 (1/8 °F): 4 °F a count; 65 = 260 °F; trace/p12.md section 8"
+
+[scalar.s_4172]
+name      = "Gearbox hot mode, coolant temperature to leave"
+addr      = "1:0x4172"
+width     = "byte"
+signed    = false
+scale     = 2
+unit      = "°F"
+reference = 115
+label     = "FACT"
+src       = "8:D192: below it (and the oil below [1:4174]) Rb4 bit 2 clears; 115 = 230 °F; trace/p12.md section 8"
+
+[scalar.s_4174]
+name      = "Gearbox hot mode, oil temperature to leave"
+addr      = "1:0x4174"
+width     = "byte"
+signed    = true
+scale     = 4
+unit      = "°F"
+reference = 62
+label     = "FACT"
+src       = "8:D199-8:D1A5: [Rfc+204] << 5 against 0x1218; 62 = 248 °F; trace/p12.md section 8"
+
+[scalar.s_41e2]
+name      = "Converter lock minimum speed ratio by gear"
+addr      = "1:0x41E2"
+width     = "word"
+signed    = false
+count     = 4
+scale     = "1/16384"
+unit      = ""
+reference = [11469, 11469, 11469, 9830]
+label     = "FACT"
+src       = "8:D1DC-8:D1F4: R28 = Rfc + 0x272 + (0x1201 - 4), or + 6 in hot mode; outside a shift the lock side is taken only when 0x1236 reaches [R28] (1:41E2 2nd, 1:41E4 3rd, 1:41E6 4th, 1:41E8 hot); the heat run's reader; 0.7, 0.7, 0.7, 0.6; trace/p12.md section 8"
+
+[scalar.s_4208]
+name      = "Converter lock delay, throttle change"
+addr      = "1:0x4208"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 19200
+label     = "FACT"
+src       = "8:D2C9-8:D2D9: outside a shift, when 0x0108 differs from its filtered copy 0x1238 by [Rfc+298] or more, the lock delay timer 0x16A0 is loaded with [1:416D]; 19200 = 300 counts; trace/p12.md section 8"
+
+[scalar.s_416d]
+name      = "Converter lock delay after a throttle change"
+addr      = "1:0x416D"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 24
+label     = "FACT"
+src       = "8:D2D9 ldb R34,[Rfc+1FD] into the byte timer 0x16A0 (8:D2F5); lock is allowed (Rb3 bit 3) only with 0x16A0 at 0 (8:D2FC-8:D301); byte timers fall 8 a second (0x169F 79 to 39 in 5.2 s, run p12-timer-tick); 24 = 3 s; trace/p12.md section 8"
+
+[scalar.s_416b]
+name      = "Converter lock delay, low barometric pressure edge"
+addr      = "1:0x416B"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "inHg"
+reference = 160
+label     = "FACT"
+src       = "8:D2DE-8:D2E7 compares the kept BP 0x0837 ([R8a+b7]) with [Rfc+1FB]: above it and below [1:416C] the delay is [1:4169]; 160 = 20 inHg; also read at 8:E018; trace/p12.md section 8"
+
+[scalar.s_416c]
+name      = "Converter lock delay, high barometric pressure edge"
+addr      = "1:0x416C"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "inHg"
+reference = 196
+label     = "FACT"
+src       = "8:D2E9: the upper edge of the band; 196 = 24.5 inHg; trace/p12.md section 8"
+
+[scalar.s_4169]
+name      = "Converter lock delay at altitude"
+addr      = "1:0x4169"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 0
+label     = "FACT"
+src       = "8:D2F0 ldb R34,[Rfc+1F9] into 0x16A0 when BP is inside the band; 0 here; trace/p12.md section 8"
+
+[scalar.s_41a8]
+name         = "Converter slip filter time, upshift into 2nd with the clutch applied"
+addr         = "1:0x41A8"
+width        = "word"
+signed       = false
+scale        = "1/1024"
+unit         = "s"
+reference    = 1024
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "8:D41A: in a shift with lock allowed and the clutch applied (8:D3B2-8:D3BB) the slip estimate is filtered (8:28B2) with [Rfc+238] on an upshift into 2nd; 1024 = 1 s; trace/p12.md section 8"
+
+[scalar.s_41aa]
+name         = "Converter slip filter time, downshift into 1st with the clutch applied"
+addr         = "1:0x41AA"
+width        = "word"
+signed       = false
+scale        = "1/1024"
+unit         = "s"
+reference    = 1024
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "8:D42B-8:D430: on a downshift [Rfc+23A] when (0x1201 - 4) has bit 2 set, which is 1st (0xFE); 1024 = 1 s; trace/p12.md section 8"
+
+[scalar.s_41ac]
+name         = "Converter slip filter time, downshift into 2nd and 3rd"
+addr         = "1:0x41AC"
+width        = "word"
+signed       = false
+count        = 2
+scale        = "1/1024"
+unit         = "s"
+reference    = [1024, 102]
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "8:D433 ldw R3a,[R2c+23C], R2c = Rfc + (0x1201 - 4): 1:41AC into 2nd, 1:41AE into 3rd; trace/p12.md section 8"
+
+[scalar.s_41b0]
+name         = "Converter slip filter time, upshift into 3rd and 4th"
+addr         = "1:0x41B0"
+width        = "word"
+signed       = false
+count        = 2
+scale        = "1/1024"
+unit         = "s"
+reference    = [205, 1]
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "8:D424 ldw R3a,[R2c+23E]: 1:41B0 into 3rd, 1:41B2 into 4th; trace/p12.md section 8"
+
+[scalar.s_4155]
+name         = "Shift progress for the converter slip hold, downshift and upshift"
+addr         = "1:0x4155"
+width        = "byte"
+signed       = false
+count        = 2
+scale        = "1/128"
+unit         = ""
+reference    = [38, 51]
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "8:D3E6-8:D406: R32 = Rb6 bit 5 (upshift 1), [Rfc+1E5 + R32]: once the shift progress 0x120C passes it Rbe bit 4 is set and the slip estimate starts from engine speed minus the speed-based turbine speed; 1:4155 downshift, 1:4156 upshift; trace/p12.md section 8"
+
+[scalar.s_4238]
+name      = "Converter slip floor in an upshift with the clutch applied"
+addr      = "1:0x4238"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 120
+label     = "FACT"
+src       = "8:D454-8:D472: the engine speed target is at least turbine 0x125A + max(0x1228, [Rfc+2C8]) with Rb6 bit 5; 120 = 30 rpm; trace/p12.md section 8"
+
+[scalar.s_4236]
+name      = "Converter slip floor in a downshift with the clutch applied"
+addr      = "1:0x4236"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 200
+label     = "FACT"
+src       = "8:D45C: [Rfc+2C6] in place of [1:4238] on a downshift; 200 = 50 rpm; trace/p12.md section 8"
+
+[scalar.s_4222]
+name      = "Converter clutch apply boost time"
+addr      = "1:0x4222"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 6
+label     = "FACT"
+src       = "8:D4A7-8:D4B6: when an apply starts from release (Rbd bit 3 and Rb4 bit 1) the byte timer 0x16A1 is loaded with [Rfc+2B2] and the slip noted in 0x12A8; 0x16A1 counts 6 to 0 with the command at 40 (run p12-timer-tick); 6 = 0.75 s; trace/p12.md section 8"
+
+[scalar.s_4220]
+name      = "Converter clutch apply boost end, slip fall"
+addr      = "1:0x4220"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 80
+label     = "FACT"
+src       = "8:D4BB-8:D4D3: the timer 0x16A1 is cleared when the slip 0x1296 has fallen more than [Rfc+2B0] below its noted peak 0x12A8; 80 = 20 rpm; trace/p12.md section 8"
+
+[scalar.s_415b]
+name      = "Converter clutch apply boost off switch"
+addr      = "1:0x415B"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "8:D4DA-8:D4E7: with [Rfc+1EB] = 0 and 0x16A1 running Rb4 bit 0 is set and the command is [1:4240] (8:D566); non-zero turns the boost off; 0 here; trace/p12.md section 8"
+
+[scalar.s_4212]
+name      = "Converter clutch full apply throttle"
+addr      = "1:0x4212"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 22400
+label     = "FACT"
+src       = "8:D4ED-8:D509: above [Rfc+2A2] of relative throttle 0x00A4, with the speed ratio 0x1236 above [1:421C] (or [1:421E] in hot mode), R32 bit 2 is set and the clutch command ramps open loop (8:D5AA); 22400 = 350 counts; trace/p12.md section 8"
+
+[scalar.s_421c]
+name      = "Converter clutch full apply speed ratio"
+addr      = "1:0x421C"
+width     = "word"
+signed    = false
+scale     = "1/16384"
+unit      = ""
+reference = 13107
+label     = "FACT"
+src       = "8:D4F8 cmpw R42,[Rfc+2AC] with R42 = 0x1236; 13107 = 0.8; trace/p12.md section 8"
+
+[scalar.s_421e]
+name      = "Converter clutch full apply speed ratio in hot mode"
+addr      = "1:0x421E"
+width     = "word"
+signed    = false
+scale     = "1/16384"
+unit      = ""
+reference = 11469
+label     = "FACT"
+src       = "8:D502 cmpw R42,[Rfc+2AE] with Rb4 bit 2; 11469 = 0.7; trace/p12.md section 8"
+
+[scalar.s_4242]
+name      = "Converter clutch apply offset at power-up"
+addr      = "1:0x4242"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 640
+label     = "FACT"
+src       = "8:D50C-8:D51A: 0x0160 is loaded with [Rfc+2D2] once (Ree bit 0); 640 (run p12-drive-log); same unit as the command 0x015E; trace/p12.md section 8"
+
+[scalar.s_423c]
+name      = "Converter clutch apply offset step interval"
+addr      = "1:0x423C"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 80
+label     = "FACT"
+src       = "8:D526 ldb R41,[Rfc+2CC] into the byte timer 0x169F (8:D562) with the clutch applied (Rb8 bit 7) and 0x169F out; 0x169F counted 79 to 39 in 5.2 s (run p12-timer-tick); 80 = 10 s; trace/p12.md section 8"
+
+[scalar.s_4244]
+name      = "Converter clutch torque rise that holds the offset"
+addr      = "1:0x4244"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "8:D52B-8:D53B: when the filtered torque byte 0x1293 has risen more than [Rfc+2D4] since the last pass (0x0162) the wait restarts at [1:423B] with no step; 1 torque-table unit; trace/p12.md section 8"
+
+[scalar.s_423b]
+name      = "Converter clutch wait after a torque rise"
+addr      = "1:0x423B"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 80
+label     = "FACT"
+src       = "8:D53D ldb R41,[Rfc+2CB]; 80 = 10 s; trace/p12.md section 8"
+
+[scalar.s_423a]
+name      = "Converter slip for an apply offset step"
+addr      = "1:0x423A"
+width     = "byte"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 240
+label     = "FACT"
+src       = "8:D54A-8:D553: with the clutch applying (Rbd bit 6 or bit 0) and 0x1296 at least [Rfc+2CA], 0x0160 += [1:423E]; 240 = 60 rpm; trace/p12.md section 8"
+
+[scalar.s_423e]
+name      = "Converter clutch apply offset step"
+addr      = "1:0x423E"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 480
+label     = "FACT"
+src       = "8:D555 ad2w R2e,[Rfc+2CE] (saturating) into 0x0160; 640 to 1120 at the re-apply of run p12-drive-log; trace/p12.md section 8"
+
+[scalar.s_4240]
+name      = "Converter clutch command in the apply boost"
+addr      = "1:0x4240"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 40
+label     = "FACT"
+src       = "8:D569 ldw R3c,[Rfc+2D0] when Rb4 bit 0; 0x015E = 40 while 0x16A1 ran (run p12-timer-tick); trace/p12.md section 8"
+
+[scalar.s_41c0]
+name      = "Converter clutch command when released"
+addr      = "1:0x41C0"
+width     = "word"
+signed    = true
+scale     = 1
+unit      = ""
+reference = 64896
+label     = "FACT"
+src       = "8:D570 ldw R3c,[Rfc+250] for release (Rb8 bit 4, or the slip target reached); 8:D7DE compares 0x015E with it and, equal, clears the duty 0x1262 and 0x122C / 0x122E; -640 (0x015E = -640 released, run p12-timer-tick); trace/p12.md section 8"
+
+[scalar.s_41be]
+name      = "Converter clutch capacity command per unit of engine torque"
+addr      = "1:0x41BE"
+width     = "word"
+signed    = false
+scale     = "1/512"
+unit      = ""
+reference = 768
+label     = "FACT"
+src       = "8:D5C2-8:D5E5: the open-loop apply ramp is capped at 0x1293 x [Rfc+24E] / 512 + 0x0160; 768 = 1.5; trace/p12.md section 8"
+
+[scalar.s_415c]
+name      = "Converter clutch minimum command switch"
+addr      = "1:0x415C"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "8:D5F4-8:D608: when [Rfc+1EC] is non-zero, lock is wanted (Re0 bit 3) and Rb7 bit 3 is clear, the command is at least [1:41C2]; 0 here; trace/p12.md section 8"
+
+[scalar.s_41c2]
+name      = "Converter clutch minimum command when lock is wanted"
+addr      = "1:0x41C2"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 240
+label     = "FACT"
+src       = "8:D601-8:D608 cmpw / ldw R3c,[Rfc+252]; 240; trace/p12.md section 8"
+
+[scalar.s_41dc]
+name      = "Converter slip control integral at the start"
+addr      = "1:0x41DC"
+width     = "word"
+signed    = true
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "8:D63E ldw R2a,[Rfc+26C]: the integral term R47 (0x0146) at the first pass of a closed-loop apply (8:D627-8:D64A); 0; trace/p12.md section 8"
+
+[scalar.s_41da]
+name      = "Converter slip control proportional gain"
+addr      = "1:0x41DA"
+width     = "word"
+signed    = true
+scale     = "1/16"
+unit      = ""
+reference = 8
+label     = "FACT"
+src       = "8:D65B-8:D679: R49 = slip error R43 x [Rfc+26A] >> 4 (signed, saturating); 8 = 0.5; trace/p12.md section 8"
+
+[scalar.s_41d8]
+name         = "Converter slip control integral gain"
+addr         = "1:0x41D8"
+width        = "word"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 1
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "8:D681-8:D6A8: R30 = [Rfc+268] x the loop time 0x025C, x the error R41 << 2 into the integral; 1; trace/p12.md section 8"
+
+[scalar.s_41e0]
+name      = "Converter slip control integral lower limit"
+addr      = "1:0x41E0"
+width     = "word"
+signed    = true
+scale     = 1
+unit      = ""
+reference = 64336
+label     = "FACT"
+src       = "8:D6B6-8:D6BD: the integral R47 is held at or above [Rfc+270]; -1200; trace/p12.md section 8"
+
+[scalar.s_41de]
+name      = "Converter slip control integral upper limit"
+addr      = "1:0x41DE"
+width     = "word"
+signed    = true
+scale     = 1
+unit      = ""
+reference = 1200
+label     = "FACT"
+src       = "8:D6C2-8:D6C9: and at or below [Rfc+26E]; 1200; trace/p12.md section 8"
+
+[scalar.s_4159]
+name      = "Converter slip control derivative always on"
+addr      = "1:0x4159"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "8:D6D4: non-zero computes the derivative term every pass; 0 computes it only with Rbe bit 6 clear; trace/p12.md section 8"
+
+[scalar.s_41d6]
+name         = "Converter slip control derivative gain"
+addr         = "1:0x41D6"
+width        = "word"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 6
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "8:D6ED-8:D70B: |R3f - 0x12A6| x [Rfc+266] through 8:5C1A, over the loop time 0x025C (8:5C49) into R45; 6; trace/p12.md section 8"
+
+[scalar.s_41d4]
+name      = "Converter slip control output gain"
+addr      = "1:0x41D4"
+width     = "word"
+signed    = true
+scale     = "1/8"
+unit      = ""
+reference = 8
+label     = "FACT"
+src       = "8:D72C-8:D732: (R45 + R49 + R47) x [Rfc+264] >> 3 into R51, the slip trim added to the target R59 into R4d (8:D749-8:D75A); 8 = 1.0; trace/p12.md section 8"
+
+[scalar.s_4190]
+name      = "Converter clutch command per unit of turbine acceleration"
+addr      = "1:0x4190"
+width     = "word"
+signed    = true
+scale     = "1/4096"
+unit      = ""
+reference = 442
+label     = "FACT"
+src       = "8:D75F-8:D785: -(0x1224 x [Rfc+220] >> 12) into 0x1226, added to the command at 8:D7C2; 442; trace/p12.md section 8"
+
+[scalar.s_418c]
+name         = "Converter clutch command per unit of slip and turbine speed"
+addr         = "1:0x418C"
+width        = "word"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 4362
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "8:D789-8:D7B5: R3a = high word of 0x125A x [Rfc+21C]; 0x122A = |R4d| x R3a >> 8, subtracted from the command at 8:D7CC (also read 8:E267); 4362; trace/p12.md section 8"
+
+[scalar.s_418e]
+name      = "Converter clutch command to duty gain"
+addr      = "1:0x418E"
+width     = "word"
+signed    = true
+scale     = "1/32768"
+unit      = ""
+reference = 11469
+label     = "FACT"
+src       = "8:D7F5-8:D812: 0x015E x [Rfc+21E] (signed), negative to 0, << 1, capped at [1:4194], << 1 into 0x122E, then the duty 0x1262 (8:D816-8:D8AA, package p13); 11469 = 0.35; trace/p12.md section 8"
+
+[scalar.s_4106]
+name      = "Shift inertia torque factor by shift"
+addr      = "1:0x4106"
+width     = "word"
+signed    = true
+count     = 6
+scale     = 1
+unit      = ""
+reference = [0, 655, 655, 328, 0, 328]
+label     = "FACT"
+src       = "8:CC3A-8:CCD9 (called 8:CAAF at a shift start in the torque branch): 8:CCDE picks the word index from the output gear 0x1202 and the previous gear 0x1206 (one-hots R32 / R33): 1:4106 downshift into 1st, 1:4108 1-2 upshift, 1:410A downshift into 2nd, 1:410C 2-3 upshift, 1:410E 4-3 downshift, 1:4110 3-4 upshift; other pairs set Rb3 bit 6 and add nothing. 8:CC89 sml2w R2c,[R24]: the factor x (1 - the new gear's ratio 0x1230 / the old gear's ratio 0x1232) x the engine speed at the shift start 0x1252 (copied 8:CAAB), normalised, into 0x1254, the torque added to the engine torque during the shift (8:CBF6-8:CBFB) before the turbine-torque line pressure; 0x1230 = 40534 (2.474) in 1st, 16384 in 3rd, 12288 in 4th (run p12-drive-log); the result's unit is the torque table's, not settled; trace/p12.md section 10"
+
+[scalar.s_41ba]
+name         = "Converter clutch open-loop apply rate"
+addr         = "1:0x41BA"
+width        = "word"
+signed       = false
+count        = 2
+scale        = 0.25
+unit         = ""
+reference    = [12800, 19200]
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "8:D58E-8:D5B9: R40 = Rfc, + 2 unless Rbd bit 6, Rbd bit 5 or Rb5 bit 4 was set (and then only with Rbd bit 0 at entry or R32 bit 2, the full-apply throttle and speed ratio): command 0x015E += loop time 0x025C x [R40 + 24A] >> 12 each pass, capped by the torque capacity (8:D5C2-8:D5E5): 1:41BA the ramp while already applying, 1:41BC the full-apply ramp; with dt at 1024 a second that is value / 4 command units a second (INFERENCE; run p12-timer-tick shows about 10000 a second, twice the 1:41BC figure, not resolved). Separate from p16's s_41b4 (1:41B4-1:41B9, read 8:E36A); trace/p12.md section 10"
+
+[ram.r_00a4]
+name   = "Relative throttle word"
+addr   = "0x00A4"
+width  = "word"
+signed = false
+scale  = "1/64"
+unit   = "A/D counts"
+label  = "FACT"
+src    = "written 8:3B6F, 8:43DA, 8:5A98; 0 with the throttle closed, 13888 at the plant's 30 %, 5568 at 12 %, 27776 at 60 % (run p12-drive-log): the throttle A/D above its closed value x 64 (217, 87, 434 counts above 176); trace/p12.md section 1"
+
+[ram.r_00a5]
+name   = "Relative throttle byte"
+addr   = "0x00A5"
+width  = "byte"
+signed = false
+scale  = 4
+unit   = "A/D counts"
+label  = "FACT"
+src    = "high byte of 0x00A4 (54 at 30 %, 21 at 12 %, 108 at 60 %, run p12-drive-log); the input of the shift-feel, launch and converter lock curves (8:CE8E ldb R38,Ra5; 8:D30D; inline 0x00A5 at 8:C9D2); trace/p12.md section 1"
+
+[ram.r_0108]
+name   = "Throttle position word"
+addr   = "0x0108"
+width  = "word"
+signed = false
+scale  = "1/64"
+unit   = "A/D counts"
+label  = "INFERENCE"
+src    = "the odd-register word R9 (0x0108) read at 8:B240, 8:CB6B, 8:C9EF, 8:D2C9; its filtered copy 0x1250 reads 11264 (176 counts x 64) closed and 25152 (393 = 176 + 217) at 30 % (run p12-drive-log): the absolute throttle A/D x 64; trace/p12.md section 1"
+
+[ram.r_1250]
+name   = "Throttle position, filtered for the line pressure"
+addr   = "0x1250"
+width  = "word"
+signed = false
+scale  = "1/64"
+unit   = "A/D counts"
+label  = "FACT"
+src    = "8:B23C-8:B24B: 0x0108 through the time-constant filter 8:28A8 with [1:4112]; read at 8:C9EB (tip-out hold) and 8:CB6B (tip-in boost); 11264 closed, 25152 at 30 % (run p12-drive-log); trace/p12.md section 5"
+
+[ram.r_1201]
+name   = "Commanded gear code"
+addr   = "0x1201"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "2 1st, 4 2nd, 6 3rd, 8 4th (tests/exit_trans.rs, written 8:BB0F); the one-hot of 8:D0BA descriptor 1:5B0A gives the gear bits the line pressure code tests; trace/p12.md section 1"
+
+[ram.r_120a]
+name   = "Scheduled gear code"
+addr   = "0x120A"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "written 8:B500-8:BCC9 by the shift scheduler; changes one pass before 0x1201 at each upshift (27.69 s 0x1201 = 4, 0x120A = 6, run p12-word-timers); its one-hot (descriptor 1:5B0E at 8:CEA2) selects the shift-feel curves; trace/p12.md section 1"
+
+[ram.r_1203]
+name   = "Range code, last valid"
+addr   = "0x1203"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "r-transmission.md section 2 (0x1203 keeps the last valid range code); one-hot through 8:D0BA descriptor 1:5AFA into R30 at 8:C3BF; trace/p12.md section 1"
+
+[ram.r_1212]
+name   = "Engine speed, gearbox copy"
+addr   = "0x1212"
+width  = "word"
+signed = false
+scale  = 0.25
+unit   = "rpm"
+label  = "FACT"
+src    = "8:AF23-8:AF57: the PIP period through 8:B133 and the filter 8:28A8 with [Rfc+2E]; 9351 at 2340 rpm, 13431 at 3364 rpm (run p12-drive-log): rpm x 4; trace/p12.md section 1"
+
+[ram.r_1218]
+name   = "Transmission oil temperature, filtered"
+addr   = "0x1218"
+width  = "word"
+signed = true
+scale  = 0.125
+unit   = "°F"
+label  = "FACT"
+src    = "written 8:391A (r-transmission.md section 3: the filter of 0x1434); 1525-1534 for the plant's 88.1-89.0 °C (190.6-192.2 °F) in run p12-drive-log; 8:D184 compares it with a calibration byte << 5; trace/p12.md section 1"
+
+[ram.r_1220]
+name   = "Road speed byte"
+addr   = "0x1220"
+width  = "byte"
+signed = false
+scale  = 0.5
+unit   = "mph"
+label  = "FACT"
+src    = "written 8:B1CD; 46 at 24 mph, 91 at 44.4 mph, 181 at 90.6 mph (run p12-drive-log): 0.5 mph a count; compared with the converter lock lines (8:D3A8) and the input of the closed-throttle pressure curves (8:C86A); trace/p12.md section 1"
+
+[ram.r_1236]
+name   = "Converter speed ratio"
+addr   = "0x1236"
+width  = "word"
+signed = false
+scale  = "1/16384"
+unit   = ""
+label  = "FACT"
+src    = "8:B121-8:B12E: turbine speed << 14 / engine speed; 16384 locked, 28572 on the overrun at 77 mph and 1630 rpm in 4th (run p12-drive-log); trace/p12.md section 1"
+
+[ram.r_125a]
+name   = "Turbine speed, gearbox copy"
+addr   = "0x125A"
+width  = "word"
+signed = false
+scale  = 0.25
+unit   = "rpm"
+label  = "FACT"
+src    = "8:AFEF-8:B04E from the TSS period 0x129A; 13424 at 3364 rpm locked (run p12-drive-log): rpm x 4; trace/p12.md section 1"
+
+[ram.r_1296]
+name   = "Converter slip"
+addr   = "0x1296"
+width  = "word"
+signed = true
+scale  = 0.25
+unit   = "rpm"
+label  = "FACT"
+src    = "8:B0EE-8:B114: engine minus turbine speed, clamped to +-0x3FFF and filtered with [Rfc+56]; about 0 locked, -4894 on the overrun at 1630 rpm (plant slip -1239 rpm), run p12-drive-log; trace/p12.md section 1"
+
+[ram.r_1224]
+name   = "Turbine acceleration, filtered"
+addr   = "0x1224"
+width  = "word"
+signed = true
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "8:B0CB-8:B0E0: the turbine speed change rate 0x129C filtered with [Rfc+32]; read by the clutch feed-forward 8:D75F; scale not traced; trace/p12.md section 8"
+
+[ram.r_1258]
+name   = "Engine speed at a garage shift"
+addr   = "0x1258"
+width  = "word"
+signed = false
+scale  = 0.25
+unit   = "rpm"
+label  = "FACT"
+src    = "8:C50D-8:C524: 0x1212 copied when a garage shift starts; 3047 (762 rpm) in P to D, 2940 in D to R (run p12-lookup-sites); the input of the ramp curves 8:C97B, 8:C998; trace/p12.md section 4"
+
+[ram.r_1245]
+name         = "Line pressure wanted"
+addr         = "0x1245"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = "psi"
+label        = "FACT"
+field_labels = { unit = "INFERENCE" }
+src          = "stored 8:C80E (and 8:CB64); 55 idle in P, 180 at stall, 54-58 cruising, 140 launching at 30 % (run p12-lookup-sites); filtered with [1:414E] and overridden by the tester helper 8:DC89 into 0x121C, then 1:94CA turns it into the EPC byte 0x120B through 1:5232 (0x120B = 199 at 50, 63 at 180); psi by INFERENCE: the values match an A4LD's idle and stall line pressures; trace/p12.md section 2"
+
+[ram.r_121c]
+name         = "Line pressure command"
+addr         = "0x121C"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = "psi"
+label        = "FACT"
+field_labels = { unit = "INFERENCE" }
+src          = "8:C812-8:C82F: 0x1245 through the time-constant filter 8:28A8 with [1:414E] and the tester override 8:DC89; read by the EPC output 1:94FB; trace/p12.md section 2"
+
+[ram.r_1247]
+name         = "Shift pressure adder"
+addr         = "0x1247"
+width        = "byte"
+signed       = true
+scale        = 2
+unit         = "psi"
+label        = "FACT"
+field_labels = { unit = "INFERENCE" }
+src          = "stored 8:D09D; added to the shift pressure 0x121A at 8:CB3C (R3c = adder << 8 + 0x121A, then x 2): 2 psi a count; trace/p12.md section 7"
+
+[ram.r_124a]
+name   = "Engine brake torque"
+addr   = "0x124A"
+width  = "word"
+signed = true
+scale  = "1/128"
+unit   = ""
+label  = "FACT"
+src    = "8:CDD2: (indicated torque x lambda multiplier x spark torque ratio - friction - accessory torque) << 2, the torque table's unit x 128; 7620 at 30 % and 2340 rpm (run p12-drive-log); the absolute unit is not settled; trace/p12.md section 6"
+
+[ram.r_1293]
+name   = "Engine brake torque, filtered byte"
+addr   = "0x1293"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "high byte of 0x1292 = 2 x 0x124A (not below 0) filtered with [1:4294] (8:CDDB-8:CDF2); read by the converter clutch 8:D52B, 8:D5C4, 8:D7BB; trace/p12.md section 6"
+
+[ram.r_028a]
+name   = "Commanded lambda byte"
+addr   = "0x028A"
+width  = "byte"
+signed = false
+scale  = "1/128"
+unit   = ""
+label  = "INFERENCE"
+src    = "written 1:A160: 0x80, or the high byte of 0x1112 (lambse1) when Rde bit 4 is set; 128 cruising, 119 at 60 % with the plant at lambda 0.92 (run p12-drive-log); the input of the torque multiplier 1:529A (inline at 8:CD57); trace/p12.md section 6"
+
+[ram.r_028f]
+name   = "Torque ratio for the spark retard"
+addr   = "0x028F"
+width  = "byte"
+signed = false
+scale  = "1/128"
+unit   = ""
+label  = "INFERENCE"
+src    = "8:CD2D-8:CD3F: (word 0x01E2 / 32 - spark 0x1126, quarter degrees) through 1:A486 and the curve 1:3AE8 (inline 2C 85 30 00: 128 at no retard, 70 at 30 degrees); 0x1126 = 40 for the plant's 9.8 degrees (run p12-drive-log); 0x01E2 as the best-torque spark is INFERENCE; trace/p12.md section 6"
+
+[ram.r_1136]
+name   = "Engine speed byte, sixteenths"
+addr   = "0x1136"
+width  = "byte"
+signed = false
+scale  = 16
+unit   = "rpm"
+label  = "FACT"
+src    = "written 8:4116; 210 at 3364 rpm, 128 at 2056 rpm, 78 at 1254 rpm (run p12-drive-log): rpm / 16; the input of the accessory torque curves (inline 0x1136 at 8:CD8C, 8:CD99); trace/p12.md section 6"
+
+[ram.r_120c]
+name   = "Shift progress"
+addr   = "0x120C"
+width  = "byte"
+signed = false
+scale  = "1/128"
+unit   = ""
+label  = "INFERENCE"
+src    = "written 8:E209: 0 in D at rest, 34 just after the 2-3 upshift then 128, 128 in P (run p12-word-timers); compared with [1:40DC]/[1:40DD] (8:CFBA) and [1:4155+] (8:D3F4); the reading as progress of the ratio change is INFERENCE; trace/p12.md section 7"
+
+[ram.r_120e]
+name   = "Lock line load weight"
+addr   = "0x120E"
+width  = "byte"
+signed = true
+scale  = "1/64"
+unit   = ""
+label  = "INFERENCE"
+src    = "8:B49E-8:B4A5: curve 1:4312 (inline A2 C3 2A 00) of 0x1210, the torque byte 0x1248 x 128 over an expected torque; multiplies the first converter lock line adder (8:D331-8:D33F: adder x weight / 64 in road-speed counts); 0 in run p12-drive-log; trace/p12.md section 8"
+
+[ram.r_1242]
+name         = "Shift and lock adder weight"
+addr         = "0x1242"
+width        = "word"
+signed       = false
+scale        = "1/65536"
+unit         = ""
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "written 8:B37C-8:B457 (0 when Rbc bit 4, the gearbox mode switch, is set); multiplies the weighted shift-feel adder (8:CF27-8:CF34) and, through its high byte, the second converter lock line adder (8:D371-8:D378); 0 in run p12-drive-log; what sets it is not traced; trace/p12.md section 7"
+
+[ram.r_015e]
+name   = "Converter clutch command"
+addr   = "0x015E"
+width  = "word"
+signed = true
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "the odd-register word R5f (0x015E): written 8:D60D, 8:D134, 8:D156; -640 ([1:41C0]) released, 40 in the apply boost, rising to 28288 locked (run p12-timer-tick); scaled to the duty 0x1262 at 8:D7DB; trace/p12.md section 8"
+
+[ram.r_0160]
+name   = "Converter clutch apply offset"
+addr   = "0x0160"
+width  = "word"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "the odd-register word R61 (0x0160): [1:4242] at power-up (8:D50C-8:D51A), + [1:423E] at 8:D555 when the slip stays high; 640 then 1120 after one step (run p12-drive-log); trace/p12.md section 8"
+
+[ram.r_1262]
+name   = "Converter clutch duty wanted"
+addr   = "0x1262"
+width  = "word"
+signed = false
+scale  = 0.0030517578125
+unit   = "%"
+label  = "FACT"
+src    = "written 8:D12A, 8:D7E8, 8:D8AA; equal to the output duty 0x1264 (0x8000 full, r-transmission.md section 5) in run p12-drive-log (29140 locked); trace/p12.md section 8"
+
+[ram.r_025c]
+name   = "Background loop time"
+addr   = "0x025C"
+width  = "word"
+signed = false
+scale  = "1/1024"
+unit   = "s"
+label  = "INFERENCE"
+src    = "1:8E5E-1:8E7F: the timer delta << 7 / 0x5B8D (23437 ticks of 5.33 us = 0.125 s), so 1024 counts a second; 48-61 (about 55 ms) in run p12-timer-tick; the dt of the time-constant filter 8:28A8 and the word timers (0x1638 falls 1536 to 0 in 1.45 s, run p12-word-timers); trace/p12.md section 1"
+
+[ram.r_00b9_b7]
+name  = "Shift in progress"
+addr  = "0x00B9"
+bit   = 7
+label = "FACT"
+src   = "set 8:BDA5 with the shift timer 0x1636, cleared 8:BDB4 when it ends; set during the 2-3 and 3-4 upshifts only (run p12-drive-log, run p12-word-timers); trace/p12.md section 1"
+
+[ram.r_00b9_b6]
+name  = "Throttle open for the gearbox"
+addr  = "0x00B9"
+bit   = 6
+label = "FACT"
+src   = "8:B1FB-8:B236: set when 0x00A4 passes [1:3FBA] + [1:3FBC], cleared at or below [1:3FBA]; set at 30 % and clear closed (run p12-drive-log); trace/p12.md section 1"
+
+[ram.r_00b6_b5]
+name  = "Last shift an upshift"
+addr  = "0x00B6"
+bit   = 5
+label = "FACT"
+src   = "8:B504 sets it (bit 7 cleared) when the scheduled gear is above the current one; 8:B534 clears it and sets bit 7 for a downshift; trace/p12.md section 1"
+
+[ram.r_00b4_b2]
+name  = "Gearbox hot mode"
+addr  = "0x00B4"
+bit   = 2
+label = "FACT"
+src   = "8:D17D-8:D1AF: set when the coolant byte reaches [1:4173] or the filtered oil temperature [1:4175] x 32, cleared below [1:4172] and [1:4174] x 32; trace/p12.md section 8"
+
+[ram.r_00bb_b5]
+name  = "Garage shift in progress"
+addr  = "0x00BB"
+bit   = 5
+label = "FACT"
+src   = "8:C5D4 sets it while the garage-shift timers 0x1626 / 0x1628 run (8:C5C5-8:C5D1); 8:C5DC-8:C5E5 clears it with the shift-type bits 6, 3, 2, 1; set 0x00BB = A8 during the P to D shift of run p12-word-timers; trace/p12.md section 4"
+
+[ram.r_00e0_b3]
+name  = "Converter lock wanted"
+addr  = "0x00E0"
+bit   = 3
+label = "FACT"
+src   = "8:D2B9 sets it when road speed is above the lock line, 8:D2B4 clears it below the unlock line (8:D1B0); trace/p12.md section 8"

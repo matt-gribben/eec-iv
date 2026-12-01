@@ -1,0 +1,9 @@
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 40\n", "max_seconds": 120}
+{"cmd": "break", "addr": "8:0x50A1", "log": "jump t={t} bank={R26} side={R2d.b} amp16={R40} mult={R3c.b} ratio={R2c.b} bias={sword[0x1C8]} amp={byte[0x1005]} delay={byte[0x1142]} pips={byte[0xCA]} lam={word[0x1112]}"}
+{"cmd": "break", "addr": "8:0x50E1", "log": "applied bank={R26} newlam={R38} oldlam={word[0x1112]}"}
+{"cmd": "break", "addr": "8:0x5112", "log": "delay bank={R24} delaybyte={R41.b} R28={R28} mult2254={R3c.b}"}
+{"cmd": "break", "addr": "8:0x5052", "log": "ramp bank={R26} newlam={R38} oldlam={word[0x1112]} step={R42} rich={R63.b}"}
+{"cmd": "run", "seconds": 0.6}
+{"cmd": "debug_log", "last": 400}
+{"cmd": "unbreak"}

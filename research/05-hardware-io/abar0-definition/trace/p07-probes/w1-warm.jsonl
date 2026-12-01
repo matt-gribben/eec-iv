@@ -1,0 +1,45 @@
+{"cmd": "load", "path": "../../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 2\n", "max_seconds": 600}
+{"cmd": "run", "seconds": 60.0}
+{"cmd": "engine"}
+{"cmd": "eval", "expr": "word[0x082E]"}
+{"cmd": "eval", "expr": "word[0x0830]"}
+{"cmd": "eval", "expr": "word[0x111A]"}
+{"cmd": "eval", "expr": "word[0x111C]"}
+{"cmd": "eval", "expr": "word[0x1112]"}
+{"cmd": "eval", "expr": "word[0x1114]"}
+{"cmd": "eval", "expr": "word[0x0250]"}
+{"cmd": "eval", "expr": "word[0x01A4]"}
+{"cmd": "eval", "expr": "word[0x00A4]"}
+{"cmd": "eval", "expr": "word[0x0108]"}
+{"cmd": "eval", "expr": "word[0x010A]"}
+{"cmd": "eval", "expr": "byte[0xC2]"}
+{"cmd": "eval", "expr": "byte[0xC3]"}
+{"cmd": "eval", "expr": "byte[0xC4]"}
+{"cmd": "eval", "expr": "byte[0xC5]"}
+{"cmd": "eval", "expr": "byte[0xC1]"}
+{"cmd": "eval", "expr": "byte[0x1327]"}
+{"cmd": "eval", "expr": "byte[0x16E9]"}
+{"cmd": "eval", "expr": "byte[0x083A]"}
+{"cmd": "eval", "expr": "byte[0x083B]"}
+{"cmd": "eval", "expr": "byte[0x1000]"}
+{"cmd": "eval", "expr": "byte[0x1001]"}
+{"cmd": "eval", "expr": "byte[0xDE]"}
+{"cmd": "eval", "expr": "byte[0x57]"}
+{"cmd": "eval", "expr": "byte[0xA6]"}
+{"cmd": "eval", "expr": "word[0x134A]"}
+{"cmd": "watch", "addr": "0x111A", "len": 2, "on": "write"}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "unwatch"}
+{"cmd": "routine", "text": "throttle 15 over 1\nwait 20\n", "max_seconds": 60}
+{"cmd": "engine"}
+{"cmd": "eval", "expr": "word[0x00A4]"}
+{"cmd": "eval", "expr": "word[0x0108]"}
+{"cmd": "eval", "expr": "word[0x010A]"}
+{"cmd": "eval", "expr": "word[0x0250]"}
+{"cmd": "eval", "expr": "word[0x01A4]"}
+{"cmd": "eval", "expr": "word[0x0102]"}
+{"cmd": "eval", "expr": "byte[0xC3]"}
+{"cmd": "eval", "expr": "byte[0xC5]"}
+{"cmd": "eval", "expr": "byte[0x57]"}

@@ -1,0 +1,1142 @@
+# p02: bank 8 code 8:3000-8:3BFF (ACT, ECT, MAF and throttle processing with their range and
+# self-test limits, the range sensor, oil temperature, the turbine-shaft sensor test, the brake and
+# power-steering switch tests). Evidence: research/05-hardware-io/abar0-definition/trace/p02.md
+# (sections cited as p02.md section n) and the scripts in trace/p02-probes/.
+# Units of the timers (p02.md section 1): the 0x1600 block is counted by the timer task 1:8E5E from
+# the table 1:5FE3: 0x1600-0x164F in 1/1024 s, 0x1650-0x16AA in 1/8 s, 0x16AC-0x16F4 in 1 s.
+
+# ------------------------------------------------------------------ curves
+
+[function.f_582a]
+addr         = "1:0x582A"
+name         = "Time allowed to reach closed-loop coolant temperature"
+group        = "diagnostics"
+width        = "word"
+x_signed     = true
+y_signed     = false
+x_name       = "Lowest air temperature since power-up"
+x_scale      = 2
+x_unit       = "°F"
+y_scale      = 1
+y_unit       = "s"
+y_decimals   = 0
+reference    = [[32767, 2048], [32768, 2048]]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p02.md section 4: word curve 8:2811 (x signed) at 8:3364, inline 5C E2 2A 00 (Rfe + 0x25C = 1:582A, input R2a = the byte 0x142C sign-extended by ldsbw at 8:3360, the lowest filtered air temperature since power-up, 2 F a count); the result is compared with the 1 s timer 0x16B8 (8:336B, seconds since the engine left crank, capped at 0x7FF by 1:8B8B-1:8B95) and a timer past it reports record 0x090A = P0125 (8:3371) while the coolant byte 0x006A is still at or below 1:30D6 = 40 (80 F; above it the record passes, 8:3353-8:3359). Both pairs give 2048 s and the timer stops at 2047, so this calibration never sets P0125 (FACT arithmetic). The name follows P0125's meaning (insufficient coolant temperature for closed-loop fuel): INFERENCE. Gated (Rc5 bit 1, test not yet done, the start samples taken): read in the census's engine-cold condition (r-definition.md); was 'Unidentified fuel curve 163'"
+
+[function.f_3222]
+addr         = "1:0x3222"
+name         = "Throttle substitute above closed, failed sensor"
+group        = "air"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Air charge rate"
+x_scale      = 1
+x_unit       = ""
+y_scale      = "1/64"
+y_unit       = "A/D counts"
+y_decimals   = 0
+reference    = [[65535, 51200], [4096, 51200], [3072, 11200], [1946, 7936], [1331, 5504], [696, 0], [0, 0]]
+label        = "FACT"
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE" }
+src          = "research/05-hardware-io/abar0-definition/trace/p02.md section 10: word curve 8:2821 (unsigned) at 8:3BE3, inline 5C 61 30 00 (Rf6 + 0x15C = 1:3222, input R30 = the air charge rate word 0x0102). 8:3BC8 runs on the throttle fault path (8:3AA0): with a throttle record failing (Rdb bit 4) and the air charge rate at or above 1:31EE = 768 it sets the learnt closed position 0x010A to 1:2062 = 17600 and the throttle in use 0x0108 to 17600 + this curve (saturating at 0xFFFF); below 768 or cranking 0x0108 takes 1:2064 = 9600. Run p02-probes/a10-tpfail: TP wired to 1023 counts at warm idle, 0x0108 = 9600 at an air charge rate of 620; at 30 % throttle (rate 12498) the lookup read 1:3226 (8:2829) and 0x0108 = 65535, 0x010A = 17600. Y in the throttle A/D word (counts x 64, as 0x01B8). Pairs read from the image (7, X descending to 0)"
+
+# ------------------------------------------------------------------ air temperature (8:2FFA)
+
+[scalar.s_5600]
+name      = "Air temperature high limit, sensor input low"
+addr      = "1:0x5600"
+width     = "word"
+signed    = true
+scale     = 1
+unit      = "°F"
+reference = 265
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 2: cmpw R3c,[Rfe+32] at 8:3026 (signed, jle) against the air temperature word 0x1428 (A/D 9 through 1:2110, asr 3); above it, once the persistence counter passes 1:55FE, record 0x0902 = P0112 is reported (8:303F, the two-trip reporter 8:768F). About 46 counts on the thermistor curve. Run p02-probes/a7-faults: A/D 9 at 0 counts set 0x0902 = 0x28C1 5.15 s after the fault"
+
+[scalar.s_55fe]
+name      = "Air temperature range test delay"
+addr      = "1:0x55FE"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 40
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 2: cmpb R24,[Rfe+30] at 8:3037 and 8:3056 (jgtu): the 1/8 s timer 0x168D ([R9c+0D]) must pass it before P0112 or P0113 is reported; the timer is held at 0 unless one of Rc5 bit 1 (continuous monitor), Rc6 bit 7 (engine-off self-test) or Rc0 bit 0 (engine-running self-test) is set (8:2FFA-8:3003). 40 x 1/8 s = 5 s; runs p02-probes/a7-faults: 5.15 s (open and grounded ACT)"
+
+[scalar.s_5602]
+name      = "Air temperature low limit, sensor input high"
+addr      = "1:0x5602"
+width     = "word"
+signed    = true
+scale     = 1
+unit      = "°F"
+reference = 65498
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 2: cmpw R3c,[Rfe+34] at 8:3047 (signed, jge) against the air temperature word 0x1428; below it (-38 F) record 0x0904 = P0113 after the delay 1:55FE (8:305C). About 927 counts on the thermistor curve. Run p02-probes/a7-faults: an open ACT (1023 counts) set 0x0904 = 0x28C1 in 5.14 s"
+
+[scalar.s_55ff]
+name      = "Air temperature recovery delay"
+addr      = "1:0x55FF"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 8
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 2: cmpb R24,[Rfe+31] at 8:306C (jc): an in-range reading is taken into the filtered byte 0x006B only once the 1/8 s timer 0x168E (cleared on each out-of-range pass, 8:3062) has reached it, while either record 0x0902 or 0x0904 is still failing (bit 7 tested at 8:3072-8:307D); 8 x 1/8 s = 1 s"
+
+[scalar.s_55fc]
+name      = "Air temperature filter time constant"
+addr      = "1:0x55FC"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 1229
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md sections 1 and 2: ldw R3a,[Rfe+2E] at 8:309D then the filter 8:28B2, whose head 8:28E1 turns R3a into the gain dt x 65536 / (R3a + dt) with dt the background pass time 0x025C in 1/1024 s: a first-order filter of time constant 1229 / 1024 = 1.2 s from the air temperature (halved to 2 F a count, clamped -126 to 254 F) into the byte 0x006B (8:30A4). The time unit is confirmed by run p02-probes/a8-filters (a 1024 time constant moved the throttle fault level 10 of 256 per 40 ms pass)"
+
+[scalar.s_3108]
+name      = "Air temperature default, failed sensor"
+addr      = "1:0x3108"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 50
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 2: ldb R6b,[Rf6+42] at 8:30E2: with record 0x0902 or 0x0904 failing the filtered air temperature byte 0x006B takes this value (100 F), unless Re7 bit 5 is clear, 1:30F0 is not 0 and the coolant sensor is healthy (Rc7 bit 6 clear), when it takes the coolant temperature at start 0x0069 instead (8:30C3-8:30CF)"
+
+[scalar.s_3b8a]
+name      = "Delay after power-up before the start temperatures are sampled"
+addr      = "1:0x3B8A"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 113
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 3: cmpw R28,[Rfa+6C] at 8:30F5, 8:332C and 8:3968 (jleu) against the 1/1024 s word 0x1606 that no code writes (time since power-up, saturating); once past it (0.11 s) the coolant path adds eight samples of the coolant byte into 0x143C (8:3328-8:3344, count 0x1430), the air path the air byte into 0x142A (8:30F1-8:3107) and the oil path the oil temperature into 0x1438 (8:3964-8:397F, count 0x143E): the temperatures at start 0x143D, 0x113C (from 0x142B) and 0x1439"
+
+# ------------------------------------------------------------------ brake switch (8:311A)
+
+[scalar.s_30ce]
+name      = "Brake switch fitted"
+addr      = "1:0x30CE"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 7: cmpb R0,[Rf6+8] at 8:311A and 8:3144: when 0 the switch input Raa bit 0 is ignored and records 0x09D2 (P0703) and 0x09F6 (P1703) are never tested; when set Raa bit 0 sets Re8 bit 1 and Rd5 bit 5 (on) or Rd5 bit 6 (off). The brake switch is INFERENCE from the codes (P0703 brake switch input, P1703 brake switch out of self-test range); the plant's brake does not move Raa bit 0 (run p02-probes/a4-drive)"
+
+[scalar.s_5604]
+name      = "Brake switch test drive count limit"
+addr      = "1:0x5604"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 255
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 7: cmpb R46,[Rfe+36] at 8:3168 (jleu) against 0x1432, the drives counted by 8:3819 since the switch was last seen both on and off; past it P0703 is stored at once (8:316E, 8:80D7). 0x1432 saturates at 255 (8:384E-8:3852), so with 255 the test never fails (FACT arithmetic)"
+
+# ------------------------------------------------------------------ coolant temperature (8:318A)
+
+[scalar.s_560e]
+name      = "Coolant temperature high limit, sensor input low"
+addr      = "1:0x560E"
+width     = "word"
+signed    = true
+scale     = 1
+unit      = "°F"
+reference = 265
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 4: cmpw R3c,[Rfe+40] at 8:31AC (signed, jle) against the coolant word 0x142E (A/D 8 through 1:2110, asr 3); above it, after the delay 1:560A, record 0x0906 = P0117 (8:31C1). About 46 counts. Run p02-probes/a7-faults: ECT grounded set 0x0906 = 0x28C1 in 5.15 s"
+
+[scalar.s_560a]
+name      = "Coolant temperature range test delay"
+addr      = "1:0x560A"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 40
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 4: cmpb R24,[Rfe+3C] at 8:31BB and 8:31D8 (jleu) against the 1/8 s timer 0x168F, held at 0 unless Rc5 bit 1, Rc6 bit 7 or Rc0 bit 0 is set (8:319F-8:31A8); 5 s, run p02-probes/a7-faults 5.14 s (open ECT, P0118)"
+
+[scalar.s_5610]
+name      = "Coolant temperature low limit, sensor input high"
+addr      = "1:0x5610"
+width     = "word"
+signed    = true
+scale     = 1
+unit      = "°F"
+reference = 65498
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 4: cmpw R3c,[Rfe+42] at 8:31C9 (signed, jge); below it (-38 F) after the delay 1:560A record 0x0908 = P0118 (8:31DE), and P1116's record 0x0A0C has its failing bit cleared (8:31E4). About 927 counts. Run p02-probes/a7-faults: open ECT, 0x0908 = 0x28C1 in 5.14 s (README section 9's run f1-ect)"
+
+[scalar.s_560b]
+name      = "Coolant temperature recovery delay"
+addr      = "1:0x560B"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 8
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 4: cmpb R24,[Rfe+3D] at 8:31F5 (jc) against the 1/8 s timer 0x1690 (cleared on each out-of-range pass, 8:31E9): with 0x0906 or 0x0908 failing an in-range reading is used only after 1 s"
+
+[scalar.s_5608]
+name      = "Coolant temperature filter time constant"
+addr      = "1:0x5608"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 1229
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md sections 1 and 4: ldw R3a,[Rfe+3A] at 8:329B then the time-constant filter 8:28B2 into the coolant byte 0x006A (8:32A2): 1.2 s. The first good reading after power-up is taken unfiltered (R57 bit 2 clear, 8:328D-8:3290)"
+
+[scalar.s_560c]
+name      = "Coolant failure ramp interval"
+addr      = "1:0x560C"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 2
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 4: cmpb R2c,[Rfe+3E] at 8:32B9 (jleu) against the 1 s timer 0x16DC: with 0x0906 or 0x0908 failing and the engine out of crank, each time the timer passes it (every 3 s) the coolant byte 0x006A steps one count (2 F) towards 1:560D and the timer restarts (8:32BF-8:32CD)"
+
+[scalar.s_560d]
+name      = "Coolant temperature default, failed sensor"
+addr      = "1:0x560D"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 110
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 4: cmpb R6a,[Rfe+3F] at 8:32BF (signed): the target (220 F) the coolant byte ramps to while the sensor is failed. While cranking with the sensor failed the byte is taken from the oil temperature (Rd4 bit 0 set, Rd2 bit 1 clear, 8:3251-8:3265) or else from the air temperature word (8:326A-8:3284)"
+
+[scalar.s_5614]
+name      = "Coolant self-test high limit, engine running"
+addr      = "1:0x5614"
+width     = "word"
+signed    = true
+scale     = 1
+unit      = "°F"
+reference = 240
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 4: cmpw R2c,[Rfe+46] at 8:32E6 (jgt) on the coolant word 0x142E while Rc0 bit 0 is set (the engine-running self-test, run p02-probes/a2-selftest: Rc0 = 0xB1 after the request 31 82) and neither 0x0906 nor 0x0908 is failing: above it P1116 (record 0x0A0C) is stored at once (8:3311, 8:80D7)"
+
+[scalar.s_5618]
+name      = "Coolant self-test low limit, engine running"
+addr      = "1:0x5618"
+width     = "word"
+signed    = true
+scale     = 1
+unit      = "°F"
+reference = 150
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 4: cmpw R2c,[Rfe+4A] at 8:32EC (jlt) in the engine-running self-test: below 150 F, P1116 stored (8:3311)"
+
+[scalar.s_5612]
+name      = "Coolant self-test high limit, engine off"
+addr      = "1:0x5612"
+width     = "word"
+signed    = true
+scale     = 1
+unit      = "°F"
+reference = 240
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 4: cmpw R2c,[Rfe+44] at 8:3305 (jgt) while Rc6 bit 7 is set (the engine-off self-test, run p02-probes/a3-koeo: Rc6 = 0x80 after the request 31 81): above it P1116 stored (8:3311)"
+
+[scalar.s_5616]
+name      = "Coolant self-test low limit, engine off"
+addr      = "1:0x5616"
+width     = "word"
+signed    = true
+scale     = 1
+unit      = "°F"
+reference = 50
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 4: cmpw R2c,[Rfe+48] at 8:330B (jge) in the engine-off self-test: below 50 F, P1116 stored (8:3311); otherwise the record passes (8:3318)"
+
+# ------------------------------------------------------------------ MAF (8:3382)
+
+[scalar.s_310a]
+name      = "Relative throttle for the MAF low-input test"
+addr      = "1:0x310A"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 640
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 5: cmpw R30,[Rf6+44] at 8:3419 and 8:34A7 (jleu) on the relative throttle 0x00A4 (throttle in use 0x0108 less the learnt closed position 0x010A, 8:3B67-8:3B6F): with the continuous monitor on, the MAF low-input test (P0102) runs only above 10 counts off closed throttle; in the engine-running self-test it runs at any throttle (8:3410)"
+
+[scalar.s_5770]
+name      = "PIP interval limit for the MAF low-input test"
+addr      = "1:0x5770"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 32
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 5: cmpw R2a,[Rfe+1A2] at 8:3426 and 8:3497 (jgtu) on the 1/1024 s word 0x1608, which the PIP handler restarts (1:6816, 1:6AA8): the MAF low-input test runs only while PIPs come within 31 ms (above about 640 rpm with three PIPs a revolution) and the underspeed flag Rdd bit 2 is clear"
+
+[scalar.s_5644]
+name      = "MAF self-test high limit, engine running"
+addr      = "1:0x5644"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 25600
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 5: cmpw R26,[Rfe+76] at 8:3446 (jgtu) on the MAF A/D word 0x019A while Rc0 bit 0 is set and the rpm word is above 0x0FA0 (1000 rpm, 8:3440): above 400 counts P1101 (record 0x0A10) is stored at once (8:345B)"
+
+[scalar.s_5646]
+name      = "MAF self-test low limit, engine running"
+addr      = "1:0x5646"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 3200
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 5: cmpw R26,[Rfe+78] at 8:344C (jnc) in the engine-running self-test above 1000 rpm: below 50 counts P1101 stored (8:345B)"
+
+[scalar.s_5642]
+name      = "MAF self-test high limit, engine off"
+addr      = "1:0x5642"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 3840
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 5: cmpw R26,[Rfe+74] at 8:3455 (jleu) while Rc6 bit 7 is set: a MAF reading above 60 counts with the engine off stores P1101 (8:345B). With no PIP for 1 s (0x1608 above 0x0400, 8:33A9) this routine converts A/D 6 itself (8:33B3-8:33E8)"
+
+[scalar.s_564a]
+name      = "MAF fault filter time constants, low then high input"
+addr      = "1:0x564A"
+width     = "word"
+signed    = false
+count     = 2
+scale     = "1/1024"
+unit      = "s"
+reference = [5120, 5120]
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 5: the pointer Rfe + 0x7C (8:34B5) or Rfe + 0x7E (8:3483) walked by ldw R3a,[R24++] at 8:34C7 into the filter 8:28A8 (time constant, section 1): the fault levels 0x1008 (low input) and 0x1009 (high input) move towards 256 while their fault holds and towards 0 while it is clear, 5 s each. Run p02-probes/a7-faults: MAF at 1023 counts at warm idle set P0103 in 6.3 s"
+
+[scalar.s_564e]
+name      = "MAF fault filter limits, low then high input"
+addr      = "1:0x564E"
+width     = "byte"
+signed    = false
+count     = 2
+scale     = 1
+unit      = ""
+reference = [162, 162]
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 5: the pointer Rfe + 0x80 (8:34E3) read by 8:9097 (ldb R34,[R24], run p02-probes/a5-readers: reads of 1:564E and 1:564F at 8:9097): a fault level 0x1008 / 0x1009 above it reports record 0x090C = P0102 / 0x090E = P0103 (two-trip, 8:7695); below it less 1:55FA (43) the record passes (8:90A3-8:90AE). Levels are out of 256"
+
+# ------------------------------------------------------------------ range sensor (8:351C-8:377B)
+
+[scalar.s_5654]
+name      = "Range sensor self-test Park band, low"
+addr      = "1:0x5654"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 57024
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 6: cmpw R36,[Rfe+86] at 8:3552 (jnc) on the range A/D word 0x01C0 in 8:354F, run only with Rc6 bit 7 set (8:3539): below 891 counts (outside Park) P1705 (record 0x0A3C) is stored at once (8:3567) when 1:565B is set"
+
+[scalar.s_5656]
+name      = "Range sensor self-test Park band, high"
+addr      = "1:0x5656"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 58368
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 6: cmpw R36,[Rfe+88] at 8:3559 (jleu): above 912 counts in the engine-off self-test, P1705 stored (8:3567). Park reads 902 counts on Ford's ladder (r-transmission.md section 2)"
+
+[scalar.s_565b]
+name      = "Range sensor Park self-test enable"
+addr      = "1:0x565B"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 6: cmpb R0,[Rfe+8D] at 8:3560: when 0 a reading outside the Park band does not store P1705 in the engine-off self-test"
+
+[scalar.s_3f76]
+name      = "Range sensor windows, low and high bound of each"
+addr      = "1:0x3F76"
+width     = "word"
+signed    = false
+count     = 12
+scale     = "1/64"
+unit      = "A/D counts"
+reference = [3840, 15296, 15296, 24512, 24512, 34304, 34304, 44672, 44672, 56064, 56064, 62080]
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 6: the pointer Rfc + 6 (8:3598) walked by cmpw R46,[R34++] at 8:35A2 and 8:35A7 (run p02-probes/a5-readers: read of 1:3F76 at 8:35A2), six pairs: 60-239, 239-383, 383-536, 536-698, 698-876, 876-970 counts give the range codes 02 (1:59F5), [1:3F8F], 08, 0A, 0C and 0E (1:59F0-1:59F4) into 0x1269 (r-transmission.md section 2, run t5-range). Below the first window Rd9 bit 6, above the last Rb5 bit 6 (the P0707 and P0708 inputs)"
+
+[scalar.s_3f92]
+name      = "Road speed above which a Park reading is refused"
+addr      = "1:0x3F92"
+width     = "word"
+signed    = false
+scale     = "1/512"
+unit      = "mph"
+reference = 65485
+label     = "FACT"
+field_labels = { scale = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 6: cmpw R3a,[Rfc+22] at 8:35BD (jleu) on the road speed 0x130A, in the top (Park) window only: above it the code is 00 and Rb5 bit 7 is set (8:35C3), the input of the park-at-speed test 1:5658. 0x130A reads mph x 512 (r-transmission.md section 4; run p02-probes/a4-drive: 25322 at 49.6 mph): 127.9 mph"
+
+[scalar.s_3f8f]
+name      = "Range code of the second window"
+addr      = "1:0x3F8F"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 4
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 6: ldb R38,[Rfc+1F] at 8:35CD gives the code of the second window (239-383 counts, manual 2 on the ladder) instead of the code table 1:59F0; 8:3746, 8:3787 and 8:DFE4 test it for 04 (with it, D becomes code 06 under R58 bit 6, 8:3740-8:374F)"
+
+[scalar.s_565d]
+name      = "Range sensor fault count step"
+addr      = "1:0x565D"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 2
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 6: ldb R38,[Rfe+8F] at 8:35FD: each pass (40 ms at warm idle, run p02-probes/a6-rates) with the range input below the first window adds it to the count 0x038E, above the last window to 0x038F (saturating at 255, 8:3602-8:3621); an in-range pass takes 1 from each (8:364C-8:3668)"
+
+[scalar.s_5658]
+name      = "Park at speed delay"
+addr      = "1:0x5658"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 255
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 6: cmpb R38,[Rfe+8A] at 8:362F (jleu) on the 1/8 s timer 0x1680 (restarted while the range code is valid, 8:35F5) with Rb5 bit 7 set: past it P1706 (record 0x0A3E) stored (8:3636). The timer saturates at 255, so with 255 the test never fails"
+
+[scalar.s_5659]
+name      = "No valid range delay"
+addr      = "1:0x5659"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 255
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 6: cmpb R38,[Rfe+8B] at 8:363D (jleu) on the timer 0x1680 while the range code is 00 for a reason other than the two range faults: past it P0705 (record 0x091A, 8:3644, two-trip); a valid code passes the record (8:35F8). With 255 it never fails (the timer saturates at 255)"
+
+[scalar.s_565a]
+name      = "Range valid time before the monitor completes"
+addr      = "1:0x565A"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 30
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 6: cmpb R38,[Rfe+8C] at 8:3696 (jgtu) on the 1 s timer 0x16D8 (restarted while the code is 00, 8:35EF): past it, or with a range record failing (Rb5 bit 2), Rba bit 4 is set (8:36A0). That Rba bit 4 marks the range monitor complete is INFERENCE"
+
+[scalar.s_565c]
+name      = "Range sensor fault count limit"
+addr      = "1:0x565C"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 250
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 6: cmpb R38,[Rfe+8E] at 8:36A8 on 0x038E (P0707, record 0x091C, 8:36AF) and at 8:36C1 on 0x038F (P0708, record 0x091E, 8:36C8), two-trip; at 2 a pass about 5 s. Run p02-probes/a7-faults: A/D 10 at 20 counts set 0x091C and at 1023 counts 0x091E, 5.4 s after the fault"
+
+[scalar.s_5652]
+name      = "Range settle time on a shift into Reverse"
+addr      = "1:0x5652"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 0
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 6: ldw R36,[Rfe+84] at 8:36E8 into the 1/1024 s down timer 0x1634 when the raw code 0x1269 becomes 0C (R): the debounced code 0x1203 takes a new code only when 0x1634 has run out (8:3735)"
+
+[scalar.s_5650]
+name      = "Range input step that restarts the settle time"
+addr      = "1:0x5650"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 4480
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 6: cmpw R36,[Rfe+82] at 8:36FB (jleu) on |A/D 10 now - the word kept in 0x01C2|: a step above 70 counts with a valid code restarts the settle timer with 1:3F90 (8:370D)"
+
+[scalar.s_3f90]
+name      = "Range settle time"
+addr      = "1:0x3F90"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 102
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 6: ldw R36,[Rfc+20] at 8:370D into the down timer 0x1634 when the code changes or the input steps: a new range code must hold 0.1 s before the debounced code 0x1203 takes it (8:3735-8:3752)"
+
+[scalar.s_3f94]
+name      = "Road speed for a Reverse selection on the move"
+addr      = "1:0x3F94"
+width     = "byte"
+signed    = false
+scale     = 0.5
+unit      = "mph"
+reference = 12
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 6: cmpb R36,[Rfc+24] at 8:3763 (jleu) on 0x1220 (written 8:B1CD from the filtered road speed 0x1300 times 0x1234): with the debounced code R and 0x1220 above it, R57 bit 6 is set when R is newly selected and held while R stays (8:3756-8:3775); read by the gearbox code (8:BE5F, 8:C7AA, not traced). 0x1220 read 98 at 49.6 mph (run p02-probes/a4-drive): 0.5 mph a count is INFERENCE from that one point"
+
+[scalar.s_3f8e]
+name      = "Range code used with a failed sensor"
+addr      = "1:0x3F8E"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 8
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 6: ldb R38,[Rfc+1E] at 8:377B: with P0707 or P0708 failing, or the code 00 with the settle timer run out, the debounced code 0x1203 takes this value (08, D; 06 under the D substitution of 1:3F8F), 8:3723-8:3731, 8:377B-8:3796"
+
+# ------------------------------------------------------------------ power-steering switch and drive count (8:379B, 8:3819)
+
+[scalar.s_30d5]
+name      = "Power-steering pressure switch fitted"
+addr      = "1:0x30D5"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 7: cmpb R0,[Rf6+F] at 8:379B, 8:37C5 and 8:37D2: when set Rac bit 0 sets R57 bit 4 (8:37A1-8:37AF) and the records 0x0A14 (P1651) and 0x0A12 (P1650) are tested; the idle air code adds [1:3194] while R57 bit 4 is set and this byte is not 0 (8:97F2-8:9800; also 8:99A8). The power-steering switch is INFERENCE from the codes (P1650/P1651 power steering pressure switch)"
+
+[scalar.s_5670]
+name      = "Power-steering switch test drive count limit"
+addr      = "1:0x5670"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 255
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 7: cmpb R46,[Rfe+A2] at 8:37F6 (jleu) on the drive count 0x1431 (8:3819); past it P1651 stored at once (8:37FD). 0x1431 saturates at 255, so with 255 the test never fails"
+
+[scalar.s_5605]
+name      = "Drive count speed"
+addr      = "1:0x5605"
+width     = "byte"
+signed    = false
+scale     = 0.5
+unit      = "mph"
+reference = 60
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 7: cmpb R46,[Rfe+37] at 8:3825 (jgtu) on the road speed byte 0x130D (high byte of 0x130C, mph x 512: run p02-probes/a4-drive 0x130C = 25293 at 49.6 mph): after a stop (byte 0, Rd5 bit 4 set) a drive above 30 mph for 1:5606 counts one drive in 0x1431 and 0x1432 (8:383E-8:3856)"
+
+[scalar.s_5606]
+name      = "Drive count time"
+addr      = "1:0x5606"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 10
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 7: cmpb R46,[Rfe+38] at 8:3838 (jleu) on the 1 s timer 0x16DB (restarted while the speed byte is at or below 1:5605, 8:382B): 10 s above 30 mph counts a drive"
+
+# ------------------------------------------------------------------ transmission oil temperature (8:385A-8:3984)
+
+[scalar.s_5674]
+name      = "Oil temperature high limit, sensor input low"
+addr      = "1:0x5674"
+width     = "word"
+signed    = true
+scale     = 0.125
+unit      = "°F"
+reference = 2408
+label     = "FACT"
+field_labels = { scale = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 8: cmpw R3c,[Rfe+A6] at 8:388C (jle) on the oil temperature word 0x1434 (A/D 0 through 1:2110, 1/8 F, no asr): above it (301 F, about 26 counts), after the delay 1:5680, P0712 (record 0x09D4) stored at once (8:38A3, 8:80D7). Run p02-probes/a7-faults: A/D 0 at 0 counts, 0x09D4 = 0x00A0 in 5.16 s"
+
+[scalar.s_5680]
+name      = "Oil temperature range test delay"
+addr      = "1:0x5680"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 40
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 8: cmpb R24,[Rfe+B2] at 8:389C and 8:38BA (jleu) on the 1/8 s timer 0x1696 (restarted on each in-range pass, 8:3916); counted only with Rc5 bit 1, Rc6 bit 7 or Rc0 bit 0 set; 5 s (run p02-probes/a7-faults 5.16 s)"
+
+[scalar.s_5676]
+name      = "Oil temperature low limit, sensor input high"
+addr      = "1:0x5676"
+width     = "word"
+signed    = true
+scale     = 0.125
+unit      = "°F"
+reference = 65224
+label     = "FACT"
+field_labels = { scale = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 8: cmpw R3c,[Rfe+A8] at 8:38AA (jge): below -39 F (about 928 counts) after the delay P0713 (record 0x09D6) stored (8:38C1). Run p02-probes/a7-faults: A/D 0 at 1023 counts, 0x09D6 = 0x00A0 in 5.16 s"
+
+[scalar.s_5681]
+name      = "Oil temperature recovery delay"
+addr      = "1:0x5681"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 8
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 8: cmpb R24,[Rfe+B3] at 8:38E1 (jc) on the 1/8 s timer 0x1697 (cleared on each out-of-range pass, 8:38D1): after a range fault (Rdb bit 2) the substitute of 8:3984 is kept until the reading has been in range 1 s"
+
+[scalar.s_5672]
+name      = "Oil temperature filter time constant"
+addr      = "1:0x5672"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 1
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md sections 1 and 8: ldw R3a,[Rfe+A4] at 8:38FE into the time-constant filter 8:28B2 from the oil temperature 0x1434 into 0x1218 (8:3903-8:391A): 1 ms against a 40 ms pass, so 0x1218 follows the reading at once"
+
+[scalar.s_567a]
+name      = "Oil temperature self-test high limit, engine running"
+addr      = "1:0x567A"
+width     = "word"
+signed    = true
+scale     = 0.125
+unit      = "°F"
+reference = 1920
+label     = "FACT"
+field_labels = { scale = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 8: cmpw R3c,[Rfe+AC] at 8:3934 (jgt) on 0x1434 with Rc0 bit 0 set and neither P0712 nor P0713 failing: above 240 F P1711 (record 0x09FE) stored (8:3955)"
+
+[scalar.s_567e]
+name      = "Oil temperature self-test low limit, engine running"
+addr      = "1:0x567E"
+width     = "word"
+signed    = true
+scale     = 0.125
+unit      = "°F"
+reference = 400
+label     = "FACT"
+field_labels = { scale = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 8: cmpw R3c,[Rfe+B0] at 8:393B (jlt) in the engine-running self-test: below 50 F, P1711 stored (8:3955)"
+
+[scalar.s_5678]
+name      = "Oil temperature self-test high limit, engine off"
+addr      = "1:0x5678"
+width     = "word"
+signed    = true
+scale     = 0.125
+unit      = "°F"
+reference = 1920
+label     = "FACT"
+field_labels = { scale = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 8: cmpw R3c,[Rfe+AA] at 8:3947 (jgt) with Rc6 bit 7 set: above 240 F, P1711 stored (8:3955)"
+
+[scalar.s_567c]
+name      = "Oil temperature self-test low limit, engine off"
+addr      = "1:0x567C"
+width     = "word"
+signed    = true
+scale     = 0.125
+unit      = "°F"
+reference = 256
+label     = "FACT"
+field_labels = { scale = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 8: cmpw R3c,[Rfe+AE] at 8:394E (jge) in the engine-off self-test: below 32 F, P1711 stored (8:3955)"
+
+[scalar.s_3f96]
+name      = "Oil temperature substitute when the engine is hot"
+addr      = "1:0x3F96"
+width     = "word"
+signed    = true
+scale     = 0.125
+unit      = "°F"
+reference = 2080
+label     = "FACT"
+field_labels = { scale = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 8: ldw R3c,[Rfc+26] at 8:3984, stored into the filtered oil temperature 0x1218 on an oil temperature range fault (8:38C9) and until it recovers (8:38EB): 260 F when the coolant byte is at or above 1:3F98, else the coolant temperature itself (8:398E-8:3994)"
+
+[scalar.s_3f98]
+name      = "Coolant limit for the oil temperature substitute"
+addr      = "1:0x3F98"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 110
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 8: cmpb R6a,[Rfc+28] at 8:3988 (signed, jge): below 220 F the failed oil temperature takes the coolant byte x 16 (2 F to 1/8 F), at or above it 1:3F96"
+
+# ------------------------------------------------------------------ transmission speed sensor test (8:3999)
+
+[scalar.s_5726]
+name      = "Transmission speed that proves the sensor"
+addr      = "1:0x5726"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 800
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 9: cmpw R34,[Rfe+158] at 8:39AA (jnc) on 0x125A (written 8:AFD9 and 8:B04E): at or above it the P0715 test is not armed, the latched fault Rdc bit 5 recovers after 1:572B and the monitor time 1:572C counts. 0x125A read 7337 with the sensor period 0x129A = 765 ticks (60 x 187500 / (765 x 8) = 1838 rpm) in run p02-probes/a4-drive: rpm x 4 (INFERENCE from that point), so 200 rpm. Also read at 8:DA20"
+
+[scalar.s_572a]
+name      = "Transmission speed sensor test enable"
+addr      = "1:0x572A"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 9: cmpb R0,[Rfe+15C] at 8:39B3: when 0 the fault timer 0x1666 is held at 0 and P0715 (record 0x0920) is not tested"
+
+[scalar.s_5728]
+name      = "Transmission speed edge timeout, engine-running self-test"
+addr      = "1:0x5728"
+width     = "byte"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 250
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 9: cmpb R34,[Rfe+15A] at 8:39DA (jgtu) on the 1/1024 s byte 0x164F that the sensor's edge handler clears (1:6619), only with Rc0 bit 0 set: no edge for 0.24 s reports P0715 (8:39F2, two-trip). r-transmission.md section 4 gave this as the general test; the continuous test is 1:5729"
+
+[scalar.s_5729]
+name      = "Transmission speed sensor fault delay"
+addr      = "1:0x5729"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 40
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 9: cmpb R34,[Rfe+15B] at 8:39EB (jleu) on the 1/8 s timer 0x1666, which runs while Re4 bit 0 is set (the expected-moving condition of 8:3BF6) and 0x125A is below 1:5726, with Rc5 bit 1 set: past 5 s, P0715 reported (8:39F2) and Rdc bit 5 latched"
+
+[scalar.s_572b]
+name      = "Transmission speed sensor recovery delay"
+addr      = "1:0x572B"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 40
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 9: cmpb R34,[Rfe+15D] at 8:3A11 (jleu) on the 1/8 s timer 0x1681 (cleared while 0x125A is below 1:5726, 8:3A07): 5 s above it clears Rdc bit 5 and passes P0715 (8:3A18-8:3A1B)"
+
+[scalar.s_572c]
+name      = "Transmission speed sensor monitor time"
+addr      = "1:0x572C"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 30
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 9: cmpb R34,[Rfe+15E] at 8:3A2B (jleu) on the 1 s timer 0x16D9 (cleared unless the continuous monitor is on and 0x125A is at or above 1:5726, 8:3A36-8:3A3C): past 30 s, or with P0715 failing, Rd1 bit 4 is set (8:3A32). That Rd1 bit 4 marks the test complete is INFERENCE"
+
+# ------------------------------------------------------------------ throttle position (8:3A41-8:3BC8)
+
+[scalar.s_5682]
+name      = "Throttle sensor high limit"
+addr      = "1:0x5682"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 62720
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 10: cmpw R2c,[Rfe+B4] at 8:3A48 (jleu) on the throttle A/D word 0x01B8: above 980 counts the high-input fault level 0x100D rises (8:3A53) and, past 1:569B, P0123 (record 0x0914) is reported (8:9097, two-trip). Run p02-probes/a7-faults: A/D 7 at 1023 counts, 0x0914 = 0x28C1 in 1.14 s"
+
+[scalar.s_5684]
+name      = "Throttle sensor low limit"
+addr      = "1:0x5684"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 2240
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 10: cmpw R2c,[Rfe+B6] at 8:3A59 (jc): below 35 counts the low-input fault level 0x100C rises and P0122 (record 0x0912) follows. Run p02-probes/a7-faults: A/D 7 at 0 counts, 0x0912 = 0x28C1 in 1.14 s"
+
+[scalar.s_5686]
+name      = "Throttle sensor below-closed limit"
+addr      = "1:0x5686"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 4800
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 10: cmpw R2c,[Rfe+B8] at 8:3A6A (jc): from 35 to 75 counts the fault level 0x100B rises (P1120, record 0x0910) and the learnt closed position 0x010A is reset to 1:2062 = 17600 (275 counts, 8:3A71-8:3A75). Run p02-probes/a7-faults: A/D 7 at 60 counts, 0x0910 = 0x28C1 in 1.14 s"
+
+[scalar.s_3bfa]
+name      = "Throttle filter time constant"
+addr      = "1:0x3BFA"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 26
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md sections 1 and 10: ldw R3a,[Rfa+DC] at 8:3AB2 into the filter 8:28A8 from the throttle word into the filtered throttle 0x01AE (8:3ABA): 25 ms. Run p02-probes/a10-tpfail: 0x01AE = 0x0108 = 0x010A = 11264 (176 counts) at a warm idle"
+
+[scalar.s_5690]
+name      = "Throttle step limit for the closed-throttle learn"
+addr      = "1:0x5690"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 5760
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 10: cmpw R30,[Rfe+C2] at 8:3AE3 (jc) on |throttle - the word kept in 0x1442|: a step of 90 counts or more restarts the steady count 0x143F (8:3AEA-8:3AF5). The learn also needs the engine out of crank, the rpm word above 0x0708 (450 rpm) and the filtered throttle at or below the learnt closed position 0x010A"
+
+[scalar.s_569a]
+name      = "Closed-throttle learn steady passes"
+addr      = "1:0x569A"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 5
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 10: cmpb R44,[Rfe+CC] at 8:3AF9 (jnc) on the steady count 0x143F: from 5 passes the learnt closed position 0x010A is filtered towards the filtered throttle 0x01AE (8:3B00-8:3B0E)"
+
+[scalar.s_5692]
+name      = "Closed-throttle learn time constant"
+addr      = "1:0x5692"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 1024
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md sections 1 and 10: ldw R3a,[Rfe+C4] at 8:3B06 into the filter 8:28A8 from 0x010A towards 0x01AE: 1 s. The learnt position only falls this way (the learn needs 0x01AE at or below 0x010A); the relative throttle 0x00A4 is 0x0108 less 0x010A, floored at 0 (8:3B67-8:3B6F)"
+
+[scalar.s_568a]
+name      = "Throttle self-test high limit, engine running"
+addr      = "1:0x568A"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 16960
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 10: cmpw R30,[Rfe+BC] at 8:3B33 (jgtu) on 0x01B8 with Rc0 bit 0 set and no throttle range record failing: above 265 counts P1124 (record 0x0A0E) stored at once (8:3B57)"
+
+[scalar.s_568e]
+name      = "Throttle self-test low limit, engine running"
+addr      = "1:0x568E"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 7040
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 10: cmpw R30,[Rfe+C0] at 8:3B3A (jnc) in the engine-running self-test: below 110 counts P1124 stored (8:3B57)"
+
+[scalar.s_5688]
+name      = "Throttle self-test high limit, engine off"
+addr      = "1:0x5688"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 16960
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 10: cmpw R30,[Rfe+BA] at 8:3B49 (jgtu) with Rc6 bit 7 set: above 265 counts P1124 stored (8:3B57)"
+
+[scalar.s_568c]
+name      = "Throttle self-test low limit, engine off"
+addr      = "1:0x568C"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 7040
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 10: cmpw R30,[Rfe+BE] at 8:3B50 (jc) in the engine-off self-test: below 110 counts P1124 stored (8:3B57)"
+
+[scalar.s_5694]
+name      = "Throttle fault filter time constants"
+addr      = "1:0x5694"
+width     = "word"
+signed    = false
+count     = 3
+scale     = "1/1024"
+unit      = "s"
+reference = [1024, 1024, 1024]
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 10: the pointer Rfe + 0xC6 (8:3B77) walked by ldw R3a,[R2c++] at 8:3B89 (run p02-probes/a5-readers: read of 1:5694 at 8:3B89) into the filter 8:28A8: the fault levels 0x100B (below closed, P1120), 0x100C (low input, P0122) and 0x100D (high input, P0123) move towards 256 while their fault holds and towards 0 otherwise, 1 s each. Run p02-probes/a8-filters: 0x100D rose 10, 9, 9, 8 ... a 40 ms pass and passed 162 after 1.1 s"
+
+[scalar.s_569b]
+name      = "Throttle fault filter limits"
+addr      = "1:0x569B"
+width     = "byte"
+signed    = false
+count     = 3
+scale     = 1
+unit      = ""
+reference = [162, 162, 162]
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 10: the pointer Rfe + 0xCD (8:3BAE) read by ldb R34,[R24] in 8:9097 for the records 0x0910, 0x0912, 0x0914 (8:3BA6-8:3BC4), only with Rc5 bit 1, Rc6 bit 7 or Rc0 bit 0 set: a level above 162 (of 256) reports the record (two-trip, 8:7695), below 162 less 1:55FA (43) it passes"
+
+[scalar.s_2064]
+name      = "Throttle substitute at crank and low air"
+addr      = "1:0x2064"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 9600
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 10: ldw R32,[Rf0+4] at 8:3BC8: on the throttle fault path the throttle in use 0x0108 takes 150 counts while cranking or with the air charge rate below 1:31EE (8:3BCF-8:3BF2). Run p02-probes/a10-tpfail: 0x0108 = 9600 at warm idle with A/D 7 at 1023 counts"
+
+[scalar.s_31ee]
+name      = "Air charge rate for the throttle substitute curve"
+addr      = "1:0x31EE"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 768
+label     = "FACT"
+field_labels = { scale = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p02.md section 10: cmpw R30,[Rf6+128] at 8:3BD2 (jnc) on the air charge rate 0x0102: from 768 up, with a throttle record failing (Rdb bit 4), the failed throttle is 1:2062 plus the curve 1:3222; below it 1:2064. Run p02-probes/a10-tpfail: 620 at warm idle (1:2064 used), 12498 at 30 % throttle (the curve read)"
+
+# ------------------------------------------------------------------ RAM
+
+[ram.r_142c]
+name   = "Lowest air temperature since power-up"
+addr   = "0x142C"
+width  = "byte"
+signed = true
+scale  = 2
+unit   = "°F"
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p02.md section 2: set to 127 at power-up (8:211E) and lowered to the filtered air temperature byte 0x006B whenever that is below it (8:3007-8:300D, signed); run p02-probes/a5-readers: 0 to 127 at 8:211E, then 30 at 8:300D. The input of 1:582A (8:3360)"
+
+[ram.r_16b8]
+name   = "Seconds since start, capped"
+addr   = "0x16B8"
+width  = "word"
+signed = false
+scale  = 1
+unit   = "s"
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p02.md section 4: a 1 s word timer of the task 1:8E5E (table 1:5FE3), cleared while cranking (1:8B43) and held at 0x7FF (1:8B8B-1:8B95); compared with 1:582A for P0125 (8:336B)"
+
+[ram.r_0102]
+name   = "Air charge rate"
+addr   = "0x0102"
+width  = "word"
+signed = false
+scale  = 1
+unit   = ""
+label  = "INFERENCE"
+src    = "r-definition.md section 1.5: R3 under the word-direct rule, cylinders x air per PIP x rpm >> 15 (8:43B1-8:43C9); the input of 1:3222 and of 1:31EE's test (8:3BCC, 8:3BD2); 620 at warm idle and 12498 at 30 % throttle with no load (run p02-probes/a10-tpfail). Unit not traced"
+
+[ram.r_0108]
+name   = "Throttle position in use"
+addr   = "0x0108"
+width  = "word"
+signed = false
+scale  = "1/64"
+unit   = "A/D counts"
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p02.md section 10: R9 under the word-direct rule: the throttle A/D word 0x01B8 when in range (8:3AA9), the substitute of 8:3BC8 on a fault (run p02-probes/a10-tpfail: 9600, then 65535)"
+
+[ram.r_010a]
+name   = "Closed throttle position, learnt"
+addr   = "0x010A"
+width  = "word"
+signed = false
+scale  = "1/64"
+unit   = "A/D counts"
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p02.md section 10: Rb under the word-direct rule: filtered down towards 0x01AE (8:3B00-8:3B0E, 1:5692), reset to 1:2062 by a below-closed reading or the failed-sensor path (8:3A75, 8:3BE0); 11264 (176 counts) at warm idle (run p02-probes/a10-tpfail)"
+
+[ram.r_00a4]
+name   = "Relative throttle position"
+addr   = "0x00A4"
+width  = "word"
+signed = false
+scale  = "1/64"
+unit   = "A/D counts"
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p02.md section 10: 0x0108 less 0x010A, floored at 0 (8:3B67-8:3B6F); compared with 1:310A by the MAF low-input test (8:3416)"
+
+[ram.r_01ae]
+name   = "Throttle position, filtered"
+addr   = "0x01AE"
+width  = "word"
+signed = false
+scale  = "1/64"
+unit   = "A/D counts"
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p02.md section 10: Raf under the word-direct rule: the throttle word through the 25 ms filter 1:3BFA (8:3AAC-8:3ABA)"
+
+[ram.r_1203]
+name   = "Transmission range code, debounced"
+addr   = "0x1203"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p02.md section 6: the raw code 0x1269 once it has held for 1:3F90 (8:3752), or 1:3F8E with a failed sensor (8:3796); also written from the KAM at 8:277A. Read 08 in D (run p02-probes/a4-drive)"
+
+[ram.r_1218]
+name   = "Transmission oil temperature, filtered"
+addr   = "0x1218"
+width  = "word"
+signed = true
+scale  = 0.125
+unit   = "°F"
+label  = "FACT"
+field_labels = { scale = "INFERENCE" }
+src    = "research/05-hardware-io/abar0-definition/trace/p02.md section 8: 0x1434 through the filter 1:5672 (8:38F7-8:391A), the previous value on a range fault pass and 8:3984's substitute while failed"
+
+[ram.r_0069]
+name   = "Coolant temperature at start"
+addr   = "0x0069"
+width  = "byte"
+signed = true
+scale  = 2
+unit   = "°F"
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p02.md section 3: the coolant byte 0x006A until eight start samples are taken (8:3348), then their mean, the high byte of 0x143C (8:337A-8:337E); the failed air temperature's substitute (8:30CF)"
+
+[ram.r_125a]
+name   = "Transmission speed sensor speed"
+addr   = "0x125A"
+width  = "word"
+signed = false
+scale  = 0.25
+unit   = "rpm"
+label  = "INFERENCE"
+src    = "research/05-hardware-io/abar0-definition/trace/p02.md section 9: written 8:AFD9 and 8:B04E; 7337 with the sensor's period 0x129A = 765 ticks, which is 1838 rpm at 8 pulses a revolution (run p02-probes/a4-drive): rpm x 4 from that point"
+
+[ram.r_1606]
+name   = "Time since power-up"
+addr   = "0x1606"
+width  = "word"
+signed = false
+scale  = "1/1024"
+unit   = "s"
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p02.md sections 1 and 3: a 1/1024 s word of the timer task 1:8E5E (table 1:5FE3) that no instruction writes (xrefs: reads only), so it counts from the power-up clear and saturates at 64 s; compared with 1:3B8A (8:30F1, 8:3328, 8:3964)"
+
+[ram.r_025c]
+name   = "Background pass time"
+addr   = "0x025C"
+width  = "word"
+signed = false
+scale  = "1/1024"
+unit   = "s"
+label  = "FACT"
+field_labels = { scale = "INFERENCE" }
+src    = "research/05-hardware-io/abar0-definition/trace/p02.md section 1: written by the timer task (1:8E7F: the timer ticks since its last run << 7 / 0x5B8D, 0x5B8D ticks being 0.125 s at 187500 ticks a second); read by the filter head 8:28E1 to turn a time constant into a gain. The routines of this package ran 25 times a second at warm idle (run p02-probes/a6-rates)"
+
+[ram.r_1008]
+name   = "MAF fault levels, low then high input"
+addr   = "0x1008"
+width  = "byte"
+signed = false
+count  = 2
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p02.md section 5: filtered towards 256 (fault) or 0 by 8:34BC-8:34D8 with 1:564A, compared with 1:564E by 8:9097 (8:34DB-8:34F9)"
+
+[ram.r_100b]
+name   = "Throttle fault levels"
+addr   = "0x100B"
+width  = "byte"
+signed = false
+count  = 3
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p02.md section 10: below closed, low input and high input, filtered towards 256 or 0 by 8:3B73 with 1:5694 and compared with 1:569B by 8:9097; run p02-probes/a8-filters"
+
+[ram.r_038e]
+name   = "Range sensor fault counts, low then high"
+addr   = "0x038E"
+width  = "byte"
+signed = false
+count  = 2
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "research/05-hardware-io/abar0-definition/trace/p02.md section 6: up 1:565D a pass while the range input is below the first window (0x038E) or above the last (0x038F), down 1 a pass in range (8:3602-8:3668); compared with 1:565C (8:36A4, 8:36BD)"
+
+[ram.r_00c5_b1]
+name  = "Continuous monitor on"
+addr  = "0x00C5"
+bit   = 1
+label = "FACT"
+field_labels = { name = "INFERENCE" }
+src   = "research/05-hardware-io/abar0-definition/trace/p02.md section 1: the condition (with the two self-test flags) under which every range test of this package counts (8:2FFA, 8:319F, 8:33EC, 8:3893, 8:3B9D); set at a warm idle (Rc5 = 0x72, runs p02-probes/a1-timers, a6-rates), clear during the engine-running self-test (Rc5 = 0x00, run a2-selftest)"
+
+[ram.r_00c6_b7]
+name  = "Engine-off self-test running"
+addr  = "0x00C6"
+bit   = 7
+label = "FACT"
+src   = "research/05-hardware-io/abar0-definition/trace/p02.md section 1: run p02-probes/a3-koeo: Rc6 = 0x80 from the accepted request 31 81 with the engine stopped until the results were ready (0x40 at 21 s); selects the engine-off self-test limits (8:32F4, 8:3452, 8:3944, 8:3B43) and the Park check 8:354F"
+
+[ram.r_00c0_b0]
+name  = "Engine-running self-test running"
+addr  = "0x00C0"
+bit   = 0
+label = "FACT"
+src   = "research/05-hardware-io/abar0-definition/trace/p02.md section 1: run p02-probes/a2-selftest: Rc0 = 0xB1 after the accepted request 31 82 at a warm idle (0x00 before); selects the engine-running self-test limits (8:32D5, 8:343D, 8:3931, 8:3B2D) and the edge timeout 1:5728"

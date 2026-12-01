@@ -1,0 +1,33 @@
+{"cmd":"plant","plant":"engine"}
+{"cmd":"routine","text":"ambient 20\nwarmup 1\nengine-temp 88\nwait 3\n","max_seconds":60}
+{"cmd":"eval","expr":"t"}
+{"cmd":"eval","expr":"byte[0x60]"}
+{"cmd":"eval","expr":"byte[0xAB]"}
+{"cmd":"eval","expr":"byte[0xAA]"}
+{"cmd":"eval","expr":"byte[0xA8]"}
+{"cmd":"eval","expr":"word[0x09C6]"}
+{"cmd":"eval","expr":"word[0x09C8]"}
+{"cmd":"eval","expr":"word[0x09CA]"}
+{"cmd":"eval","expr":"word[0x095A]"}
+{"cmd":"routine","text":"start\nwait 40\n","max_seconds":120}
+{"cmd":"eval","expr":"t"}
+{"cmd":"eval","expr":"byte[0x60]"}
+{"cmd":"eval","expr":"byte[0xAB]"}
+{"cmd":"eval","expr":"byte[0xAA]"}
+{"cmd":"eval","expr":"byte[0xA8]"}
+{"cmd":"eval","expr":"word[0x09C6]"}
+{"cmd":"eval","expr":"word[0x09C8]"}
+{"cmd":"eval","expr":"word[0x09CA]"}
+{"cmd":"eval","expr":"word[0x095A]"}
+{"cmd":"eval","expr":"word[0x1334]"}
+{"cmd":"eval","expr":"byte[0xD3]"}
+{"cmd":"eval","expr":"word[0x134A]"}
+{"cmd":"routine","text":"stop\nwait 5\n","max_seconds":60}
+{"cmd":"eval","expr":"t"}
+{"cmd":"eval","expr":"byte[0x60]"}
+{"cmd":"eval","expr":"byte[0xAB]"}
+{"cmd":"eval","expr":"byte[0xAA]"}
+{"cmd":"eval","expr":"word[0x09C6]"}
+{"cmd":"eval","expr":"word[0x09C8]"}
+{"cmd":"eval","expr":"word[0x09CA]"}
+{"cmd":"eval","expr":"word[0x095A]"}

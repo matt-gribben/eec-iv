@@ -1,0 +1,83 @@
+# p16 extra: read-heat runs still undefined after the merge of every package (coordinator follow-up).
+# Note: trace/p16.md section 14. Probes: trace/p16-probes/.
+
+[scalar.s_8_2062]
+name      = "Calibration base addresses"
+addr      = "8:0x2062"
+width     = "word"
+signed    = false
+count     = 8
+scale     = 1
+unit      = ""
+reference = [8288, 8840, 9376, 12486, 13756, 15134, 16240, 21966]
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p16.md section 6: 8:FEF8-8:FF0F copies the count byte 8:2060 (8, p14's s_8_2060) and the words 8:2062-8:2071 (`rombank 8; ldw R2c,[R24++]`) into Rf0-Rfe at power-up: the calibration bases 0x2060, 0x2288, 0x24A0, 0x30C6, 0x35BC, 0x3B1E, 0x3F70, 0x55CE; read watch at 8:FF07 at 0.009 s (research/05-hardware-io/abar0-definition/trace/p16-probes/p16-boot.jsonl). Was s_2062 in p16.toml, which clashed by id with p01's 1:2062"
+
+[scalar.s_59ec]
+name      = "Range code to park and neutral mask record"
+addr      = "1:0x59EC"
+width     = "byte"
+signed    = false
+count     = 4
+scale     = 1
+unit      = ""
+reference = [3, 18, 48, 0]
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p16.md section 14: the only call of 8:D0BA with the inline pointer 1:59EC is 8:2E4C (raw search of every `call 8:D0BA`); the record is source 0x1203 (the last valid range code, r-transmission.md section 2) and destination 0x0030: 8:D0BA stores 1 for an odd code, else 2 to the power code / 2, so R30 bit 7 is P (0E) and bit 5 is N (0A); 8:2E51-8:2E65 tests R30 bits 5 and 7 and sets or clears Re5 bit 7 (in P or N, INFERENCE from the bits). Read watch at 8:D0DB from 8:2E4C (return 8:2E51) at 21.6 s on a warm drive in D (research/05-hardware-io/abar0-definition/trace/p16-probes/p16-kd.jsonl)"
+
+[scalar.s_5b16]
+name      = "Oxygen sensor fast-sample channel list"
+addr      = "1:0x5B16"
+width     = "byte"
+signed    = false
+count     = 4
+scale     = 1
+unit      = ""
+reference = [11, 11, 4, 4]
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/p16.md section 14: 8:F487-8:F4CD `ldb R4e,[R4c+5b16]` with R4c = the sample count 0x1530 & 3: the channel is written to the A/D command R4, the routine waits for the conversion (Ra bit 3) and stores the result at 0x0520 + 2 x index and in the 16-word ring 0x0500 (8:F4B0-8:F4C0); channels 11, 11, 4, 4 are the upstream oxygen sensors of banks 1 and 2 (README section 7). Called from the software timer 1:61B2 at 1:6401 every eighth tick while 0x152D bit 5 is set (1:63EF-1:6409); 0x152D is written by the oxygen sensor monitor 8:EEA2-8:EFF3 (INFERENCE: a sensor response test). The coordinator's kickdown drive read it; the p16 kickdown run (p16-kd) did not reach the gate"
+
+[scalar.s_8_7c28]
+name      = "Copy length, record state reset arguments"
+addr      = "8:0x7C28"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 4
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p16.md section 14: the inline count byte after `call 8:90B2` at 8:7C25: 8:90B2 pops this byte's address and its caller's return address (the inline pointer after `call 8:7C25`), copies this many bytes from the pointer into R2a and returns past the byte. The call at 8:77D3 passes 1:5A14: 4 bytes, the record range 0x0900-0x099E; 8:7C29-8:7C53 then sets every record in state 2 back to state 0 (`an2b R3e,f0`). Read at 8:90C6 at power-up (p16-boot)"
+
+[scalar.s_8_7d49]
+name      = "Copy length, record group clear arguments"
+addr      = "8:0x7D49"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 9
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p16.md section 14: the inline count byte after `call 8:90B2` at 8:7D46: 9 bytes from the pointer after the call (8:77F4 passes 1:5A18; 8:77F9 enters at 8:7D3E, which first clears 0x081C and 0x081E, with 1:5A21): first and last record, the group's monitor word, the RAM byte 0x083B and a mask; 8:7D4A-8:7D67 clears the state and bits 4 and 6 of each record and resets the monitor words (8:8031). Read at 8:90C6 at 0.041 s (p16-boot)"
+
+[scalar.s_8_7d75]
+name      = "Copy length, record group trip update arguments, first group"
+addr      = "8:0x7D75"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 9
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p16.md section 14: the inline count byte after `call 8:90B2` at 8:7D72; 8:77C9 (run at power-up from 8:216B) passes 1:5A02: records 0x09BC-0x09C4, monitor word 0x0A4E, 0x083B bit 4; 8:7D78-8:7E1B walks the records and steps each record's state by its group's monitor word (the key-cycle ageing, INFERENCE). Read at 8:90C6 at 0.015 s (p16-boot)"
+
+[scalar.s_8_7e22]
+name      = "Copy length, record group trip update arguments, second group"
+addr      = "8:0x7E22"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 9
+label     = "FACT"
+src       = "research/05-hardware-io/abar0-definition/trace/p16.md section 14: the inline count byte after `call 8:90B2` at 8:7E1F, the same walk as 8:7D72 (8:7E25-8:7EC8); 8:77CE passes 1:5A0B: records 0x09AA-0x09BC, monitor word 0x0A66, 0x083B bit 7. Read at 8:90C6 at 0.015 s (p16-boot)"

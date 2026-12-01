@@ -1,0 +1,38 @@
+{"cmd":"load","path":"../../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd":"plant","plant":"engine"}
+{"cmd":"routine","text":"ambient 20\nengine-temp 20\nwarmup 10\nstart\nwait 5\nexpect running\n","max_seconds":60}
+{"cmd":"engine"}
+{"cmd":"eval","expr":"sbyte[0x0069]"}
+{"cmd":"eval","expr":"sbyte[0x113C]"}
+{"cmd":"eval","expr":"sbyte[0x006A]"}
+{"cmd":"eval","expr":"byte[0x02A1]"}
+{"cmd":"eval","expr":"byte[0x12CA]"}
+{"cmd":"eval","expr":"byte[0x00B1]"}
+{"cmd":"read","addr":"0x0054","len":8}
+{"cmd":"read","addr":"0x00DD","len":2}
+{"cmd":"eval","expr":"word[0x016C]"}
+{"cmd":"read","addr":"0x0280","len":4}
+{"cmd":"routine","text":"wait 100\n","max_seconds":200}
+{"cmd":"engine"}
+{"cmd":"eval","expr":"sbyte[0x0069]"}
+{"cmd":"eval","expr":"sbyte[0x006A]"}
+{"cmd":"eval","expr":"word[0x16B6]"}
+{"cmd":"eval","expr":"byte[0x1167]"}
+{"cmd":"eval","expr":"byte[0x16F1]"}
+{"cmd":"eval","expr":"byte[0x0844]"}
+{"cmd":"read","addr":"0x0054","len":8}
+{"cmd":"read","addr":"0x00CC","len":2}
+{"cmd":"read","addr":"0x0280","len":4}
+{"cmd":"routine","text":"wait 300\n","max_seconds":400}
+{"cmd":"engine"}
+{"cmd":"eval","expr":"sbyte[0x0069]"}
+{"cmd":"eval","expr":"sbyte[0x006A]"}
+{"cmd":"eval","expr":"word[0x16B6]"}
+{"cmd":"eval","expr":"byte[0x1167]"}
+{"cmd":"eval","expr":"word[0x1164]"}
+{"cmd":"eval","expr":"byte[0x16F1]"}
+{"cmd":"eval","expr":"byte[0x0844]"}
+{"cmd":"read","addr":"0x0054","len":8}
+{"cmd":"read","addr":"0x00CC","len":2}
+{"cmd":"read","addr":"0x0280","len":4}
+{"cmd":"read","addr":"0x0B00","len":86}

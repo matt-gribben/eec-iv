@@ -1,0 +1,3 @@
+{"cmd":"plant","plant":"engine"}
+{"cmd":"routine","text":"ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 30\n","max_seconds":60}
+{"cmd":"outputs","last":16384}

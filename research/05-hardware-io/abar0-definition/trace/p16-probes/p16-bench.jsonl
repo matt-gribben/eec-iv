@@ -1,0 +1,52 @@
+{"cmd": "set_lsi", "lsi_model": "loopback"}
+{"cmd": "set_transponder", "transponder": "valid"}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "watch", "addr": "1:0x24A3", "len": 1, "on": "read"}
+{"cmd": "watch", "addr": "1:0x24CD", "len": 1, "on": "read"}
+{"cmd": "watch", "addr": "1:0x30BB", "len": 10, "on": "read"}
+{"cmd": "watch", "addr": "1:0x4050", "len": 2, "on": "read"}
+{"cmd": "watch", "addr": "1:0x4350", "len": 3, "on": "read"}
+{"cmd": "watch", "addr": "1:0x4357", "len": 2, "on": "read"}
+{"cmd": "watch", "addr": "1:0x53BA", "len": 8, "on": "read"}
+{"cmd": "watch", "addr": "1:0xA6D1", "len": 4, "on": "read"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "unwatch", "addr": "1:0x4050"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "run", "seconds": 0.5}

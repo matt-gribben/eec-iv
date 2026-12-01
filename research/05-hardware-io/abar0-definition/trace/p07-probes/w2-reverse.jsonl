@@ -1,0 +1,16 @@
+{"cmd": "load", "path": "../../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 30\nbrake 100\n", "max_seconds": 600}
+{"cmd": "break", "addr": "8:0x87E1", "log": "t={t} R57={R57.b} 12B8={word[0x12B8]} 12BA={word[0x12BA]} 12BC={byte[0x12BC]} 125A={word[0x125A]} 12BE={word[0x12BE]} rpmx4={word[0x010C]} 1203={byte[0x1203]} 1301={byte[0x1301]} 0424={byte[0x0424]} Rba={byte[0xBA]} Rb1={byte[0xB1]} 1218={word[0x1218]}"}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "routine", "text": "lever R\n", "max_seconds": 5}
+{"cmd": "run", "seconds": 5.0}
+{"cmd": "routine", "text": "lever N\n", "max_seconds": 5}
+{"cmd": "run", "seconds": 3.0}
+{"cmd": "routine", "text": "lever R\n", "max_seconds": 5}
+{"cmd": "run", "seconds": 5.0}
+{"cmd": "unbreak"}
+{"cmd": "debug_log", "last": 400}
+{"cmd": "eval", "expr": "word[0x0A18]"}
+{"cmd": "eval", "expr": "word[0x0924]"}
+{"cmd": "eval", "expr": "word[0x0A1A]"}

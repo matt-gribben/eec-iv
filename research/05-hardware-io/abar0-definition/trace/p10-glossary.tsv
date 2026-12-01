@@ -1,0 +1,2 @@
+Purge time	Purge time\nTime the canister purge has been on, counted only while it is on.
+Zeroed speed word	Zeroed speed word\nA word the road speed task clears on every pass and nothing else writes, so the curve always reads it as zero.

@@ -1,0 +1,5 @@
+Kept adaptive word	Kept adaptive word\nA learned correction the ECU keeps in its keep-alive memory, one for each bank of cylinders.
+Throttle position word	Throttle position\nThe throttle opening as the ECU holds it for the gearbox and air calculations.
+Throttle position, high byte	Throttle position, coarse\nThe throttle opening in coarse steps, the input of the gearbox shift lines.
+Spark limit timer	Spark limit timer\nA count of seconds that limits an added spark advance after the engine has started.
+Time since leaving underspeed	Time running\nSeconds since the engine speed rose out of the cranking and stall range.

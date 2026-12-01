@@ -1,0 +1,10 @@
+{"cmd":"plant","plant":"engine"}
+{"cmd":"engine","temperature":85}
+{"cmd":"break","addr":"8:0x8D3C","log":"t={t} BF={byte[0xBF]} C0={byte[0xC0]} C5={byte[0xC5]} C6={byte[0xC6]} C1={byte[0xC1]} R60={byte[0x60]} D3={byte[0xD3]} AB={byte[0xAB]} AA={byte[0xAA]} A8={byte[0xA8]} A9={byte[0xA9]} t1608={word[0x1608]} t1695={byte[0x1695]} c1691={byte[0x1691]} c1692={byte[0x1692]} c1693={byte[0x1693]} purge={word[0x134A]} f1334={word[0x1334]} t16f4={byte[0x16F4]} rpm={word[0x10C]} vb={byte[0x1144]} R68={byte[0x68]} r040c={byte[0x040C]} rec09c6={word[0x09C6]} rec09c8={word[0x09C8]} rec09ca={word[0x09CA]} rec095a={word[0x095A]}"}
+{"cmd":"run","seconds":3}
+{"cmd":"debug_log","last":400}
+{"cmd":"engine","mode":"crank","rpm":200}
+{"cmd":"run","seconds":4}
+{"cmd":"debug_log","last":400}
+{"cmd":"run","seconds":30}
+{"cmd":"debug_log","last":400}
