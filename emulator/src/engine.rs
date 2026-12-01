@@ -2011,6 +2011,7 @@ impl EngineSim {
                     Some(Pin::Hsi(h)) => Some(1u8 << h),
                     _ => None,
                 });
+                // Gate: CONSUMERS[engine] "EngineSim::for_ledger".
                 b.release_hsi(speed.fold(0, |m, b| m | b) | cfg.ledger.engine().inputs.hsi_lines());
                 b
             },
