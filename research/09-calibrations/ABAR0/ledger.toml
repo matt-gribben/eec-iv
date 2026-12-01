@@ -1168,7 +1168,7 @@ cols         = "t_2374_cols"
 used_when    = "Every background pass: the throttle air model behind the inferred barometric pressure and the substitute air charge when the air meter has failed"
 label        = "FACT"
 field_labels = { name = "INFERENCE", scale = "INFERENCE" }
-src          = "trace/p01.md section 7: 8:2AB7-8:2AD0 reads it at the throttle and rpm position (8:2918, 10 columns), less 1:23D8 x the byte 0x1166 / 40, into 0x0246 (cell x 256); with the idle valve term it makes 0x024C (8:2B39-8:2B48), clamped at this table's last row (8:2B26-8:2B35, row 9.0). 8:2BF7-8:2C0A divides the air meter's charge 0x01A4 by 0x024C x the air temperature curve 1:230C and x 0x77AE into the barometric byte 0x0257: at standard pressure the two are equal, so a cell is a charge in 0x01A4's units (0x8000 = 1.0), 1/128 a count; 8:433C uses 0x024C as the charge when R58 bit 1 is set (air meter failed). Run r2-drive: warm idle 0x024C 6153 against 0x01A4 5972; at 30 % throttle the plant gives 0.75-0.77 against this model's 0.43-0.49, so the inferred pressure runs to its limit once its gate opens (run r6-bp, p01.md section 8). 10 rows: the row curve 1:22EC tops out at 9.0 and 1:23D8 follows 100 bytes on"
+src          = "trace/p01.md section 7: 8:2AB7-8:2AD0 reads it at the throttle and rpm position (8:2918, 10 columns), less 1:23D8 x the byte 0x1166 / 40, into 0x0246 (cell x 256); with the idle valve term it makes 0x024C (8:2B39-8:2B48), clamped at this table's last row (8:2B26-8:2B35, row 9.0). 8:2BF7-8:2C0A divides the air meter's charge 0x01A4 by 0x024C x the air temperature curve 1:230C and x 0x77AE into the barometric byte 0x0257: at standard pressure the two are equal, so a cell is a charge in 0x01A4's units (0x8000 = 1.0), 1/128 a count; 8:433C uses 0x024C as the charge when R58 bit 1 is set (air meter failed). Run r2-drive: warm idle 0x024C 6153 against 0x01A4 5972. At standard pressure the cells are at 100 degF: the curve 1:230C is sqrt(310.9 K / T) at every point. The BOB engine files' throttle area is this table inverted through their pumping (emulator/docs/plans/bob-plant-models.md 1b, 2026-12-01; before it the plant gave 0.75-0.77 at 30 % throttle against this model's 0.43-0.49, run r6-bp, p01.md section 8); on r6-bp's drive EXIT still reads 0.57 against 0.52 and its kept pressure runs to its limit, from its unmetered-air term 0x0114 and the shape between rows 200 and 300 (abar0-definition/README.md section 13, open for build B3b). 10 rows: the row curve 1:22EC tops out at 9.0 and 1:23D8 follows 100 bytes on"
 
 [table.t_23d8]
 addr         = "1:0x23D8"
@@ -1477,7 +1477,7 @@ addr         = "1:0x34FC"
 name         = "Idle base air, in gear"
 group        = "air"
 signed       = false
-scale        = 0.006103515625
+scale        = 0.01220703125
 unit         = "lb/min"
 decimals     = 3
 rows         = "t_34fc_rows"
@@ -1485,14 +1485,14 @@ cols         = "t_34fc_cols"
 used_when    = "Every idle air pass with an automatic in gear: the cell times the in-gear speed factor of the desired idle is the base idle air"
 label        = "FACT"
 field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
-src          = "research/05-hardware-io/abar0-definition/trace/p08.md section 7: 8:98CE `ad3w R3c,Rf6,436` into the table lookup 8:2918 (7 columns, `ldzbw R38,7` at 8:98B8) when the in-gear flag R56 bit 6 is set and 1:30D7 is above 3 (8:98BB-8:98C4); cell x 1:346C, >> 2 (8:98D6-8:98D9) is the base of the desired idle air 0x026A (1/4096 lb/min, INFERENCE: README section 6), so the scale shows the air at a speed factor of 1.0 (100); 6 rows: 7 x 6 bytes end at 1:3526 where the next table starts, and the row curve 1:33DC tops at row 5; read in D in run p08-axis (row 2.5, column 5.5); previously 'Unidentified fuel table 23'"
+src          = "research/05-hardware-io/abar0-definition/trace/p08.md section 7: 8:98CE `ad3w R3c,Rf6,436` into the table lookup 8:2918 (7 columns, `ldzbw R38,7` at 8:98B8) when the in-gear flag R56 bit 6 is set and 1:30D7 is above 3 (8:98BB-8:98C4); cell x 1:346C, >> 2 (8:98D6-8:98D9) is the base of the desired idle air 0x026A (1/2048 lb/min, INFERENCE: README section 6), so the scale shows the air at a speed factor of 1.0 (100); 6 rows: 7 x 6 bytes end at 1:3526 where the next table starts, and the row curve 1:33DC tops at row 5; read in D in run p08-axis (row 2.5, column 5.5); previously 'Unidentified fuel table 23'; the scale is cell x 100 / 4 / 2048 at a speed factor of 1.0; the unit is 0x026A's, 1/2048 lb/min: 8:9FB4-8:A02B adds 0x026A and these terms whole and 0x0264, the integrator and the learned word halved, then doubles the sum into 0x0268 (1/4096 lb/min), research/05-hardware-io/abar0-definition/trace/r1-air-charge.md section 4 (before 2026-12-01 this entry read 1/4096)"
 
 [table.t_3526]
 addr         = "1:0x3526"
 name         = "Idle base air, out of gear"
 group        = "air"
 signed       = false
-scale        = 0.006103515625
+scale        = 0.01220703125
 unit         = "lb/min"
 decimals     = 3
 rows         = "t_3526_rows"
@@ -1500,7 +1500,7 @@ cols         = "t_3526_cols"
 used_when    = "Every idle air pass in park or neutral, and on a manual gearbox: the cell times the out-of-gear speed factor of the desired idle is the base idle air"
 label        = "FACT"
 field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
-src          = "research/05-hardware-io/abar0-definition/trace/p08.md section 7: 8:98C7 `ad3w R3c,Rf6,460` into 8:2918 (7 columns) when the in-gear flag is clear or 1:30D7 is 3 or below; cell x 1:347E, >> 2 into 0x026A (1/4096 lb/min, INFERENCE); 6 rows, ending at 1:3550 (the idle duty table); run p08-warm-idle: 0x026A = 1311 at a warm idle in P (cell about 65 x factor 80 / 4); read in P in run p08-axis (row 2.33, column 5.5); previously 'Unidentified fuel table 24'"
+src          = "research/05-hardware-io/abar0-definition/trace/p08.md section 7: 8:98C7 `ad3w R3c,Rf6,460` into 8:2918 (7 columns) when the in-gear flag is clear or 1:30D7 is 3 or below; cell x 1:347E, >> 2 into 0x026A (1/2048 lb/min, INFERENCE); 6 rows, ending at 1:3550 (the idle duty table); run p08-warm-idle: 0x026A = 1311 at a warm idle in P (cell about 65 x factor 80 / 4); read in P in run p08-axis (row 2.33, column 5.5); previously 'Unidentified fuel table 24'; the scale is cell x 100 / 4 / 2048 at a speed factor of 1.0; the unit is 0x026A's, 1/2048 lb/min: 8:9FB4-8:A02B adds 0x026A and these terms whole and 0x0264, the integrator and the learned word halved, then doubles the sum into 0x0268 (1/4096 lb/min), research/05-hardware-io/abar0-definition/trace/r1-air-charge.md section 4 (before 2026-12-01 this entry read 1/4096)"
 
 # ---------------------------------------------------------------- p08: RAM the names above rely on
 
@@ -2182,13 +2182,13 @@ y_signed     = false
 x_name       = "ACT"
 x_scale      = 2
 x_unit       = "°F"
-y_scale      = 0.000244140625
+y_scale      = 0.00048828125
 y_unit       = "lb/min"
 y_decimals   = 3
 reference    = [[32767, 225], [70, 225], [65, 154], [32768, 154]]
 label        = "FACT"
 field_labels = { name = "INFERENCE", y_unit = "INFERENCE", y_scale = "INFERENCE", x_unit = "INFERENCE" }
-src          = "research/05-hardware-io/abar0-definition/trace/p08.md: section 7: 8:9994 (inline 0x0042, R42 = the air temperature byte 0x006B sign-extended, 8:9991): added to the A/C air while R67 bit 2 is set (the A/C has run past its settle time 1:31B6, 8:E67F-8:E692); gated in every census condition; pairs read from the image to the X-minimum pair; previously named 'Unidentified fuel curve 1' (census, r-definition.md)"
+src          = "research/05-hardware-io/abar0-definition/trace/p08.md: section 7: 8:9994 (inline 0x0042, R42 = the air temperature byte 0x006B sign-extended, 8:9991): added to the A/C air while R67 bit 2 is set (the A/C has run past its settle time 1:31B6, 8:E67F-8:E692); gated in every census condition; pairs read from the image to the X-minimum pair; previously named 'Unidentified fuel curve 1' (census, r-definition.md); the unit is 0x026A's, 1/2048 lb/min: 8:9FB4-8:A02B adds 0x026A and these terms whole and 0x0264, the integrator and the learned word halved, then doubles the sum into 0x0268 (1/4096 lb/min), research/05-hardware-io/abar0-definition/trace/r1-air-charge.md section 4 (before 2026-12-01 this entry read 1/4096)"
 
 [function.f_21a4]
 addr         = "1:0x21A4"
@@ -2709,7 +2709,7 @@ src          = "research/05-hardware-io/abar0-definition/trace/p03.md section 5:
 
 [function.f_2746]
 addr         = "1:0x2746"
-name         = "Air temperature term of a temperature sum"
+name         = "Unmetered air share vs air temperature"
 group        = "fuel"
 width        = "byte"
 x_signed     = true
@@ -2717,17 +2717,17 @@ y_signed     = true
 x_name       = "ACT"
 x_scale      = 2
 x_unit       = "°F"
-y_scale      = 1
-y_unit       = ""
+y_scale      = "1/512"
+y_unit       = "ratio"
 y_decimals   = 0
 reference    = [[127, 0], [128, 0]]
 label        = "FACT"
 field_labels = { name = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
-src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 2 (blocker): inline byte curve (both signed) on the air byte 0x006B at 8:2DF1; f_2752 on the coolant byte 0x006A at 8:2DFB; the two results are added into R40 (8:2DF8-8:2E04) beside the word 0x0294; where the sum goes is not traced"
+src          = "research/05-hardware-io/abar0-definition/trace/r1-air-charge.md section 2: inline byte curve (both signed) on the air byte 0x006B at 8:2DF1; with f_2752 on the coolant byte at 8:2DFB the sum (8:2DF8-8:2E04) times half the metered air of the intake (0x0294 / 2 - 0x0114 / 2), >> 8 (8:2E07-8:2E27), is added to the unmetered air word 0x0114: a share of the metered air, 1/512 a count. 0 at every point in this image (ROM bytes), so no share is added"
 
 [function.f_2752]
 addr         = "1:0x2752"
-name         = "Coolant temperature term of a temperature sum"
+name         = "Unmetered air share vs coolant temperature"
 group        = "fuel"
 width        = "byte"
 x_signed     = true
@@ -2735,13 +2735,13 @@ y_signed     = true
 x_name       = "ECT"
 x_scale      = 2
 x_unit       = "°F"
-y_scale      = 1
-y_unit       = ""
+y_scale      = "1/512"
+y_unit       = "ratio"
 y_decimals   = 0
 reference    = [[127, 0], [128, 0]]
 label        = "FACT"
 field_labels = { name = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
-src          = "research/05-hardware-io/abar0-definition/trace/p16.md section 2 (blocker): see f_2746 (8:2DFB, breakpoint research/05-hardware-io/abar0-definition/trace/p16-probes/p16-bp1.jsonl)"
+src          = "research/05-hardware-io/abar0-definition/trace/r1-air-charge.md section 2: see f_2746 (8:2DFB; the sum goes into the unmetered air word 0x0114 as a share of the metered air, 1/512 a count). 0 at every point in this image"
 
 [function.f_279e]
 addr          = "1:0x279E"
@@ -3407,13 +3407,13 @@ y_signed     = false
 x_name       = "Time since the power steering switch closed"
 x_scale      = 0.0009765625
 x_unit       = "s"
-y_scale      = 0.000244140625
+y_scale      = 0.00048828125
 y_unit       = "lb/min"
 y_decimals   = 3
 reference    = [[65535, 0], [307, 0], [205, 164], [1, 1966], [0, 0]]
 label        = "FACT"
 field_labels = { name = "INFERENCE", y_unit = "INFERENCE", y_scale = "INFERENCE" }
-src          = "research/05-hardware-io/abar0-definition/trace/p08.md: section 7: 8:99BF (inline 0x1612, a 1/1024 s timer cleared while the switch R57 bit 4 is off, 8:37C5-8:37CE): plus 1:31A8 into the power steering air 0x1160 below 1:3BBC; the switch is the device input 0x0F30 bit 0 (Rac bit 0) with self-test records P1650 and P1651; 1966 (0.48 lb/min) at closing, 0 after 0.3 s; gated in every census condition; pairs read from the image to the X-minimum pair; previously named 'Unidentified fuel curve 35' (census, r-definition.md)"
+src          = "research/05-hardware-io/abar0-definition/trace/p08.md: section 7: 8:99BF (inline 0x1612, a 1/1024 s timer cleared while the switch R57 bit 4 is off, 8:37C5-8:37CE): plus 1:31A8 into the power steering air 0x1160 below 1:3BBC; the switch is the device input 0x0F30 bit 0 (Rac bit 0) with self-test records P1650 and P1651; 1966 (0.96 lb/min) at closing, 0 after 0.3 s; gated in every census condition; pairs read from the image to the X-minimum pair; previously named 'Unidentified fuel curve 35' (census, r-definition.md); the unit is 0x026A's, 1/2048 lb/min: 8:9FB4-8:A02B adds 0x026A and these terms whole and 0x0264, the integrator and the learned word halved, then doubles the sum into 0x0268 (1/4096 lb/min), research/05-hardware-io/abar0-definition/trace/r1-air-charge.md section 4 (before 2026-12-01 this entry read 1/4096)"
 
 [function.f_2eae]
 addr         = "1:0x2EAE"
@@ -3425,13 +3425,13 @@ y_signed     = true
 x_name       = "Change of idle RPM error"
 x_scale      = 0.25
 x_unit       = "rpm"
-y_scale      = "1/4096"
+y_scale      = "1/2048"
 y_unit       = "lb/min"
 y_decimals   = 3
 reference    = [[32767, 0], [32768, 0]]
 label        = "FACT"
 field_labels = { name = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
-src          = "trace/p09.md section 4: read at 8:A006 (stub 8:2817; inline 0E 4A 34 00: Rf4 + 0xA0E, input R34 = 0x117E, the lagged error 8:9AC0-8:9ADA, less 0x027C, 8:9FFE-8:A002) beside curve 1:2ECE; the Y goes to 0x1182 and into 0x0268 (8:A00D-8:A014). FACT: flat at 0 in this image, so the loop has no rate term; run q1-idle: 0x1182 = 0"
+src          = "trace/p09.md section 4: read at 8:A006 (stub 8:2817; inline 0E 4A 34 00: Rf4 + 0xA0E, input R34 = 0x117E, the lagged error 8:9AC0-8:9ADA, less 0x027C, 8:9FFE-8:A002) beside curve 1:2ECE; the Y goes to 0x1182 and into 0x0268 (8:A00D-8:A014). FACT: flat at 0 in this image, so the loop has no rate term; run q1-idle: 0x1182 = 0; the unit is 0x026A's, 1/2048 lb/min: 8:9FB4-8:A02B adds 0x026A and these terms whole and 0x0264, the integrator and the learned word halved, then doubles the sum into 0x0268 (1/4096 lb/min), research/05-hardware-io/abar0-definition/trace/r1-air-charge.md section 4 (before 2026-12-01 this entry read 1/4096)"
 
 [function.f_2ece]
 addr         = "1:0x2ECE"
@@ -3443,13 +3443,13 @@ y_signed     = true
 x_name       = "Idle RPM error"
 x_scale      = 0.25
 x_unit       = "rpm"
-y_scale      = "1/4096"
+y_scale      = "1/2048"
 y_unit       = "lb/min"
 y_decimals   = 3
 reference    = [[32767, 0], [32768, 0]]
 label        = "FACT"
 field_labels = { name = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
-src          = "trace/p09.md section 4: read at 8:9FF1 (stub 8:2817, signed X and Y; inline 2E 4A 7C 02: Rf4 + 0xA2E, input 0x027C = desired idle x 64 less the rpm word, 8:9A9A-8:9AA4) when the idle control state 0x0281 is above 0 and 0x16A7 has passed 1:31A4; the Y goes to 0x1180 and is added to the desired idle air 0x0268 (8:9FF8-8:A02B). FACT: flat at 0 in this image (two pairs), so the idle loop has no proportional term; run q1-idle: 0x1180 = 0 at warm idle"
+src          = "trace/p09.md section 4: read at 8:9FF1 (stub 8:2817, signed X and Y; inline 2E 4A 7C 02: Rf4 + 0xA2E, input 0x027C = desired idle x 64 less the rpm word, 8:9A9A-8:9AA4) when the idle control state 0x0281 is above 0 and 0x16A7 has passed 1:31A4; the Y goes to 0x1180 and is added to the desired idle air 0x0268 (8:9FF8-8:A02B). FACT: flat at 0 in this image (two pairs), so the idle loop has no proportional term; run q1-idle: 0x1180 = 0 at warm idle; the unit is 0x026A's, 1/2048 lb/min: 8:9FB4-8:A02B adds 0x026A and these terms whole and 0x0264, the integrator and the learned word halved, then doubles the sum into 0x0268 (1/4096 lb/min), research/05-hardware-io/abar0-definition/trace/r1-air-charge.md section 4 (before 2026-12-01 this entry read 1/4096)"
 
 [function.f_2f48]
 addr = "1:0x2F48"
@@ -4102,13 +4102,13 @@ y_signed     = false
 x_name       = "RPM"
 x_scale      = 0.25
 x_unit       = "rpm"
-y_scale      = 0.000244140625
+y_scale      = 0.00048828125
 y_unit       = "lb/min"
 y_decimals   = 3
 reference    = [[65535, 1229], [4800, 1229], [3600, 512], [3200, 410], [2800, 287], [0, 246]]
 label        = "FACT"
 field_labels = { name = "INFERENCE", y_unit = "INFERENCE", y_scale = "INFERENCE" }
-src          = "research/05-hardware-io/abar0-definition/trace/p08.md: section 7: 8:9972 (inline 0x010C) while R67 bit 0 is set (the A/C clutch, set after its delay by 8:E6C5 from the A/C request Re8 bit 7): times 1:34D0 / 2048 into the A/C air 0x1184, added to the desired idle air (8:9944); 0x1184 = 0 with it clear (8:9968); gated in every census condition; pairs read from the image to the X-minimum pair; previously named 'Curve of RPM 21' (census, r-definition.md)"
+src          = "research/05-hardware-io/abar0-definition/trace/p08.md: section 7: 8:9972 (inline 0x010C) while R67 bit 0 is set (the A/C clutch, set after its delay by 8:E6C5 from the A/C request Re8 bit 7): times 1:34D0 / 2048 into the A/C air 0x1184, added to the desired idle air (8:9944); 0x1184 = 0 with it clear (8:9968); gated in every census condition; pairs read from the image to the X-minimum pair; previously named 'Curve of RPM 21' (census, r-definition.md); the unit is 0x026A's, 1/2048 lb/min: 8:9FB4-8:A02B adds 0x026A and these terms whole and 0x0264, the integrator and the learned word halved, then doubles the sum into 0x0268 (1/4096 lb/min), research/05-hardware-io/abar0-definition/trace/r1-air-charge.md section 4 (before 2026-12-01 this entry read 1/4096)"
 
 [function.f_34d0]
 addr         = "1:0x34D0"
@@ -4881,13 +4881,13 @@ y_signed     = false
 x_name       = "RPM"
 x_scale      = 0.25
 x_unit       = "rpm"
-y_scale      = 0.000244140625
+y_scale      = 0.00048828125
 y_unit       = "lb/min"
 y_decimals   = 3
 reference    = [[65535, 0], [0, 0]]
 label        = "FACT"
 field_labels = { name = "INFERENCE", y_unit = "INFERENCE", y_scale = "INFERENCE" }
-src          = "research/05-hardware-io/abar0-definition/trace/p08.md: section 7: 8:9A2A (inline 0x0046, R46 = the rpm word, or the desired idle x 64 while 0x0281 is below 0): ramped in over 1:30C8 and times 1:3DE0 / 16, at most 0x800, into 0x12CC, added to the desired idle air, while R65 bit 3 is set (expander input LSI A bit 0 low with 1:30CC not 0; 1:30CC = 0 here). Which load the input carries is UNKNOWN; flat 0; gated in every census condition; pairs read from the image to the X-minimum pair; previously named 'Unidentified fuel curve 83' (census, r-definition.md)"
+src          = "research/05-hardware-io/abar0-definition/trace/p08.md: section 7: 8:9A2A (inline 0x0046, R46 = the rpm word, or the desired idle x 64 while 0x0281 is below 0): ramped in over 1:30C8 and times 1:3DE0 / 16, at most 0x800, into 0x12CC, added to the desired idle air, while R65 bit 3 is set (expander input LSI A bit 0 low with 1:30CC not 0; 1:30CC = 0 here). Which load the input carries is UNKNOWN; flat 0; gated in every census condition; pairs read from the image to the X-minimum pair; previously named 'Unidentified fuel curve 83' (census, r-definition.md); the unit is 0x026A's, 1/2048 lb/min: 8:9FB4-8:A02B adds 0x026A and these terms whole and 0x0264, the integrator and the learned word halved, then doubles the sum into 0x0268 (1/4096 lb/min), research/05-hardware-io/abar0-definition/trace/r1-air-charge.md section 4 (before 2026-12-01 this entry read 1/4096)"
 
 [function.f_3de0]
 addr         = "1:0x3DE0"
@@ -6276,7 +6276,7 @@ src          = "8:CD8C call 8:27BE inline 5A D2 36 11: input 0x1136 (rpm / 16); 
 
 [function.f_51d4]
 addr         = "1:0x51D4"
-name         = "Engine torque loss adder vs engine speed, second load"
+name         = "Engine torque loss adder vs engine speed, A/C compressor"
 group        = "transmission"
 width        = "byte"
 x_signed     = false
@@ -6290,7 +6290,7 @@ y_decimals   = 0
 reference    = [[255, 9], [188, 6], [0, 4]]
 label        = "FACT"
 field_labels = { name = "INFERENCE" }
-src          = "8:CD96-8:CDA0: added like 1:51CA when Re8 bit 3 is set (set at 8:E6D7); which load Re8 bit 3 marks is not traced (an A/C request on the plant did not engage the clutch or set the bit, run p12-ac-load); trace/p12.md section 6"
+src          = "8:CD96-8:CDA0: added like 1:51CA when Re8 bit 3 is set (set at 8:E6D7); trace/p12.md section 6. Re8 bit 3 is the A/C clutch engaged (FACT, trace/p13.md section 11: set as the clutch output engages; run trace/b1-probes/b1-ac-idle: set 2.22 s after the driver's request, as the plant's clutch engages on HSO 13). Run p12-ac-load predates the request's switch row and never set it. The compressor's load as the name: INFERENCE from the bit"
 
 [function.f_51de]
 addr         = "1:0x51DE"
@@ -8443,6 +8443,18 @@ unit      = ""
 reference = 0
 label     = "FACT"
 src       = "trace/p17.md section 2: as scalar.s_249f: row 9 column 4 of table.t_243c (0x243C + 9 x 11 + 4), read with zero weight at the top row and column 4 or 5 (drives in read heat, 21 reads); trace/p16.md took it for a row of the table by inference"
+
+[scalar.s_2fac]
+addr      = "1:0x2FAC"
+name      = "Row read past the HEGO delay table, fixed limit cycle"
+width     = "byte"
+signed    = false
+count     = 2
+scale     = 1
+unit      = ""
+reference = [12, 16]
+label     = "FACT"
+src       = "trace/p17.md section 2: table.t_2fa8 has 2 rows of 2 (trace/p04.md section 6, 8:4F98-8:4FB7 with 0x1529 bit 7); its row curve 1:2F88 on the load reaches its top row (1.0) at a load of 0x4CCD (0.60) and above, where the table routine also reads row 2 with zero weight. First listed by read heat on the automatic drives of emulator/tests/exit_complete.rs once the BOB engine files took EXIT's throttle area (2026-12-01): the routine's bytes, not a value the code weighs"
 
 [scalar.s_37e0]
 addr      = "1:0x37E0"
@@ -14798,7 +14810,7 @@ label     = "FACT"
 src       = "trace/p01.md section 4: 8:297F picks one of three time limits from a 5-byte record by the coolant at start 0x0069: at 1:30CF (100 °F) or above the first byte against the time since start Rb1; at this or below bytes 3-4 against Rb1 and Rb2; between, bytes 1-2 (8:2989-8:29A4, signed compare). Callers 8:4646 and 8:A9F9; also read at 8:4B38 and 8:5EED. 60 °F"
 
 [scalar.s_22ac]
-name      = "Loop-end conversion of A/D 14, enable"
+name      = "Intake tuning enable"
 addr      = "1:0x22AC"
 width     = "byte"
 signed    = false
@@ -14806,8 +14818,7 @@ scale     = 1
 unit      = ""
 reference = 1
 label     = "FACT"
-field_labels = { name = "INFERENCE" }
-src       = "trace/p01.md section 4: 8:29A5-8:29C2, called from the end of each background loop (8:2363): when not 0 and [1:3B22] (0xC0, the PIP index top of six cylinders) is 0xC0 or less, it starts a conversion with command 0x0E, or 0x2E when Rda bit 0 is set (8:279E). Also read at 8:6CD7. What bit 5 of the command selects is not traced"
+src       = "trace/r5-vis.md sections 1.1 and 1.5: 0 makes the intake tuning task 8:6CD7 return at once (cmpb R0,[Rf2+24]) and stops its second output: 8:29A5-8:29C2, called from the end of each background loop (8:2363), when this is not 0 and [1:3B22] (0xC0, the PIP index top of six cylinders) is 0xC0 or less, writes HSO command 0x0E, or 0x2E when Rda bit 0 (the task's states 1 and 3) is set, through 8:279E, which loads the HSO time 0x0E and command 0x0D registers: HSO channel 14's level, not an A/D start (the earlier reading in trace/p01.md section 4). 1 here; no band byte is 1 or 3, so HSO14 stays at 0x0E"
 
 # ------------------------------------------------------------------------------- scalars: crank and run flags, throttle mode
 
@@ -15112,24 +15123,24 @@ name      = "Purge flow per duty"
 addr      = "1:0x315A"
 width     = "word"
 signed    = false
-scale     = 1
-unit      = ""
+scale     = "1/409600"
+unit      = "lb/min per %"
 reference = 82
 label     = "FACT"
-field_labels = { name = "INFERENCE" }
-src       = "trace/p01.md section 9: the duty above 1:313C times this (high word, 8:2DDD) plus 1:24BA is a flow that 8:2DC5-8:2DEE divides by cylinders x rpm into an air per intake, kept in the signed word 0x0114 with a correction; the HSI0 path adds 0x0114 to the metered air per two PIPs (1:7010-1:7029): air that reaches the engine without passing the meter (INFERENCE). Flow unit not settled (blocker)"
+field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/r1-air-charge.md section 2: the purge duty 0x134A above 1:313C times this, high word (8:2DD1-8:2DE2), is added to 1:24BA, so it is in 1:24BA's 1/2048 lb/min a count per 65536 duty counts (0x8000 = 100 %): this / 409600 lb/min for each percent of duty above 1:313C; 82 gives 0.0144 lb/min (0.39 kg/h) at 100 % duty. Purge air reaches the engine without passing the meter (INFERENCE); not run-confirmed (purge 0 in the runs of r1-probes)"
 
 [scalar.s_24ba]
 name      = "Unmetered air flow, base"
 addr      = "1:0x24BA"
 width     = "word"
 signed    = false
-scale     = 1
-unit      = ""
+scale     = "1/2048"
+unit      = "lb/min"
 reference = 287
 label     = "FACT"
-field_labels = { name = "INFERENCE" }
-src       = "trace/p01.md section 9: added to the purge flow term before the division by cylinders x rpm (8:2DE2), so it is unmetered air present with the purge valve shut (crankcase ventilation, INFERENCE). Flow unit not settled (blocker, as 1:315A)"
+field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE" }
+src       = "research/05-hardware-io/abar0-definition/trace/r1-air-charge.md section 2: 8:2DE2 adds it to the purge term; 8:2DBE-8:2DEE divides the sum by the rpm word x cylinders, so 0x0114 = this x 16384 / (rpm word x 1:30EF) (runs a1, a4: 235 at 832 rpm, 78 at 2500 rpm; experiment a4: 574 doubles 0x0114), and 1:7010 adds 0x0114 to the metered air of each intake. With the charge in 2^-22 lb an intake (FACT arithmetic on the MAF word's J1979 unit, which is INFERENCE) this is 2^-11 lb/min a count: 287 = 0.140 lb/min (3.81 kg/h), at every rpm and manifold pressure, with the purge valve shut. Air the meter does not see; its path on the BOB is UNKNOWN (crankcase ventilation is INFERENCE, weak). At warm idle it is 23 % of the charge 0x0120: the factor 1.3 of trace/p05.md section 1"
 
 [scalar.s_2068]
 name      = "Neutral switch threshold"
@@ -18046,7 +18057,7 @@ scale     = 1
 unit      = ""
 reference = 0
 label     = "FACT"
-src       = "8:6DA2-8:6DD6: the state 0x12C8 taken outside R59 bit 3 with Rda bits 6 and 7 (8:6DA2-8:6DAC); 0 off, 1 HSO channel 14 (Rda bit 0), 2 LSO A bit 4 (R61 bit 4), 3 both (8:6DDA-8:6DF6). 0 here. Run d1-drive: state 2 at 3000-3375 rpm with the throttle above the curve. research/05-hardware-io/abar0-definition/trace/p06.md section 5"
+src       = "8:6DA2-8:6DD6: the state 0x12C8 taken outside R59 bit 3 with Rda bits 6 and 7 (8:6DA2-8:6DAC); 0 off, 1 HSO channel 14 (Rda bit 0), 2 LSO A bit 4 (R61 bit 4), 3 both (8:6DDA-8:6DF6). 0 here. State 2 energises the variable intake solenoid, which closes the secondary ducts (INFERENCE, strong: trace/r5-vis.md section 2). Runs r5 v2 and v4 (dyno holds): state 2 at 2000-3400 and 5025-6100 rpm rising, 1950-3350 and 4975-6050 falling, with the throttle above the curve and both temperatures inside their windows. research/05-hardware-io/abar0-definition/trace/p06.md section 5, trace/r5-vis.md section 1"
 
 [scalar.s_22ae]
 name      = "Intake tuning valve state below the first band top"
@@ -18057,7 +18068,7 @@ scale     = 1
 unit      = ""
 reference = 0
 label     = "FACT"
-src       = "8:6DA2-8:6DD6: the state 0x12C8 taken Rda bit 5 (below 1950 rpm); 0 off, 1 HSO channel 14 (Rda bit 0), 2 LSO A bit 4 (R61 bit 4), 3 both (8:6DDA-8:6DF6). 0 here. Run d1-drive: state 2 at 3000-3375 rpm with the throttle above the curve. research/05-hardware-io/abar0-definition/trace/p06.md section 5"
+src       = "8:6DA2-8:6DD6: the state 0x12C8 taken Rda bit 5 (below 1950 rpm); 0 off, 1 HSO channel 14 (Rda bit 0), 2 LSO A bit 4 (R61 bit 4), 3 both (8:6DDA-8:6DF6). 0 here. State 2 energises the variable intake solenoid, which closes the secondary ducts (INFERENCE, strong: trace/r5-vis.md section 2). Runs r5 v2 and v4 (dyno holds): state 2 at 2000-3400 and 5025-6100 rpm rising, 1950-3350 and 4975-6050 falling, with the throttle above the curve and both temperatures inside their windows. research/05-hardware-io/abar0-definition/trace/p06.md section 5, trace/r5-vis.md section 1"
 
 [scalar.s_22af]
 name      = "Intake tuning valve state in the second band"
@@ -18068,7 +18079,7 @@ scale     = 1
 unit      = ""
 reference = 2
 label     = "FACT"
-src       = "8:6DA2-8:6DD6: the state 0x12C8 taken Rda bit 4 (1950-3350 rpm); 0 off, 1 HSO channel 14 (Rda bit 0), 2 LSO A bit 4 (R61 bit 4), 3 both (8:6DDA-8:6DF6). 2 here. Run d1-drive: state 2 at 3000-3375 rpm with the throttle above the curve. research/05-hardware-io/abar0-definition/trace/p06.md section 5"
+src       = "8:6DA2-8:6DD6: the state 0x12C8 taken Rda bit 4 (2000-3400 rpm rising, 1950-3350 falling); 0 off, 1 HSO channel 14 (Rda bit 0), 2 LSO A bit 4 (R61 bit 4), 3 both (8:6DDA-8:6DF6). 2 here. State 2 energises the variable intake solenoid, which closes the secondary ducts (INFERENCE, strong: trace/r5-vis.md section 2). Runs r5 v2 and v4 (dyno holds): state 2 at 2000-3400 and 5025-6100 rpm rising, 1950-3350 and 4975-6050 falling, with the throttle above the curve and both temperatures inside their windows. research/05-hardware-io/abar0-definition/trace/p06.md section 5, trace/r5-vis.md section 1"
 
 [scalar.s_22b0]
 name      = "Intake tuning valve state in the third band"
@@ -18079,7 +18090,7 @@ scale     = 1
 unit      = ""
 reference = 0
 label     = "FACT"
-src       = "8:6DA2-8:6DD6: the state 0x12C8 taken Rda bit 3 (3350-4975 rpm); 0 off, 1 HSO channel 14 (Rda bit 0), 2 LSO A bit 4 (R61 bit 4), 3 both (8:6DDA-8:6DF6). 0 here. Run d1-drive: state 2 at 3000-3375 rpm with the throttle above the curve. research/05-hardware-io/abar0-definition/trace/p06.md section 5"
+src       = "8:6DA2-8:6DD6: the state 0x12C8 taken Rda bit 3 (3400-5025 rpm rising, 3350-4975 falling); 0 off, 1 HSO channel 14 (Rda bit 0), 2 LSO A bit 4 (R61 bit 4), 3 both (8:6DDA-8:6DF6). 0 here. State 2 energises the variable intake solenoid, which closes the secondary ducts (INFERENCE, strong: trace/r5-vis.md section 2). Runs r5 v2 and v4 (dyno holds): state 2 at 2000-3400 and 5025-6100 rpm rising, 1950-3350 and 4975-6050 falling, with the throttle above the curve and both temperatures inside their windows. research/05-hardware-io/abar0-definition/trace/p06.md section 5, trace/r5-vis.md section 1"
 
 [scalar.s_22b1]
 name      = "Intake tuning valve state in the fourth band"
@@ -18090,7 +18101,7 @@ scale     = 1
 unit      = ""
 reference = 2
 label     = "FACT"
-src       = "8:6DA2-8:6DD6: the state 0x12C8 taken Rda bit 2 (4975-6050 rpm); 0 off, 1 HSO channel 14 (Rda bit 0), 2 LSO A bit 4 (R61 bit 4), 3 both (8:6DDA-8:6DF6). 2 here. Run d1-drive: state 2 at 3000-3375 rpm with the throttle above the curve. research/05-hardware-io/abar0-definition/trace/p06.md section 5"
+src       = "8:6DA2-8:6DD6: the state 0x12C8 taken Rda bit 2 (5025-6100 rpm rising, 4975-6050 falling); 0 off, 1 HSO channel 14 (Rda bit 0), 2 LSO A bit 4 (R61 bit 4), 3 both (8:6DDA-8:6DF6). 2 here. State 2 energises the variable intake solenoid, which closes the secondary ducts (INFERENCE, strong: trace/r5-vis.md section 2). Runs r5 v2 and v4 (dyno holds): state 2 at 2000-3400 and 5025-6100 rpm rising, 1950-3350 and 4975-6050 falling, with the throttle above the curve and both temperatures inside their windows. research/05-hardware-io/abar0-definition/trace/p06.md section 5, trace/r5-vis.md section 1"
 
 [scalar.s_22b2]
 name      = "Intake tuning valve state in the fifth band"
@@ -18101,7 +18112,7 @@ scale     = 1
 unit      = ""
 reference = 0
 label     = "FACT"
-src       = "8:6DA2-8:6DD6: the state 0x12C8 taken Rda bit 1 (6050-7000 rpm); 0 off, 1 HSO channel 14 (Rda bit 0), 2 LSO A bit 4 (R61 bit 4), 3 both (8:6DDA-8:6DF6). 0 here. Run d1-drive: state 2 at 3000-3375 rpm with the throttle above the curve. research/05-hardware-io/abar0-definition/trace/p06.md section 5"
+src       = "8:6DA2-8:6DD6: the state 0x12C8 taken Rda bit 1 (6100-7000 rpm rising, 6050-7000 falling); 0 off, 1 HSO channel 14 (Rda bit 0), 2 LSO A bit 4 (R61 bit 4), 3 both (8:6DDA-8:6DF6). 0 here. State 2 energises the variable intake solenoid, which closes the secondary ducts (INFERENCE, strong: trace/r5-vis.md section 2). Runs r5 v2 and v4 (dyno holds): state 2 at 2000-3400 and 5025-6100 rpm rising, 1950-3350 and 4975-6050 falling, with the throttle above the curve and both temperatures inside their windows. research/05-hardware-io/abar0-definition/trace/p06.md section 5, trace/r5-vis.md section 1"
 
 [scalar.s_22b3]
 name      = "Intake tuning valve state above the fifth band"
@@ -18112,7 +18123,7 @@ scale     = 1
 unit      = ""
 reference = 0
 label     = "FACT"
-src       = "8:6DA2-8:6DD6: the state 0x12C8 taken no band bit (above 7000 rpm); 0 off, 1 HSO channel 14 (Rda bit 0), 2 LSO A bit 4 (R61 bit 4), 3 both (8:6DDA-8:6DF6). 0 here. Run d1-drive: state 2 at 3000-3375 rpm with the throttle above the curve. research/05-hardware-io/abar0-definition/trace/p06.md section 5"
+src       = "8:6DA2-8:6DD6: the state 0x12C8 taken no band bit (above 7000 rpm); 0 off, 1 HSO channel 14 (Rda bit 0), 2 LSO A bit 4 (R61 bit 4), 3 both (8:6DDA-8:6DF6). 0 here. State 2 energises the variable intake solenoid, which closes the secondary ducts (INFERENCE, strong: trace/r5-vis.md section 2). Runs r5 v2 and v4 (dyno holds): state 2 at 2000-3400 and 5025-6100 rpm rising, 1950-3350 and 4975-6050 falling, with the throttle above the curve and both temperatures inside their windows. research/05-hardware-io/abar0-definition/trace/p06.md section 5, trace/r5-vis.md section 1"
 
 [scalar.s_31f1]
 name      = "Cylinder cut on an ignition coil fault"
@@ -20177,24 +20188,24 @@ name      = "Power steering idle air"
 addr      = "1:0x31A8"
 width     = "word"
 signed    = false
-scale     = 0.000244140625
+scale     = 0.00048828125
 unit      = "lb/min"
 reference = 102
 label     = "FACT"
 field_labels = { unit = "INFERENCE", scale = "INFERENCE" }
-src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:99C6: added to 1:2E8E for the power steering air 0x1160 below 1:3BBC (with the switch R57 bit 4 on and 1:30D5 not 0); 102 = 0.025 lb/min. RUTH's power steering air has the same shape (a timer curve plus a constant, ataff-definition trace-1.md)"
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:99C6: added to 1:2E8E for the power steering air 0x1160 below 1:3BBC (with the switch R57 bit 4 on and 1:30D5 not 0); 102 = 0.050 lb/min. RUTH's power steering air has the same shape (a timer curve plus a constant, ataff-definition trace-1.md); the unit is 0x026A's, 1/2048 lb/min: 8:9FB4-8:A02B adds 0x026A and these terms whole and 0x0264, the integrator and the learned word halved, then doubles the sum into 0x0268 (1/4096 lb/min), research/05-hardware-io/abar0-definition/trace/r1-air-charge.md section 4 (before 2026-12-01 this entry read 1/4096)"
 
 [scalar.s_263e]
 name      = "Power steering idle air when moving"
 addr      = "1:0x263E"
 width     = "word"
 signed    = false
-scale     = 0.000244140625
+scale     = 0.00048828125
 unit      = "lb/min"
 reference = 0
 label     = "FACT"
 field_labels = { unit = "INFERENCE", scale = "INFERENCE" }
-src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:99CE: the power steering air 0x1160 at or above 1:3BBC; 0"
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:99CE: the power steering air 0x1160 at or above 1:3BBC; 0; the unit is 0x026A's, 1/2048 lb/min: 8:9FB4-8:A02B adds 0x026A and these terms whole and 0x0264, the integrator and the learned word halved, then doubles the sum into 0x0268 (1/4096 lb/min), research/05-hardware-io/abar0-definition/trace/r1-air-charge.md section 4 (before 2026-12-01 this entry read 1/4096)"
 
 [scalar.s_31d1]
 name      = "Low-speed cooling fan fitted"
@@ -20224,24 +20235,24 @@ name      = "Idle air with the low-speed fan on"
 addr      = "1:0x3176"
 width     = "word"
 signed    = false
-scale     = 0.000244140625
+scale     = 0.00048828125
 unit      = "lb/min"
 reference = 31
 label     = "FACT"
 field_labels = { unit = "INFERENCE", scale = "INFERENCE" }
-src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:99F1: stored to 0x1188 and added to the desired idle air 0x026A (8:9954-8:9960) while Re3 bit 0 is set; 31 = 0.0076 lb/min; run p08-warm-idle: 0x1188 = 31 at a warm idle"
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:99F1: stored to 0x1188 and added to the desired idle air 0x026A (8:9954-8:9960) while Re3 bit 0 is set; 31 = 0.0151 lb/min; run p08-warm-idle: 0x1188 = 31 at a warm idle; the unit is 0x026A's, 1/2048 lb/min: 8:9FB4-8:A02B adds 0x026A and these terms whole and 0x0264, the integrator and the learned word halved, then doubles the sum into 0x0268 (1/4096 lb/min), research/05-hardware-io/abar0-definition/trace/r1-air-charge.md section 4 (before 2026-12-01 this entry read 1/4096)"
 
 [scalar.s_319e]
 name      = "Idle air with the mode switch on"
 addr      = "1:0x319E"
 width     = "word"
 signed    = false
-scale     = 0.000244140625
+scale     = 0.00048828125
 unit      = "lb/min"
 reference = 0
 label     = "FACT"
 field_labels = { name = "INFERENCE", unit = "INFERENCE", scale = "INFERENCE" }
-src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:9A02: stored to 0x1186 and added to the desired idle air while Ree bit 1 (the switch on LSI B bit 6, as 1:206E) is set; 0. The switch is UNKNOWN"
+src       = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:9A02: stored to 0x1186 and added to the desired idle air while Ree bit 1 (the switch on LSI B bit 6, as 1:206E) is set; 0. The switch is UNKNOWN; the unit is 0x026A's, 1/2048 lb/min: 8:9FB4-8:A02B adds 0x026A and these terms whole and 0x0264, the integrator and the learned word halved, then doubles the sum into 0x0268 (1/4096 lb/min), research/05-hardware-io/abar0-definition/trace/r1-air-charge.md section 4 (before 2026-12-01 this entry read 1/4096)"
 
 [scalar.s_30c8]
 name      = "Switched-load idle air ramp time"
@@ -25788,7 +25799,7 @@ scale = "1/1024"
 unit = "lb/min"
 label = "FACT"
 field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
-src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 9: the word access to R3: cylinders x air per intake event (0x011E) x RPM word >> 15 (8:43AE-8:43C9); 619 at warm idle, 7672 at 3200 rpm (run research/05-hardware-io/abar0-definition/trace/p04-probes/p04-r2-drive.jsonl). The input of the exhaust model curves. Unit 1/1024 lb/min (7.383 mg/s), INFERENCE strong, research/08-emulator-notes/egr-and-bob-sensors.md section 1: exact arithmetic from the air charge at 2^-22 lb (p05.md section 1) and the RPM word at rpm x 4 (cylinders x charge x rpm / 8192 counts = lb/min x 1024); and on dyno holds of 2500-5500 rpm at 25-100 % throttle it reads within 1-2 % of the module's own MAF word 0x114A in the J1979 unit (run research/05-hardware-io/abar0-definition/trace/p06-probes/u1-air-rate.jsonl). At warm idle it reads 1.3 times the MAF word, the open air-charge question of p05.md section 1"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 9: the word access to R3: cylinders x air per intake event (0x011E) x RPM word >> 15 (8:43AE-8:43C9); 619 at warm idle, 7672 at 3200 rpm (run research/05-hardware-io/abar0-definition/trace/p04-probes/p04-r2-drive.jsonl). The input of the exhaust model curves. Unit 1/1024 lb/min (7.383 mg/s), INFERENCE strong, research/08-emulator-notes/egr-and-bob-sensors.md section 1: exact arithmetic from the air charge at 2^-22 lb (p05.md section 1) and the RPM word at rpm x 4 (cylinders x charge x rpm / 8192 counts = lb/min x 1024); and on dyno holds of 2500-5500 rpm at 25-100 % throttle it reads within 1-2 % of the module's own MAF word 0x114A in the J1979 unit (run research/05-hardware-io/abar0-definition/trace/p06-probes/u1-air-rate.jsonl). At warm idle it reads 1.3 times the MAF word because the air charge adds the unmetered 0x0114 (0.140 lb/min, 1:24BA; research/05-hardware-io/abar0-definition/trace/r1-air-charge.md section 2): 620 = 0.605 lb/min at warm idle, the metered 12.75 kg/h plus the unmetered air (r1-air-charge.md section 1.4).md section 1"
 
 [ram.r_00cd_b0]
 name = "Open loop, not ready"
@@ -26352,10 +26363,11 @@ name   = "Unmetered air per intake"
 addr   = "0x0114"
 width  = "word"
 signed = true
-scale  = 1
-unit   = ""
-label  = "INFERENCE"
-src    = "trace/p01.md section 9: the signed word stored to the odd register R15 at 8:2E2D, added to the metered air per two PIPs at 1:7010-1:7029; 818 at crank, 233 at warm idle, 73-93 driving (runs r1-start, r2-drive). Unit not settled"
+scale  = "453592.37/4194304"
+unit   = "mg"
+label  = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src    = "research/05-hardware-io/abar0-definition/trace/r1-air-charge.md sections 1-2: written only at 8:2E2D (1:24BA plus the purge term over the rpm word x cylinders, plus a share of the metered air from 1:2746 / 1:2752, 0 here), read only at 1:7010, which adds it to the two MAF samples of the intake (0x011A + 0x011C) into 0x0294, the charge 0x0120 follows at a steady state; xrefs (a3). Run a1: 235 (25.4 mg) at warm idle against 782 metered; run a4: 78 at 2500 rpm. 2^-22 lb a count as 0x0120 (INFERENCE, J1979 unit of the MAF word and 1:24BC = the displacement's air)"
 
 [ram.r_142c]
 name   = "Lowest air temperature since power-up"
@@ -26835,7 +26847,7 @@ name  = "Throttle above the intake tuning curve"
 addr  = "0x0059"
 bit   = 3
 label = "FACT"
-src   = "8:6CDF-8:6CFB: set while the throttle above closed (0x00A4) is above 1:22D0(rpm), cleared once it is below that less 1:22AA. Run d1-drive: set at 30 % throttle from 3000 rpm, clear at 2400 rpm and at 15 %. research/05-hardware-io/abar0-definition/trace/p06.md section 5"
+src   = "8:6CDF-8:6CFB: set while the throttle above closed (0x00A4) is above 1:22D0(rpm), cleared once it is at or below that less 1:22AA; read only at 8:6DA6. Run d1-drive: set at 30 % throttle from 3000 rpm, clear at 2400 rpm and at 15 %. Run r5 v2 (throttle steps on the dyno): set rising at 45 / 35 / 25 / 60 % and cleared falling at 40 / 25 / 15 / 50 % at 2200 / 2800 / 3000 / 5500 rpm, as the curve and its 30-count hysteresis give. research/05-hardware-io/abar0-definition/trace/p06.md section 5, trace/r5-vis.md section 1.2"
 
 [ram.r_12c8]
 name   = "Intake tuning valve state"
@@ -26845,7 +26857,7 @@ signed = false
 scale  = 1
 unit   = ""
 label  = "FACT"
-src    = "8:6DA2-8:6DF6: one of 1:22AD-1:22B3 by the rpm band; 2 or 3 set R61 bit 4 (LSO A bit 4, 1:6419), 1 or 3 set Rda bit 0 (HSO channel 14 level 0x2E / 0x0E through 8:279E, 8:29B9-8:29C2). Run d1-drive: 2 with R61 = 0x90 from 3000 to 3375 rpm at 30-80 % throttle, 0 from 3495 rpm. research/05-hardware-io/abar0-definition/trace/p06.md section 5"
+src    = "8:6DA2-8:6DF6: one of 1:22AD-1:22B3 by the rpm band; 2 or 3 set R61 bit 4 (LSO A bit 4, 1:6419), 1 or 3 set Rda bit 0 (HSO channel 14 level 0x2E / 0x0E through 8:279E, 8:29B9-8:29C2). Written only at 8:6DD6 and read by no code (xrefs, no address constant in the image, 0 reads in 110 s of run r5 v4): no air, load, spark or fuel term follows it. Runs r5 v2 (dyno holds): 2 at 2000-3400 and 5025-6100 rpm rising with the throttle above 1:22D0, else 0; run d1-drive's 3000-3375 rpm window was its sampling. research/05-hardware-io/abar0-definition/trace/p06.md section 5, trace/r5-vis.md sections 1 and 3"
 
 [ram.r_12c4]
 name   = "Cylinders cut for a coil fault"
@@ -27210,11 +27222,11 @@ name   = "Desired idle air"
 addr   = "0x026A"
 width  = "word"
 signed = false
-scale  = 0.000244140625
+scale  = 0.00048828125
 unit   = "lb/min"
 label  = "FACT"
 field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
-src    = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:9960: the base air (1:34FC or 1:3526 times the speed factor) plus the A/C, power steering, mode switch, fan and switched-load air; 1311 at a warm idle in P (run p08-warm-idle)"
+src    = "research/05-hardware-io/abar0-definition/trace/p08.md: 8:9960: the base air (1:34FC or 1:3526 times the speed factor) plus the A/C, power steering, mode switch, fan and switched-load air; 1311 at a warm idle in P (run p08-warm-idle); 1311 = 0.640 lb/min, 1248 = 0.609 lb/min at 720 rpm (run r1-probes/a5-lambda.jsonl); the unit is 0x026A's, 1/2048 lb/min: 8:9FB4-8:A02B adds 0x026A and these terms whole and 0x0264, the integrator and the learned word halved, then doubles the sum into 0x0268 (1/4096 lb/min), research/05-hardware-io/abar0-definition/trace/r1-air-charge.md section 4 (before 2026-12-01 this entry read 1/4096)"
 
 [ram.r_0264]
 name   = "Dashpot air"
@@ -27337,7 +27349,7 @@ scale  = "1/4096"
 unit   = "lb/min"
 label  = "FACT"
 field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
-src    = "trace/p09.md section 4: written at 8:A02B: (min(0x026A, 0x3FEB) + 0x0264 / 2 + 0x11AE / 2 + learned / 2 + the proportional and rate terms) x 2. Run q1-idle: 1762 at warm idle (0.43 lb/min, 11.7 kg/h, against the plant's 12.8 kg/h)"
+src    = "trace/p09.md section 4: written at 8:A02B: (min(0x026A, 0x3FEB) + 0x0264 / 2 + 0x11AE / 2 + learned / 2 + the proportional and rate terms) x 2. Run q1-idle: 1762 at warm idle (0.43 lb/min, 11.7 kg/h, against the plant's 12.8 kg/h). The 1/4096 lb/min now rests on EXIT's own air unit: the valve table 1:243C counts 1/64 lb/min (8:2AF6-8:2B0C with the charge in 2^-22 lb), and its flow at 91 % duty, 1.327 lb/min, is what 1:3550 commands 91 % for, 0x114C = 5489 (4137 counts a lb/min); research/05-hardware-io/abar0-definition/trace/r1-air-charge.md section 4"
 
 [ram.r_114c]
 name   = "Desired valve air"
@@ -27929,11 +27941,11 @@ purge = { pin = "dco:2", display = "CANP", label = "FACT", src = "research/05-ha
 fan_low = { pin = "dco:4", display = "FAN1", label = "INFERENCE", src = "research/05-hardware-io/abar0-definition/trace/p13.md section 12: 0x0F52 (DCO4's width) written 0 or 0xFFFF with period 0, an on/off output; on above 218 F or with the A/C below 75 mph (1:31D1, 8:E6DB): the low-speed cooling fan (INFERENCE)" }
 fan_high = { pin = "dco:5", display = "FAN2", label = "INFERENCE", src = "research/05-hardware-io/abar0-definition/trace/p13.md section 12: 0x0F56 (DCO5's width), on at 224 F, from the fan switch or under load, 6 s after the low fan (1:31D8)" }
 dco7 = { pin = "dco:7", display = "DCO7", label = "INFERENCE", src = "README section 4: 0x136C = 0x8000 - (0.4 x the throttle word + 0x0CCC) to DCO7 (8:2D93-8:2DB2), a duty falling with throttle; its load is UNKNOWN (blocker)" }
-vis = { pin = "lso_x:A.4", display = "IMRC", label = "INFERENCE", src = "research/05-hardware-io/abar0-definition/trace/p06.md section 3: R61 bit 4 out on LSO A each tick, set from 3000 to 3375 rpm at high throttle (run d1-drive): the intake tuning valve (INFERENCE from its window)" }
+vis = { pin = "lso_x:A.4", display = "VIS", label = "INFERENCE", src = "research/05-hardware-io/abar0-definition/trace/r5-vis.md: R61 bit 4 goes out on LSO A each tick (1:6419), set by the intake tuning task in state 2 (8:6DE9): 2000-3400 and 5025-6100 rpm rising (1950-3350, 4975-6050 falling) with the throttle above 1:22D0 and coolant and air inside their windows, else clear (FACT, code and dyno runs r5 v2, v4). That it drives the variable intake (VIS) vacuum solenoid on PCM pin 44, and that on (energised) means vacuum to the actuator and the secondary ducts closed, off means open, is INFERENCE (strong): fordscorpio.co.uk eecv.htm (vacuum closes the butterflies, the regulator passes vacuum when signalled below 3200 rpm), 24vlooms.htm (valve fed from the pump relay, switched by pin 44), the code's only switch near 3200 rpm going from on to off rising, and an owner's locked-closed rolling-road runs winning in EXIT's two on bands (r5-vis.md section 2). No monitor input and no fault code; no code reads the state" }
 mil = { pin = "lso_x:A.1", display = "MIL", label = "FACT", src = "r-obd.md section 3: R61 bit 1, set at 8:78A4, cleared at 8:78A8 and 8:8E76; this calibration never requests it (1:577A = 0, trace/p07.md)" }
 ad_toggle = { pin = "lso_x:A.0", display = "ADSEL", label = "FACT", src = "r-transmission.md sections 3 and 8: R61 bit 0 toggles each A/D pass (8:2D45-8:2D56) and goes out on LSO A bit 0; A/D 0 and A/D 3 are stored on alternate passes. What it switches is UNKNOWN (blocker)" }
 air_pump = { pin = "lso_x:A.3", display = "AIR", label = "FACT", src = "research/05-hardware-io/abar0-definition/trace/p09.md section 8: R61 bit 3, the secondary air output; its test (1:310C = 0) never runs and nothing sets the bit in this calibration" }
-ac_clutch = { pin = "hso:13", display = "ACC", label = "INFERENCE", src = "research/05-hardware-io/abar0-definition/trace/p13.md section 11: HSO13 as a level, command 0x0D engaged and 0x2D off (8:E84A), cut out by coolant, rpm, wide open throttle and for 5 s after start: the A/C clutch relay (INFERENCE)" }
+ac_clutch = { pin = "hso:13", display = "ACC", label = "INFERENCE", src = "research/05-hardware-io/abar0-definition/trace/p13.md section 11: HSO13 as a level, command 0x0D engaged and 0x2D off (8:E84A), cut out by coolant, rpm, wide open throttle and for 5 s after start: the A/C clutch relay (INFERENCE). Runs trace/b1-probes/b1-ac-idle and b1-ac-hot-day: command 0x0D with the clutch engaged (Re8 bit 3), which the plant reads as engaged ([plant.inputs] ac_clutch)" }
 hego_heat_f = { pin = "hso:11", display = "HTR11", label = "FACT", src = "research/05-hardware-io/abar0-definition/trace/p14.md section 13: HSO11 commands 0x2B / 0x0B (8:F163-8:F1A0), Rcf bit 7: the front HEGO heaters (P0135, P0155 on its monitors); run p14-hso" }
 hego_heat_r = { pin = "hso:15", display = "HTR12", label = "FACT", src = "research/05-hardware-io/abar0-definition/trace/p14.md section 13: HSO15 commands 0x2F / 0x0F, Rcf bit 6: the rear HEGO heaters (P0141, P0161)" }
 fuel_used = { pin = "hso:10", display = "FUEL", label = "INFERENCE", src = "research/05-hardware-io/abar0-definition/trace/p05.md and p14.md: HSO10 toggled by the software timer 1:6378 at a rate from 1:228A, enabled by 1:228C = 1: a fuel-used pulse for the instrument cluster (INFERENCE)" }
@@ -27947,8 +27959,8 @@ heater_mon_21 = { pin = "lsi_x:C.5", display = "HTRM21", label = "FACT", src = "
 heater_mon_12 = { pin = "lsi_x:C.6", display = "HTRM12", label = "FACT", src = "as heater_mon_11: bank 1 rear, watching HSO15, P0141" }
 heater_mon_22 = { pin = "lsi_x:C.7", display = "HTRM22", label = "FACT", src = "as heater_mon_11: bank 2 rear, watching HSO15, P0161" }
 brake = { pin = "lsi_x:B.0", display = "BOO", label = "INFERENCE", src = "research/05-hardware-io/abar0-definition/trace/p13.md and p02.md: LSI B bit 0 into Raa bit 0 (not inverted), raw 1 active: Re8 bit 1 and Rd5 bit 5 (8:311A-8:3123, 1:30CE = 1), releasing the converter clutch at light throttle; active in the engine-off self-test it gives P1703. The brake switch is INFERENCE" }
-fan_switch = { pin = "lsi_x:B.1", display = "ACP", label = "INFERENCE", src = "research/05-hardware-io/abar0-definition/trace/p13.md: LSI B bit 1, inverted into Raa bit 1, raw 0 active: R67 bit 4, the high fan request with a 60 s run-on (8:2FCA-8:2FDA); an A/C high-pressure switch is INFERENCE" }
-ac_demand = { pin = "lsi_x:B.4", display = "ACCS", label = "FACT", src = "research/05-hardware-io/abar0-definition/trace/p13.md section 11: LSI B bit 4 into Raa bit 4, raw 1 active: Re8 bit 2, the A/C request (8:E56A-8:E570); active for 5 s in the self-test sets P1464" }
+fan_switch = { pin = "lsi_x:B.1", display = "ACP", label = "INFERENCE", src = "research/05-hardware-io/abar0-definition/trace/p13.md: LSI B bit 1, inverted into Raa bit 1, raw 0 active: R67 bit 4, the high fan request with a 60 s run-on (8:2FCA-8:2FDA); an A/C high-pressure switch is INFERENCE. Run trace/b1-probes/b1-ac-hot-day: the plant's high side closing it ([plant.inputs] states) sets R67 bit 4 and brings the high fan" }
+ac_demand = { pin = "lsi_x:B.4", display = "ACCS", label = "FACT", src = "research/05-hardware-io/abar0-definition/trace/p13.md section 11: LSI B bit 4 into Raa bit 4, raw 1 active: Re8 bit 2, the A/C request (8:E56A-8:E570); active for 5 s in the self-test sets P1464. Run trace/b1-probes/b1-ac-idle: the plant's request ([plant.inputs] switches) sets Re8 bit 2 27 ms later at 8:E570" }
 range_low = { pin = "lsi_x:B.6", display = "LOW", label = "INFERENCE", src = "research/05-hardware-io/abar0-definition/trace/p10.md and p08.md: LSI B bit 6 into Raa bit 6 (Ree bit 1 by 1:206A), a low-range input gated off in this calibration (1:4250 = 0), self-test code P1781; what switch it is is UNKNOWN; left at the expander's rest level 0 (inactive)" }
 winter_mode = { pin = "lsi_x:B.7", display = "WINTER", label = "INFERENCE", src = "research/05-hardware-io/abar0-definition/trace/p10.md section 7: LSI B bit 7, inverted into Raa bit 7, raw 0 active: R64 bit 2 (1:3F72 = 1), the scheduler's winter mode (start in 2nd, earlier upshifts); with perf_mode the Performance/Normal/Winter mode input of P1768 (INFERENCE, strong)" }
 perf_mode = { pin = "lsi_x:A.0", display = "PERF", label = "INFERENCE", src = "research/05-hardware-io/abar0-definition/trace/p10.md section 7: LSI A bit 0 into Rab bit 0, raw 0 active: the performance shift table 1:457C instead of the normal 1:45BC (Rb8 bit 1)" }
@@ -27993,7 +28005,10 @@ ego_zero_counts      = { v = 0, label = "INFERENCE", src = "README section 7: th
 ego_counts_per_volt  = { v = 204.6, label = "INFERENCE", src = "README section 7: a 5 V 10-bit converter (1023 counts at 5 V); 0x01CD = 461 reads 0.45 V with VCAL at 512" }
 monitors             = { v = [["ss1_monitor", "ss1", 0, 0], ["ss2_monitor", "ss2", 0, 0], ["ss3_monitor", "ss3", 0, 0], ["ss4_monitor", "ss4", 0, 0], ["tcc_monitor", "tcc", 0, 0], ["fp_monitor", "fp", 0, 0], ["fp_feed_monitor", "fp", 1, 0], ["purge_monitor", "purge", 1, 1], ["heater_mon_11", "hego_heat_f", 1, 0], ["heater_mon_21", "hego_heat_f", 1, 0], ["heater_mon_12", "hego_heat_r", 1, 0], ["heater_mon_22", "hego_heat_r", 1, 0]], label = "INFERENCE", src = "research/05-hardware-io/abar0-definition/r-transmission.md section 5: each monitor must read clear with its solenoid on and set with it off (8:C040-8:C1AC, FACT), and the converter clutch's set with its duty at 0 (8:D953-8:D974, FACT): a low-side driver's line pulled up through the coil, read with the driver on as its duty's majority level (INFERENCE for a pulsed output: EXIT checks the clutch's line only at duty 0); with the coil disconnected the line reads clear (INFERENCE: the module's own bias holds an open line at the on level, which is how an open coil fails the off-state check and sets P0750-P0765). The pump, purge and heater rows (2026-12-01): the levels the code expects with the output set and clear are FACT (trace/p08.md sections 2-3: the pump relay monitor 0 with the pump on, the feed monitor 1, the purge line 1 at full duty and 0 at none; trace/p14.md section 13: each heater line 1 with its HSO set and 0 with it clear, so the plant's on, the pin set, reads 1); the open-circuit levels are INFERENCE (the purge, p08's reading) or PLACEHOLDER (the pump and heater lines 0: the code does not show the input bias, and an open line fails either way)" }
 switches             = { v = [["brake", "brake"], ["ac_demand", "ac"], ["ps_switch", "steering"]], label = "INFERENCE", src = "trace/p13.md: LSI B bit 0 (brake, raw 1 active) and bit 4 (A/C demand, raw 1 active) follow the driver's pedal and A/C control; trace/p08.md section 5: the window byte 0x0F30 bit 0 (debounced straight into Rac bit 0, 1:6473-1:648F; raw 1 adds idle air) follows the steering load; the active levels are FACT (8:311A, 8:E56A, 1:6478), the switches' identities INFERENCE" }
-held                 = { v = [["fan_switch", 1], ["winter_mode", 1], ["perf_mode", 1]], label = "INFERENCE", src = "the mode switch left in Normal and the A/C pressure switch open, as a car is driven: each line is active at raw 0 (trace/p13.md; trace/p10.md section 7: LSI B bits 1 and 7 inverted into Raa, LSI A bit 0 straight into Rab), so an open switch reads 1 (INFERENCE: a switch to ground with a pull-up). Before 2026-12-01 the expander's loopback left them at 0, active: EXIT started in 2nd (winter mode), ran both fans and swapped its performance and normal shift tables every A/D pass" }
+held                 = { v = [["winter_mode", 1], ["perf_mode", 1]], label = "INFERENCE", src = "the mode switch left in Normal, as a car is driven: each line is active at raw 0 (trace/p10.md section 7: LSI B bit 7 inverted into Raa, LSI A bit 0 straight into Rab), so an open switch reads 1 (INFERENCE: a switch to ground with a pull-up). Before 2026-12-01 the expander's loopback left them at 0, active: EXIT started in 2nd (winter mode) and swapped its performance and normal shift tables every A/D pass. The A/C pressure switch (fan_switch), held open here until B1, is a state of the car since (states)" }
+states               = { v = [["fan_switch", "ac_high_pressure", 1, 0]], label = "INFERENCE", src = "FACT (code, trace/p13.md section 12): LSI B bit 1 is inverted into Raa bit 1 (8:2FD7-8:2FDA, with 1:31D3 and 1:3F72 not 0), raw 0 active, and sets R67 bit 4, the high fan's request with a 60 s run-on. FACT (run trace/b1-probes/b1-ac-hot-day): at a warm idle in P on a 43 degC day with the A/C on and the low fan running, the plant's high side reaches the switch's closing pressure (the vehicle file's [ac], a PLACEHOLDER) 39 s after the request; R67 bit 4 is set at 8:2FDA (Raa 0x32) and 18 ms later the high fan's width 0x0F56 becomes 0xFFFF (8:E833) with coolant at 198 degF, below 1:31DC (224 degF); at 20 degC (run trace/b1-probes/b1-ac-idle) the high side settles near 1170 kPa and R67 bit 4 stays clear. INFERENCE: the A/C high-pressure switch, to ground with a pull-up (open reads 1, closed 0); before B1 the line was held open (held)" }
+ac_clutch            = { v = [["ac_clutch", 0]], label = "INFERENCE", src = "FACT (code, trace/p13.md section 11): 8:E84A-8:E853 load HSO command 0x2D while Rc9 bit 6 is set (the clutch off) and 0x0D otherwise, and call 0x279E; the command's bit 5 is the level the channel takes (set high, clear low), so HSO 13 is low with the clutch engaged. FACT (run trace/b1-probes/b1-ac-hot-day): with Re8 bit 3 set (engaged, 8:E6D7) the command is 0x0D (log point at 8:E853: R34 = 13, Rc9 = 0). FACT (run trace/b1-probes/b1-ac-idle): at a warm idle in P the driver's request sets Re8 bit 2 27 ms later (8:E570), Re8 bit 3 2.22 s later (8:E6D7; 1:31B6 = 2253 ms), and the plant's clutch, reading HSO 13 low as engaged, engages then; the A/C idle air 0x1184 reads 246 and the idle error -1.2 rpm with the compressor's load; the request off releases it. INFERENCE: the A/C clutch relay, energised with the pin low" }
+fans                 = { v = [["fan_low", 1], ["fan_high", 1]], label = "INFERENCE", src = "FACT (code, trace/p13.md section 12): R64 bit 4 goes to 0x0F52 (DCO 4's width) and bit 3 to 0x0F56 (DCO 5's) as 0 or 0xFFFF with period 0 (8:E802-8:E833): a width of 0xFFFF holds the output on. FACT (run trace/b1-probes/b1-ac-idle): R64 0 and both widths 0 at a warm idle with the A/C off and the fan switch open; with the A/C on, R64 0x10 and 0x0F52 = 0xFFFF (the low fan for the A/C below 75 mph, 1:31E5); run trace/b1-probes/b1-ac-hot-day: with the pressure switch closed R64 0x18 and both widths 0xFFFF. INFERENCE for the pins (the low and high cooling fans) and that a full width is the fan running" }
 egr                  = { v = [["dpfe", "egr_vr"]], label = "INFERENCE", src = "trace/p06.md sections 1-2: A/D 12 (signal.dpfe) is the EGR system's delta-pressure feedback and DCO1 (signal.egr_vr, the duty word 0x0164 through 8:E8BF, capped at 1:3B66 = 90 %) its vacuum regulator; the plant recirculates exhaust through the engine file's [egr] at the regulator's duty and drives A/D 12 with its DPFE. Run in tests/exit_egr.rs" }
 ego_post_tau_s       = { v = 2.0, label = "INFERENCE", src = "a catalyst holding the upstream limit cycle to a small swing about lambda 1: FTE1's figure (CDAN4-1ade4466 ledger), EXIT being CDAN lineage; not measured for the BOB's catalysts (PLACEHOLDER for the time constant)" }
 

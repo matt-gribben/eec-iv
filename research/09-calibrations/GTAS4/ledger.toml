@@ -8606,7 +8606,7 @@ scale     = 8
 unit      = "rpm"
 reference = 0
 label     = "FACT"
-src       = "0x91B7-0x91C4 (ANY1 0x9279-0x9286; A9L 0x5A2A Dnac): added to R40 while the A/C is on (R3F.1 from Rea.3 or Rea.2, 0x91AE-0x91B4, A9L's Accflg and Aciflg) and for scalar.ac_off_delay after it. 0 in 1GAA. GATED in the runs: the engine plant has no A/C switch wired for this strategy ([plant.inputs] switches)"
+src       = "0x91B7-0x91C4 (ANY1 0x9279-0x9286; A9L 0x5A2A Dnac): added to R40 while the A/C is on (R3F.1 from Rea.3 or Rea.2, 0x91AE-0x91B4, A9L's Accflg and Aciflg) and for scalar.ac_off_delay after it. 0 in 1GAA. Run boa-definition/runs/ac/ac_paths: with the driver's A/C request on ([plant.inputs] switches acc) and the clutch engaged, R3F is 6 (bit 1 set) at the read at 0x91B7, 4 before the request"
 
 [scalar.ac_off_delay]
 name      = "A/C idle speed adder: hold after the A/C turns off"
@@ -8630,7 +8630,7 @@ unit      = "lb/min"
 reference = 492
 label     = "FACT"
 field_labels = { unit = "INFERENCE" }
-src       = "0x926C-0x926F (ANY1 0x9331; A9L 0x5AB1 Acppm): added to R20 with the A/C on (R3F.1). 0.24 lb/min. Gated in the runs as scalar.ac_idle_rpm"
+src       = "0x926C-0x926F (ANY1 0x9331; A9L 0x5AB1 Acppm): added to R20 with the A/C on (R3F.1). 0.24 lb/min. Run boa-definition/runs/ac/ac_paths: R3F is 6 (bit 1 set) at the read at 0x926C with the A/C on, 4 before; run boa-definition/runs/ac/ac_request: the idle air rises from 10.6 to 18.1 kg/h as the clutch engages"
 
 [scalar.ps_idle_rpm]
 name      = "Power-steering idle speed adder"
@@ -11117,7 +11117,7 @@ scale     = 1
 unit      = "s"
 reference = 2
 label     = "FACT"
-src       = "ldb R42,[Rf6+0xA5] at 0x9DC3 (ANY1 0x9EF8): with no cut-out condition, the output is left as it is (jc 0x9DFF) while 0x0368 (seconds since the clutch was last engaged, cleared at 0x9D0F while Rea.3 is set) is at or below it; only then does the engage logic run: the compressor stays off at least 2 s"
+src       = "ldb R42,[Rf6+0xA5] at 0x9DC3 (ANY1 0x9EF8): with no cut-out condition, the output is left as it is (jc 0x9DFF) while 0x0368 (seconds since the clutch was last engaged, cleared at 0x9D0F while Rea.3 is set) is at or below it; only then does the engage logic run: the compressor stays off at least 2 s. Run boa-definition/runs/ac/ac_paths: read at 0x9DC3 with the driver's request on ([plant.inputs] switches acc)"
 
 [scalar.ac_high_rpm_hold]
 name      = "A/C high-RPM cut-out hold"
@@ -11172,7 +11172,7 @@ scale     = "1/1024"
 unit      = "s"
 reference = 410
 label     = "FACT"
-src       = "ldw R42,[Rf6+0xAA] at 0x9DE3 (ANY1 0x9F18): with the A/C request on at closed throttle (Rd0.7), the cut-out is held on (R46.6 and Rea.2 set, 0x9DEE-0x9DF1) until ram.ac_ct_cut_time reaches it (jleu 0x9DF9): 0.40 s; off closed throttle the clutch engages at once (0x9DE0)"
+src       = "ldw R42,[Rf6+0xAA] at 0x9DE3 (ANY1 0x9F18): with the A/C request on at closed throttle (Rd0.7), the cut-out is held on (R46.6 and Rea.2 set, 0x9DEE-0x9DF1) until ram.ac_ct_cut_time reaches it (jleu 0x9DF9): 0.40 s; off closed throttle the clutch engages at once (0x9DE0). Run boa-definition/runs/ac/ac_paths: read at 0x9DE3 with the driver's request on at a warm idle; run boa-definition/runs/ac/ac_request: R46.6 clears 0.72 s after the request (0x9DF9), this delay after the request's 0.3 s settle time"
 
 [scalar.ac_low_rpm_on]
 name      = "A/C cut-out low RPM, on"
@@ -13706,7 +13706,7 @@ sto      = { connector = { pin = 17, label = "INFERENCE", src = "research/05-har
 am1      = { pin = "lso:0", display = "AM1", label = "INFERENCE", src = "GTAS4.md section 4: A9L's Sbs1 code through ANY1 (aligned 0x9B98); OCC 564 only when [0xCCA5] = 1 (0 in 1GAA)", note = "AM1 or the fan relay by calibration; no thermactor or fan test in 1GAA ([0xD711] = 0)" }
 evr      = { pin = "lso:2", display = "EVR", label = "FACT", src = "GTAS4.md section 7: EGR duty 0x4943-0x4979 (ANY1 0x49A3-0x49D9); OCC 558 (run koeo_sti_only)", note = "Name from code 558. EGR is on in 1GAA (scalar.egr_type = 1)." }
 ss34     = { pin = "lso:4", display = "SS 3-4", label = "FACT", src = "GTAS4.md section 6: 0x9A7D-0x9AD5 (ANY1 0x9B40-0x9B98); OCC 566 with [0xD700] = 2 (run koeo_sti_only)", note = "Name from code 566." }
-wac      = { pin = "lso:6", display = "WAC", label = "INFERENCE", src = "GTAS4.md section 4: set at WOT under calibrated limits (0x9DA8-0x9E09, ANY1 0x9EDD-0x9F3E); the port bit is also the watchdog toggle", note = "A9L's LSO 6 is ACC/WD." }
+wac      = { pin = "lso:6", display = "WAC", label = "INFERENCE", src = "GTAS4.md section 4: set at WOT under calibrated limits (0x9DA8-0x9E09, ANY1 0x9EDD-0x9F3E); the port bit is also the watchdog toggle. Traced (run boa-definition/runs/ac/wac_watchdog): R46 bit 6 holds the pin high while the A/C is cut, and the watchdog strobe pulls it low for 2.6 us every 2 ms; the cut-out relay follows R46.6 ([plant.inputs] ac_cutout, run boa-definition/runs/ac/ac_request)", note = "A9L's LSO 6 is ACC/WD." }
 fp       = { pin = "lso:7", display = "FP", aliases = ["fp-relay"], label = "FACT", src = "GTAS4.md section 4: on while Tslpip < 1 s (0x81DA-0x81DE); OCC 556 (run koeo_sti_only)" }
 canp     = { pin = "bidi:1", display = "CANP", label = "FACT", src = "GTAS4.md section 4: on-time 0x0127, period 0x0128 at 0x4B18-0x4B30 (ANY1 0x4B78-0x4B90); OCC 565 (run koeo_sti_only)" }
 am2      = { pin = "port_out:0x092F.4", label = "INFERENCE", src = "GTAS4.md section 4: R47.6, A9L's Iac code through ANY1 (aligned 0x9B95); OCC 553 only when [0xD711] = 1 (0 in 1GAA)", note = "AM2 or the high fan by calibration" }
@@ -13775,7 +13775,7 @@ fast_digit_order = { v = [2, 3, 1], label = "FACT", src = "GTAS4.md section 8: t
 bp                    = "signal.bp"
 bp_half_period_states = { v = 15700, label = "INFERENCE", src = "GTAS4.md section 8: not needed (BP is inferred, [0xC2FA] = 0); kept because the format requires it" }
 koeo_ad_counts        = { v = [["maf", 16], ["tp", 176], ["nds", 256], ["pfe", 655]], label = "FACT", src = "GTAS4.md section 8: KOEO MAF below [0xD858] = 2560 (40 counts) at 0x3837, else 158/159; TP 121 at 512 counts, none at 176; NDS 522 at 512, none at 256; PFE window [0xD876] = 590 to [0xD878] = 720 counts (0x3F95 from 0x38AC), 335 at 512, none at 655, the middle (runs koeo_sti_only, koeo_bench); every other channel passes at the 512 default" }
-koeo_hsi_low          = { v = ["acc"], label = "FACT", src = "GTAS4.md section 8: 539 with HSI 4 high (run koeo_sti_only), none with it low (run koeo_bench)" }
+koeo_hsi_low          = { v = ["acc"], label = "FACT", src = "GTAS4.md section 8: 539 with HSI 4 high (run koeo_sti_only), none with it low (run koeo_bench). The bench's A/C switch left off; under the engine plant the driver's switch drives the line ([plant.inputs] switches acc; run boa-definition/runs/ac/koeo_ac_on: 539 with it on)" }
 koeo_idm_half_period_states = { v = 1310400, label = "INFERENCE", src = "GTAS4.md section 8: the EDIS module's key-on IDM, a 64 us pulse every 262.144 ms (as T4J1's and ANTI's benches, emulator/src/ignition.rs EdisParams), as the line's high time between pulses; run koeo_bench passes 226, run koeo_sti_only (no heartbeat) posts it" }
 koeo_idm_low_states   = { v = 320, label = "INFERENCE", src = "GTAS4.md section 8: the 64 us key-on pulse, 26.7 ticks, inside 27 +/- 25 ticks of [0xD7AE] and [0xD7B4], timed low by the handler 0x4462: run koeo_bench passes; the same pulse high and the line resting low posts 226 (run koeo_idm_pulse_high)" }
 occ                   = "signal.occ"
@@ -13806,7 +13806,8 @@ maf_vcal_ratio       = { v = 10240, label = "FACT", src = "GTAS4.md section 4: V
 maf_zero_flow_counts = { v = 16, label = "INFERENCE", src = "GTAS4.md section 8: no source gives the BOA meter's resting output (UNKNOWN); the bench's KOEO value, below 1GAA's limit of 40 counts ([0xD858] at 0x3837)" }
 ego_inverted         = { v = true, label = "FACT", src = "GTAS4.md section 5: run ego_pairing: a high count on EGO1 makes the strategy enrich bank 1 (it reads lean above 855 counts, 0x66A3), ANY1's and A9L's direction" }
 egr                  = { v = [["pfe", "evr"]], label = "INFERENCE", src = "GTAS4.md section 7: A/D 12 (signal.pfe) is the EGR system's pressure feedback (scalar.egr_type = 1, PFE) and LSO 2 (signal.evr) its vacuum regulator, duty 0x4943-0x4979; the plant recirculates exhaust through the engine file's [egr] at the regulator's duty and drives A/D 12 with its PFE sensor (research/08-emulator-notes/egr-and-bob-sensors.md section 2). FACT that the module wants the PFE input at 590-720 counts at KOEO ([0xD876], [0xD878]) and its filtered PFE word at 605-900 counts running ([0xD87E], [0xD880]), else it stores 326/336, and that KOER's EGR test passes only when that word falls more than [0xD882] = 100 counts below its value at the test's start (0x3F63-0x3F70). Run in tests/boa_selftest.rs" }
-switches             = { v = [["boo", "brake"], ["trans_sw", "kickdown"]], label = "INFERENCE", src = "GTAS4.md section 6: port 0x0930 bit 4 sets Rea.1 when [0xCBED] = 1 (FACT); the brake pedal works it, high while pressed (INFERENCE, as VET1's). trans_sw: the kickdown switch (boa-definition/GEARBOX.md section 4): high is the state the kickdown step 0x3B0B (runs koeo_bench_sw_closed, koeo_bench, koeo_bench_kd) asks for (FACT), worked by the pedal on the floor (INFERENCE: codes 576 and 577 are the kick-down switch's in the EEC-IV three-digit list, https://www.blueovaltech.com/tech/eecivcodes.php, read 2026-12-01)" }
+switches             = { v = [["boo", "brake"], ["trans_sw", "kickdown"], ["acc", "ac"]], label = "INFERENCE", src = "GTAS4.md section 6: port 0x0930 bit 4 sets Rea.1 when [0xCBED] = 1 (FACT); the brake pedal works it, high while pressed (INFERENCE, as VET1's). trans_sw: the kickdown switch (boa-definition/GEARBOX.md section 4): high is the state the kickdown step 0x3B0B (runs koeo_bench_sw_closed, koeo_bench, koeo_bench_kd) asks for (FACT), worked by the pedal on the floor (INFERENCE: codes 576 and 577 are the kick-down switch's in the EEC-IV three-digit list, https://www.blueovaltech.com/tech/eecivcodes.php, read 2026-12-01). acc: the driver's A/C request on HSI 4, high while asked for (FACT: KOEO posts 539 with the line high, GTAS4.md section 8; run boa-definition/runs/ac/ac_request: the plant's request sets Ree.7 9 ms later at 0x663A, through R89.4 at 0x6634, and clearing it clears Ree.7; run boa-definition/runs/ac/koeo_ac_on: KOEO on the car with the request on sends 539, off passes). Under the engine plant the switch takes the line over from the bench's rest-low hold (bench.koeo_hsi_low), which is the switch left off; that the dashboard switch drives the line directly is INFERENCE (A9L's ACC input)" }
+ac_cutout            = { v = [["wac", 1]], label = "INFERENCE", src = "FACT (code): 0x9CF0-0x9E0C set R46 bit 6 to cut the compressor (orb at 0x9DBB and 0x9DEE) and clear it to release it (an2b at 0x9DF9), and 0x4B45-0x4B4C write R46 to the LSO port R2 (boa-definition/fragments/pins.notes.md section 4), so LSO 6 high is the cut (A/C on in Rea.3 = request Ree.7 and R46.6 clear, 0x9DFF-0x9E05). FACT (run boa-definition/runs/ac/ac_request, the plant's clutch through this row): at a warm idle in P the request sets Ree.7 at 10.569 s, R46.6 clears at 11.287 s (0x9DF9, after the request's settle time 0xCCA2 and scalar.ac_ct_engage_delay at closed throttle) and the clutch engages; in OD at 32 mph full throttle sets R98.6 (Rce 724 counts) and R46.6 within 29 ms (0x9DBB): the clutch drops; back at 15 %, R98.6 clears 2.02 s later (0x9D40, scalar.ac_wot_hold) and R46.6 at once (0x9DF9): the clutch engages again; the request off sets R46.6 again. FACT (run boa-definition/runs/ac/wac_watchdog): LSO 6 is also the watchdog strobe, low for 2.6 us every 2 ms (xorb R2,0x40 pairs at 0x4385/0x438D and 0x4C1A/0x4C22) while R46.6 holds it high; the plant reads an LSO load as the bit's mean over each step, so the clutch follows R46.6 and not the strobe (INFERENCE: a relay cannot follow a 2.6 us pulse). INFERENCE: a relay in series with the driver's A/C switch, so the compressor runs on the driver's request unless the module cuts it (1GAA has no clutch command of its own; A9L's LSO 6 is ACC/WD)" }
 
 # The automatic (the vehicle's driveline.transmission, a4ld): the module drives its two solenoids,
 # tcc and ss34, signals named after the transmission file's roles (boa-definition/GEARBOX.md). The

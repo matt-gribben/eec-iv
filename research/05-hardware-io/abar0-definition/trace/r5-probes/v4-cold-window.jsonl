@@ -1,0 +1,23 @@
+{"cmd":"load","path":"../../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd":"plant","plant":"engine"}
+{"cmd":"track_reads","on":true}
+{"cmd":"routine","text":"ambient 20\nengine-temp 20\nstart\nwait 10\n","max_seconds":30}
+{"cmd":"break","addr":"8:0x6DD6","condition":"R34.b != byte[0x12C8]","log":"CHANGE t {t} rpm {word[0x10C]/4} tp {word[0xA4]} st {R34.b} was {byte[0x12C8]} rda {byte[0xDA]} act {sbyte[0x6B]} ect {sbyte[0x6A]}"}
+{"cmd":"engine","hold":true,"rpm":2500,"throttle":100}
+{"cmd":"run","seconds":90}
+{"cmd":"engine"}
+{"cmd":"debug_log","last":20}
+{"cmd":"engine","hold":true,"rpm":4000,"throttle":100}
+{"cmd":"run","seconds":3}
+{"cmd":"engine","hold":true,"rpm":5500,"throttle":100}
+{"cmd":"run","seconds":3}
+{"cmd":"engine","hold":true,"rpm":2500,"throttle":10}
+{"cmd":"run","seconds":3}
+{"cmd":"debug_log","last":20}
+{"cmd":"outputs","last":60}
+{"cmd":"read_heat","lo":"0x12C8","hi":"0x12C8"}
+{"cmd":"read_heat","lo":"0x0061","hi":"0x0061"}
+{"cmd":"read_heat","lo":"0x00DA","hi":"0x00DA"}
+{"cmd":"read_heat","lo":"0x0059","hi":"0x0059"}
+{"cmd":"read_heat","lo":"1:0x22AD","hi":"1:0x22B3"}
+{"cmd":"read_heat","lo":"1:0x2280","hi":"1:0x22E0","undefined":true}

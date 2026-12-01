@@ -80,9 +80,29 @@ the rules are these):
 | 4.0 OHV | 57 mm | 0.80 | 2.40 lb/min, 7.60e-5 m2 | 0.50 lb/min, 1.59e-5 m2 | Bore INFERENCE: owners' estimates 56 to 58 mm, unmeasured. VE PLACEHOLDER (bottom of Heywood's 0.80 to 0.90). Valve and leak INFERENCE from VET1's idle-air demand and [0xCA7E] (ROM FACT); ANY1 says 2.22 lb/min (CONFLICT, 8 %) |
 | Duratec 2.5 | 58 mm | 0.90 | 2.40 lb/min, 7.60e-5 m2 | 0.17 lb/min, 5.38e-6 m2 | Bore PLACEHOLDER (no figure found; sized by the rule below). VE INFERENCE (top of Heywood's band; checked on RUTH, section 6). Valve INFERENCE: RUTH's valve-air axis tops at 9830 (ROM FACT; unit INFERENCE). Leak INFERENCE: RUTH's 1:37AC = 696 (ROM FACT), its load term not evaluated |
 | 4.6 SOHC 2V | 65 mm | 0.80 | 2.37 lb/min, 7.50e-5 m2 | 0.45 lb/min, 1.42e-5 m2 | Bore INFERENCE: Mustang 4.6 2V 65 mm (vendor guide), a Crown Victoria owner's 65 mm; the Thunderbird's own not found. VE PLACEHOLDER. Valve and leak INFERENCE from FTE1's 1:361C / 1:3494 and 0x0733 (ROM FACT; unit INFERENCE) |
-| BOB 2.9 24V | 60 mm | 0.88 | 1.34 lb/min, 4.24e-5 m2 | 0.48 lb/min, 1.52e-5 m2 | Valve and leak INFERENCE from EXIT's (ABAR0) own 1:341E / 1:3550 (column 8, 91 % duty) and 1:3166 = 1966 (ROM FACT; unit INFERENCE), 2026-12-01; bore and VE as the file says |
+| BOB 2.9 24V | 60 mm | 0.88 | 1.34 lb/min, 4.24e-5 m2 | 0.48 lb/min, 1.52e-5 m2 | Valve and leak INFERENCE from EXIT's (ABAR0) own 1:341E / 1:3550 (column 8, 91 % duty) and 1:3166 = 1966 (ROM FACT; unit INFERENCE), 2026-12-01; bore and VE as the file says. The plate's part-throttle area is `[induction.throttle_area]` (below) |
 | BOA 2.9 24V | 60 mm | 0.90 | 2.38 lb/min, 7.53e-5 m2 | 0.29 lb/min, 9.09e-6 m2 | All PLACEHOLDER or INFERENCE: no strategy on this engine is in the corpus. Valve: the mean of the four above (the valve does not grow with the engine). Leak: their mean per litre (0.098 lb/min per litre) |
 
+- **The BOB's throttle against its travel** (build B3a, `bob-plant-models.md` 1b and 1d, 2026-12-01).
+  The `throttle^1.5` law passed about 3 times the area EXIT's throttle air table 1:2374 implies from 50 to
+  400 counts above closed, so EXIT's barometric learn ran to its 31 inHg limit at part throttle. The BOB
+  files now give `[induction.throttle_area]` (engine-physics §6), the table inverted through the file's own
+  pumping at its choked cells (29.92 inHg, 100 degF, a full cylinder taken as one of standard air):
+
+  | Counts above closed | Travel (of 783) | EXIT's total area, m2 | Curve (less the leak) |
+  |---|---|---|---|
+  | 0 | 0 | 1.76e-5 (10 cells) | 0 (leak 1.52e-5 from 1:3166) |
+  | 50 | 0.0639 | 2.63e-5 (10) | 1.108e-5 |
+  | 100 | 0.1277 | 3.96e-5 (10) | 2.436e-5 |
+  | 200 | 0.2554 | 1.04e-4 (7) | 8.855e-5 |
+  | 300 | 0.3831 | 2.09e-4 (4) | 1.942e-4 |
+  | 400 | 0.5109 | 2.99e-4 (1) | 2.835e-4 |
+  | wide open | 1 | (the table saturates from about 600 counts) | 2.262e-3, the file's 60 mm x 0.8, unchanged |
+
+  `tp_wot` is 959 counts, INFERENCE inside 938-980 (EXIT's default closed 275 + 662 for wide open; P0123
+  above 980), so the travel's span is 783 counts. Wide-open air and torque do not move. Open (B3b): on a
+  part-throttle drive EXIT still reads about 10 % more air than its model between rows (its unmetered-air
+  term, which the plant lacks, and the efficiency curve above its own wide-open row).
 - **Bore rule for the two engines with no figure** (Duratec, BOA): the open plate's area per
   kg/s of peak-power air is the mean of the two engines with a published bore (5.0: 1.66e-2,
   4.6: 2.00e-2, mean 1.83e-2 m2 per kg/s). PLACEHOLDER until a bore is measured or found.
@@ -228,7 +248,8 @@ the FTE1 plant tests, RUTH's start, idle and closed loop (`tests/ruth.rs`), the 
    EP3. `tests/breathing_natural.rs` carries a labelled 1 inHg allowance until then.
 2. **Throttle opening law.** `throttle^1.5` is INFERENCE; the plate-angle area law and a
    discharge coefficient against angle are engine-physics 4.2. RUTH's barometric learn is the
-   check at part throttle.
+   check at part throttle. An engine file may now give the plate's area against travel
+   (`[induction.throttle_area]`); the BOB files do, from EXIT's table (section 4).
 3. **Bores** of the Duratec 2.5 and the BOA (PLACEHOLDER), the 4.0's (owners' estimates) and the
    Thunderbird 4.6's own body; the CONFLICT on the 5.0's (60 against 58 mm).
 4. **Volumetric efficiency level** of the 4.0 and the 4.6 (PLACEHOLDER 0.80): trace VET1's, ANY1's

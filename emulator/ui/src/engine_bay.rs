@@ -188,11 +188,13 @@ pub fn model(m: &Machine, readings: Option<&DashboardReadings>) -> Option<Bay> {
         let x = e.state.runner_position;
         put("Intake runners", None, if x <= 0.0 { "At rest".into() } else if x >= 1.0 { "Moved".into() } else { "Moving".into() }, x >= 1.0);
     }
-    // The A/C compressor and its high-pressure switch, where the module switches the clutch and
-    // the car has the system.
-    if let Some(e) = e.filter(|e| prof.inputs.ac_clutch.is_some() && e.cfg.vehicle.as_ref().is_some_and(|v| v.ac.is_some())) {
+    // The A/C compressor, where the module switches the clutch or cuts the driver's request and
+    // the car has the system, and its high-pressure switch where the module reads one.
+    if let Some(e) = e.filter(|e| (prof.inputs.ac_clutch.is_some() || prof.inputs.ac_cutout.is_some()) && e.cfg.vehicle.as_ref().is_some_and(|v| v.ac.is_some())) {
         put("A/C compressor", None, if e.state.ac_clutch { "Clutch engaged".into() } else { "Clutch released".into() }, e.state.ac_clutch);
-        put("A/C pressure switch", None, format!("{}, {}", units::line_pressure_kpa().show(e.state.ac_head_pa / 1e3, 0), if e.state.ac_high_pressure { "closed" } else { "open" }), e.state.ac_high_pressure);
+        if prof.inputs.states.iter().any(|s| s.1 == eec_emu::ledger::PlantState::AcHighPressure) {
+            put("A/C pressure switch", None, format!("{}, {}", units::line_pressure_kpa().show(e.state.ac_head_pa / 1e3, 0), if e.state.ac_high_pressure { "closed" } else { "open" }), e.state.ac_high_pressure);
+        }
     }
     if let Some(e) = e {
         let st = e.ignition.status(sps as f64);

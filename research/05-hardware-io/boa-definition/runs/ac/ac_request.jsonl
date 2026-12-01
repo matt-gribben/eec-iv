@@ -1,0 +1,61 @@
+# B1 (A/C request): the driver's A/C request on HSI 4 ([plant.inputs] switches acc) and the cut-out relay on LSO 6 ([plant.inputs] ac_cutout wac 1). The Scorpio automatic, hot start in P, idle; A/C on (watch Ree for the request, then R46 for the cut-out clearing); then in OD away at 15 %, full throttle (watch R46 for the cut-out setting), back to 15 % (watch R46 for it clearing); A/C off. Each step reads Ree (bit 7 the request), R46 (bit 6 the cut-out), Rea (bit 2 the closed-throttle hold, bit 3 the A/C on), R98 (bit 6 wide open), the LSO port R2 and the plant's clutch
+{"cmd": "plant_files", "engine": "ford-cosworth-boa-2.9-24v", "vehicle": "ford-scorpio-24v-auto-1991"}
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 25\nwarmup 1\nengine-temp 88\nlever P\nstart\nwait 10\n", "max_seconds": 30}
+{"cmd": "inputs"}
+{"cmd": "eval", "expr": "byte[0xEE]"}
+{"cmd": "eval", "expr": "byte[0x46]"}
+{"cmd": "eval", "expr": "byte[0xEA]"}
+{"cmd": "eval", "expr": "byte[0x02]"}
+{"cmd": "engine"}
+{"cmd": "engine", "ac": true}
+{"cmd": "watch", "addr": "0xEE", "on": "change", "condition": "(byte[0xEE] & 0x80) != 0"}
+{"cmd": "run", "seconds": 2}
+{"cmd": "unwatch"}
+{"cmd": "eval", "expr": "t"}
+{"cmd": "inputs"}
+{"cmd": "watch", "addr": "0x46", "on": "change", "condition": "(byte[0x46] & 0x40) == 0"}
+{"cmd": "run", "seconds": 5}
+{"cmd": "unwatch"}
+{"cmd": "eval", "expr": "t"}
+{"cmd": "eval", "expr": "byte[0x46]"}
+{"cmd": "eval", "expr": "byte[0xEA]"}
+{"cmd": "run", "seconds": 1}
+{"cmd": "eval", "expr": "byte[0xEE]"}
+{"cmd": "eval", "expr": "byte[0x46]"}
+{"cmd": "eval", "expr": "byte[0xEA]"}
+{"cmd": "eval", "expr": "byte[0x02]"}
+{"cmd": "engine"}
+{"cmd": "run", "seconds": 10}
+{"cmd": "engine"}
+{"cmd": "routine", "text": "lever OD\nthrottle 15\nwait 8\n", "max_seconds": 30}
+{"cmd": "engine", "ac": true}
+{"cmd": "eval", "expr": "byte[0x46]"}
+{"cmd": "eval", "expr": "byte[0x98]"}
+{"cmd": "engine", "throttle": 100}
+{"cmd": "watch", "addr": "0x46", "on": "change", "condition": "(byte[0x46] & 0x40) != 0"}
+{"cmd": "run", "seconds": 3}
+{"cmd": "unwatch"}
+{"cmd": "eval", "expr": "t"}
+{"cmd": "eval", "expr": "byte[0x98]"}
+{"cmd": "eval", "expr": "word[0xCE]"}
+{"cmd": "run", "seconds": 0.2}
+{"cmd": "engine"}
+{"cmd": "run", "seconds": 3}
+{"cmd": "engine", "throttle": 15}
+{"cmd": "eval", "expr": "t"}
+{"cmd": "watch", "addr": "0x98", "on": "change", "condition": "(byte[0x98] & 0x40) == 0"}
+{"cmd": "run", "seconds": 6}
+{"cmd": "unwatch"}
+{"cmd": "eval", "expr": "t"}
+{"cmd": "watch", "addr": "0x46", "on": "change", "condition": "(byte[0x46] & 0x40) == 0"}
+{"cmd": "run", "seconds": 6}
+{"cmd": "unwatch"}
+{"cmd": "eval", "expr": "t"}
+{"cmd": "run", "seconds": 0.2}
+{"cmd": "engine"}
+{"cmd": "engine", "ac": false}
+{"cmd": "run", "seconds": 1}
+{"cmd": "eval", "expr": "byte[0xEE]"}
+{"cmd": "eval", "expr": "byte[0x46]"}
+{"cmd": "engine"}

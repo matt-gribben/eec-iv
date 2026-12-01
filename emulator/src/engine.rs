@@ -752,9 +752,10 @@ pub struct EngineControls {
     pub hold_speed: bool,
     /// Brake pedal, 0-1.
     pub brake: f64,
-    /// The driver asks for air conditioning (the dashboard switch). The plant has no compressor:
-    /// this works the switch input a profile names for it (`[plant.inputs] switches`) and
-    /// nothing else.
+    /// The driver asks for air conditioning (the dashboard switch). It works the switch input a
+    /// profile names for it (`[plant.inputs] switches`); the compressor's clutch then follows the
+    /// module's clutch output (`ac_clutch`), or the request itself through the module's cut-out
+    /// relay (`ac_cutout`), and with the car's `[ac]` the compressor loads the engine.
     pub ac: bool,
     /// The driver steers against a load (parking, a turn held): the power-steering pump loads
     /// the engine and its pressure switch closes, where the car and the profile have them.
@@ -1154,6 +1155,7 @@ impl ChargedParts {
             vd: displacement_l * 1e-3,
             ve0: d.volumetric_efficiency,
             ve_curve: d.volumetric_efficiency_curve,
+            throttle_area: d.throttle_area,
             rc: d.compression,
             dp_exh_ref: d.exhaust_backpressure_pa,
             m_exh_ref: d.exhaust_reference_flow_kg_s,
@@ -1178,6 +1180,7 @@ impl ChargedParts {
             vd: displacement_l * 1e-3,
             ve0: d.volumetric_efficiency,
             ve_curve: None,
+            throttle_area: None,
             rc: d.compression,
             dp_exh_ref: d.exhaust_backpressure_pa,
             m_exh_ref: d.exhaust_reference_flow_kg_s,
@@ -1217,6 +1220,7 @@ impl ChargedParts {
             vd: displacement_l * 1e-3,
             ve0: d.volumetric_efficiency,
             ve_curve: None,
+            throttle_area: None,
             rc: d.compression,
             // The turbine and exhaust system set the exhaust pressure; the pass-through's own
             // exhaust term is not used.
@@ -1480,6 +1484,20 @@ struct Port {
     charge_air: f64,
     /// It has drawn a charge with fuel in it since the crank last started turning.
     fuelled: bool,
+}
+
+/// One intake port read from outside the plant ([`EngineSim::port_views`]), grams: the fuel the
+/// injector has delivered since the latest charge and the vapour of it (with the film's burning
+/// outflow) waiting for the next charge, the wall film, and the latest charge's injected fuel,
+/// burning vapour and air.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct PortView {
+    pub waiting_g: f64,
+    pub waiting_vapour_g: f64,
+    pub film_g: f64,
+    pub charge_g: f64,
+    pub charge_vapour_g: f64,
+    pub charge_air_g: f64,
 }
 
 /// The film's (v, tau, u) for a step: the engine file's curves at the coolant, or with no film
@@ -1827,6 +1845,8 @@ pub struct EngineSim {
     lso_last: u8,
     lso_since: u64,
     lso_high: [u64; 8],
+    /// Each LSO bit's high share over the last step (0 to 1).
+    lso_mean: [f64; 8],
     vss_half: u64,
     /// The MAP wave's half period as last set, machine states (0: stopped).
     map_half: u64,
@@ -1953,11 +1973,20 @@ impl TransPins {
 
 /// How much of the time a solenoid's pin is on (0..1): a level as 0 or 1, a duty as itself, a
 /// register as its byte over 255.
-/// Sets a driver's switch input (`[plant.inputs] switches`) closed (`on`) or open: a bit of an
-/// input port, or of the switch inputs behind an 8065's expander. The engine plant drives it from
-/// its controls; on the bench, or with no plant, an operator works the switch on the harness.
+/// Sets a driver's switch input (`[plant.inputs] switches`) closed (`on`) or open, or a
+/// two-level digital input (`states`) to its level: a bit of an input port, of the switch inputs
+/// behind an 8065's expander, or an HSI line (a timed edge now, when the line is not at the
+/// level already, so the module captures the change as it would a real one). The engine plant
+/// drives it from its controls; on the bench, or with no plant, an operator works the switch on
+/// the harness.
 pub fn switch_on(cpu: &mut Cpu, pin: Pin, on: bool) {
     match pin {
+        Pin::Hsi(n) => {
+            let p = &mut cpu.bus.periph;
+            if (p.hsi_pins() >> n & 1 == 1) != on {
+                p.schedule_hsi_edge(p.states, n, on);
+            }
+        }
         // A bit of the switch inputs behind an 8065's expander.
         Pin::PortIn { addr, bit } if addr == crate::bus65::LSI_B => {
             if let Some(x) = cpu.bus.x65.as_deref_mut() {
@@ -2039,7 +2068,9 @@ impl EngineSim {
             ctl: EngineControls::default(),
             out: EngineOutputs { inj_pw_ms: vec![0.0; injectors], ..EngineOutputs::default() },
             // The ignition model owns IDM, so the bench's heartbeat is off; its rest-low lines
-            // stay low under the engine too (F12), except the speed sensors the engine drives.
+            // stay low under the engine too (F12), except the speed sensors the engine drives and
+            // the lines a driver's switch or a state of the car sets (`[plant.inputs] switches`,
+            // `states`): the A/C request rests low only while the driver leaves it off.
             bench: {
                 let mut b = BenchPlant::from_profile(cfg.ledger.bench());
                 b.idm = false;
@@ -2048,7 +2079,8 @@ impl EngineSim {
                     Some(Pin::Hsi(h)) => Some(1u8 << h),
                     _ => None,
                 });
-                b.release_hsi(speed.fold(0, |m, b| m | b));
+                // Gate: CONSUMERS[engine] "EngineSim::for_ledger".
+                b.release_hsi(speed.fold(0, |m, b| m | b) | cfg.ledger.engine().inputs.hsi_lines());
                 b
             },
             last_state: 0,
@@ -2059,6 +2091,7 @@ impl EngineSim {
             lso_last: 0,
             lso_since: 0,
             lso_high: [0; 8],
+            lso_mean: [0.0; 8],
             vss_half: 0,
             map_half: 0,
             attached: false,
@@ -2346,6 +2379,28 @@ impl EngineSim {
         self.combustion_nm
     }
 
+    /// The intake ports as the plant holds them, one per fuelled cylinder in port order (port p
+    /// feeds cylinder p + 1, [`charge_deg`]). Read-only: a datalogger's view of the plant for
+    /// research experiments (emulator/docs/plans/evidence/cold-start/exit-cold-stall.md); reading
+    /// it changes nothing.
+    pub fn port_views(&self) -> impl Iterator<Item = PortView> + '_ {
+        self.ports.iter().map(|p| PortView {
+            waiting_g: p.fuel,
+            waiting_vapour_g: p.vapour,
+            film_g: p.film,
+            charge_g: p.charge,
+            charge_vapour_g: p.charge_vapour,
+            charge_air_g: p.charge_air,
+        })
+    }
+
+    /// The mixture's share of the best torque over every cylinder as the latest step took it
+    /// (the mean of each cylinder's latest charge's mixture efficiency). Read-only, as
+    /// [`EngineSim::port_views`].
+    pub fn charge_burn(&self) -> f64 {
+        self.charge_burn
+    }
+
     /// A host sets the mode (the session's `engine` command, a test). It changes as any other
     /// change does ([`EngineSim::enter`]); with the ignition off the next update stops the
     /// engine again.
@@ -2470,6 +2525,7 @@ impl EngineSim {
         self.lso_last = p.lso;
         self.lso_since = p.states;
         self.lso_high = [0; 8];
+        self.lso_mean = std::array::from_fn(|bit| f64::from(p.lso >> bit & 1));
     }
 
     /// The ignition the controls and the calibration ask for; a change replaces the module and,
@@ -2946,6 +3002,10 @@ impl EngineSim {
         let (lso, bidi) = (p.lso, p.bidir_out);
         // LSO duty cycles over the step, then smoothed (tau 0.1 s).
         self.lso_account(now, lso);
+        // Each LSO bit's share of the step, for the loads that follow its mean (a relay).
+        for (mean, &high) in self.lso_mean.iter_mut().zip(&self.lso_high) {
+            *mean = (high as f64 / STEP_STATES as f64).min(1.0);
+        }
         let k = (dt / 0.1).min(1.0);
         let duty = |bit: u8, high: &mut [u64; 8]| {
             let d = high[bit as usize] as f64 / STEP_STATES as f64;
@@ -3026,11 +3086,21 @@ impl EngineSim {
     /// over their travel time after the module's runner output; the A/C compressor's clutch and
     /// the refrigerant's high side, which a pressure switch reads; the driver's steering.
     fn auxiliaries(&mut self, cpu: &Cpu, dt: f64) {
-        let on = |pin: Pin| match pin.reading(&cpu.bus) {
-            crate::ledger::PinReading::Level(l) => l,
-            crate::ledger::PinReading::Duty(d) => d >= 0.5,
-            crate::ledger::PinReading::Counts(c) => c >= 128,
-            crate::ledger::PinReading::Hz(_) => false,
+        // A relay or valve on an LSO bit follows the bit's mean over the step: its armature
+        // cannot follow a pulse of a few microseconds (INFERENCE: a relay's pull-in and drop-out
+        // take milliseconds). A strategy may strobe its watchdog on a load's own bit (evidence:
+        // 1GAA's LSO 6, its A/C cut-out, low for 2.6 us every 2 ms by `xorb R2,0x40` pairs at
+        // 0x4385/0x438D and 0x4C1A/0x4C22, run boa-definition/runs/ac/wac_watchdog): the load
+        // reads the commanded level and not the strobe.
+        let lso_mean = self.lso_mean;
+        let on = |pin: Pin| match pin {
+            Pin::Lso(b) => lso_mean[b as usize] >= 0.5,
+            _ => match pin.reading(&cpu.bus) {
+                crate::ledger::PinReading::Level(l) => l,
+                crate::ledger::PinReading::Duty(d) => d >= 0.5,
+                crate::ledger::PinReading::Counts(c) => c >= 128,
+                crate::ledger::PinReading::Hz(_) => false,
+            },
         };
         // Gate: CONSUMERS[engine] "EngineSim::for_ledger".
         let inp = &self.cfg.ledger.engine().inputs;
@@ -3042,9 +3112,15 @@ impl EngineSim {
             let step = dt / r.travel_s;
             s.runner_position = if want > s.runner_position { (s.runner_position + step).min(1.0) } else { (s.runner_position - step).max(0.0) };
         }
-        // The compressor turns with the engine while the module engages its clutch.
+        // The compressor turns with the engine while its clutch is engaged: by the module's
+        // clutch output, or by the driver's request through the module's cut-out relay.
         let running = s.mode == EngineMode::Run && s.rpm > 0.0;
-        s.ac_clutch = powered && running && inp.ac_clutch.is_some_and(|(pin, level)| on(pin) == level);
+        let engaged = match (inp.ac_clutch, inp.ac_cutout) {
+            (Some((pin, level)), _) => on(pin) == level,
+            (None, Some((pin, cut))) => self.ctl.ac && on(pin) != cut,
+            (None, None) => false,
+        };
+        s.ac_clutch = powered && running && engaged;
         s.fan_on = powered && inp.fans.iter().any(|&(pin, level)| on(pin) == level);
         if let Some(ac) = self.cfg.vehicle.as_ref().and_then(|v| v.ac) {
             let air = s.fan_on || s.mph / 2.23694 >= ac.air_speed_ms;
@@ -3739,9 +3815,13 @@ impl EngineSim {
                 crate::ledger::PlantState::AcHighPressure => s.ac_high_pressure,
                 crate::ledger::PlantState::Steering => self.ctl.steer,
             };
-            if let Some(input) = AnalogIn::of(pin) {
-                let counts = u32::from(if is { on } else { off }) * (u32::from(input.max_counts()) + 1) / 1024;
-                input.put(cpu, counts as u16);
+            match AnalogIn::of(pin) {
+                Some(input) => {
+                    let counts = u32::from(if is { on } else { off }) * (u32::from(input.max_counts()) + 1) / 1024;
+                    input.put(cpu, counts as u16);
+                }
+                // A digital input (a port bit, an expander input bit or an HSI line): its level.
+                None => switch_on(cpu, pin, (if is { on } else { off }) != 0),
             }
         }
         // The runners' position feedback: the engine's switch where it has one (its level past
@@ -3898,7 +3978,7 @@ impl InputModel for EngineSim {
     }
 
     fn owned_hsi(&self) -> u8 {
-        self.profile().driven_hsi | 1 << self.cfg.io.pip_hsi | 1 << self.cfg.io.idm_hsi | self.bench.rest_low_hsi()
+        self.profile().driven_hsi | 1 << self.cfg.io.pip_hsi | 1 << self.cfg.io.idm_hsi | self.bench.rest_low_hsi() | self.profile().inputs.hsi_lines()
     }
 
     /// The key's edges drive the plant (build plan D19): the Start edge engages the starter
@@ -4182,7 +4262,7 @@ mod tests {
     fn charged_state_resets_with_the_key() {
         let parts = crate::induction::Passthrough {
             v_af: 3e-3, v_im: 4e-3, c_af: 3e7, a_throttle: 2.6e-3, a_leak: 2e-5, a_idle: 2e-4,
-            vd: 4.94e-3, ve0: 0.85, ve_curve: None, rc: 9.0, dp_exh_ref: 15e3, m_exh_ref: 0.25, pi_li: 0.99,
+            vd: 4.94e-3, ve0: 0.85, ve_curve: None, rc: 9.0, dp_exh_ref: 15e3, m_exh_ref: 0.25, pi_li: 0.99, throttle_area: None,
         };
         let gufb = LedgerRef::new(crate::library::tests::gufb().clone()).unwrap();
         let mut e = EngineSim::new(EngineConfig::for_ledger(gufb).unwrap()).with_induction(parts);

@@ -1,0 +1,47 @@
+# B1 (A/C request) on EXIT: the driver's A/C request at a warm idle in P, the clutch, the fans and the pressure switch. The Scorpio automatic (the profile's car), ambient 20 degC, hot start, 30 s idle; Re8 (bit 2 the request, bit 3 the clutch engaged, bit 7 the clutch request), Re9, Rc9 (bit 6), R67 (bit 0 the A/C clutch flag, bit 4 the fan switch), R64 (bit 4 low fan, bit 3 high fan), Raa (LSI B decoded), the A/C idle air 0x1184, the fan widths 0x0F52 / 0x0F56 and the HSO pins; A/C on, watch Re8 for the request, then for the clutch; HSO 13's level from `outputs`; 30 s on, then 120 s for the high side to reach the pressure switch; A/C off
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 30\n", "max_seconds": 60}
+{"cmd": "eval", "expr": "byte[0xE8]"}
+{"cmd": "eval", "expr": "byte[0x67]"}
+{"cmd": "eval", "expr": "byte[0x64]"}
+{"cmd": "eval", "expr": "byte[0xAA]"}
+{"cmd": "eval", "expr": "word[0x1184]"}
+{"cmd": "eval", "expr": "word[0x0F52]"}
+{"cmd": "eval", "expr": "word[0x0F56]"}
+{"cmd": "outputs", "last": 0}
+{"cmd": "engine"}
+{"cmd": "engine", "ac": true}
+{"cmd": "watch", "addr": "0xE8", "on": "change", "condition": "(byte[0xE8] & 0x04) != 0"}
+{"cmd": "run", "seconds": 2}
+{"cmd": "unwatch"}
+{"cmd": "eval", "expr": "t"}
+{"cmd": "watch", "addr": "0xE8", "on": "change", "condition": "(byte[0xE8] & 0x08) != 0"}
+{"cmd": "run", "seconds": 10}
+{"cmd": "unwatch"}
+{"cmd": "eval", "expr": "t"}
+{"cmd": "run", "seconds": 0.1}
+{"cmd": "outputs", "last": 0}
+{"cmd": "engine"}
+{"cmd": "run", "seconds": 30}
+{"cmd": "eval", "expr": "byte[0xE8]"}
+{"cmd": "eval", "expr": "byte[0x67]"}
+{"cmd": "eval", "expr": "byte[0x64]"}
+{"cmd": "eval", "expr": "byte[0xAA]"}
+{"cmd": "eval", "expr": "word[0x1184]"}
+{"cmd": "eval", "expr": "word[0x0F52]"}
+{"cmd": "eval", "expr": "word[0x0F56]"}
+{"cmd": "outputs", "last": 0}
+{"cmd": "engine"}
+{"cmd": "routine", "text": "expect idle-error -60..60\nexpect ac-clutch\nexpect fan\n", "max_seconds": 5}
+{"cmd": "run", "seconds": 120}
+{"cmd": "eval", "expr": "byte[0x67]"}
+{"cmd": "eval", "expr": "byte[0x64]"}
+{"cmd": "eval", "expr": "byte[0xAA]"}
+{"cmd": "eval", "expr": "word[0x0F52]"}
+{"cmd": "eval", "expr": "word[0x0F56]"}
+{"cmd": "engine"}
+{"cmd": "engine", "ac": false}
+{"cmd": "run", "seconds": 3}
+{"cmd": "eval", "expr": "byte[0xE8]"}
+{"cmd": "outputs", "last": 0}
+{"cmd": "engine"}

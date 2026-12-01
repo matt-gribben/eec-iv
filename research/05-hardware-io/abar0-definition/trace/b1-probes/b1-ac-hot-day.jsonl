@@ -1,0 +1,27 @@
+# B1 (A/C request) on EXIT: the A/C at a warm idle in P on a hot day (43 degC ambient, a real summer condition in a hot climate), where the refrigerant's high side reaches the pressure switch with the low fan running. Hot start, 30 s idle, A/C on; a log point at the clutch command 8:E853 (R34 the HSO command byte, Rc9, Re8) for the first second after the request's on-delay; watch R67 for bit 4 (the fan switch's request, LSI B bit 1 through Raa bit 1), then 0x0F56 (the high fan's width) for the high fan; ECT (the plant's) at each point
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 43\nwarmup 1\nengine-temp 88\nstart\nwait 30\n", "max_seconds": 60}
+{"cmd": "engine", "ac": true}
+{"cmd": "run", "seconds": 2}
+{"cmd": "break", "addr": "8:0xE853", "log": "clutch cmd: R34={R34.b} Rc9={byte[0xC9]} Re8={byte[0xE8]} t={t}"}
+{"cmd": "run", "seconds": 1}
+{"cmd": "debug_log", "last": 6}
+{"cmd": "unbreak"}
+{"cmd": "engine"}
+{"cmd": "watch", "addr": "0x67", "on": "change", "condition": "(byte[0x67] & 0x10) != 0"}
+{"cmd": "run", "seconds": 180}
+{"cmd": "unwatch"}
+{"cmd": "eval", "expr": "t"}
+{"cmd": "eval", "expr": "byte[0xAA]"}
+{"cmd": "eval", "expr": "byte[0x67]"}
+{"cmd": "eval", "expr": "byte[0x6A]"}
+{"cmd": "engine"}
+{"cmd": "watch", "addr": "0x0F56", "len": 2, "on": "change", "condition": "word[0x0F56] != 0"}
+{"cmd": "run", "seconds": 30}
+{"cmd": "unwatch"}
+{"cmd": "eval", "expr": "t"}
+{"cmd": "eval", "expr": "byte[0x64]"}
+{"cmd": "eval", "expr": "word[0x0F52]"}
+{"cmd": "eval", "expr": "word[0x0F56]"}
+{"cmd": "eval", "expr": "byte[0x6A]"}
+{"cmd": "engine"}

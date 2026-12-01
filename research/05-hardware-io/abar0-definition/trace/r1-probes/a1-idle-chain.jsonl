@@ -1,0 +1,17 @@
+{"cmd":"load","path":"../../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd":"plant","plant":"engine"}
+{"cmd":"routine","text":"ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 60\n","max_seconds":120}
+{"cmd":"engine"}
+{"cmd":"eval","expr":"R92"}
+{"cmd":"eval","expr":"R82"}
+{"cmd":"eval","expr":"R96"}
+{"cmd":"eval","expr":"Rf4"}
+{"cmd":"eval","expr":"Rf6"}
+{"cmd":"eval","expr":"Rfe"}
+{"cmd":"eval","expr":"Rf2"}
+{"cmd":"break","addr":"1:0x6F59","log":"S t {t} rpm4 {word[0x10C]}"}
+{"cmd":"break","addr":"1:0x7029","log":"A t {t} maf {word[0x114A]} dt {word[0x1152]} new {word[0x11A]} old {word[0x11C]} um {sword[0x114]} sum {R48}"}
+{"cmd":"break","addr":"1:0x7173","log":"C t {t} r48 {R48} c120 {word[0x120]} m112 {word[0x112]} g184 {word[0x184]} g18a {word[0x18A]} c116 {word[0x116]} c118 {word[0x118]} c190 {word[0x190]} r56 {byte[0x56]} rdf {byte[0xDF]}"}
+{"cmd":"run","seconds":0.2}
+{"cmd":"debug_log","last":40}
+{"cmd":"unbreak"}

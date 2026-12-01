@@ -183,6 +183,8 @@ time, 0.3 s) is p2-inputs' scalar.hw_ac_off_time: the same byte serves both.
    the engage side of the cut-out (scalar.ac_min_off_time, ac_ct_engage_delay, the request settle
    time) is defined from the code alone. Tried: `engine ac` at idle and on the road. Needs the
    A/C request wired to HSI 4 in `[plant.inputs]` (a ledger change outside this package).
+   **Closed by B1 (2026-12-01)**: HSI 4 is a `switches` row and LSO 6 an `ac_cutout`; the engage
+   side runs on the plant (`b1-ac.notes.md`, runs `../runs/ac/`).
 2. **The schedule unit in mph.** The cells are VSS Hz at the default learnt ratio; mph needs the
    car's pulses per mile, which the vehicle file has as a PLACEHOLDER (8000). Not a ROM fact.
 3. **Thermactor air (10 scalars).** Defined statically: [0xD711] = 0 keeps 0x9B89-0x9C3C from

@@ -2125,6 +2125,13 @@ impl RoutineHost for Session {
             return Err(format!("{}: [plant.inputs] switches maps no input to it", control.name()));
         }
         for pin in pins {
+            match (pin, &mut st.plant) {
+                // An HSI line: the bench holds it at the switch's level (ahead of its rest-low
+                // hold); with no plant it is the line's level entry, which the inputs keep.
+                (crate::ledger::Pin::Hsi(n), Plant::Bench(b)) => b.work_line(1 << n, on),
+                (crate::ledger::Pin::Hsi(n), _) => st.inputs.hsi = st.inputs.hsi & !(1 << n) | u8::from(on) << n,
+                _ => {}
+            }
             crate::engine::switch_on(&mut st.cpu, pin, on);
         }
         Ok(())

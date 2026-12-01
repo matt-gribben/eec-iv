@@ -1,0 +1,10 @@
+{"cmd":"load","path":"../../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd":"program"}
+{"cmd":"find","code":"*R94+48*"}
+{"cmd":"find","bytes":"c8 12"}
+{"cmd":"find","code":"*12c8*"}
+{"cmd":"xrefs","addr":"0x12C0","len":16}
+{"cmd":"xrefs","addr":"0x0060","len":2}
+{"cmd":"xrefs","addr":"1:0x22D0","len":20}
+{"cmd":"function","addr":"8:0x6CD7"}
+{"cmd":"cal_reads"}

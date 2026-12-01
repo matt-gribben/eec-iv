@@ -552,7 +552,7 @@ field is optional, and `{"cmd":"engine"}` on its own just reports the state.
 | `rpm` | the target RPM with `hold`, and the cranking speed; 0-10000 |
 | `throttle` | percent, 0-100 |
 | `brake` | percent, 0-100 |
-| `ac` | true or false: the driver's air-conditioning request. It works the switch input the strategy's profile names for it (`[plant.inputs] switches`); the module then switches its compressor clutch and fans, and the car's `[ac]` loads the engine |
+| `ac` | true or false: the driver's air-conditioning request. It works the switch input the strategy's profile names for it (`[plant.inputs] switches`: a port, expander or HSI line); the module then switches its compressor clutch (`ac_clutch`) or releases its cut-out relay in series with the request (`ac_cutout`) and its fans, and the car's `[ac]` loads the engine |
 | `steer` | true or false: the driver steers against a load. The power-steering pressure switch closes (`[plant.inputs] states`) and the pump loads the engine (the car's `[steering]`) |
 | `gear` | 0 (neutral) to 5; the simulated driver works the clutch |
 | `mph` | roller speed with `hold`, 0-200 |

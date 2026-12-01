@@ -1327,10 +1327,13 @@ pub struct PlantInputs {
     /// drives the input with its pressure sensor. What the orifice, valve and sensor are is the
     /// engine's.
     pub egr: Option<(Pin, Pin)>,
-    /// Switch inputs the driver works (`switches`): the input is on while the control is.
+    /// Switch inputs the driver works (`switches`): the input is on while the control is. The
+    /// input is a port bit, an expander input bit, or an HSI line (whose level the plant sets
+    /// with a timed edge, ahead of a bench rest-low hold on the same line).
     pub switches: Vec<(Pin, DriverControl)>,
-    /// Analogue inputs that read one of two levels by a state of the car (`states`): input,
-    /// state, counts with the state off, counts with it on.
+    /// Inputs that read one of two levels by a state of the car (`states`): input, state, level
+    /// with the state off, level with it on. An analogue input (`ad`, `ext`) reads counts; a
+    /// digital one (`port_in`, `lsi_x`, `hsi`) reads 0 or 1.
     pub states: Vec<(Pin, PlantState, u16, u16)>,
     /// The module's runner output and the input its position feedback comes back on (`runner`),
     /// with the counts the input rests at with nothing connected. What the runners are, how fast
@@ -1338,6 +1341,10 @@ pub struct PlantInputs {
     pub runner: Option<(Pin, Pin, u16)>,
     /// The module's A/C clutch output and the level at which the clutch is engaged (`ac_clutch`).
     pub ac_clutch: Option<(Pin, bool)>,
+    /// The module's A/C cut-out output and the level at which it cuts the compressor
+    /// (`ac_cutout`; never with `ac_clutch`): a relay in series with the driver's request, so the
+    /// clutch is engaged while the driver asks for A/C and the module does not cut it.
+    pub ac_cutout: Option<(Pin, bool)>,
     /// The module's cooling-fan outputs and each one's on level (`fans`): a fan running puts air
     /// through the A/C condenser.
     pub fans: Vec<(Pin, bool)>,
@@ -1345,6 +1352,18 @@ pub struct PlantInputs {
     /// low-side driver's line, which reads one level with the driver on and the other with it off
     /// and its load connected, or the line's open-circuit level with no load.
     pub monitors: Vec<Monitor>,
+}
+
+impl PlantInputs {
+    /// The HSI lines the plant sets from its switches and states (bit n = HSIn): the plant owns
+    /// them, ahead of a bench rest-low hold on the same line.
+    pub fn hsi_lines(&self) -> u8 {
+        let hsi = |p: Pin| match p {
+            Pin::Hsi(n) => 1u8 << n,
+            _ => 0,
+        };
+        self.switches.iter().map(|&(p, _)| hsi(p)).chain(self.states.iter().map(|&(p, ..)| hsi(p))).fold(0, |m, b| m | b)
+    }
 }
 
 /// A digital input that monitors one of the module's output drivers (`[plant.inputs] monitors`).
@@ -6419,7 +6438,7 @@ impl<'t> Walker<'t> {
             Some(Value::Table(t)) if !t.is_inline() => (t, line_of(plt, "inputs").unwrap_or(plline)),
             _ => (&EMPTY_TABLE, plline),
         };
-        self.keys("plant.inputs", pit, &["tar_counts", "vcal_counts", "vpwr_volts_per_count", "sccs_counts", "nds_neutral_counts", "nds_in_gear_counts", "maf_vcal_ratio", "ego_inverted", "maf_zero_flow_counts", "ego_zero_counts", "ego_counts_per_volt", "ego_word_step", "held", "held_running", "ego_post_tau_s", "follows", "follows_supply", "switches", "states", "runner", "ac_clutch", "fans", "monitors", "egr"], false);
+        self.keys("plant.inputs", pit, &["tar_counts", "vcal_counts", "vpwr_volts_per_count", "sccs_counts", "nds_neutral_counts", "nds_in_gear_counts", "maf_vcal_ratio", "ego_inverted", "maf_zero_flow_counts", "ego_zero_counts", "ego_counts_per_volt", "ego_word_step", "held", "held_running", "ego_post_tau_s", "follows", "follows_supply", "switches", "states", "runner", "ac_clutch", "ac_cutout", "fans", "monitors", "egr"], false);
         // Rows of `follows` ([input, output, off, on]), `follows_supply` ([input, output, ratio])
         // and `switches` ([input, control]): names first, numbers after, checked when resolved.
         let rows = |w: &mut Walker, key: &str, names: usize, numbers: usize, shape: &str| -> Option<Vec<InputRow>> {
@@ -6447,10 +6466,11 @@ impl<'t> Walker<'t> {
         let i_follows = rows(self, "follows", 2, 2, "[input signal, output signal, counts off, counts on]");
         let i_follows_supply = rows(self, "follows_supply", 2, 1, "[input signal, output signal, ratio]");
         let i_switches = rows(self, "switches", 2, 0, "[input signal, control]");
-        let i_states = rows(self, "states", 2, 2, "[input signal, state, counts off, counts on]");
+        let i_states = rows(self, "states", 2, 2, "[input signal, state, level off, level on]");
         let i_runner = rows(self, "runner", 2, 1, "[feedback input signal, output signal, open-line counts]");
         let i_egr = rows(self, "egr", 2, 0, "[feedback input signal, regulator output signal]");
         let i_ac_clutch = rows(self, "ac_clutch", 1, 1, "[output signal, engaged level 0 or 1]");
+        let i_ac_cutout = rows(self, "ac_cutout", 1, 1, "[output signal, level 0 or 1 at which it cuts the compressor]");
         let i_fans = rows(self, "fans", 1, 1, "[output signal, on level 0 or 1]");
         let i_monitors = rows(self, "monitors", 2, 2, "[input signal, output signal, level with the driver on 0 or 1, open-circuit level 0 or 1]");
         // Held inputs (V4g): `v` an array of [signal, value] pairs, resolved with the engine.
@@ -7211,14 +7231,34 @@ impl<'t> Walker<'t> {
             let out_pin = |n: &String| sig(n).map(|s| s.pin).filter(|p| matches!(p, Pin::Lso(_) | Pin::Bidi(_) | Pin::Hso(_) | Pin::Dco(_) | Pin::PortOut { .. } | Pin::Dev { .. } | Pin::DevBit { .. } | Pin::Reg { .. } | Pin::LsoX { .. }));
             let counts = |v: f64| (v.fract() == 0.0 && (0.0..=1023.0).contains(&v)).then_some(v as u16);
             let level = |v: f64| if v == 0.0 { Some(false) } else if v == 1.0 { Some(true) } else { None };
+            // A digital input the plant may set: a port_in bit outside the DUCE/HLOS window, an
+            // expander input bit (lsi_x), or an HSI line plant.driven_hsi does not name; not the
+            // self-test input (the session grounds it), and not taken already.
+            let free_digital = |n: &String, seen: &[String]| {
+                let taken = fpm_sig.as_deref() == Some(n.as_str()) || st_sti.as_deref() == Some(n.as_str()) || seen.contains(n);
+                sig(n)
+                    .map(|s| s.pin)
+                    .filter(|p| match *p {
+                        Pin::PortIn { addr, .. } => !crate::bus65::DUCE_HLOS_WINDOW.contains(&addr),
+                        Pin::LsiX { .. } => true,
+                        Pin::Hsi(h) => dhsi.is_some_and(|m| m >> h & 1 == 0),
+                        _ => false,
+                    })
+                    .filter(|_| !taken)
+            };
             let mut states: Vec<(Pin, PlantState, u16, u16)> = Vec::new();
             for (names, nums, at) in i_states.iter().flatten() {
-                match (free_input(&names[0], &seen_held), PlantState::parse(&names[1]), counts(nums[0]), counts(nums[1])) {
-                    (Some(pin), Some(state), Some(off), Some(on)) => {
+                // An analogue input reads counts, a digital one a level.
+                let input = match free_input(&names[0], &seen_held) {
+                    Some(pin) => Some((pin, counts(nums[0]), counts(nums[1]))),
+                    None => free_digital(&names[0], &seen_held).map(|pin| (pin, level(nums[0]).map(u16::from), level(nums[1]).map(u16::from))),
+                };
+                match (input, PlantState::parse(&names[1])) {
+                    (Some((pin, Some(off), Some(on))), Some(state)) => {
                         seen_held.push(names[0].clone());
                         states.push((pin, state, off, on));
                     }
-                    _ => self.add("plant.inputs.states", *at, format!("{}: an ad or ext signal named in plant.driven_ad that the plant does not drive already, a state ({}), and whole counts 0-1023 off and on", names[0], PlantState::NAMES.join(", "))),
+                    _ => self.add("plant.inputs.states", *at, format!("{}: an ad or ext signal named in plant.driven_ad with whole counts 0-1023 off and on, or a port_in, lsi_x or hsi signal (an hsi pin not in plant.driven_hsi) with levels 0 or 1, that the plant does not drive already, and a state ({})", names[0], PlantState::NAMES.join(", "))),
                 }
             }
             let mut runner = None;
@@ -7257,25 +7297,36 @@ impl<'t> Walker<'t> {
                 self.add("plant.inputs.ac_clutch", piline, "one clutch output");
             }
             let ac_clutch = clutch.first().copied();
+            // A cut-out relay in series with the driver's request: the clutch's command is the
+            // driver's, and the module only takes it away. A module has one or the other.
+            let cutout = out_levels(self, "ac_cutout", &i_ac_cutout);
+            let cut_line = line_of(pit, "ac_cutout").unwrap_or(piline);
+            if cutout.len() > 1 {
+                self.add("plant.inputs.ac_cutout", cut_line, "one cut-out output");
+            }
+            if ac_clutch.is_some() && !cutout.is_empty() {
+                self.add("plant.inputs.ac_cutout", cut_line, "not with ac_clutch: the module either commands the clutch or cuts the driver's request");
+            }
+            let ac_cutout = cutout.first().copied();
+            let ac_switched = i_switches.iter().flatten().any(|(names, _, _)| names[1] == "ac");
+            if ac_cutout.is_some() && !ac_switched {
+                self.add("plant.inputs.ac_cutout", cut_line, "needs the driver's request in plant.inputs.switches (control ac): the cut-out follows the request it cuts");
+            }
             let fans = out_levels(self, "fans", &i_fans);
             // Switches: a port_in bit, a bit of the expander's switch inputs (port_in at LSI B,
             // 0x0017, on a machine whose `expander` names the inputs command), or a bit of an
-            // expander input register the loopback answers (lsi_x), by a control.
+            // expander input register the loopback answers (lsi_x), or an HSI line the plant does
+            // not drive otherwise (a bench rest-low line among them: the switch takes it over),
+            // by a control.
             let mut switches: Vec<(Pin, DriverControl)> = Vec::new();
             for (names, _, at) in i_switches.iter().flatten() {
                 let (n, c) = (&names[0], &names[1]);
-                let pin = sig(n).map(|s| s.pin).filter(|p| match *p {
-                    Pin::PortIn { addr, .. } => !crate::bus65::DUCE_HLOS_WINDOW.contains(&addr),
-                    Pin::LsiX { .. } => true,
-                    _ => false,
-                });
-                let taken = fpm_sig.as_deref() == Some(n.as_str()) || seen_held.contains(n);
-                match (pin, DriverControl::parse(c)) {
-                    (Some(pin), Some(control)) if !taken => {
+                match (free_digital(n, &seen_held), DriverControl::parse(c)) {
+                    (Some(pin), Some(control)) => {
                         seen_held.push(n.clone());
                         switches.push((pin, control));
                     }
-                    _ => self.add("plant.inputs.switches", *at, format!("{n}: a port_in or lsi_x signal the plant does not drive already (port_in at 0x0017 with a [machine] expander inputs entry), worked by one of {}", DriverControl::NAMES.join(", "))),
+                    _ => self.add("plant.inputs.switches", *at, format!("{n}: a port_in, lsi_x or hsi signal the plant does not drive already (port_in at 0x0017 with a [machine] expander inputs entry; an hsi pin not in plant.driven_hsi and not the self-test input), worked by one of {}", DriverControl::NAMES.join(", "))),
                 }
             }
             // Monitors: an expander input bit (lsi_x) or an input port bit, watching an output signal.
@@ -7416,6 +7467,7 @@ impl<'t> Walker<'t> {
                         states: states.clone(),
                         runner,
                         ac_clutch,
+                        ac_cutout,
                         fans: fans.clone(),
                         monitors: monitors.clone(),
                     },
