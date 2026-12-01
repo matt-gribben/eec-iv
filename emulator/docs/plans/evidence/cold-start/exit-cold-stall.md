@@ -419,7 +419,58 @@ pooled over −25 to −15 °C as the no-term curve was pooled (film-sources.md 
   in engine subsystems"; a slow return of the sink would feed exactly this window, but no rate is
   sourced, and the build follows the plan's non-returning sink. Not tuned; reported as a blocker.
 
-### 6.5 Tests that moved
+### 6.5 The sync gap is the module's own scheduling (FACT)
+
+Labelled EXPERIMENT logs only, read-only: injector pins every 0.25 ms against each port's draws,
+A9L at −20 °C, before and after B4. Listing
+`emulator/testdata/A9L_lst.txt`, A9L is one bank (8061):
+- Without sync (Sync_up_fuel R2E.4 clear) Ibeta is 0 (3036 → 30a5), so each bank's injection
+  starts at the PIP edge that ends its count (Inj_pip_cnt1/2, 0x26A/0x26B, 2fcd-2fd6; Piplim 4,
+  one injection a PIP over the two banks). Logged: one ON a PIP (28-30 ms at 500 rpm), in firing
+  order 1-3-7-2-6-5-4-8.
+- At sync, 2f8b-2f96 copies the synced delay into Total_delay1/2 (0x26E/0x26F) and sets
+  Fuel_in_sync. The delay is (Injdly + Last_bap) × 2 / [9aaa] − the pulse in 1/32 PIP (2f06-2f23),
+  plus one cycle ([9aa8] = 0x100) when that is not positive (2f26-2f28). Logged with B4: 254, the
+  49-53 ms pulse (more than two PIP periods at 600 rpm) being longer than the delay.
+- Each bank event then finds the start it needs (R52 = Total_delay − (Synctr − slot × 0x20), mod
+  0x100, 3051-306a) more than 0x30 (1.5 PIP) away, so 306e-3079 adds two PIP edges to the bank's
+  count and sets Ibeta to 0x18. Logged: Ibeta1/2 (0x270/0x271) 24 on every injection after sync,
+  and ONs 24 and 47-50 ms apart in turn (one every 1.5 PIP, not every PIP) until the stall. The
+  same branch is taken before B4 (Ibeta 24, ONs 7-75 ms apart, 2.389-2.518 s), once Total_delay
+  starts at 0; it ends as the pulse shortens (Total_delay 16-37 by 2.6-2.9 s).
+- **The plant drops and misassigns nothing.** Every pin pulse is credited to its own port (cyl 8,
+  pulse 2.2397-2.2912 s, drawn at 2.2732 s: 79 mg, the 65 % of the pulse before the draw), and the
+  cylinder mapping holds: at a warm synced idle each injection ends 187° before its port's intake
+  BDC, that is 352° after its firing TDC, which is Injdly's 0x58 × 4° (Injdly 0x180 read 0x5800).
+  No plant fix.
+- What carries a real 5.0 through the gap is not in the plant now. The pulses the module delays
+  still reach their ports a cycle late, so the engine must live for about a cycle on fuel already
+  stored. Before B4 that was the flooded film. With B4 the crank excess goes to a sink that never
+  returns (6.6).
+
+### 6.6 Where Ma sends the mass Eq. 2.18 removes (re-read 2026-12-01, full text)
+
+- p. 49 (FACT): "the largest portion of the fuel, that 'disappeared' ... is stored temporally in
+  engine subsystems, while the rest escaped through the exhaust. The stored portion of the raw
+  injected fuel mass will eventually appear in the output measurement, but not in the time window
+  of interest."
+- His model does not follow that mass. UFF corrects RINJ into CINJ (pp. 54-55), and only CINJ
+  enters his mass-conserving τ-X model (pp. 55-56; §5.2.1 p. 126, Eq. 5.4: the stored mass is the
+  sum of CINJ less the sum of MBFM). The 20-cycle balance (pp. 72-73) is on CINJ.
+- No rate, time constant, split between storage and exhaust, or cited source for either is given.
+- So the return is **not built**. Open item: the storage and its return rate. Candidates to read
+  are Shayler, Davies and Scarisbrick SAE 971656 (an audit of fuel use in warm-up, storage split
+  from exhaust and oil) and Takahashi et al. 2009 (cylinder film 24 % of the first cycle's fuel).
+
+### 6.7 EXIT's run-up criterion
+
+Ma counts the run-up by combustion event. Fig. 2.9 plots speed against "Event", and p. 4 says
+"one combustion event can accelerate the crankshaft speed from 200 RPM to 800 RPM almost
+instantly". He gives no per-cycle or per-second measure, and only says V-8s have "larger
+inertia" (p. 133). The 8 events stand, and the test stays a blocker until B3b. FACT for
+comparison: EXIT's first events add about 50-115 rpm each (206, 220, 242, 290, 405, 516 rpm).
+
+### 6.8 Tests that moved
 
 | Test | Before | With B4 | Why |
 |---|---|---|---|

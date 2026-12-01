@@ -10,6 +10,13 @@
 //!   firing events of the first that burns: Ma Fig. 2.9 (p. 46) shows speed passing 1000 rpm within
 //!   3 to 8 firing events of the first.
 //!
+//!   Why events, not engine cycles or time, on a V6 against Ma's I-4: Ma frames the run-up by
+//!   combustion event. Fig. 2.9 plots speed against "Event", and p. 4 says "one combustion event
+//!   can accelerate the crankshaft speed from 200 RPM to 800 RPM almost instantly". He gives no
+//!   per-cycle or per-second measure of the run-up. The only scaling he draws between engines is
+//!   qualitative: for V-8s "because of larger inertia" (p. 133). So the source does not support
+//!   converting the criterion to cycles, and the 8 events stand (re-read 2026-12-01).
+//!
 //! The car is soaked as a cold car stands (ambient, coolant, oil and intake air at the
 //! temperature) and observed as a datalogger would: the engine's speed and firings, the module's
 //! RAM. Nothing writes the module's RAM, calibration or code.
