@@ -494,11 +494,11 @@ fn routines_vet1_stall() {
     routine_on_vet1("stall.routine", 3, &[]);
 }
 
-/// L8 `expect codes pass`: 226, separator, 111 under the engine plant, as
+/// L9 `expect codes pass`: 226, separator, 111 under the engine plant, as
 /// [`vet1_koeo_with_the_engine_plant`] pins (the bench passes).
 #[test]
 fn routines_vet1_koeo() {
-    routine_on_vet1("koeo.routine", 0, &[8]);
+    routine_on_vet1("koeo.routine", 0, &[9]);
 }
 
 /// The engine runs to the end (L23). L22 `expect codes pass` reads 172, 411, 538. Since the routine

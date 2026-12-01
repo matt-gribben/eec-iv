@@ -1357,8 +1357,11 @@ of `text` or `builtin`.
 
 Routines with driving steps need the engine plant. Without it the routine stops at once with
 `"status":"aborted"`. Steps that only use the module (`key cycle`, `key off`/`acc`/`on`,
-`sti ground`, `wait`, `expect codes`, `expect codes pass`, `expect phase`, `expect phases`) also run on the bench;
-`key start` needs the engine plant, as `start` does. `key off` and `key acc` need a key-cycle
+`sti ground`, `answer prompts`, `wait`, `expect codes`, `expect codes pass`, `expect phase`, `expect phases`) also run on the bench;
+`key start` needs the engine plant, as `start` does. `answer prompts` (in the built-in `koeo`)
+answers the self-test's prompt where the ledger declares one (`[self_test] prompt`): at the
+prompt it works the declared control for its hold time, on the engine plant through the driver's
+controls and on the bench by closing the switch input `[plant.inputs] switches` maps to it. `key off` and `key acc` need a key-cycle
 profile, as `key cycle` does. `start` with the key Off or Acc stops the routine at once with
 `"reason":"Ignition off"`.
 

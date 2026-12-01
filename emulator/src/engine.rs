@@ -1888,6 +1888,22 @@ impl TransPins {
 
 /// How much of the time a solenoid's pin is on (0..1): a level as 0 or 1, a duty as itself, a
 /// register as its byte over 255.
+/// Sets a driver's switch input (`[plant.inputs] switches`) closed (`on`) or open: a bit of an
+/// input port, or of the switch inputs behind an 8065's expander. The engine plant drives it from
+/// its controls; on the bench, or with no plant, an operator works the switch on the harness.
+pub fn switch_on(cpu: &mut Cpu, pin: Pin, on: bool) {
+    match pin {
+        // A bit of the switch inputs behind an 8065's expander.
+        Pin::PortIn { addr, bit } if addr == crate::bus65::LSI_B => {
+            if let Some(x) = cpu.bus.x65.as_deref_mut() {
+                x.expander.inputs = x.expander.inputs & !(1 << bit) | u8::from(on) << bit;
+            }
+        }
+        Pin::PortIn { addr, bit } => cpu.bus.set_input_bit(addr, bit, on),
+        _ => {}
+    }
+}
+
 fn pin_duty(pin: Pin, bus: &crate::bus::Bus) -> f64 {
     match pin.reading(bus) {
         crate::ledger::PinReading::Level(b) => f64::from(u8::from(b)),
@@ -2231,6 +2247,19 @@ impl EngineSim {
     /// switches`): only then does [`EngineControls::ac`] reach the module.
     pub fn has_ac_switch(&self) -> bool {
         self.profile().inputs.switches.iter().any(|&(_, c)| c == crate::ledger::DriverControl::Ac)
+    }
+
+    /// The driver works (`on`) or lets go of `control`, as an operator answering a self-test's
+    /// prompt does: the kickdown is the pedal floored (the switch at the end of its travel) and
+    /// let back to rest, the brake a firm press (as the KOER routine's) and released, the A/C
+    /// request on and off. The switch input follows on the next update ([`switch_on`]).
+    pub fn work_control(&mut self, control: crate::ledger::DriverControl, on: bool) {
+        use crate::ledger::DriverControl;
+        match control {
+            DriverControl::Kickdown => self.ctl.throttle = if on { 1.0 } else { 0.0 },
+            DriverControl::Brake => self.ctl.brake = if on { 0.5 } else { 0.0 },
+            DriverControl::Ac => self.ctl.ac = on,
+        }
     }
 
     /// Off, cranking or running.
@@ -3626,16 +3655,7 @@ impl EngineSim {
                 crate::ledger::DriverControl::Ac => self.ctl.ac,
                 crate::ledger::DriverControl::Kickdown => self.ctl.throttle >= 1.0,
             };
-            match pin {
-                // A bit of the switch inputs behind an 8065's expander.
-                Pin::PortIn { addr, bit } if addr == crate::bus65::LSI_B => {
-                    if let Some(x) = cpu.bus.x65.as_deref_mut() {
-                        x.expander.inputs = x.expander.inputs & !(1 << bit) | u8::from(on) << bit;
-                    }
-                }
-                Pin::PortIn { addr, bit } => cpu.bus.set_input_bit(addr, bit, on),
-                _ => {}
-            }
+            switch_on(cpu, pin, on);
         }
         // Output drivers' monitor lines (`[plant.inputs] monitors`): the driver's state, through
         // its load where the load is fitted.

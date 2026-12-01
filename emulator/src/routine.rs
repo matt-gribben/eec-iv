@@ -26,7 +26,11 @@
 //! speed, `ratings.peak_power`'s rpm), `rollers MPH`, `lever NAME` (an automatic's
 //! lever position by its transmission file's name: P, R, N, OD, ...), `hold-speed MPH` /
 //! `hold-speed off` (an automatic on rollers, the engine free), `ambient C`,
-//! `engine-temp C`, `warmup RATE`, `sti ground|open`, `key cycle`, `key off|acc|on` (also `run`,
+//! `engine-temp C`, `warmup RATE`, `sti ground|open`, `answer prompts` (from this step to the
+//! routine's end the operator watches the self-test output for the prompt the self-test profile
+//! declares, `[self_test] prompt`, and answers each one by working its driver's control for its
+//! hold time, whatever step runs then; it stops watching once a fast block carrying a code has
+//! come; nothing on a strategy that declares no prompt), `key cycle`, `key off|acc|on` (also `run`,
 //! `i`, `ii`), `key start for S` (START, springing back after S seconds), `key start` (START
 //! until the engine runs, as `start` waits),
 //! `ignition auto|tfi|edis-4|edis-6|edis-8`, `spark-out open|connected` (the module's SPOUT or
@@ -93,6 +97,7 @@
 use crate::cpu::{Cpu, Event};
 use crate::engine::{DashboardReadings, Control, EngineMode, EngineSim, IgnitionChoice};
 use crate::ignition::{Faults, IgnitionKind};
+use crate::ledger::{DriverControl, PromptForm, SelfTestPrompt};
 use crate::harness::{self, InputModel, RunSummary};
 use crate::phase::{self, PhaseProfile, PhaseReadout, PhaseSource, PhaseTracker, Sampler, StartPhase};
 use crate::power::{self, KeyCommand, KeyPosition, ModulePower, PowerEdge, Release};
@@ -382,6 +387,10 @@ pub enum Action {
     EngineTemp(f64),
     Warmup(f64),
     Sti(bool),
+    /// `answer prompts`: from this step to the routine's end, the operator watches the
+    /// self-test output for the prompt the self-test profile declares and answers it by working
+    /// its control; nothing on a strategy that declares none.
+    AnswerPrompts,
     KeyCycle,
     /// The key to Off, Acc or On.
     Key(KeyPosition),
@@ -678,6 +687,10 @@ pub fn parse(text: &str) -> Result<Routine, ParseError> {
                 Some("open" | "off") => Action::Sti(false),
                 _ => return Err(err("sti: use 'sti ground' or 'sti open'".into())),
             },
+            "answer" => match &words[1..] {
+                ["prompts"] => Action::AnswerPrompts,
+                _ => return Err(err("answer: use 'answer prompts'".into())),
+            },
             "key" if words.get(1) == Some(&"cycle") => Action::KeyCycle,
             "key" => match (words.get(1).copied().and_then(KeyPosition::parse), &words[2.min(words.len())..]) {
                 (Some(KeyPosition::Start), []) => Action::KeyStart(None),
@@ -941,6 +954,16 @@ pub trait RoutineHost {
     fn key_cycle(&mut self) -> Result<(), String>;
     /// STO blocks decoded since the last load, reset or key cycle.
     fn codes(&mut self) -> Vec<StoBlock>;
+    /// The prompt the strategy's self-test profile declares (`[self_test] prompt`), if any.
+    fn self_test_prompt(&self) -> Option<SelfTestPrompt> {
+        None
+    }
+    /// The operator works (`on`) or lets go of a driver's control: on the engine plant through
+    /// its controls ([`EngineSim::work_control`]), on the bench by the switch input that
+    /// `[plant.inputs] switches` maps to it. Refused on a host with no way to work it.
+    fn work_control(&mut self, control: DriverControl, _on: bool) -> Result<(), String> {
+        Err(format!("{}: no way to work it on this host", control.name()))
+    }
     /// Turn the ignition key ([`crate::power::apply_key`] on a host with module power). Off and
     /// Acc power the module off, so they need a key-cycle profile.
     fn set_key(&mut self, _position: KeyPosition, _release: Release) -> Result<(), String> {
@@ -1088,6 +1111,52 @@ pub struct RoutineRun {
     scan_started: Option<(usize, f64)>,
     /// The faults this routine added without `keep` (cleared when it ends).
     faults_added: Vec<crate::faults::FaultId>,
+    /// The operator answering the self-test's prompt (`answer prompts`).
+    answerer: Option<Answerer>,
+}
+
+/// The operator watching for the self-test's prompt from `since` (host seconds), armed on line
+/// `line`: the prompts answered (their blocks' starts), the control held until `held_until`, and
+/// whether the watch is over (the test's codes are out, or the control could not be worked).
+#[derive(Clone, Debug)]
+struct Answerer {
+    prompt: SelfTestPrompt,
+    since: f64,
+    line: usize,
+    answered: Vec<f64>,
+    held_until: Option<f64>,
+    over: bool,
+}
+
+/// What the self-test output shows of a declared prompt ([`find_prompt`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PromptSeen {
+    /// Not shown so far.
+    NotYet,
+    /// A prompt, by its block's start (seconds).
+    Prompt(f64),
+    /// A fast block carrying a code came first: the test's codes are out, so it asks nothing more.
+    CodesOut,
+}
+
+/// Where `form` shows in `blocks`, among the blocks that start at or after `since` (seconds) and
+/// that are not `answered`. A slow pulse is a slow block that is one whole code of one pulse (the
+/// decoder reads it as 10 once a code gap of quiet has followed it, so it is not the first pulse
+/// of a longer code), before any fast block carrying a code other than the separator.
+pub fn find_prompt(form: PromptForm, blocks: &[StoBlock], since: f64, answered: &[f64]) -> PromptSeen {
+    match form {
+        PromptForm::SlowPulse => {
+            for b in blocks.iter().filter(|b| b.start >= since - 1e-9) {
+                if b.class == PulseClass::Fast && b.codes.iter().any(|&c| c != 10) {
+                    return PromptSeen::CodesOut;
+                }
+                if b.class == PulseClass::Slow && b.pulses == 1 && b.codes == [10] && !answered.iter().any(|&a| (a - b.start).abs() < 1e-9) {
+                    return PromptSeen::Prompt(b.start);
+                }
+            }
+            PromptSeen::NotYet
+        }
+    }
 }
 
 /// The routine's stopwatch: started at `t0` (host seconds) on line `line`, stopped at `stopped`
@@ -1134,7 +1203,48 @@ impl RoutineRun {
             scan_started: None,
             faults_added: Vec::new(),
             timer: None,
+            answerer: None,
         }
+    }
+
+    /// The operator at the prompt: lets go of a control held long enough, then looks for a new
+    /// prompt on the self-test output and works its control.
+    fn answer_prompts(&mut self, host: &mut dyn RoutineHost, now: f64, slack: f64, t: f64) {
+        if self.answerer.as_ref().is_none_or(|a| a.over && a.held_until.is_none()) {
+            return;
+        }
+        let Some(mut a) = self.answerer.clone() else { return };
+        let name = a.prompt.control.name();
+        if let Some(until) = a.held_until {
+            if now + slack < until {
+                return;
+            }
+            a.held_until = None;
+            match host.work_control(a.prompt.control, false) {
+                Ok(()) => self.push(t, a.line, LogKind::Info, format!("{name} released")),
+                Err(e) => self.push(t, a.line, LogKind::Fail, e),
+            }
+        }
+        if !a.over {
+            match find_prompt(a.prompt.form, &host.codes(), a.since, &a.answered) {
+                PromptSeen::NotYet => {}
+                PromptSeen::CodesOut => a.over = true,
+                PromptSeen::Prompt(start) => {
+                    a.answered.push(start);
+                    match host.work_control(a.prompt.control, true) {
+                        Ok(()) => {
+                            self.push(t, a.line, LogKind::Info, format!("the self-test's prompt: {name} worked for {} s", a.prompt.hold_s));
+                            a.held_until = Some(now + a.prompt.hold_s);
+                        }
+                        Err(e) => {
+                            self.push(t, a.line, LogKind::Fail, format!("the self-test's prompt: {e}"));
+                            a.over = true;
+                        }
+                    }
+                }
+            }
+        }
+        self.answerer = Some(a);
     }
 
     pub fn is_running(&self) -> bool {
@@ -1180,6 +1290,10 @@ impl RoutineRun {
         if self.sti_held {
             host.set_sti(false);
             self.sti_held = false;
+        }
+        // A control still held for a prompt is let go.
+        if let Some(a) = self.answerer.take().filter(|a| a.held_until.is_some()) {
+            let _ = host.work_control(a.prompt.control, false);
         }
         if self.starter_held {
             // Only while the key is still at START: once it has sprung back, or a later step moved
@@ -1237,6 +1351,8 @@ impl RoutineRun {
                 }
             }
         }
+        // The operator answers the self-test's prompt, whatever step runs then.
+        self.answer_prompts(host, now, slack, t);
         // A job `scan start` left running: its result on its own line when it ends.
         if let Some((line, deadline)) = self.scan_started {
             use crate::session::ScanState;
@@ -1712,6 +1828,13 @@ impl RoutineRun {
                 }
                 note(self, if open { format!("coil {name} open") } else { format!("coil {name} ok") });
             }
+            Action::AnswerPrompts => match host.self_test_prompt() {
+                Some(prompt) => {
+                    note(self, format!("answer prompts: {} for {} s at the self-test's prompt", prompt.control.name(), prompt.hold_s));
+                    self.answerer = Some(Answerer { prompt, since: now, line, answered: Vec::new(), held_until: None, over: false });
+                }
+                None => note(self, "answer prompts: the self-test asks for nothing".into()),
+            },
             Action::KeyCycle => match host.key_cycle() {
                 Ok(()) => note(self, "key cycle".into()),
                 Err(e) => {
@@ -2004,7 +2127,7 @@ pub fn codes_pass(b: &StoBlock) -> bool {
 /// START (a starter to crank); the start phase is the strategy's.
 fn needs_engine(a: &Action) -> bool {
     match a {
-        Action::Stop | Action::Sti(_) | Action::KeyCycle | Action::Key(_) | Action::Wait(_) | Action::ExpectCodes(_) | Action::ExpectPass | Action::ExpectPhases(_) | Action::Log(_) => false,
+        Action::Stop | Action::Sti(_) | Action::AnswerPrompts | Action::KeyCycle | Action::Key(_) | Action::Wait(_) | Action::ExpectCodes(_) | Action::ExpectPass | Action::ExpectPhases(_) | Action::Log(_) => false,
         Action::Tester { .. } | Action::Scan { .. } | Action::ExpectScan(_) | Action::ScanTool(_) | Action::ScanConnect | Action::ScanStart(_) | Action::ScanWait | Action::ExpectScanCodes(_) | Action::ExpectScanValue { .. } | Action::ExpectScanHas { .. } => false,
         // A wire fault is the harness's, not the engine's: it acts with any plant.
         Action::Fault { .. } | Action::ClearFaults(_) | Action::ExpectFaultCodes => false,
@@ -2349,6 +2472,15 @@ impl RoutineHost for BenchHost {
             Some(t) => harness::sto_blocks_on(&self.cpu, t, self.key_on),
             None => Vec::new(),
         }
+    }
+    // Gate: CONSUMERS[self_test] "RoutineHost::self_test_prompt".
+    fn self_test_prompt(&self) -> Option<SelfTestPrompt> {
+        self.engine.cfg.ledger.ledger().profile.self_test.as_ref().and_then(|t| t.prompt)
+    }
+    /// The engine plant's controls; the switch input follows them.
+    fn work_control(&mut self, control: DriverControl, on: bool) -> Result<(), String> {
+        self.engine.work_control(control, on);
+        Ok(())
     }
     // Gate: CONSUMERS[key_cycle] "RoutineHost::set_key" (Off and Acc only; On and Start need no KAM).
     fn set_key(&mut self, position: KeyPosition, release: Release) -> Result<(), String> {
@@ -2859,6 +2991,94 @@ mod tests {
             let pass = run.log.iter().any(|l| l.kind == LogKind::Pass);
             assert_eq!(pass, sent, "{blocks:?}");
         }
+    }
+
+    /// A declared slow-pulse prompt: one whole slow code of one pulse, after the watch starts and
+    /// before a fast block carrying a code; not the first pulse of a longer code, not a block
+    /// from before the watch, not one already answered.
+    #[test]
+    fn a_slow_pulse_prompt_is_a_whole_one_pulse_code() {
+        let block = |class, start: f64, pulses: usize, codes: &[u16]| StoBlock { class, start, end: start, pulses, codes: codes.to_vec() };
+        let blip = block(PulseClass::Fast, 1.0, 1, &[10]);
+        let prompt = block(PulseClass::Slow, 6.0, 1, &[10]);
+        let f = |blocks: &[StoBlock], since: f64, answered: &[f64]| find_prompt(PromptForm::SlowPulse, blocks, since, answered);
+        assert_eq!(f(&[blip.clone(), prompt.clone()], 0.5, &[]), PromptSeen::Prompt(6.0));
+        assert_eq!(f(&[blip.clone(), prompt.clone()], 0.5, &[6.0]), PromptSeen::NotYet, "answered");
+        assert_eq!(f(&[blip.clone(), prompt.clone()], 7.0, &[]), PromptSeen::NotYet, "before the watch");
+        // The pulse still lit, or quiet less than a code gap after it: no code read so far.
+        assert_eq!(f(&[blip.clone(), block(PulseClass::Slow, 6.0, 1, &[])], 0.5, &[]), PromptSeen::NotYet);
+        // A slow code of more pulses (an engine ID, a code repeated slowly) is not a prompt.
+        assert_eq!(f(&[block(PulseClass::Slow, 6.0, 3, &[30])], 0.5, &[]), PromptSeen::NotYet);
+        assert_eq!(f(&[block(PulseClass::Fast, 3.0, 9, &[111, 10, 111]), prompt.clone()], 0.5, &[]), PromptSeen::CodesOut);
+    }
+
+    /// `answer prompts` works the declared control at the prompt for its hold time and lets it
+    /// go; with no prompt declared it does nothing; a host that cannot work it fails the step.
+    #[test]
+    fn answer_prompts_works_the_control_for_its_hold() {
+        struct Prompted {
+            t: f64,
+            prompt: Option<SelfTestPrompt>,
+            can_work: bool,
+            worked: Vec<(f64, DriverControl, bool)>,
+        }
+        impl RoutineHost for Prompted {
+            fn now_s(&self) -> f64 {
+                self.t
+            }
+            fn engine(&mut self) -> Option<&mut EngineSim> {
+                None
+            }
+            fn readings(&self) -> Option<DashboardReadings> {
+                None
+            }
+            fn set_sti(&mut self, _: bool) {}
+            fn key_cycle(&mut self) -> Result<(), String> {
+                Ok(())
+            }
+            /// The key cycle's blip, then a one-pulse prompt from 5 s read whole from 8.5 s,
+            /// then the codes from 14 s.
+            fn codes(&mut self) -> Vec<StoBlock> {
+                let b = |class, start: f64, pulses: usize, codes: &[u16]| StoBlock { class, start, end: start, pulses, codes: codes.to_vec() };
+                let mut out = vec![b(PulseClass::Fast, 0.1, 1, &[10])];
+                if self.t >= 5.4 {
+                    out.push(b(PulseClass::Slow, 5.0, 1, if self.t >= 8.5 { &[10] } else { &[] }));
+                }
+                if self.t >= 14.0 {
+                    out.push(b(PulseClass::Fast, 14.0, 9, &[111, 10, 111]));
+                }
+                out
+            }
+            fn self_test_prompt(&self) -> Option<SelfTestPrompt> {
+                self.prompt
+            }
+            fn work_control(&mut self, control: DriverControl, on: bool) -> Result<(), String> {
+                if !self.can_work {
+                    return Err(format!("{}: no way to work it on this host", control.name()));
+                }
+                self.worked.push((self.t, control, on));
+                Ok(())
+            }
+        }
+        let prompt = SelfTestPrompt { form: PromptForm::SlowPulse, control: DriverControl::Kickdown, hold_s: 1.5 };
+        let run = |prompt: Option<SelfTestPrompt>, can_work: bool| {
+            let mut host = Prompted { t: 0.0, prompt, can_work, worked: Vec::new() };
+            let mut run = RoutineRun::new(parse("answer prompts\nwait 20\n").unwrap());
+            while run.is_running() {
+                run.poll(&mut host);
+                host.t += 0.25;
+            }
+            (run, host.worked)
+        };
+        let (r, worked) = run(Some(prompt), true);
+        assert_eq!(worked, [(8.5, DriverControl::Kickdown, true), (10.0, DriverControl::Kickdown, false)], "{:?}", r.log);
+        assert_eq!(r.failed, 0, "{:?}", r.log);
+        let (r, worked) = run(None, true);
+        assert!(worked.is_empty() && r.failed == 0, "{:?}", r.log);
+        let (r, worked) = run(Some(prompt), false);
+        assert!(worked.is_empty() && r.failed == 1, "{:?}", r.log);
+        assert!(parse("answer\n").is_err() && parse("answer prompt\n").is_err());
+        assert!(!parse("answer prompts\n").unwrap().needs_engine(), "a bench answers it too");
     }
 
     #[test]

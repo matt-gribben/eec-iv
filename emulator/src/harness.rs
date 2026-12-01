@@ -433,6 +433,7 @@ mod tests {
             stored_codes: None,
             vip: None,
             fast_digit_order: [1, 2, 3],
+            prompt: None,
         }
     }
 

@@ -211,7 +211,10 @@ Declare each capability the code supports, and prove each with a test, as GUFB, 
 EXIT were:
 - definition, cal and labels;
 - key cycle and KAM;
-- self-test (KOEO and KOER on the bench and the engine), or stored codes with the scan link;
+- self-test (KOEO and KOER on the bench and the engine), or stored codes with the scan link; a
+  self-test that prompts the operator to work a control (a slow pulse, then a wait for a switch)
+  declares its prompt (`[self_test] prompt`, ledger-format.md §4.14), so the built-in routines
+  answer it (`answer prompts`) as a technician would;
 - dashboard, with every reading role;
 - bench, engine and phase;
 - PATS, DCL, scan, faults, transmission and HLOS where the strategy has them;

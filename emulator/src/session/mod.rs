@@ -2106,6 +2106,29 @@ impl RoutineHost for Session {
         }
         self.sto_blocks()
     }
+    // Gate: CONSUMERS[self_test] "RoutineHost::self_test_prompt".
+    fn self_test_prompt(&self) -> Option<crate::ledger::SelfTestPrompt> {
+        self.image()?.profile()?.self_test.as_ref()?.prompt
+    }
+    /// The operator works a driver's control: on the engine plant through its controls (the
+    /// switch input follows them); on the bench, or with no plant, by closing or opening the
+    /// switch input that `[plant.inputs] switches` maps to it, as the switch does on a harness.
+    // Gate: CONSUMERS[engine] "RoutineHost::work_control" (the switches the engine profile maps).
+    fn work_control(&mut self, control: crate::ledger::DriverControl, on: bool) -> Result<(), String> {
+        let Some(Loaded { image, state: st }) = self.loaded.as_mut() else { return Err(NO_IMAGE.into()) };
+        if let Plant::Engine(e) = &mut st.plant {
+            e.work_control(control, on);
+            return Ok(());
+        }
+        let pins: Vec<crate::ledger::Pin> = image.profile().and_then(|p| p.engine.as_ref()).map_or_else(Vec::new, |e| e.inputs.switches.iter().filter(|&&(_, c)| c == control).map(|&(p, _)| p).collect());
+        if pins.is_empty() {
+            return Err(format!("{}: [plant.inputs] switches maps no input to it", control.name()));
+        }
+        for pin in pins {
+            crate::engine::switch_on(&mut st.cpu, pin, on);
+        }
+        Ok(())
+    }
     /// Turn the key through the one apply point ([`power::apply_key`]), then do the host's
     /// housekeeping for the power edge it made (on the On edge: the output history, lookups and
     /// inputs restart, and the plant lines up its output bookkeeping again). Off and Acc power the

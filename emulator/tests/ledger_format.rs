@@ -1434,6 +1434,34 @@ fn fast_digit_order_is_a_permutation_of_one_to_three() {
     }
 }
 
+/// §4.14: `[self_test] prompt` is a field whose `v` is how the prompt shows, with the driver's
+/// control that answers it and the seconds it is held; the control must be one `[plant.inputs]
+/// switches` maps to an input (GUFB maps none, so every prompt is refused there); an UNKNOWN
+/// prompt declares none, and absent there is none.
+#[test]
+fn a_self_test_prompt_names_its_form_control_and_hold() {
+    let with = |inner: &str| edit(text(), "vip          = \"ram.vip\"", &format!("vip          = \"ram.vip\"\nprompt = {{ {inner} }}"));
+    let src = "src = \"research/05-hardware-io/boa-definition/GTAS4.md section 6\"";
+    assert_eq!(parse(text()).unwrap().profile.self_test.as_ref().unwrap().prompt, None);
+    let unknown = parse(&with("label = \"UNKNOWN\"")).unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!(unknown.profile.self_test.as_ref().unwrap().prompt, None);
+    let r = refused(&with(&format!("v = \"slow_pulse\", control = \"kickdown\", hold_s = 1.5, label = \"FACT\", {src}")), "self_test.prompt.control", "kickdown: [plant.inputs] switches maps no input to it");
+    let line = line_of(&with("label = \"UNKNOWN\""), "prompt = {");
+    assert!(r.problems.iter().any(|p| p.field == "self_test.prompt.control" && p.reason.starts_with(&format!("line {line}: "))), "{r}");
+    for (inner, field, reason) in [
+        ("v = \"two_pulses\", control = \"brake\", hold_s = 1, label = \"FACT\"", "self_test.prompt", "v is how the prompt shows, one of slow_pulse, not \"two_pulses\""),
+        ("v = 1, control = \"brake\", hold_s = 1, label = \"FACT\"", "self_test.prompt", "one of slow_pulse, not a"),
+        ("v = \"slow_pulse\", control = \"horn\", hold_s = 1, label = \"FACT\"", "self_test.prompt.control", "one of brake, ac, kickdown, not \"horn\""),
+        ("v = \"slow_pulse\", hold_s = 1, label = \"FACT\"", "self_test.prompt.control", "missing"),
+        ("v = \"slow_pulse\", control = \"brake\", label = \"FACT\"", "self_test.prompt.hold_s", "missing"),
+        ("v = \"slow_pulse\", control = \"brake\", hold_s = 0, label = \"FACT\"", "self_test.prompt.hold_s", "above 0 and at most 60"),
+        ("v = \"slow_pulse\", control = \"brake\", hold_s = 61, label = \"FACT\"", "self_test.prompt.hold_s", "above 0 and at most 60"),
+        ("v = \"slow_pulse\", control = \"brake\", hold_s = 1, label = \"FACT\", hold = 2", "self_test.prompt.hold", "unknown key 'hold'"),
+    ] {
+        refused(&with(&format!("{inner}, {src}")), field, reason);
+    }
+}
+
 /// §2.3: a src is required for INFERENCE as for FACT, on an entry and on a signal; and the
 /// self-test lines are on their pin spaces (STO on an LSO pin, STI on an HSI pin).
 #[test]
