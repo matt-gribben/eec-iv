@@ -1,0 +1,4 @@
+# On the dyno at 2500 rpm and 20 % throttle, warm, to closed loop (60 s), then A/D 4 (ego2) held at 0 counts for 180 s (EXPERIMENT: a raw-count wire fault, to find the oxygen sensor monitor code), the engine stopped and KOEO read: the continuous codes follow the separator
+{"cmd":"plant","plant":"engine"}
+{"cmd":"routine","text":"ambient 20\nwarmup 1\nengine-temp 88\nlever P\nhold 2500\nstart\nthrottle 20\nwait 60\nfault ad:4 counts 0\nwait 180\nthrottle 0\nhold off\nstop\nwait 3\nkey cycle\nsti ground\nwait 45\n","max_seconds":400}
+{"cmd":"codes"}

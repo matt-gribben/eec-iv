@@ -464,11 +464,11 @@ fn routines_any1_stall() {
     routine_on_any1("stall.routine", 3, &[]);
 }
 
-/// L8 `expect codes pass`: 226, separator, 111 under the engine plant, as
+/// L9 `expect codes pass`: 226, separator, 111 under the engine plant, as
 /// [`any1_koeo_with_the_engine_plant`] pins (the bench passes, EDIS E4 S4).
 #[test]
 fn routines_any1_koeo() {
-    routine_on_any1("koeo.routine", 0, &[8]);
+    routine_on_any1("koeo.routine", 0, &[9]);
 }
 
 /// Every check passes: the codes are a pass (L22) and the engine runs (L23). The idle is raised

@@ -126,13 +126,13 @@ pub const CONSUMERS: &[(Capability, &[&str])] = &[
     (Capability::KeyCycle, &["session key_cycle", "session key", "RoutineHost::key_cycle", "RoutineHost::set_key", "ui toolbar Key cycle", "ui routine key cycle", "ui key switch", "eec-run --prerun"]),
     (
         Capability::SelfTest,
-        &["session codes", "session sto_blocks", "session STO harvest", "RoutineHost::set_sti", "RoutineHost::codes", "ui Codes", "ui Run KOEO", "ui Run KOER", "ui STI switch", "ui CHECK ENGINE lamp", "session scan_links", "eec-run --sto-bit", "eec-run --koeo"],
+        &["session codes", "session sto_blocks", "session STO harvest", "RoutineHost::set_sti", "RoutineHost::codes", "RoutineHost::self_test_prompt", "ui Codes", "ui Run KOEO", "ui Run KOER", "ui STI switch", "ui CHECK ENGINE lamp", "session scan_links", "eec-run --sto-bit", "eec-run --koeo"],
     ),
     (Capability::Dashboard, &["session readings", "RoutineHost::readings", "ui Dashboard", "ui relation lines", "session engine commanded spark"]),
     (Capability::Bench, &["session plant bench", "ui Vehicle: Bench", "ui bench plant", "eec-run --koeo"]),
     (
         Capability::Engine,
-        &["session plant engine", "session plant_files", "session set_pip_rpm default", "EngineSim::for_ledger", "ui Vehicle: Engine", "ui Start", "ui routine Run", "ui PIP pulses per revolution", "ui tachometer red zone", "ui Dashboard duty bar name", "ui Vehicle readouts", "ui Engine bay", "session census wiring", "session census on the engine"],
+        &["session plant engine", "session plant_files", "session set_pip_rpm default", "EngineSim::for_ledger", "ui Vehicle: Engine", "ui Start", "ui routine Run", "ui PIP pulses per revolution", "ui tachometer red zone", "ui Dashboard duty bar name", "ui Vehicle readouts", "ui Engine bay", "session census wiring", "session census on the engine", "RoutineHost::work_control"],
     ),
     (Capability::Phase, &["PhaseProfile::from_ledger", "session phase", "RoutineHost::phase", "ui phase strip"]),
     (
@@ -820,6 +820,9 @@ pub enum InputClass {
     /// A sensor with its own supply that drives the pin (a MAF, an oxygen sensor, a divided
     /// battery feed).
     Absolute,
+    /// A two-state switch read on an analogue pin through the module's input network (a
+    /// neutral/drive switch): one state at signal return, the other at the reference.
+    Switch,
 }
 
 impl InputClass {
@@ -828,11 +831,12 @@ impl InputClass {
             InputClass::Thermistor => "thermistor",
             InputClass::Ratiometric => "ratiometric",
             InputClass::Absolute => "absolute",
+            InputClass::Switch => "switch",
         }
     }
 
     pub fn parse(s: &str) -> Option<InputClass> {
-        [InputClass::Thermistor, InputClass::Ratiometric, InputClass::Absolute].into_iter().find(|c| c.name() == s)
+        [InputClass::Thermistor, InputClass::Ratiometric, InputClass::Absolute, InputClass::Switch].into_iter().find(|c| c.name() == s)
     }
 }
 
@@ -996,6 +1000,9 @@ pub struct SelfTestProfile {
     /// The order a fast block sends a three-digit code's digits in: position i carries digit
     /// `fast_digit_order[i]` (1 = hundreds). `[1, 2, 3]` unless the ledger gives it.
     pub fast_digit_order: [u8; 3],
+    /// A step that asks the operator to work a control (`prompt`), which the built-in routines
+    /// answer; `None` for a self-test that runs without the operator.
+    pub prompt: Option<SelfTestPrompt>,
 }
 
 impl SelfTestProfile {
@@ -1445,7 +1452,55 @@ impl DriverControl {
             _ => None,
         }
     }
+
+    /// The control's name, as the ledger writes it.
+    pub fn name(self) -> &'static str {
+        match self {
+            DriverControl::Brake => "brake",
+            DriverControl::Ac => "ac",
+            DriverControl::Kickdown => "kickdown",
+            DriverControl::Steering => "steering",
+        }
+    }
 }
+
+/// How a self-test asks the operator to act (`[self_test] prompt`, §4.14).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PromptForm {
+    /// One slow pulse on the self-test output: a slow block that is a whole code of one pulse
+    /// (read as 10), after the routine starts watching and before any fast block carrying a code.
+    SlowPulse,
+}
+
+impl PromptForm {
+    pub const NAMES: [&'static str; 1] = ["slow_pulse"];
+
+    pub fn parse(s: &str) -> Option<PromptForm> {
+        match s {
+            "slow_pulse" => Some(PromptForm::SlowPulse),
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            PromptForm::SlowPulse => "slow_pulse",
+        }
+    }
+}
+
+/// A self-test step that waits for the operator (`[self_test] prompt`): how the prompt shows on
+/// the self-test output, the driver's control that answers it, and how long the operator holds
+/// it. The control is one that `[plant.inputs] switches` maps to an input.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SelfTestPrompt {
+    pub form: PromptForm,
+    pub control: DriverControl,
+    pub hold_s: f64,
+}
+
+/// The longest a prompt's control may be held, seconds.
+pub const MAX_PROMPT_HOLD_S: f64 = 60.0;
 
 /// One row of a `[plant.inputs]` list as read: its names, its numbers and its line.
 type InputRow = (Vec<String>, Vec<f64>, usize);
@@ -4433,12 +4488,12 @@ impl<'t> Walker<'t> {
             }
         };
         if class.is_none() {
-            self.add(format!("{path}.class"), line, "wire-fault levels need the signal's class (thermistor, ratiometric or absolute)");
+            self.add(format!("{path}.class"), line, "wire-fault levels need the signal's class (thermistor, ratiometric, absolute or switch)");
             return None;
         }
         let (cv, class_label, class_src) = triple(self, "class")?;
         let Some(class) = cv.as_str().and_then(InputClass::parse) else {
-            self.add(format!("{path}.class"), line, "class is thermistor, ratiometric or absolute");
+            self.add(format!("{path}.class"), line, "class is thermistor, ratiometric, absolute or switch");
             return None;
         };
         let max = input.max_counts();
@@ -6118,7 +6173,7 @@ impl<'t> Walker<'t> {
         let phase_predicates = self.phase_items("predicates", "test", &PHASE_PREDICATES, &exists);
         // [self_test]
         let (stt, stline) = self.section("self_test").unwrap_or((&EMPTY_TABLE, 1));
-        self.keys("self_test", stt, &["sto", "sti", "sti_grounded_counts", "mil", "code_table", "stored_codes", "stored_layout", "stored_record_bytes", "stored_mask", "stored_count", "code_format", "vip", "fast_digit_order", "link"], false);
+        self.keys("self_test", stt, &["sto", "sti", "sti_grounded_counts", "mil", "code_table", "stored_codes", "stored_layout", "stored_record_bytes", "stored_mask", "stored_count", "code_format", "vip", "fast_digit_order", "prompt", "link"], false);
         let st_link = match stt.get("link") {
             Some(Value::Table(lt)) => self.self_test_link(lt, line_of(stt, "link").unwrap_or(stline)),
             Some(_) => {
@@ -6176,6 +6231,7 @@ impl<'t> Walker<'t> {
                 }
             },
         };
+        let st_prompt = self.self_test_prompt(stt, stline);
 
         // [bench]
         let (bt, bline) = self.section("bench").unwrap_or((&EMPTY_TABLE, 1));
@@ -6723,7 +6779,7 @@ impl<'t> Walker<'t> {
             None
         };
         // self_test
-        let self_test = if has(Capability::SelfTest) {
+        let mut self_test = if has(Capability::SelfTest) {
             let sto_pin = st_sto.as_deref().and_then(sig).map(|s| s.pin);
             if matches!(sto_pin, Some(Pin::PortOut { .. })) {
                 self.add("self_test.sto", line_of(stt, "sto").unwrap_or(stline), "self_test.sto on a port_out pin: no change record to decode from");
@@ -6752,6 +6808,8 @@ impl<'t> Walker<'t> {
                     stored_codes: st_stored.as_deref().and_then(|i| ram.iter().find(|r| r.id == i)).cloned(),
                     vip: st_vip.as_deref().and_then(|i| ram.iter().find(|r| r.id == i)).cloned(),
                     fast_digit_order: st_order.unwrap_or([1, 2, 3]),
+                    // Checked against [plant.inputs] switches once the engine profile is read.
+                    prompt: None,
                 }),
                 _ => None,
             }
@@ -7628,6 +7686,16 @@ impl<'t> Walker<'t> {
                 }
             }
         }
+        // The self-test's prompt: its control must work an input through [plant.inputs]
+        // switches, or no routine (on the bench or the engine) could answer it.
+        if let Some((prompt, l)) = st_prompt {
+            let mapped = engine.as_ref().is_some_and(|e| e.inputs.switches.iter().any(|&(_, c)| c == prompt.control));
+            if !mapped {
+                self.add("self_test.prompt.control", l, format!("{}: [plant.inputs] switches maps no input to it, so nothing can answer the prompt", prompt.control.name()));
+            } else if let Some(t) = self_test.as_mut() {
+                t.prompt = Some(prompt);
+            }
+        }
         let profile = Profile { capabilities, key_cycle, self_test, dashboard, bench, engine, phase, labels, dcl, pats, obd, mil, scan, code_table, self_test_link: st_link, idle_rpm };
         let codes = self.codes_section();
         let harness = self.connector_section(&signals);
@@ -8216,6 +8284,56 @@ impl<'t> Walker<'t> {
             Some(_) => self.add(format!("dcl.{name}"), line, format!("{name} is a [dcl.{name}] section")),
         }
         out
+    }
+
+    /// `[self_test] prompt` (§4.14): `{ v = "slow_pulse", control, hold_s, label, src }`, with its
+    /// line. The control is checked against `[plant.inputs] switches` where the profile is
+    /// assembled. An UNKNOWN prompt (no `v`) declares none.
+    fn self_test_prompt(&mut self, t: &Table, line: usize) -> Option<(SelfTestPrompt, usize)> {
+        let (fb, ft) = self.field_x("self_test", t, line, "prompt", false, &["control", "hold_s"])?;
+        let l = line_of(t, "prompt").unwrap_or(line);
+        let form = match fb.v? {
+            Value::Str(s) if PromptForm::parse(&s).is_some() => PromptForm::parse(&s),
+            v => {
+                let shown = match v {
+                    Value::Str(s) => format!("{s:?}"),
+                    v => format!("a {}", v.kind()),
+                };
+                self.add("self_test.prompt", l, format!("v is how the prompt shows, one of {}, not {shown}", PromptForm::NAMES.join(", ")));
+                None
+            }
+        };
+        let control = match ft.get("control") {
+            Some(Value::Str(s)) => match DriverControl::parse(s) {
+                Some(c) => Some(c),
+                None => {
+                    self.add("self_test.prompt.control", l, format!("control is the driver's control that answers the prompt, one of {}, not {s:?}", DriverControl::NAMES.join(", ")));
+                    None
+                }
+            },
+            Some(v) => {
+                self.add("self_test.prompt.control", l, format!("control is a string, one of {}, not a {}", DriverControl::NAMES.join(", "), v.kind()));
+                None
+            }
+            None => {
+                self.add("self_test.prompt.control", l, format!("missing: the driver's control that answers the prompt, one of {}", DriverControl::NAMES.join(", ")));
+                None
+            }
+        };
+        let hold_s = match ft.get("hold_s") {
+            Some(v) => match v.as_f64() {
+                Some(s) if s > 0.0 && s <= MAX_PROMPT_HOLD_S => Some(s),
+                _ => {
+                    self.add("self_test.prompt.hold_s", l, format!("hold_s is the seconds the operator holds the control, above 0 and at most {MAX_PROMPT_HOLD_S}"));
+                    None
+                }
+            },
+            None => {
+                self.add("self_test.prompt.hold_s", l, "missing: the seconds the operator holds the control");
+                None
+            }
+        };
+        Some((SelfTestPrompt { form: form?, control: control?, hold_s: hold_s? }, l))
     }
 
     /// `sti` (§4.19): `{ v = "hsi", pin, active }` or `{ v = "ad", channel, result,

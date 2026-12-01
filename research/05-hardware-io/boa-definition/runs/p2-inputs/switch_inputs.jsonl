@@ -1,0 +1,14 @@
+# p2-inputs: the drive switch at hot idle: the lever from N to OD with the brake on: the time from the NDS change (Rc3 cleared, 0x665C) to the drive flag R26.6 (0x6690), against fn 0xC0C0 of ECT (1/8 s).
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nlever N\nstart\nwait 10\nbrake 100\n", "max_seconds": 120}
+{"cmd": "eval", "expr": "ram.ect"}
+{"cmd": "eval", "expr": "byte[0x26]"}
+{"cmd": "eval", "expr": "byte[0xE7]"}
+{"cmd": "eval", "expr": "byte[0xC3]"}
+{"cmd": "break", "addr": "0x665C", "log": "NDS change t={t} Re7={byte[0xE7]}"}
+{"cmd": "break", "addr": "0x6690", "condition": "(byte[0x26] & 0x40) == 0", "log": "drive flag set t={t} Rc3={byte[0xC3]}"}
+{"cmd": "routine", "text": "lever OD\n", "max_seconds": 120}
+{"cmd": "run", "seconds": 3}
+{"cmd": "debug_log", "last": 20}
+{"cmd": "unbreak"}
+{"cmd": "eval", "expr": "byte[0x26]"}

@@ -1,0 +1,31 @@
+# baby-additions: static facts on BABY: xrefs of the alternate idle mode RAM and calibration, function_points of the seven added curves, the functions around them
+{"cmd": "xrefs", "addr": "0x015C"}
+{"cmd": "xrefs", "addr": "0x015D"}
+{"cmd": "xrefs", "addr": "0x015E"}
+{"cmd": "xrefs", "addr": "0x01FA"}
+{"cmd": "xrefs", "addr": "0x04C4"}
+{"cmd": "xrefs", "addr": "0x04C6"}
+{"cmd": "xrefs", "addr": "0x077A"}
+{"cmd": "xrefs", "addr": "0x077B"}
+{"cmd": "xrefs", "addr": "0x00DD"}
+{"cmd": "xrefs", "addr": "0xCC8E"}
+{"cmd": "xrefs", "addr": "0xCC94"}
+{"cmd": "xrefs", "addr": "0xCC96"}
+{"cmd": "xrefs", "addr": "0xCC98"}
+{"cmd": "xrefs", "addr": "0xCC9A"}
+{"cmd": "xrefs", "addr": "0xCC9C"}
+{"cmd": "xrefs", "addr": "0xCC9E"}
+{"cmd": "xrefs", "addr": "0xCCA0"}
+{"cmd": "xrefs", "addr": "0xC4DA"}
+{"cmd": "xrefs", "addr": "0xC4DC"}
+{"cmd": "xrefs", "addr": "0xC4DE"}
+{"cmd": "xrefs", "addr": "0xC4E0"}
+{"cmd": "xrefs", "addr": "0x22EC"}
+{"cmd": "function_points", "addr": "0xD7F0", "word": false, "x_signed": false}
+{"cmd": "function_points", "addr": "0xC02A", "word": false, "x_signed": true}
+{"cmd": "function_points", "addr": "0xC5C4", "word": false, "x_signed": false}
+{"cmd": "function_points", "addr": "0xC5E4", "word": false, "x_signed": true}
+{"cmd": "function_points", "addr": "0xCF86", "word": false, "x_signed": true}
+{"cmd": "function_points", "addr": "0xCFCC", "word": false, "x_signed": true}
+{"cmd": "function_points", "addr": "0xDA8C", "word": false, "x_signed": false}
+{"cmd": "function", "addr": "0x22EC"}

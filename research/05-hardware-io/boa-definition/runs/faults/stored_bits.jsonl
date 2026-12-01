@@ -1,0 +1,10 @@
+# The stored-code bits in KAM: a warm idle in Park, then the coolant input at full scale and the MAF at 0 counts for 60 s (EXPERIMENT: raw-count wire faults; the continuous codes 118 and 157, entries 3 and 12 of the code table 0x22C2); the CM bytes 0x0724-0x072D before and after, and the writer of the bits
+{"cmd":"plant","plant":"engine"}
+{"cmd":"routine","text":"ambient 20\nwarmup 1\nengine-temp 88\nlever P\nstart\nwait 30\n","max_seconds":60}
+{"cmd":"read","addr":"0x0724","len":10}
+{"cmd":"track_writes","on":true}
+{"cmd":"fault_add","spec":"ad:8 counts 1023"}
+{"cmd":"fault_add","spec":"ad:6 counts 0"}
+{"cmd":"run","seconds":60}
+{"cmd":"read","addr":"0x0724","len":10}
+{"cmd":"last_writer","addr":"0x0724","len":2}

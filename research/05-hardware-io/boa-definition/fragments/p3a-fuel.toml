@@ -1,0 +1,813 @@
+# Package p3a-fuel: 1GAA code 0x6D00-0x73FF (load and air charge, the injector slope paths, the
+# acceleration fuel and its extra injection, cranking fuel, the open-loop and closed-loop fuel
+# choice, the lugging window, the economy-mode ramp). Research note: p3a-fuel.notes.md beside
+# this file. Every address is 1GAA's unless it says ANY1 or A9L. Inline lookup calls carry four
+# argument bytes after the call (function word: the base register R(0xF0 + bits 15-12), plus bits
+# 11-0; then the input address); each src gives the decoded pair.
+
+# ----------------------------------------------------------------------------------------- ram
+
+[ram.tp_rate]
+name   = "TP rate"
+addr   = "0x025C"
+width  = "word"
+signed = false
+scale  = 4.844
+unit   = "counts/s"
+label  = "FACT"
+src    = "written at 0x6A97 in 0x69E4: (TP word Ra4 - its value last pass 0x0232) x 0x15 / (2.4 us ticks since the last pass / 64), capped at 4000 (0x6A1F-0x6A7C), followed down through the filter 0x6203 with time constant [0xCC00] when it falls, cleared while cranking (0x6A18) and at 0x6AD6; so one count is 1 / (21 x 4096 x 2.4 us) = 4.844 A/D counts per second. Run p3a-fuel/tp_rate: TP opened at 1000 counts/s on the bench reads 206-216 (predicted 206). Ra4 is the TP A/D word (counts x 64): set_ad 7 = 300 gives 0x011E = Ra4 = 19200 (0x64EA)"
+
+[ram.tp_above_closed_hi]
+name   = "TP above closed, high byte"
+addr   = "0x00CF"
+width  = "byte"
+signed = false
+scale  = 4
+unit   = "counts"
+label  = "FACT"
+src    = "high byte of Rce, written at 0x64FB: Rce = TP word Ra4 - the closed-throttle TP Rcc, floored at 0 (0x64F0-0x64FB); the word is A/D counts x 64, so the high byte is in steps of 4 counts. Bench check (p3a-fuel notes): TP 300 counts, Rcc 17600 (275 counts), Rce 1600 (25 counts)"
+
+[ram.accel_fuel_peak]
+name   = "Accel fuel peak"
+addr   = "0x0270"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "counts"
+label  = "FACT"
+src    = "0x6F3F-0x6F4B: the larger of the acceleration fuel this pass (table.accel_fuel x function.accel_tp_mult x function.accel_bp_mult x scalar.accel_fuel_mult, high byte) and its value last pass; cleared at 0x6ED5 while cranking or while ram.tp_rate is at or below scalar.accel_rate_min. In the cell units of table.accel_fuel (raw counts; the absolute unit is UNKNOWN, a blocker in the notes)"
+
+[ram.act_start]
+name   = "ACT at start"
+addr   = "0x031A"
+width  = "byte"
+signed = true
+scale  = 2
+unit   = "°F"
+label  = "FACT"
+src    = "written at 0x64B4 (0x63CC): ACT (Rac) while Putmr is at or below [0xD48C], then the mean of eight ACT samples kept in 0x0316 (0x6497-0x64A1, counted by Ectcnt 0x0269), then held once Ectcnt reaches 8 (0x647D-0x6480); the same code gives Tcstrt (Raa, ram.tcstrt) from ECT. Read at 0x704C as the row input of table.slope_trim_temp (through function.slope_trim_temp_norm)"
+
+[ram.crank_pips]
+name   = "PIPs since crank start"
+addr   = "0x031C"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "PIPs"
+label  = "FACT"
+src    = "0x70B9-0x70F0: 0x031B counts PIPs (incremented at 0x538F-0x5397 in the PIP handler, held at 255); both are 0 before the first PIP (R2D.4 clear), preset to scalar.crank_pips_preset on a crank that begins within scalar.crank_restart_window of the last start; while cranking 0x031C follows 0x031B, after cranking it is held (scalar.crank_pips_follow = 0). Read at 0x7119 as the column input of table.crank_pw_mult"
+
+[ram.lammul]
+name   = "Lammul"
+addr   = "0x0170"
+width  = "word"
+signed = false
+scale  = "1/256"
+unit   = "×"
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "set to function.drive_engage_lambda of ECT at 0x723C when the lever reaches drive (0x721B-0x723C), stepped one count toward 256 each time ram.multmr reaches function.lammul_step_time (0x7240-0x7263, Multmr cleared); multiplies the open-loop λ at 0x73FC-0x7403 (and 0x7458), 256 = 1.0. Run p3a-fuel/drive_engage: 256 in P; 206 at the engagement 1.4 s after the lever reached drive at ECT 44 deg F (fn gives 205), then +1 every 41 ms to 246 by 1.65 s later. Name A9L's Lammul (A9L 0x4A43-0x4A55 aligned with 0x724D-0x725F)"
+
+[ram.multmr]
+name   = "Multmr"
+addr   = "0x0154"
+width  = "byte"
+signed = false
+scale  = "1/1024"
+unit   = "s"
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "read at 0x7247 against function.lammul_step_time, cleared at 0x7263 when ram.lammul steps; counts up on its own (no direct writer in the walked code: a timer list) and holds at 255. EXPERIMENT run p3a-fuel/multmr_rate (zeroed with write_ram, read every 50 ms): 60, 109, 158, 207, then 255, about 1 count per ms. Name A9L's Multmr (aligned A9L 0x4A3D)"
+
+# ----------------------------------------------------------------------------------- functions
+
+[function.air_charge_max]
+addr       = "0xC5AC"
+name       = "Air charge maximum vs RPM"
+group      = "air"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = "453.59237/16777216"
+y_unit     = "g/cyl"
+y_decimals = 3
+reference  = [[65535, 26005], [18000, 26005], [16000, 27011], [14000, 27011], [12000, 27347], [10000, 27011], [8000, 26340], [6000, 27682], [5000, 27347], [0, 27347]]
+label        = "FACT"
+field_labels = { y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "inline call 0x6D85 (call 0x619A word, argument bytes E6 40 A6 00: Rf4 + 0x0E6 = 0xC5AC, input Ra6 = ram.rpmx4; ANY1 0x6E1F, A9L 0x3EE1 fn 0x9204); stored at 0x6D8C to 0x03C0 (A9L's Air37); the PIP path caps the air charge per intake Archi (Amint + the leak 0x033C) at it (0x5C10-0x5C20, A9L 0x2D60-0x2D70). Y unit 2^-24 lb per intake as A9L's function.air_charge_max (GUFB ledger): INFERENCE, consistent with scalar.engdisp here (Load 1.0 = 4 x 5541 counts = 0.599 g, a 489 cm3 cylinder of standard air 0.59 g)"
+note         = "1GAA's maximum is 0.70-0.75 g, about 1.2 times a full cylinder of standard air."
+
+[function.manifold_fill_gain]
+addr       = "0xC610"
+name       = "Manifold-filling filter gain vs load"
+group      = "air"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Load"
+x_scale    = "1/32768"
+x_unit     = ""
+y_scale    = "1/65536"
+y_unit     = ""
+y_decimals = 3
+reference  = [[65535, 13107], [24576, 13107], [9830, 9830], [0, 3604]]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "inline call 0x6DC5 (call 0x619A word, argument bytes 4A 41 44 03: Rf4 + 0x14A = 0xC610, input 0x0344 = ram.load; ANY1 0x6E5F); stored at 0x6DCC to 0x03C2, read at 0x5C4B: the filtered air charge Archfg 0x0340 = Archfg + (Archi - Archfg) x gain / 65536 each PIP (0x5C59-0x5C81), with this gain unless the charge rises faster than [0xCBF4] (then function.manifold_fill_gain_rise) or the idle case [0xCBF8] (0x5C2A-0x5C59); only while R26.1 is set (scalar.manifold_fill_on). The code is A9L's 0x2D77-0x2DBE (Fkarch, 'manifold filling, slow filter'); the name follows it, INFERENCE"
+
+[function.manifold_fill_gain_rise]
+addr       = "0xC620"
+name       = "Manifold-filling filter gain vs load, air charge rising"
+group      = "air"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Load"
+x_scale    = "1/32768"
+x_unit     = ""
+y_scale    = "1/65536"
+y_unit     = ""
+y_decimals = 3
+reference  = [[65535, 7209], [0, 7209]]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "inline call 0x6DD0 (call 0x619A word, argument bytes 5A 41 44 03: Rf4 + 0x15A = 0xC620, input 0x0344 = ram.load; ANY1 0x6E6A); stored at 0x6DD7 to 0x03C4, read at 0x5C55 in place of function.manifold_fill_gain when Archi x 256 / Archfg exceeds [0xCBF4] (0x5C41-0x5C55; A9L 0x2D83-0x2D92, Fkarc1 'fast filter')"
+note         = "Flat 7209 (0.11 of the step per intake) in 1GAA."
+
+[function.peak_load]
+addr       = "0xC5D4"
+name       = "Peak load vs RPM"
+group      = "air"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = "1/32768"
+y_unit     = "Load"
+y_decimals = 3
+reference  = [[65535, 27853], [24000, 27853], [19800, 31457], [16400, 29655], [13000, 25395], [11200, 23921], [0, 23921]]
+label      = "FACT"
+src        = "inline call 0x6DDB (call 0x619A word, argument bytes 0E 41 A6 00: Rf4 + 0x10E = 0xC5D4, input Ra6 = ram.rpmx4; ANY1 0x6E75, A9L 0x407B fn 0x9C90 = function.peak_load of the GUFB ledger); times Bp / 239 into 0x0346 (0x6DE2-0x6DF2, A9L's Peak_load), the divisor of Load / 2 for Perload (0x6E31-0x6E41) when scalar.perload_source is 0, and for 0x041A when scalar.load_copy_peak is non-zero. With 1GAA's values (2 and 0) nothing reads 0x0346"
+
+[function.accel_tp_rate_norm]
+addr       = "0xC0AC"
+name       = "TP rate normaliser (acceleration fuel columns)"
+group      = "fuel"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "TP rate"
+x_scale    = 4.844
+x_unit     = "counts/s"
+y_scale    = "1/256"
+y_unit     = "column"
+y_decimals = 2
+reference  = [[65535, 1792], [1980, 1792], [620, 1280], [20, 0], [0, 0]]
+label      = "FACT"
+src        = "inline call 0x6EEA (call 0x619A word, argument bytes AC 00 5C 02: Rf0 + 0x0AC = 0xC0AC, input 0x025C = ram.tp_rate; ANY1 0x6F84); result kept in R42 (0x6EF1) and passed as the column position R30 of table.accel_fuel at 0x6F02. R42 is a scratch register many routines reuse, so the axis tool also offers this curve for other tables; in the code it feeds this table only"
+
+[function.accel_temp_norm]
+addr       = "0xC202"
+name       = "Temperature normaliser (acceleration fuel rows)"
+group      = "fuel"
+width      = "byte"
+x_signed   = true
+y_signed   = false
+x_name     = "ECT/ACT blend"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = 0.0625
+y_unit     = "row"
+y_decimals = 2
+reference  = [[127, 96], [100, 96], [20, 32], [246, 0], [128, 0]]
+label      = "FACT"
+src        = "inline call 0x6EFB (call 0x6119 byte, X signed, argument bytes 02 02 30 00: Rf0 + 0x202 = 0xC202, input R30) on the blend 0x763B: (w x ACT + (128 - w) x ECT) / 128 with w = scalar.accel_temp_act_weight = 0, so ram.ect; ANY1 0x6F95. The result shifted left 4 (0x6F05-0x6F08) is the row position of table.accel_fuel"
+
+[function.accel_tp_mult]
+addr       = "0xC630"
+name       = "Acceleration fuel multiplier vs throttle opening"
+group      = "fuel"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "TP above closed, high byte"
+x_scale    = 4
+x_unit     = "counts"
+y_scale    = "1/128"
+y_unit     = "×"
+y_decimals = 3
+reference  = [[255, 3], [235, 3], [180, 6], [100, 128], [0, 128]]
+label      = "FACT"
+src        = "inline call 0x6F19 (call 0x6124 byte, argument bytes 6A 41 CF 00: Rf4 + 0x16A = 0xC630, input 0x00CF = ram.tp_above_closed_hi; ANY1 0x6FB3); multiplies the cell of table.accel_fuel (0x6F20); with function.accel_bp_mult and scalar.accel_fuel_mult each 128 the product's high byte is the cell (0x6F20-0x6F3C), so 128 = 1.0"
+note       = "Full acceleration fuel up to 400 counts of throttle above closed, falling to 5 % from 720 counts."
+
+[function.accel_bp_mult]
+addr       = "0xC0A2"
+name       = "Acceleration fuel multiplier vs barometric pressure"
+group      = "fuel"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "BP"
+x_scale    = 0.125
+x_unit     = "inHg"
+y_scale    = "1/128"
+y_unit     = "×"
+y_decimals = 3
+reference  = [[255, 128], [240, 128], [120, 77], [0, 32]]
+label        = "FACT"
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE" }
+src          = "inline call 0x6F23 (call 0x6124 byte, argument bytes A2 00 0F 07: Rf0 + 0x0A2 = 0xC0A2, input 0x070F = ram.bp; ANY1 0x6FBD); multiplies the acceleration fuel at 0x6F2A, 128 = 1.0 as function.accel_tp_mult. X unit as ram.bp (A9L's through ANY1)"
+
+[function.accel_pulse_time]
+addr       = "0xD964"
+name       = "Acceleration fuel time vs accel fuel peak"
+group      = "fuel"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Accel fuel peak"
+x_scale    = 1
+x_unit     = "counts"
+y_scale    = "1/1024"
+y_unit     = "s"
+y_decimals = 3
+reference  = [[255, 15], [56, 15], [8, 113], [0, 113]]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "inline call 0x6F5A (call 0x6124 byte, argument bytes 72 E2 3D 00: Rfe + 0x272 = 0xD964, input R3D = ram.accel_fuel_peak, 0x6F4F; ANY1 0x6FF4). Y x 0xCB73 x 2 / 65536 / 256 goes to 0x0266 (0x6F61-0x6F87), which 0x608B adds to bits 8-15 of the 2.4 us HSO time for the extra injection, so a count is 256 x 2.4 us / 1.5895 = 1/1024 s (FACT, code); Y x 137 also multiplies the acceleration fuel flow 0x030C into the extra pulse (0x6F66, 0x6FEA) and into the fuel tally 0x017A (0x6F6A-0x6F7C). That Y is the time over which the extra fuel is given is INFERENCE from those two uses"
+
+[function.slope_trim_temp_norm]
+addr       = "0xC672"
+name       = "Air temperature normaliser (injector slope trim)"
+group      = "fuel"
+width      = "word"
+x_signed   = true
+y_signed   = false
+x_name     = "ECT/ACT blend"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = "1/256"
+y_unit     = "column"
+y_decimals = 2
+reference  = [[32767, 1024], [113, 1024], [108, 768], [100, 0], [32768, 0]]
+label      = "FACT"
+src        = "two inline calls (call 0x618F word, X signed): 0x7042 (argument bytes AC 41 3E 00: Rf4 + 0x1AC = 0xC672, input R3E = ECT + (ACT - ECT) x scalar.slope_trim_act_weight / 65536 from 0x620C, ram.ect and ram.act) gives the column position, 0x7050 (input R42 = ram.act_start sign-extended, 0x704C) the row position of table.slope_trim_temp (0x7049-0x7062; ANY1 0x70DC, 0x70EA)"
+
+[function.crank_pw]
+addr       = "0xC73E"
+name       = "Cranking pulse width vs ECT"
+group      = "fuel"
+width      = "word"
+x_signed   = true
+y_signed   = false
+x_name     = "ECT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = "1000/262144"
+y_unit     = "ms"
+y_decimals = 2
+reference  = [[32767, 1180], [80, 1180], [50, 1573], [35, 2359], [20, 8126], [10, 14156], [0, 25166], [65526, 35652], [32768, 35652]]
+label      = "FACT"
+src        = "inline call 0x70FF (call 0x618F word, X signed, argument bytes 78 42 42 00: Rf4 + 0x278 = 0xC73E, input R42 = ram.ect sign-extended at 0x70FC; ANY1 0x7199, A9L 0x4AE7 Crnk_pw_ect fn 0x987A); x Bp / 239 (0x7106-0x7116), x table.crank_pw_mult / 64 (0x713F-0x7145, 0x753F) into 0x03B2 and 0x03B4 (A9L's Bgful1/2) while cranking below WOT (0x70F6-0x70F9). The PIP path writes 0x03B2 x 0xCB73 / 65536 to the bank-1 pulse 0x035C (0x5D25, 0x5D5A-0x5D61), whose count is 4.8 us (ram.fuelpw1), so a count here is 4.8 us x 52083 / 65536 = 2^-18 s (FACT, code), A9L's unit. Its result goes to R42, a scratch register, which is why the axis tool offers it as a normaliser for other tables; it is not one"
+
+[function.crank_pips_norm]
+addr       = "0xC6BE"
+name       = "PIP count normaliser (cranking pulse multiplier columns)"
+group      = "fuel"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "PIPs since crank start"
+x_scale    = 1
+x_unit     = "PIPs"
+y_scale    = "1/256"
+y_unit     = "column"
+y_decimals = 2
+reference  = [[65535, 1024], [255, 1024], [15, 768], [0, 0]]
+label      = "FACT"
+src        = "inline call 0x711D (call 0x619A word, argument bytes F8 41 3C 00: Rf4 + 0x1F8 = 0xC6BE, input R3C = ram.crank_pips, 0x7119; ANY1 0x71B7); the column position of table.crank_pw_mult (0x7124)"
+
+[function.crank_act_norm]
+addr       = "0xC6D6"
+name       = "ACT normaliser (cranking pulse multiplier rows)"
+group      = "fuel"
+width      = "word"
+x_signed   = true
+y_signed   = false
+x_name     = "ACT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = "1/256"
+y_unit     = "row"
+y_decimals = 2
+reference  = [[32767, 1024], [100, 1024], [50, 512], [0, 256], [65516, 0], [32768, 0]]
+label      = "FACT"
+src        = "inline call 0x712A (call 0x618F word, X signed, argument bytes 10 42 3E 00: Rf4 + 0x210 = 0xC6D6, input R3E = ram.act sign-extended at 0x7127; ANY1 0x71C4); the row position of table.crank_pw_mult (0x7131)"
+
+[function.drive_engage_lambda]
+addr       = "0xC87E"
+name       = "Drive-engagement λ multiplier vs ECT"
+group      = "fuel"
+width      = "word"
+x_signed   = true
+y_signed   = false
+x_name     = "ECT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = "1/256"
+y_unit     = "×"
+y_decimals = 3
+reference  = [[32767, 230], [115, 230], [105, 251], [90, 251], [45, 218], [30, 210], [0, 192], [32768, 192]]
+label      = "FACT"
+src        = "inline call 0x7235 (call 0x618F word, X signed, argument bytes B8 43 30 00: Rf4 + 0x3B8 = 0xC87E, input R30 = ram.ect sign-extended; ANY1 0x72CF); with [0xD6FF] >= 4 (4 in 1GAA) it is stored to ram.lammul at the pass the lever reaches drive (R26.6 set with Rec.1, which is set while out of drive: 0x721B-0x723C), A9L's fn 0x9CC8 code (GUFB function.drive_engage_fuel). Run p3a-fuel/drive_engage: ECT 44 deg F gives 205 (Lammul read 206 one step later)"
+
+[function.lammul_step_time]
+addr       = "0xC762"
+name       = "Drive-engagement λ multiplier step period vs ECT"
+group      = "fuel"
+width      = "byte"
+x_signed   = true
+y_signed   = false
+x_name     = "ECT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = "1/1024"
+y_unit     = "s"
+y_decimals = 3
+reference  = [[127, 33], [35, 33], [0, 50], [246, 70], [128, 70]]
+label      = "FACT"
+src        = "inline call 0x7240 (call 0x6119 byte, X signed, argument bytes 9C 42 AB 00: Rf4 + 0x29C = 0xC762, input Rab = ram.ect; ANY1 0x72DA, A9L 0x4A3A fn 0x8C18 = GUFB function.lammul_step_time); when ram.multmr reaches it, ram.lammul steps one count toward 256 and Multmr restarts (0x7247-0x7263). Run p3a-fuel/drive_engage: at 44 deg F (Y 39) one step every 41 ms"
+
+# ---------------------------------------------------------------------------------------- axes
+# Breakpoints from the normaliser curves above, inverted at whole rows and columns (INFERENCE by
+# the format's rule, section 3).
+
+[axis.accel_temp]
+name   = "ECT/ACT blend"
+unit   = "°F"
+values = [-20, 10, 40, 80, 120, 160, 200]
+source = "function.accel_temp_norm"
+label  = "INFERENCE"
+src    = "fn 0xC202 (byte, X signed, 2 deg F; Y row x 16): -10 -> 0, 20 -> 2, 100 -> 6, linear between; input the blend 0x763B with weight 0, ram.ect"
+
+[axis.accel_tp_rate]
+name   = "TP rate"
+unit   = "counts/s"
+values = [97, 678, 1259, 1841, 2422, 3003, 6297, 9591]
+source = "function.accel_tp_rate_norm"
+label  = "INFERENCE"
+src    = "fn 0xC0AC (word; Y column x 256): 20 -> 0, 620 -> 5, 1980 -> 7, linear between; raw breakpoints 20, 140, 260, 380, 500, 620, 1300, 1980 (the axis tool's, on a city-drive run) x 4.844 counts/s (ram.tp_rate)"
+
+[axis.slope_trim_temp]
+name   = "ECT/ACT blend"
+unit   = "°F"
+values = [200, 205.3, 210.7, 216, 226]
+source = "function.slope_trim_temp_norm"
+label  = "INFERENCE"
+src    = "fn 0xC672 (word, X signed, 2 deg F; Y column x 256): 100 -> 0, 108 -> 3, 113 -> 4, linear between; input ECT + (ACT - ECT) x 65012 / 65536 (0x7035-0x703F), nearly ram.act"
+
+[axis.slope_trim_act_start]
+name   = "ACT at start"
+unit   = "°F"
+values = [200, 205.3, 210.7, 216, 226]
+source = "function.slope_trim_temp_norm"
+label  = "INFERENCE"
+src    = "fn 0xC672 as axis.slope_trim_temp, on ram.act_start (0x704C-0x7057)"
+
+[axis.crank_act]
+name   = "ACT"
+unit   = "°F"
+values = [-40, 0, 100, 150, 200]
+source = "function.crank_act_norm"
+label  = "INFERENCE"
+src    = "fn 0xC6D6 (word, X signed, 2 deg F; Y row x 256): -20 -> 0, 0 -> 1, 50 -> 2, 100 -> 4, linear between; input ram.act"
+
+[axis.crank_pips]
+name   = "PIPs since crank start"
+unit   = "PIPs"
+values = [0, 5, 10, 15, 255]
+source = "function.crank_pips_norm"
+label  = "INFERENCE"
+src    = "fn 0xC6BE (word; Y column x 256): 0 -> 0, 15 -> 3, 255 -> 4, linear between; input ram.crank_pips"
+
+# -------------------------------------------------------------------------------------- tables
+
+[table.accel_fuel]
+addr         = "0xC63A"
+name         = "Acceleration fuel vs TP rate and temperature"
+group        = "fuel"
+signed       = false
+scale        = 1
+unit         = "counts"
+decimals     = 0
+rows         = "accel_temp"
+cols         = "accel_tp_rate"
+used_when    = "Engine running with the throttle opening faster than a calibrated rate; times the throttle-opening and barometric multipliers, the largest value held while the throttle keeps opening and cleared when it stops. It sets an extra injection between the timed ones."
+note         = "In the ROM's terms: 0x6EC8 runs when not cranking and ram.tp_rate > scalar.accel_rate_min; the held byte is ram.accel_fuel_peak; 0x030C = peak word x 546 / 65536 (0x6F4F-0x6F56) is split across the two injector slopes at the breakpoint as the main pulse is (0x6F8B-0x6FD4) into the extra pulse 0x0238 in 2.4 us ticks (0x6FD6-0x6FDD), which 0x60B2-0x60D5 schedules on HSO 6 or 7 in turn."
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "UTabLookUp 0x6F13 (call 0x6267, Rf4 + 0x174 = 0xC63A, 8 columns; ANY1 0x6FAD), column fn 0xC0AC of ram.tp_rate (0x6EEA, 0x6F02), row fn 0xC202 of the ECT/ACT blend x 16 (0x6EFB-0x6F08); 7 rows (fn 0xC202's largest Y 96 = row 6) to 0xC672, the next entry. The cell's absolute unit (a fuel flow) is UNKNOWN: 0x030C is compared with fn 0xCB58 x RPM x 4 / 2^21 (0x6F97-0x6FA8), so it is a fuel flow on the injector breakpoint's scale, whose own unit is INFERENCE; a blocker in the notes. That the pulse 0x0238 is an extra injection is INFERENCE from 0x60B2-0x60D5 (the HSO 6/7 entries 0x4712/0x472A) and the fuel tally 0x022C it adds to (0x60F7-0x6107)"
+
+[table.slope_trim_temp]
+addr         = "0xC70B"
+name         = "Injector slope trim vs air temperature and ACT at start"
+group        = "fuel"
+signed       = false
+scale        = 1
+unit         = ""
+decimals     = 0
+rows         = "slope_trim_act_start"
+cols         = "slope_trim_temp"
+used_when    = "Running: times the injector slope trim table; the product lengthens the fuel part of each pulse."
+note         = "In the ROM's terms: the cell (R14, 0x7065) times table.inj_slope_trim (0x708B) is stored to 0x0310 and both injector slopes are divided by (4096 + product) / 4096 (0x7092-0x70B4). 1GAA's cells are 0 in the first column (blend at or below 200 deg F) and 13 elsewhere."
+label        = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE" }
+src          = "UTabLookUp 0x7062 (call 0x6267, Rf4 + 0x245 = 0xC70B, 5 columns; ANY1 0x70FC), column fn 0xC672 of ECT + (ACT - ECT) x scalar.slope_trim_act_weight / 65536 (0x7035-0x7049), row fn 0xC672 of ram.act_start (0x704C-0x7057); 5 rows (fn 0xC672's largest Y 1024 = row 4) to 0xC724, the next entry (the run read row 0 only: ACT at start below 200 deg F). A raw factor: its weight is the product with table.inj_slope_trim / 4096"
+
+[table.crank_pw_mult]
+addr         = "0xC724"
+name         = "Cranking pulse-width multiplier vs ACT and PIPs since crank start"
+group        = "fuel"
+signed       = false
+scale        = "1/64"
+unit         = "×"
+decimals     = 2
+rows         = "crank_act"
+cols         = "crank_pips"
+used_when    = "Cranking, below full throttle: times the cranking pulse width."
+note         = "In the ROM's terms: the cell x 256 x (fn 0xC73E x Bp / 239) (0x713F-0x7141), clamped and shifted left 2 (0x753F-0x754B), into 0x03B2 and 0x03B4; at WOT both are 0 (0x70F9 to 0x7147)."
+label        = "FACT"
+src          = "UTabLookUp 0x713C (call 0x6267, Rf4 + 0x25E = 0xC724, 5 columns; ANY1 0x71D6), column fn 0xC6BE of ram.crank_pips (0x7119-0x7124), row fn 0xC6D6 of ram.act (0x7127-0x7131); 5 rows to 0xC73E, the next entry. Scale from the code: (cell x 256 x base) >> 16, then x 4, so 64 = 1.0 (A9L uses a word curve vs crank time, fn 0x9862, at the same point, A9L 0x4AFD-0x4B0D)"
+
+[table.mfa_lambda]
+addr         = "0xCA48"
+name         = "Economy-mode λ offset"
+group        = "fuel"
+signed       = true
+scale        = "1/128"
+unit         = "Δλ"
+decimals     = 3
+rows         = "load"
+cols         = "rpm"
+used_when    = "Economy mode: added to λ 1.0 in open loop, weighted by the mode's ramp-in; while it is not zero the loop stays open."
+note         = "In the ROM's terms: while Mfamul (ram.mfamul) and the cell are both non-zero, Lambse = (0x4000 + cell x Mfamul) x scalar.ol_lambda_mult / 128 (0x7327-0x7353), that is λ = 1 + cell / 128 x Mfamul / 128 at a multiplier of 1.0, and the closed-loop chain sets open loop (0x72D7-0x72E0). Mfamul ramps up while Rec.0 is set (0xA0C6). All 80 cells are 127 in 1GAA."
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "signed table lookup 0x7283 (call 0x6264: R2D.7 set, signed interpolation 0x629C-0x62B8; Rf4 + 0x582 = 0xCA48, 10 columns; ANY1 0x731D), column fn 0xC238 of RPM x 4 (0x7267, function.rpm_norm), row fn 0xC268 of Load (0x7271, function.load_norm); 8 rows (load_norm's largest Y 1792 = row 7) to 0xCA98 (table.tf_ect_2). The code is A9L's MFA (economy) fuel (A9L 0x4628-0x4676, GUFB table.fuel_mfa), so the name is INFERENCE"
+
+# ------------------------------------------------------------------------------------- scalars
+
+[scalar.spark_flag_rpm_on]
+name      = "Spark scheduling flag: RPM to set"
+addr      = "0xCE58"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 7500
+label     = "FACT"
+src       = "0x6D03-0x6D1A (ANY1 0x6DA3): with ignition type 4 and up (R4F.4, decode 0x25B8) and not underspeed, R27.7 is set when RPM x 4 is above it, cleared when below scalar.spark_flag_rpm_off, cleared in underspeed; R27.7 is read only in the PIP handler's spark path (0x5615, 0x576A, 0x57D0, 0x5808, 0x58B8), where it skips the work done on one PIP edge. 1875 rpm. The A9L alignment (0x6222, Taq6 on Load) is shape only"
+
+[scalar.spark_flag_rpm_off]
+name      = "Spark scheduling flag: RPM to clear"
+addr      = "0xCE5A"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 6300
+label     = "FACT"
+src       = "0x6D14-0x6D1A (ANY1 0x6DAE): R27.7 cleared when RPM x 4 is below it (1575 rpm); see scalar.spark_flag_rpm_on"
+
+[scalar.pips_per_fuel_cycle]
+name      = "PIPs per fuelling cycle"
+addr      = "0xD430"
+width     = "word"
+signed    = false
+scale     = "1/32"
+unit      = "PIPs"
+reference = 96
+label     = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE" }
+src       = "4 readers (ANY1 0x6DB7, 0x7956, 0x797E): 0x6D1D-0x6D2C Piplim 0x03D9 = (it / 16) x [0xC4C9] / [0xD432] = 6 PIP edges (A9L 0x3E42, [0x9AAC]); 0x78EA-0x7928 (it / 32) x [0xC4C9] / [0xD432] into 0x0273, the PIP count between injections (0x5DEA); 0x797B the fuel per injection 0x0176 = fuel flow x it / (PIPsC x RPM x 4); 0x78C2 a limit on [0xC4C8]. 96 / 32 = 3 PIPs, one revolution of the six-cylinder, as the bank-fire pulse comes once a revolution (GTAS4.md section 5); A9L's 256 is 8 PIPs, one cycle of its eight-cylinder"
+
+[scalar.air_leak]
+name      = "Air leak added to each air charge"
+addr      = "0xC4D0"
+width     = "word"
+signed    = false
+scale     = 0.0036914
+unit      = "g/s"
+reference = 133
+label     = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE" }
+src       = "0x6D57-0x6D70 (ANY1 0x6DF1, A9L 0x3E7C Archlk): Archli 0x033C = (it / PIPsC) x 65536 / (RPM x 4), added to the integrated air per intake at 0x5C10 (A9L 0x2D60). With Archi in 2^-24 lb per intake (function.air_charge_max) and PIPsC / 2 intakes a revolution, a count is 2^-8 / 480 lb/s = 3.69 mg/s (calc), so 133 is 0.49 g/s; the unit rests on the 2^-24 lb INFERENCE. Name A9L's (air charge leakage, a9l-tables-and-idle.md section 4: Archli = leakage)"
+
+[scalar.manifold_fill_on]
+name      = "Manifold-filling filter switch"
+addr      = "0xCBF6"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "0x6D74-0x6D82 (ANY1 0x6E11, A9L 0x3E99 [0x93B0]): non-zero and not cranking sets R26.1 (A9L's Archflg), else it is cleared; with R26.1 the PIP path filters the air charge through function.manifold_fill_gain (0x5C27-0x5C81), without it the filtered charge is the charge itself"
+
+[scalar.perload_source]
+name      = "Perload source selector"
+addr      = "0xCBEE"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 2
+label     = "FACT"
+src       = "0x6DF6-0x6E09 (ANY1 0x6E90): Perload 0x0348 = Load / 2 x 65536 / peak load (0x6E31, function.peak_load) when 0, Load when 1, and [0x013A] when 2 or more. 2 in 1GAA, so Perload is 0x013A, written at 0x68D7 in 0x67F7 (the throttle-and-RPM air estimate [0x0136] over its full-throttle value, the barometer inference's code). A9L has no selector (always the peak-load division)"
+
+[scalar.load_copy_peak]
+name      = "Switch: second load word as a share of peak load"
+addr      = "0xD6E0"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "0x6E0D-0x6E19 (ANY1 0x6EAB, A9L 0x4092 [0x9A80]): 0x041A = Load, or Load / 2 / peak load when this is non-zero. Nothing in the walked code reads 0x041A, so in 1GAA it has no effect"
+
+[scalar.load_filter_tc]
+name      = "Filtered load time constant"
+addr      = "0xD444"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 230
+label     = "FACT"
+src       = "0x6E1D-0x6E2C (ANY1 0x6EB7, A9L 0x40AC Srolav3T with ldffact): 0x0234 = first-order filter of Load through 0x6203, gain dt / (it + dt) with dt the background-loop time 0x0142 in 1/1024 s (0xA2B7-0xA2D7: ticks x 128 / 0xCB73; run p3a-fuel/multmr_rate reads 9-11, a 10 ms loop). 0.22 s. Read at 0x6A0A: Load above it by [0xC4E6] marks a load rise for the TP rate (0x6A04-0x6A16)"
+
+[scalar.ct_learn_filter_tc]
+name      = "Closed-throttle learning filter time constant"
+addr      = "0xD4C0"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 512
+label     = "FACT"
+src       = "0x6E42-0x6E63 (ANY1 0x6EDC): 0x0100 = TP (Ra4) through the filter 0x6203 with this time constant (0.5 s); above 450 rpm (RPM x 4 > 0x708) and out of self-test the closed-throttle TP Rcc is lowered to it when it is below (0x6E55-0x6E63). Rcc is subtracted from TP for Rce, TP above closed (0x64F0)"
+
+[scalar.shift_tp_filter_tc]
+name      = "Filtered TP time constant for the shift schedule"
+addr      = "0xD726"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 410
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0x6E66-0x6E74 (ANY1 0x6F07): 0x041E = TP (Ra4) through the filter 0x6203 with this time constant (0.4 s); read at 0x993A in the gearbox code 0x972E: TP above it, floored at 0, against [0xC022] chooses between pairs of shift tables (0x9943-0x995F). The role name rests on that one reader"
+
+[scalar.accel_rate_min]
+name      = "Acceleration fuel: minimum TP rate"
+addr      = "0xC4E4"
+width     = "byte"
+signed    = false
+scale     = 4.844
+unit      = "counts/s"
+reference = 16
+label     = "FACT"
+src       = "0x6ECB-0x6ED3 (ANY1 0x6F65): at or below it (and while cranking) the acceleration fuel, its peak, the extra pulse and its time are cleared (0x6ED5-0x6EE5); above it table.accel_fuel is read. Unit as ram.tp_rate: 77.5 counts/s"
+
+[scalar.accel_temp_act_weight]
+name      = "Acceleration fuel temperature: ACT weight"
+addr      = "0xC4E5"
+width     = "byte"
+signed    = false
+scale     = "1/128"
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "0x6EF4 into the blend 0x763B: (w x ACT + (128 - w) x ECT) / 128 (sml3b, asrw 7; values with bit 7 set are taken as 127), the input of function.accel_temp_norm (ANY1 0x6F8E). 0: ECT alone"
+
+[scalar.accel_fuel_mult]
+name      = "Acceleration fuel multiplier"
+addr      = "0xC4E8"
+width     = "word"
+signed    = false
+scale     = "1/128"
+unit      = "×"
+reference = 128
+label     = "FACT"
+src       = "0x6F30-0x6F3C (ANY1 0x6FCA): multiplies the product of table.accel_fuel and its two multiplier curves, clamped at 0xFFFF; 128 leaves the cell in the high byte, so 128 = 1.0"
+
+[scalar.crank_restart_window]
+name      = "Quick-restart window for the crank PIP count"
+addr      = "0xC4CA"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0x70C2-0x70CD (ANY1 0x7163): on the pass cranking begins (Re4.5, set at 0x6335), if [0x044D] (Atmr1, the seconds since the last start, copied at 0x9F1E) is below it, ram.crank_pips and its counter are preset to scalar.crank_pips_preset. 0 in 1GAA: never"
+
+[scalar.crank_pips_preset]
+name      = "Crank PIP count preset on a quick restart"
+addr      = "0xC4CB"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "PIPs"
+reference = 0
+label     = "FACT"
+src       = "0x70BE, stored to 0x031C and 0x031B at 0x70CF-0x70D3 (ANY1 0x7158) under scalar.crank_restart_window"
+
+[scalar.crank_pips_follow]
+name      = "Crank PIP count: keep counting after cranking"
+addr      = "0xC4CC"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "0x70DC-0x70F0 (ANY1 0x7176): after cranking, 0 holds ram.crank_pips (the counter 0x031B is reset to it), non-zero lets it follow the PIP count"
+
+[scalar.slope_trim_act_weight]
+name      = "Injector slope trim temperature: ACT weight"
+addr      = "0xC50A"
+width     = "word"
+signed    = false
+scale     = "1/65536"
+unit      = ""
+reference = 65012
+label     = "FACT"
+src       = "0x7035-0x703F (ANY1 0x70CF): ECT + (ACT - ECT) x it / 65536 through 0x620C, the column input of table.slope_trim_temp (function.slope_trim_temp_norm). 0.992: nearly ACT"
+
+[scalar.warm_ect_hyst]
+name      = "Warm-ECT flag hysteresis"
+addr      = "0xC4F4"
+width     = "byte"
+signed    = false
+scale     = 2
+unit      = "°F"
+reference = 10
+label     = "FACT"
+src       = "0x718F-0x7198 (ANY1 0x7229): Re2.3, set at ECT >= scalar.hl_warm_ect (0x7183-0x718C), is cleared below scalar.hl_warm_ect less this (20 deg F)"
+
+[scalar.lug_ect_max]
+name      = "Lugging fuel: ECT upper limit"
+addr      = "0xC4F5"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 127
+label     = "FACT"
+src       = "0x71DE-0x71E2 (ANY1 0x7278, A9L 0x41CA Ldeh [0x97B3]): ram.ldflg is set only below it (signed compare); 254 deg F"
+
+[scalar.lug_ect_min]
+name      = "Lugging fuel: ECT lower limit"
+addr      = "0xC4F6"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 70
+label     = "FACT"
+src       = "0x71D8-0x71DC (ANY1 0x7272, A9L 0x41C4 Ldel [0x97B2]): ram.ldflg is set only above it; 140 deg F. Unlike A9L's (Ldel 127 above Ldeh 110), 1GAA's window 140-254 deg F is open"
+
+[scalar.lug_time_min]
+name      = "Lugging fuel: minimum load-management timer"
+addr      = "0xC4F7"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "0x71E4-0x71EC (ANY1 0x7282, A9L 0x41D4 LDLTM): ram.ldflg needs ram.lugtmr at or above it; 0 in 1GAA"
+
+[scalar.lug_perload]
+name      = "Lugging fuel: Perload threshold"
+addr      = "0xC4F8"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 32440
+label     = "FACT"
+src       = "0x71B2-0x71CC (ANY1 0x724C, A9L's LDMH): Re9.0 (A9L's Prld_ff) is set at Perload 0x0348 >= it + scalar.lug_perload_hyst and cleared below it; ram.ldflg (Re9.1) is set at 0x71F1 only with Re9.0, not WOT (Rd0.0), ECT between scalar.lug_ect_min and scalar.lug_ect_max, ram.lugtmr >= scalar.lug_time_min and Wrmego; Ldflg opens the loop (0x729B) and changes the open-loop multiplier (0x7567). 0.99"
+
+[scalar.lug_perload_hyst]
+name      = "Lugging fuel: Perload hysteresis"
+addr      = "0xC4FA"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 492
+label     = "FACT"
+src       = "0x71B6 (ANY1 0x7250, A9L's LDMHH): added to scalar.lug_perload for the set threshold (1.005)"
+
+[scalar.mfa_ramp_down]
+name      = "Economy-mode ramp-out step"
+addr      = "0xC51C"
+width     = "byte"
+signed    = false
+scale     = "1/128"
+unit      = "per pass"
+reference = 5
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0x71F7-0x7203 (ANY1 0x7291): while Rec.0 is clear, ram.mfamul falls by it each pass of 0x70B9, floored at 0"
+
+[scalar.mfa_ramp_up]
+name      = "Economy-mode ramp-in step"
+addr      = "0xC51D"
+width     = "byte"
+signed    = false
+scale     = "1/128"
+unit      = "per pass"
+reference = 13
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0x7205-0x7217 (ANY1 0x729F, A9L 0x67E5 Mfarmp 'MFA ramp increment'): while Rec.0 (set at 0xA0C6, A9L's MFA window) is set, ram.mfamul rises by it each pass to 128"
+
+[scalar.cl_ego_switches]
+name      = "EGO switches before closed-loop fuel"
+addr      = "0xC4F1"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0x7309-0x731C (ANY1 0x73A3): with the loop closed (R98.2 clear), while the count 0x027A is below it (and Ref.1 is clear) the open-loop λ is still used (to 0x731E); otherwise the closed-loop path 0x74B8. 0x027A is counted up by 0x67E5, called from the EGO switch handling 0x66BD (A9L's EGO_CrosscntB through ANY1), and held at 255; that it counts EGO switches is INFERENCE from that caller"
+
+[scalar.ol_lambda_act_weight]
+name      = "Open-loop λ temperature: ACT weight"
+addr      = "0xC50C"
+width     = "byte"
+signed    = false
+scale     = "1/128"
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "0x7390-0x7394 into the blend 0x763B (as scalar.accel_temp_act_weight), the column input of table.ol_lambda through function.ect_fuel_norm (ANY1 0x742A). 0: ECT"
+
+[scalar.startup_act_weight]
+name      = "Startup enrichment temperature: ACT weight"
+addr      = "0xC50D"
+width     = "byte"
+signed    = false
+scale     = "1/128"
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "0x73CD-0x73D1 into the blend 0x763B, the column input of table.startup_enrichment through function.ect_fuel_norm (ANY1 0x7467). 0: ECT"
+
+[scalar.cl_entry_lambda_offset]
+name      = "λ offset ramped out over the closed-loop PIP count"
+addr      = "0xC512"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = "Δλ"
+reference = 0
+label     = "FACT"
+src       = "0x7355-0x7384 (ANY1 0x73F9, 0x740A): in open loop with no economy offset, while Ppctr (ram.ppctr) is below Pipnum (scalar.pipnum), Lambse = 1.0 + it x (1 - Ppctr / Pipnum) in place of the open-loop table. 0 in 1GAA: λ 1.0 until Ppctr reaches Pipnum"
+
+[scalar.ol_lambda_mult]
+name      = "Open-loop λ multiplier"
+addr      = "0xC514"
+width     = "word"
+signed    = false
+scale     = "1/256"
+unit      = "×"
+reference = 256
+label     = "FACT"
+src       = "3 readers (ANY1 0x73E1, 0x74A0): 0x7347 the economy-mode λ (table.mfa_lambda), 0x7406 the open-loop table λ (table.ol_lambda less table.startup_enrichment, times Lammul), 0x745C the other open-loop path; at 0x7406 Lambse = it x the table λ word, so 256 = 1.0 (calc on 0x73F9-0x7415)"
+
+[scalar.injectors_per_port]
+name      = "Injectors per output port"
+addr      = "0xD436"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 3
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "3 readers (ANY1 0x7025, 0x71F3, 0x7B2D; A9L 0x4AB1 InJPP 'injectors fired by each port'): 0x6F8B the extra pulse's divisor (with [0xD432]), 0x7159 the cranking fuel mass 0x0176 = pulse x low slope x it, 0x7A99 the pulse-width code. 3: six injectors on two bank-fire outputs (GTAS4.md section 5)"

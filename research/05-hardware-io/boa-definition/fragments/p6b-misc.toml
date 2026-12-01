@@ -1,0 +1,1000 @@
+# Package p6b-misc: 1GAA code 0x9E00-0xBFFF (the electric-fan logic, the timers-and-flags pass
+# with the economy-mode entry, the thermactor-air dump timers and the adaptive-fuel ECT window,
+# the signature-PIP ratio and PIP duty factor, the knock-sensor window, retard and enable code and
+# the tip-in retard flags, the console check and the base-pointer copy). Research note:
+# p6b-misc.notes.md beside this file. Every address is 1GAA's unless it says ANY1 or A9L.
+# Runs: runs/p6b-misc/*.jsonl with their logs.
+#
+# Comparisons: in this listing `cmpb X,Y` sets the flags of X - Y, so `jc` is taken when X >= Y
+# (unsigned) and `jnc` when X < Y (A9L's own decompiled comments confirm the sense at aligned
+# sites, for example 0x9E2A ↔ A9L 0x64AB "if (R42 >= [9420])").
+# Timers: the timer list at 0xA391 (walked by 0xA327-0xA38E) counts each entry in 1/1024 s (type
+# bit 5), 1/8 s (bit 6) or 1 s (bit 7), up or down (bit 2), byte or word (bit 1), optionally only
+# while a flag bit is set or clear (bits 0 and 3) (FACT: 0xA2C7-0xA324 make the three tick counts
+# from the elapsed 2.4 us ticks x 128 / 52083).
+# Vehicle speed: Ra9 is the high byte of the filtered speed word Ra8, 0.9 count per Hz of VSS
+# (0x6B3F-0x6B66: 96,000,000 / ticks per pulse, then filter 0x6203), p4b-spark's
+# ram.vehicle_speed; the scalars compared with it carry its scale.
+
+# --------------------------------------------------------------------------------------- RAM
+
+[ram.rpm_byte]
+name   = "RPM byte"
+addr   = "0x0279"
+width  = "byte"
+signed = false
+scale  = 16
+unit   = "rpm"
+label  = "FACT"
+src    = "written at 0x6CE1: Rpmx4 (ram.rpmx4) shifted right 6, held at 255 when the high byte is not zero (0x6CD3-0x6CE1, A9L's N_byte, aligned A9L 0x3E16-0x3E24), so RPM / 16. Read at 0x9E26 (fan high speed at load), 0x7AEE and 0x8922"
+
+[ram.ac_off_time]
+name   = "Time since the A/C was on"
+addr   = "0x0368"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "s"
+label  = "FACT"
+src    = "cleared at 0x9D0F on every pass while Rea.3 is set (A/C request Ree.7 on and the WOT A/C cut-out R46.6 off, 0x9DFF-0x9E08), counted up in seconds otherwise (timer list entry type 0x80, 1 s, up, no gate). Read at 0x9EA0 against scalar.fan_ac_hold and at 0x9DC8, 0x91BE"
+
+[ram.economy_ego_count]
+name   = "Economy-mode EGO switch count"
+addr   = "0x0155"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "passes"
+label  = "FACT"
+src    = "0xA033-0xA0BC: cleared when any economy-mode entry test fails (0xA0A0); otherwise incremented once a pass (saturating) while the EGO 1 cross flag R27.3 is set, or with two HEGOs ([0xD702] = 2) and Re0.1 set while the EGO 2 cross flag R27.0 is set (A9L's Swtfl1 and Swtfl2, aligned 0x66B7 and 0x66DA). Economy mode Rec.0 is set once it reaches scalar.economy_ego_switches (0xA0C0-0xA0C6). The entry test at 0xA05A always fails in 1GAA (scalar.economy_rpm_max = 0), so it stays 0: run p6b-misc/blocks_city (0xA060 never reached, 0x0155 = 0)"
+
+[ram.tip_tp_filtered]
+name   = "TP, filtered for the tip-in test"
+addr   = "0x0326"
+width  = "word"
+signed = false
+scale  = "1/64"
+unit   = "A/D counts"
+label  = "FACT"
+src    = "0xA754-0xA762: first-order filter 0x6203 of TP (ram.tp, Ra4) with time constant scalar.tip_tp_filter_tc; set to TP at 0x57C7 when the tip-in retard starts and to its start value at 0x20B6. A9L's Tbart (aligned A9L 0x6DB3)"
+
+[ram.tip_tp_change]
+name   = "TP change for the tip-in test"
+addr   = "0x0244"
+width  = "word"
+signed = true
+scale  = "1/32"
+unit   = "A/D counts"
+label  = "FACT"
+src    = "0xA766-0xA773: TP (ram.tp) / 2 less the filtered TP (ram.tip_tp_filtered) / 2 by a double-word shift (TP's low six bits are zero, so it is (TP - filtered) / 2 in TP's counts x 64, that is counts x 32). A9L's Tcf (aligned A9L 0x6DC4). Compared with scalar.tip_tp_rate at 0xA7A1-0xA7A9"
+
+# ------------------------------------------------------------------- electric fan (0x9E0D-0x9F16)
+# The routine returns at 0x9E14 when [0xCCA5] is 0, as in 1GAA: run p6b-misc/blocks_city executes
+# 0x9E0D and 0x9E14 4821 times and no other block. Every scalar below is defined from the code.
+
+[scalar.fan_hi_ect_on]
+name      = "Fan: ECT for high speed"
+addr      = "0xCCAD"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 121
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "cmpb Rab,[Rf6+0xC3] at 0x9E1F, jge 0x9E4D: R98.7 (high speed) is set when ECT (ram.ect) is at or above it (signed). ANY1 0x9F54 aligned. The routine is skipped while [0xCCA5] = 0 (1GAA), run p6b-misc/blocks_city. Fan role: INFERENCE from the shape (ECT on and off thresholds, A/C and road-speed terms, a staged second speed) and ANY1.md section 8: its outputs R46.0 (LSO 0) and R47.6 (port 0x092F bit 4) are the AM1 and AM2 pins, used as the fan relays when the fan bytes are set"
+
+[scalar.fan_hi_ect_off]
+name      = "Fan: ECT below which high speed is off"
+addr      = "0xCCAB"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 115
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "cmpb Rab,[Rf6+0xC1] at 0x9E52, jge 0x9E5C: when no high-speed condition holds, R98.7 is cleared (0x9E59) only with ECT below it; ANY1 0x9F87. Gated by [0xCCA5] = 0 (see scalar.fan_hi_ect_on)"
+
+[scalar.fan_hi_load_rpm_min]
+name      = "Fan high speed at load: minimum RPM"
+addr      = "0xCCB0"
+width     = "byte"
+signed    = false
+scale     = 16
+unit      = "rpm"
+reference = 113
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "ldb R42,[0x0279] (ram.rpm_byte, RPM / 16); cmpb R42,[Rf6+0xC6] at 0x9E2A, jnc 0x9E52: the load route to high speed needs RPM at or above it (A9L 0x64AB HSFRPM, Fan High Speed Min RPM, aligned; ANY1 0x9F5F). Gated by [0xCCA5] = 0"
+
+[scalar.fan_hi_load_min]
+name      = "Fan high speed at load: minimum load"
+addr      = "0xCCAE"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 49152
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "ldw R42,Load (ram.load); cmpw R42,[Rf6+0xC4] at 0x9E35, jnc 0x9E52: and Load at or above it (A9L 0x64B5 HSFLOD, Fan High Speed Min Load, aligned; ANY1 0x9F6A). Gated by [0xCCA5] = 0"
+
+[scalar.fan_hi_load_speed_max]
+name      = "Fan high speed at load: maximum road speed"
+addr      = "0xCCB1"
+width     = "byte"
+signed    = false
+scale     = "10/9"
+unit      = "Hz"
+reference = 80
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "ldb R42,Ra9; cmpb R42,[Rf6+0xC7] at 0x9E3F, jgtu 0x9E52: and the vehicle-speed byte Ra9 (0.9 a Hz of VSS, header) at or below it; ANY1 0x9F74. Gated by [0xCCA5] = 0"
+
+[scalar.fan_hi_load_ect_min]
+name      = "Fan high speed at load: minimum ECT"
+addr      = "0xCCAC"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 117
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "cmpb Rab,[Rf6+0xC2] at 0x9E46, jlt 0x9E52: and ECT at or above it, then R98.7 is set at 0x9E4D; ANY1 0x9F7B. Gated by [0xCCA5] = 0"
+
+[scalar.fan_lo_ect_on]
+name      = "Fan: ECT for low speed"
+addr      = "0xCCB3"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 108
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "cmpb Rab,[Rf6+0xC9] at 0x9E5C, jle 0x9E68: R2E.1 is set above it (0x9E63); R2E.1 sets the fan request R98.3 at 0x9E7B; ANY1 0x9F91. Gated by [0xCCA5] = 0"
+
+[scalar.fan_lo_ect_off]
+name      = "Fan: ECT below which low speed is off"
+addr      = "0xCCB2"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 106
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "cmpb Rab,[Rf6+0xC8] at 0x9E68, jge 0x9E72: R2E.1 is cleared below it (0x9E6F); ANY1 0x9F9D. Gated by [0xCCA5] = 0"
+
+[scalar.fan_ac_speed_max]
+name      = "Fan with the A/C on: maximum road speed"
+addr      = "0xCCB5"
+width     = "byte"
+signed    = false
+scale     = "10/9"
+unit      = "Hz"
+reference = 84
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0x9E7E-0x9E89: while Rea.3 is set (A/C request Ree.7 on and the cut-out R46.6 off, 0x9DFF-0x9E05), the fan request R98.3 is set (0x9E91) when Ra9 is below it (cmpb R42,[Rf6+0xCB], jnc); ANY1 0x9FB9. Gated by [0xCCA5] = 0"
+
+[scalar.fan_speed_off]
+name      = "Fan: road speed above which it is off"
+addr      = "0xCCB4"
+width     = "byte"
+signed    = false
+scale     = "10/9"
+unit      = "Hz"
+reference = 96
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "cmpb R42,[Rf6+0xCA] at 0x9E99, jgtu 0x9EB9: when no on-condition holds (ECT fault Re0.5, high speed, R2E.1, A/C below scalar.fan_ac_speed_max, the self-test request), R98.3 is cleared with Ra9 above it; ANY1 0x9FCE. Gated by [0xCCA5] = 0"
+
+[scalar.fan_ac_hold]
+name      = "Fan: hold time after the A/C turns off"
+addr      = "0xCCA4"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 10
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "ldb R42,[0x0368] (ram.ac_off_time); cmpb R42,[Rf6+0xBA] at 0x9EA4, jc 0x9EB9: with no on-condition and the road speed at or below scalar.fan_speed_off, R98.3 is cleared once the A/C has been off this long; before that it keeps its state, unless the WOT A/C cut-out (R98.6) has run less than [0xCC8E] (0x9EAB-0x9EB6); ANY1 0x9FD9. Gated by [0xCCA5] = 0"
+
+[scalar.fan_lo_delay]
+name      = "Fan: delay before low speed"
+addr      = "0xCCA8"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0x036E counts in 1/1024 s (timer list type 0x22) and is cleared while R98.3 is clear (0x9EBF); R46.0 is cleared (output on) at 0x9F09 only once 0x036E is at or above it (cmpw R14,[Rf6+0xBE] at 0x9F02, jnc 0x9F16); 0x9EC9 holds the high-speed delay reloaded until then; ANY1 0x9FFE, 0xA037. Gated by [0xCCA5] = 0"
+
+[scalar.fan_hi_delay]
+name      = "Fan: time at low speed before high speed"
+addr      = "0xCCA6"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 40
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "ldb R42,[Rf6+0xBC]; stb R42,[0x0370] at 0x9ED0-0x9ED5: 0x0370 is reloaded while the low speed is not yet on (R98.3 clear or under scalar.fan_lo_delay) and counts down in 1/8 s (timer list type 0x44); the high-speed output (R47.6 set, R46.0 set) is driven at 0x9EF7 only when R98.7 is set and 0x0370 has reached 0 (0x9EEE-0x9EF5); ANY1 0xA005. Gated by [0xCCA5] = 0"
+
+# ------------------------------------------------- timers and flags pass (0x9F17-0xA2B6, every pass)
+# Runs on every background pass (run p6b-misc/blocks_city: entry 4822 times).
+
+[scalar.ct_count_rpm]
+name      = "Closed-throttle count: RPM below which it runs"
+addr      = "0xC500"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 200
+label     = "FACT"
+src       = "ldw R38,[Rf4+0x3A] at 0x9F81; cmpw Ra6,R38, jc: Re2.1 is set while RPM x 4 (ram.rpmx4) is below it (0x9F8A); ANY1 0xA0B6. Ref.3 (the gate of the 1 s timer ram.ct_count in the timer list) is cleared with ram.ct_count unless R26.6, closed throttle (APT negative, Rd0.7) and Re2.1 are all set (0x9F99-0xA0A8), and the closed-loop chain opens the loop when ram.ct_count exceeds scalar.ct_count_max. 50 rpm in 1GAA, so the count runs only with the engine stopped. Run p6b-misc/blocks_city: 0x9F8A never reached"
+
+[scalar.ct_count_rpm_hyst]
+name      = "Closed-throttle count: RPM hysteresis"
+addr      = "0xC502"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 800
+label     = "FACT"
+src       = "ad2w R38,[Rf4+0x3C] at 0x9F8D; cmpw Ra6,R38, jleu: Re2.1 is cleared once RPM x 4 is above scalar.ct_count_rpm plus this (0x9F96); ANY1 0xA0C2"
+
+[scalar.ctntmr_rpm]
+name      = "Closed-throttle idle test: RPM limit"
+addr      = "0xCC02"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 3200
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0x9FAC-0x9FCD (A9L 0x666F-0x668C, aligned; ANY1 0xA0E1-0xA102): inline call 0x6124 of fn 0xD038 (Rf8 + 0x1EA) on ram.ctntmr, x 32 (shlw 5), plus this, against RPM x 4: R24.1 (A9L's Ctnq) is set below it. R24.1 is one of the conditions that set ram.ctntmr_on (0x9FE5). fn 0xD038 is 0 at both ends in 1GAA, so the limit is 800 rpm. The role name is A9L's (closed-throttle neutral idle test) by alignment"
+
+[scalar.ctntmr_rpm_hyst]
+name      = "Closed-throttle idle test: RPM hysteresis"
+addr      = "0xCC04"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 400
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "ad2w R38,[Rf6+0x1A] at 0x9FC4: R24.1 is cleared once RPM x 4 is above scalar.ctntmr_rpm's limit plus this (0x9FC8-0x9FCD; A9L 0x6683 aligned; ANY1 0xA0F9)"
+
+[scalar.ctntmr_clamp_margin]
+name      = "Closed-throttle time: clamp margin above its limit"
+addr      = "0xCC56"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 0
+label     = "FACT"
+src       = "0x9FF1-0xA008 (ANY1 0xA126-0xA13D): while ram.ctntmr_on is being set, ram.ctntmr is clamped to scalar.ctntmr_max plus this (held at 255); ram.ctntmr counts in seconds (timer list entries 0x81 and 0x85 for 0x0150). A9L 0x66B4 reads Drv_rpm at the aligned instruction; in this code it is only the margin"
+
+[scalar.airdump_perload]
+name      = "Thermactor air: Perload that stops the high-load timer"
+addr      = "0xCC18"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 20972
+label     = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE" }
+src       = "0xA00B-0xA030 (A9L 0x66CA-0x66EF, aligned; ANY1 0xA140): Reb.2 (A9L's Hmtmr_On) is set when Perload 0x0348 is above this plus scalar.airdump_perload_hyst, and cleared with the timer 0x014E (A9L's Hmtmr, 1 s, runs while Reb.2) when Perload is below this. 0x9C04-0x9C17 (A9L 0x627C-0x628F) set ram.chkair once 0x014E passes [0xCC16] and Atmr1 passes [0xCC15]. Perload's scale is Load's (1/32768), INFERENCE; the thermactor role is A9L's"
+
+[scalar.airdump_perload_hyst]
+name      = "Thermactor air: high-load Perload hysteresis"
+addr      = "0xCC1A"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 983
+label     = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE" }
+src       = "ad3w R3c,R38,[Rf6+0x30] at 0xA013 (held at 0xFFFF): the Perload above which Reb.2 is set is scalar.airdump_perload plus this (0xA01D-0xA030); ANY1 0xA148"
+
+[scalar.airdump_ct_rpm]
+name      = "Thermactor air: closed-throttle RPM, off below"
+addr      = "0xCC12"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 22400
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0xA27B-0xA293 (A9L 0x68C0-0x68D8, aligned; ANY1 0xA3B0): Reb.4 (A9L's Ctupr_flg) is set when RPM x 4 is above this plus scalar.airdump_ct_rpm_hyst and cleared below this; with closed throttle (Rd0.7) and Reb.4, Reb.3 (A9L's Ctaflg) is set, otherwise 0x014F (A9L's Ctatmr, 1 s) is cleared (0xA296-0xA2A5). 0x9BF7-0x9C02 (A9L 0x626F) end the thermactor air logic's check once 0x014F reaches [0xCC14]. The role is A9L's"
+
+[scalar.airdump_ct_rpm_hyst]
+name      = "Thermactor air: closed-throttle RPM hysteresis"
+addr      = "0xCC10"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 760
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "ad2w R32,[Rf6+0x26] at 0xA27F: Reb.4 is set above scalar.airdump_ct_rpm plus this (0xA283-0xA288; A9L 0x68C4 aligned; ANY1 0xA3B4)"
+
+[scalar.atmr2_ect]
+name      = "ECT that starts the second warm-up timer"
+addr      = "0xD6FE"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 50
+label     = "FACT"
+src       = "cmpb Rab,[Rfe+0xC] at 0x9F73, jle 0x9F81: the first pass with ECT above it sets R24.6 (the gate of Atmr2 in the timer list, 1 s) and clears Atmr2 (ram.atmr2) (0x9F79-0x9F7F); A9L 0x6628-0x6634 aligned (Atmr2_On), ANY1 0xA0A8. Atmr2 feeds the warm-up timer checks (0x62E8, 0x62FA). Run p6b-misc/blocks_city: 0x9F7C reached once"
+
+# Economy mode (A9L's MFA): 0xA033-0xA14A. Entry (0xA042-0xA09E) while Rec.0 is clear; the stay
+# tests (0xA0C9-0xA142) on every pass clear Rec.0 and Rc5 (0xA144). Rec.0 ramps ram.mfamul (the
+# weight of table.mfa_lambda). scalar.economy_rpm_max = 0 fails the entry at 0xA05A on every pass
+# (run p6b-misc/blocks_city: 0xA05A reached, 0xA060 never), so the mode never starts in 1GAA.
+
+[scalar.economy_rpm_min]
+name      = "Economy mode: minimum RPM"
+addr      = "0xC526"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 7600
+label     = "FACT"
+src       = "cmpw Ra6,[Rf4+0x60] at 0xA054, jleu 0xA0A0: entry needs RPM x 4 above it (A9L 0x6705 Mfanlo, MFA State Min RPM, aligned; ANY1 0xA189); stay: 0xA0E2-0xA0EF leave below it less scalar.economy_rpm_hyst_low"
+
+[scalar.economy_rpm_max]
+name      = "Economy mode: maximum RPM"
+addr      = "0xC528"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 0
+label     = "FACT"
+src       = "cmpw Ra6,[Rf4+0x62] at 0xA05A, jc 0xA0A0: entry needs RPM x 4 below it (A9L 0x670B Mfanhi, MFA State Max RPM, aligned; ANY1 0xA18F); stay: 0xA0D3-0xA0E0 leave above it plus scalar.economy_rpm_hyst_high. 0 in 1GAA: the entry fails here on every pass (run p6b-misc/blocks_city)"
+
+[scalar.economy_rpm_steady]
+name      = "Economy mode: RPM steadiness limit"
+addr      = "0xC52A"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 800
+label     = "FACT"
+src       = "0xA060-0xA06D: the difference between RPM x 4 and the filtered RPM x 4 0x0242 (0x6CC0-0x6CCF, time constant [0xD4C8]), made positive, must be below it to enter (A9L 0x671A Mfasn, MFA State Constant RPM Entry Condition, aligned; ANY1 0xA19E)"
+
+[scalar.economy_load_max]
+name      = "Economy mode: maximum load"
+addr      = "0xC52C"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 18022
+label     = "FACT"
+src       = "cmpw R38,[Rf4+0x66] at 0xA06F (R38 = Load, ram.load), jc 0xA0A0: entry needs Load below it (A9L 0x6720 Mfalh, MFA State Max Load Condition, aligned; ANY1 0xA1A4); stay: 0xA100-0xA10D leave above it plus scalar.economy_load_hyst_high"
+
+[scalar.economy_load_hyst_high]
+name      = "Economy mode: load hysteresis above the maximum"
+addr      = "0xC52E"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 655
+label     = "FACT"
+src       = "ad2w R30,[Rf4+0x68] at 0xA104; cmpw R38,R30, jgtu 0xA144: the mode ends when Load is above scalar.economy_load_max plus this; ANY1 0xA239"
+
+[scalar.economy_load_min]
+name      = "Economy mode: minimum load"
+addr      = "0xC530"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 9830
+label     = "FACT"
+src       = "cmpw R38,[Rf4+0x6A] at 0xA075, jleu 0xA0A0: entry needs Load above it; stay: 0xA0F1-0xA0FE leave below it less scalar.economy_load_hyst_low; ANY1 0xA1AA, 0xA226"
+
+[scalar.economy_load_hyst_low]
+name      = "Economy mode: load hysteresis below the minimum"
+addr      = "0xC532"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "sb2w R30,[Rf4+0x6C] at 0xA0F5; cmpw R38,R30, jnc 0xA144: the mode ends when Load is below scalar.economy_load_min less this; ANY1 0xA22A"
+
+[scalar.economy_rpm_hyst_high]
+name      = "Economy mode: RPM hysteresis above the maximum"
+addr      = "0xC534"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 200
+label     = "FACT"
+src       = "ad2w R30,[Rf4+0x6E] at 0xA0D7; cmpw Ra6,R30, jgtu 0xA144: the mode ends when RPM x 4 is above scalar.economy_rpm_max plus this; ANY1 0xA20C"
+
+[scalar.economy_rpm_hyst_low]
+name      = "Economy mode: RPM hysteresis below the minimum"
+addr      = "0xC536"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 80
+label     = "FACT"
+src       = "sb2w R30,[Rf4+0x70] at 0xA0E6; cmpw Ra6,R30, jnc 0xA144: the mode ends when RPM x 4 is below scalar.economy_rpm_min less this; ANY1 0xA21B"
+
+[scalar.economy_bp_min]
+name      = "Economy mode: minimum barometric pressure"
+addr      = "0xC523"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "inHg"
+reference = 231
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "0xA07B-0xA089: entry needs Bp (ram.bp, 0x070F) at or above this plus scalar.economy_bp_hyst; 0xA0C9-0xA0D1: the mode ends with Bp below it (ANY1 0xA1B0, 0xA202). Bp's scale is the ledger's (A9L's, INFERENCE)"
+
+[scalar.economy_bp_hyst]
+name      = "Economy mode: barometric pressure hysteresis"
+addr      = "0xC524"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "inHg"
+reference = 2
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "ad2b R30,[Rf4+0x5E] at 0xA07F (a carry fails the entry): the entry's Bp limit is scalar.economy_bp_min plus this; ANY1 0xA1B4"
+
+[scalar.economy_speed_min]
+name      = "Economy mode: minimum road speed"
+addr      = "0xC2F2"
+width     = "byte"
+signed    = false
+scale     = "10/9"
+unit      = "Hz"
+reference = 255
+label     = "FACT"
+src       = "with the VSS switch [0xC2EE] not 0 (1 in 1GAA): entry needs Ra9 at or above this plus scalar.economy_speed_hyst (0xA091-0xA09E), and the mode ends with Ra9 below this (0xA12A-0xA131). A9L 0x6742 Vsmpg (MFA MPH Min) aligned; ANY1 0xA1C6, 0xA262. 255 with a hysteresis of 254: the sum carries, which fails the entry (0xA099)"
+
+[scalar.economy_speed_hyst]
+name      = "Economy mode: road speed hysteresis"
+addr      = "0xC2F3"
+width     = "byte"
+signed    = false
+scale     = "10/9"
+unit      = "Hz"
+reference = 254
+label     = "FACT"
+src       = "ad2b R30,[Rf2+7] at 0xA095, jc 0xA0A0: the entry's speed limit is scalar.economy_speed_min plus this; a carry fails the entry. A9L 0x6746 Vsmpgh (MFA MPH Hysteresis) aligned; ANY1 0xA1CA"
+
+[scalar.economy_ego_switches]
+name      = "Economy mode: EGO switch passes to enter"
+addr      = "0xC525"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "passes"
+reference = 80
+label     = "FACT"
+src       = "cmpb R34,[Rf4+0x5F] at 0xA0C0, jnc: Rec.0 (economy mode, A9L's Mfa_on) is set once ram.economy_ego_count is at or above it (0xA0C6); ANY1 0xA1F5"
+
+[scalar.economy_tp_max]
+name      = "Economy mode: maximum relative TP"
+addr      = "0xC538"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 65472
+label     = "FACT"
+src       = "ldw R36,[Rf4+0x72] at 0xA037; cmpw Rce,R36 at 0xA04F, jc 0xA0A0: entry needs the relative TP (Rce, p2-inputs' ram.tp_rel) below it; 0xA133-0xA13C: the mode ends above it plus scalar.economy_tp_hyst; ANY1 0xA16C"
+
+[scalar.economy_tp_hyst]
+name      = "Economy mode: relative TP hysteresis"
+addr      = "0xC53A"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 0
+label     = "FACT"
+src       = "ad2w R36,[Rf4+0x74] at 0xA133 (a carry skips the test); cmpw Rce,R36, jgtu 0xA144; ANY1 0xA268"
+
+[scalar.economy_ect_min]
+name      = "Economy mode: minimum ECT"
+addr      = "0xC53D"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 236
+label     = "FACT"
+src       = "cmpb Rab,[Rf4+0x77] at 0xA13E, jge 0xA14A: the mode ends (0xA144) with ECT (ram.ect) below it (signed; -20, so -40 °F); ANY1 0xA273"
+
+# Load-management timer, low-load and high-speed windows, adaptive window, fast close
+
+[flag.lugtmr_clear_below]
+name      = "Load-management timer cleared at once below the load limit"
+addr      = "0xCE6A"
+bit       = 0
+reference = 1
+label     = "FACT"
+src       = "0xA176-0xA183 (ANY1 0xA2AB): with Load at or below function.lug_load and not WOT, bit 0 set clears ram.lugtmr at once (0xA17D); clear, Red.6 is set and the timer list counts ram.lugtmr down in 1/8 s (entry 0x45 on 0x0151 gated by Red.6). Only bit 0 is tested. Run p6b-misc/blocks_city: 0xA176 never reached (function.lug_load is 0 in 1GAA)"
+
+[scalar.ll_load_hyst]
+name      = "Low-load window: load hysteresis"
+addr      = "0xC504"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 950
+label     = "FACT"
+src       = "0xA1D3-0xA1EF (ANY1 0xA308-0xA324): R27.5 is set when Load (ram.load) is at or below function.ll_load_rpm of RPM x 4, and cleared when Load is above that plus this (ad2w R38,[Rf4+0x3E] at 0xA1E3); R27.5 is one of the three conditions of the low-load window ram.ll_window (0xA211-0xA222)"
+
+[scalar.ll_speed_hyst]
+name      = "Low-load window: vehicle speed hysteresis"
+addr      = "0xC564"
+width     = "byte"
+signed    = false
+scale     = "10/9"
+unit      = "Hz"
+reference = 10
+label     = "FACT"
+src       = "0xA1F2-0xA20B (ANY1 0xA327-0xA340): R29.0 is set when Ra9 is at or above scalar.ll_speed_min and cleared when Ra9 is below scalar.ll_speed_min less this (sb2b R38,[Rf4+0x9E] at 0xA1FF)"
+
+[scalar.high_vss_on]
+name      = "High vehicle speed: on above"
+addr      = "0xC56D"
+width     = "byte"
+signed    = false
+scale     = "10/9"
+unit      = "Hz"
+reference = 255
+label     = "FACT"
+src       = "cmpb R38,[Rf4+0xA7] at 0xA235 (R38 = Ra9), jleu: ram.high_vss (Rdd.7) is set above it (0xA23C), A9L 0x62D3 ECADN (aligned, Ecadq2); ANY1 0xA36A. 255 in 1GAA, so never set. The closed-loop chain opens the loop while it is set (0x72A1)"
+
+[scalar.high_vss_off]
+name      = "High vehicle speed: off below"
+addr      = "0xC56C"
+width     = "byte"
+signed    = false
+scale     = "10/9"
+unit      = "Hz"
+reference = 255
+label     = "FACT"
+src       = "cmpb R38,[Rf4+0xA6] at 0xA241, jc: ram.high_vss is cleared with Ra9 below it (0xA248), A9L 0x62DE EDNHYS aligned; ANY1 0xA376"
+
+[scalar.adaptive_ect_min]
+name      = "Adaptive fuel: minimum ECT"
+addr      = "0xC594"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 88
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0xA252-0xA269 (ANY1 0xA387-0xA39E): Re2.0 is set while the underspeed flag Re2.2 is clear and ECT is at or above this (jlt) and at or below scalar.adaptive_ect_max; otherwise Re2.0 and the word timer 0x0140 are cleared. 0x0140 counts seconds while Re2.0 is set (timer list type 0x83) and is read at 0x7C0E against [0xC598], the gate of the adaptive fuel update (aligned A9L 0x4729 Adptmr against ADAPTIM). Role by that alignment"
+
+[scalar.adaptive_ect_max]
+name      = "Adaptive fuel: maximum ECT"
+addr      = "0xC595"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 113
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "cmpb Rab,[Rf4+0xCF] at 0xA25F, jle 0xA26D: above it Re2.0 and 0x0140 are cleared (see scalar.adaptive_ect_min); ANY1 0xA394"
+
+[scalar.fast_close_rate]
+name      = "Throttle closing rate that restarts the fast-close timer"
+addr      = "0xD4A8"
+width     = "word"
+signed    = true
+scale     = "1/32"
+unit      = "A/D counts"
+reference = 55936
+label     = "FACT"
+src       = "ldw R30,[0x0430]; cmpw R30,[Rfa+0x7A] at 0xA26D-0xA271, jge (signed): the 1/8 s timer 0x042D (p4b-spark's ram.fast_close_timer, A9L's Nwotmr, aligned A9L 0x68BC) is cleared while 0x0430 is below it; 0x0430 is the filtered half change of the relative TP per pass (0x6502-0x6516, scalar.tp_move_filter_tc), so the unit is relative-TP counts per pass. -9600 raw = -300 counts. ANY1 0xA3A6"
+
+# ------------------------------------- signature PIP and PIP duty factor (0xA4B7-0xA640, PIP handler)
+# 0xA4B7 is called from the PIP handler at 0x540B only while R4F.4 is clear; the ignition-type
+# decode 0x258B-0x25BB sets R4F.4 for [0xD6F4] 4 and up (SAW), so on 1GAA ([0xD6F4] = 4) it never
+# runs (run p6b-misc/blocks_city: entry not executed; Rba holds 0x8000). 0xA5C8 is called at 0x541F
+# only while Pip_double R4D.0 (Double_edge R2D.2, set only in the SPOUT path 0x592C-0x5A16 that SAW
+# never takes) is set: the run entered it once and returned at 0xA5D3.
+
+[scalar.sig_ratio_steady]
+name      = "Signature-PIP ratio: steadiness limit"
+addr      = "0xD4AE"
+width     = "word"
+signed    = false
+scale     = "100/65536"
+unit      = "%"
+reference = 328
+label     = "FACT"
+src       = "0xA4BF-0xA504 (A9L 0x6B11-0x6B54 Ssfctr, aligned; ANY1 0xA608, 0xA635): the ratio is updated only when the PIP period Rb4 differs from the last (0x0380) and from 0x0372 by no more than Rb4 x this / 65536, and the signature PIP's high time 0x037C from the last one 0x037E by no more than 0x037C x this / 65536. Not run on SAW ignition (section header)"
+
+[scalar.sig_ratio_gain]
+name      = "Signature-PIP ratio: filter gain"
+addr      = "0xC30C"
+width     = "word"
+signed    = false
+scale     = "1/65536"
+unit      = "×"
+reference = 8192
+label     = "FACT"
+src       = "0xA506-0xA523 (A9L 0x6B56-0x6B73 Fkskay, aligned; ANY1 0xA64F): the new ratio Rb4 x 16384 / 0x037C (PIP period over the signature PIP's high time) is blended into Sigkal 0x037A as Sigkal x (1 - k) + ratio x k, k = this / 65536. Sigkal x the next signature high time / the duty factor Rba replaces the high time Rb8 at signature sync (0x55AE-0x55BD). Not run on SAW ignition"
+
+[scalar.sig_ratio_min]
+name      = "Signature-PIP ratio: minimum"
+addr      = "0xC30E"
+width     = "word"
+signed    = false
+scale     = "1/16384"
+unit      = "×"
+reference = 46811
+label     = "FACT"
+src       = "cmpw R56,[Rf2+0x22] at 0xA526, jc; ldw at 0xA52C: Sigkal 0x037A (PIP period / signature high time x 16384) is held at or above it (A9L 0x6B76 Sigkll, aligned; ANY1 0xA662). 2.857, a signature PIP of 35 % duty. Not run on SAW ignition"
+
+[scalar.sig_ratio_max]
+name      = "Signature-PIP ratio: maximum"
+addr      = "0xC310"
+width     = "word"
+signed    = false
+scale     = "1/16384"
+unit      = "×"
+reference = 65535
+label     = "FACT"
+src       = "cmpw R56,[Rf2+0x24] at 0xA530, jleu; ldw at 0xA536: Sigkal is held at or below it (A9L 0x6B80 Sigklu, aligned; ANY1 0xA66C). Not run on SAW ignition"
+
+[scalar.duty_factor_steady]
+name      = "PIP duty factor: steadiness limit"
+addr      = "0xC014"
+width     = "word"
+signed    = false
+scale     = "100/65536"
+unit      = "%"
+reference = 328
+label     = "FACT"
+src       = "0xA55B-0xA581 (A9L 0x6BAB-0x6BD1 Ssfctr, aligned; ANY1 0xA6A0): once an engine cycle (Kayctr Rb7 past PIPsC, 0xA53E-0xA556) the duty factor is updated only when the PIP period Rb4 and the high time Rb8 each differ from their values a cycle ago (0x025E, 0x0260) by no more than this fraction. Not run on SAW ignition"
+
+[scalar.duty_factor_gain]
+name      = "PIP duty factor: filter gain"
+addr      = "0xD712"
+width     = "word"
+signed    = false
+scale     = "1/65536"
+unit      = "×"
+reference = 8192
+label     = "FACT"
+src       = "0xA583-0xA5C3 (ANY1 0xA6DD-0xA6FF): the ratio (period + period a cycle ago) x 16384 / (high time + high time a cycle ago) is blended into the duty factor Rba (A9L's Mkay; 32768 for a 50 % PIP) as Rba x (1 - k) + ratio x k, k = this / 65536, then held between 0x7333 and 0x8CCD. Rba scales the PIP high time in the SPOUT path (0x5992) and the knock window start (0xA683). Not run on SAW ignition: Rba stays 0x8000 (run p6b-misc/blocks_city)"
+
+[scalar.pip_transient_clear]
+name      = "PIP transient flag: steady periods to clear"
+addr      = "0xD708"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "PIPs"
+reference = 2
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0xA5C8-0xA63C (A9L 0x6C14-0x6C8E, aligned; ANY1 0xA752): each PIP compares the period with two predictions, the high time x the duty factor Rba and the high time x the last period / the last high time; while the first is at least as close and bit 7 of 0x0378 (A9L's Tl0FLG) is set, 0x0379 (Difctr) counts, and at this count 0x0378 is cleared (0xA604-0xA61E). 0x0378 bit 7 is read at 0x596A in the SPOUT path, A9L's transient spark (Trsrpm). Called only with Pip_double set (section header)"
+
+[scalar.pip_transient_set]
+name      = "PIP transient flag: unsteady periods to set"
+addr      = "0xD709"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "PIPs"
+reference = 2
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0xA620-0xA636 (ANY1 0xA769): while the second prediction is closer and bit 7 of 0x0378 is clear, 0x0379 counts, and at this count 0x0378 is set to 0x80. Called only with Pip_double set (see scalar.pip_transient_clear)"
+
+# --------------------------------------------------- knock sensor (0xA641-0xA7F7) and tip-in flags
+# Knock control is off in 1GAA: [0xCEAA] (A9L's Kihp) = 0 returns 0xA641 at 0xA647 (the knock
+# pulse scheduler, run p6b-misc/blocks_city: 37504 times, no further) and keeps R4D.6 (knock
+# enabled) clear (0xA7D9-0xA7DE). With R4D.6 clear the per-cylinder spark correction 0x032B-0x0332
+# (added to the spark word at 0x57F5-0x5818) stays 0. The window curves are still read on every
+# new PIP (0xA6B5-0xA6EE); the advance-rate curve and the ceiling table only with R4D.6 set.
+
+[function.knock_window_start]
+addr       = "0xD2BC"
+name       = "Knock window start, added to the base"
+group      = "spark"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM"
+x_scale    = 32
+x_unit     = "rpm"
+y_scale    = "1/128"
+y_unit     = "PIP high times"
+y_decimals = 3
+reference  = [[255, 64], [125, 64], [31, 0], [0, 0]]
+label      = "FACT"
+field_labels = { name = "INFERENCE" }
+src        = "inline call 0xA6C0 (call 0x6124, argument bytes 6E 84 42 00: Rf8 + 0x46E = 0xD2BC, input 0x0042 = RPM x 4 (ram.rpmx4) shifted right 7 at 0xA6BA-0xA6BD, so 32 rpm a count); A9L 0x6D27 (fn 0x9792 vs Rpmx4 / 128, aligned), ANY1 0xA7FC. Y x 128 plus scalar.knock_window_start_base is 0x0322 (A9L's Htime_beta, 0xA6C7-0xA6CE); 0xA683-0xA6A1 time the knock-sensor pulse from the last PIP edge by the high time Rb8 x Rba x 4 / 65536 x 0x0322 / 65536 x 2, which with Rba = 0x8000 (its value in 1GAA) is Rb8 x 0x0322 / 16384: one count of Y is 1/128 of the PIP high time. Read on every new PIP; used only by the knock pulse, which is off (section header). Run p6b-misc/knock_window: 4127 lookups, input 23 (736 rpm), 0x0322 = 31130 (Y 0)"
+
+[function.knock_window_length]
+addr       = "0xD2AA"
+name       = "Knock window length, added to the base"
+group      = "spark"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM"
+x_scale    = 32
+x_unit     = "rpm"
+y_scale    = "1/1024"
+y_unit     = "PIP periods"
+y_decimals = 4
+reference  = [[255, 32], [131, 32], [88, 14], [66, 5], [38, 3], [16, 3], [0, 5]]
+label      = "FACT"
+field_labels = { name = "INFERENCE" }
+src        = "inline call 0xA6D2 (argument bytes 5C 84 42 00: Rf8 + 0x45C = 0xD2AA, input 0x0042, RPM / 32); A9L 0x6D40 (fn 0x9784, 'output is fraction of PIP period', aligned), ANY1 0xA80E. 0xA6D9-0xA6E3: Y x the PIP period Rb4, shifted left 6, high word, plus scalar.knock_window_length_base, into 0x0324 (A9L's Htime_delta) in timer ticks, so Y / 1024 of the period; 0x0324 is added to the window's HSO time at 0xA6AF. Run p6b-misc/knock_window: Y 3 at 736 rpm, Rb4 11252, 0x0324 = 80 = 3 x 11252 / 1024 + 48"
+
+[function.knock_retard_step]
+addr       = "0xD29E"
+name       = "Knock retard step"
+group      = "spark"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM"
+x_scale    = 32
+x_unit     = "rpm"
+y_scale    = 0.25
+y_unit     = "°"
+y_decimals = 2
+reference  = [[255, 4], [125, 4], [88, 8], [75, 24], [0, 24]]
+label      = "FACT"
+field_labels = { name = "INFERENCE" }
+src        = "inline call 0xA6E7 (argument bytes 50 84 42 00: Rf8 + 0x450 = 0xD29E, input 0x0042, RPM / 32) into 0x0328 (0xA6EE); A9L 0x6D5C (fn 0x9778, 'Retard increment versus RPM, deg.', Retinc, aligned), ANY1 0xA823. 0x5770-0x5790: with knock enabled and a knock on this cylinder (R4D.6, R4D.7), 0x0328 is subtracted from the cylinder's correction [0x032A + cylinder], held at or above [0xCE90]; the correction is added to the spark word 0x0258 in quarter-degrees at 0x57F5-0x5818 (scalar.spark_min's unit). Run p6b-misc/knock_window: 0x0328 = 24 at 736 rpm"
+
+[function.knock_advance_interval]
+addr       = "0xD2C6"
+name       = "Knock recovery: time between advance steps"
+group      = "spark"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM"
+x_scale    = 32
+x_unit     = "rpm"
+y_scale    = "1/64"
+y_unit     = "s"
+y_decimals = 3
+reference  = [[255, 8], [50, 8], [25, 16], [0, 16]]
+label      = "FACT"
+field_labels = { name = "INFERENCE" }
+src        = "inline call 0xA6F5 (argument bytes 78 84 42 00: Rf8 + 0x478 = 0xD2C6, input 0x0042, RPM / 32), only with knock enabled R4D.6 (jnb at 0xA6F2); A9L 0x6D70 (Advrpm, Spark Advance Rate vs RPM, aligned), ANY1 0xA831. 0xA6FC-0xA750: Y x 16 against the word timer 0x0236 (A9L's Tsladv, 1/1024 s, runs while R4D.6: timer list entry 0x23), so Y / 64 s; when it is reached 0x0236 is reduced by it and each cylinder's correction steps up by one quarter-degree, held at or below table.knock_advance_ceiling. GATED: R4D.6 is never set with [0xCEAA] = 0 (section header), so defined from the code"
+
+[table.knock_advance_ceiling]
+addr      = "0xD2D2"
+name      = "Knock recovery: ceiling of the per-cylinder spark correction"
+group     = "spark"
+signed    = false
+scale     = 0.25
+unit      = "°"
+decimals  = 2
+rows      = "load"
+cols      = "rpm"
+used_when = "Knock control on: each time the per-cylinder knock correction steps back towards advance."
+note      = "In the ROM's terms: after table lookup 0xA72C (unsigned interpolation) the result byte R3B goes to 0x0329, and 0xA733-0xA753 add one count to each of the eight corrections 0x032B-0x0332, held at or below R3B by a signed compare. Knock control is calibrated off (scalar byte 0xCEAA = 0) and the table is all zero in 1GAA."
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "table lookup 0xA72C (call 0x6267, Rf8 + 0x484 = 0xD2D2, 10 columns; ANY1 0xA868), column inline call 0xA710 of fn 0xC238 (function.rpm_norm) on Rpmx4, row inline call 0xA71A of fn 0xC268 (function.load_norm) on Load 0x0344 (argument bytes 38 02 A6 00 and 68 02 44 03), the same structure as table.mfa_lambda at 0x7267-0x7283; 8 rows (load_norm's largest Y 1792 = row 7), 80 bytes to 0xD321. Where A9L adds one degree up to the scalar ADVLIM (A9L 0x6D87-0x6DA9), 1GAA reads this table. GATED: only with knock enabled R4D.6 (0xA6F2, 0xA703), never set with [0xCEAA] = 0; defined from the code"
+
+[scalar.knock_window_start_base]
+name      = "Knock window start: base"
+addr      = "0xCEA0"
+width     = "word"
+signed    = false
+scale     = "1/16384"
+unit      = "PIP high times"
+reference = 31130
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "ad2w R38,[Rf8+0x52] at 0xA6CA: 0x0322 = function.knock_window_start x 128 + this (A9L 0x6D2D WOPEN, aligned; ANY1 0xA806); one count is 1/16384 of the PIP high time with Rba = 0x8000 (see function.knock_window_start). 1.90 high times. Run p6b-misc/knock_window: 0x0322 = 31130"
+
+[scalar.knock_window_length_base]
+name      = "Knock window length: base"
+addr      = "0xCEA2"
+width     = "word"
+signed    = false
+scale     = 0.0024
+unit      = "ms"
+reference = 48
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "ad2w R3a,[Rf8+0x54] at 0xA6DF: 0x0324 = function.knock_window_length's share of the PIP period + this, in 2.4 us timer ticks (A9L WINLEN 0x6D49, aligned; ANY1 0xA81B). Run p6b-misc/knock_window: 0x0324 = 80 with 32 from the curve"
+
+[scalar.knock_skip_rpm]
+name      = "Knock windows: RPM above which some are skipped"
+addr      = "0xCEA4"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 20000
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "cmpw Ra6,[Rf8+0x56] at 0xA648, jleu 0xA65D: above it, while Rc8 (A9L's Kwctr) is below scalar.knock_skip_max and a knock was detected (R4D.3) or a signature PIP seen (Reb.1), Rc8 counts and the knock-sensor pulse is not scheduled this PIP (0xA64E-0xA65C); A9L 0x6CA6 RPMCNL aligned, ANY1 0xA784. GATED: 0xA641 returns at 0xA647 with [0xCEAA] = 0 (section header)"
+
+[scalar.knock_skip_max]
+name      = "Knock windows: most skipped in a row"
+addr      = "0xCEA9"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "PIPs"
+reference = 12
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "cmpb Rc8,[Rf8+0x5B] at 0xA64E, jc 0xA65D: once Rc8 reaches it the pulse is scheduled and Rc8 cleared (0xA65D); A9L 0x6CAC WINCLD aligned, ANY1 0xA78A. GATED as scalar.knock_skip_rpm"
+
+[scalar.knock_rpm_min]
+name      = "Knock control: minimum RPM"
+addr      = "0xCE98"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 1600
+label     = "FACT"
+src       = "cmpw Ra6,[Rf8+0x4A] at 0xA7C5, jleu 0xA7E2: knock control (R4D.6) is enabled only above it (A9L 0x6E16 RPMMIN, Spark Knock Min RPM, aligned; ANY1 0xA901). Not reached in 1GAA: the ECT test before it never passes (scalar.knock_ect_min; run p6b-misc/blocks_city, 0xA7C5 not executed)"
+
+[scalar.knock_load_min]
+name      = "Knock control: minimum load"
+addr      = "0xCE9A"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 2195
+label     = "FACT"
+src       = "ldw R14,[Rf8+0x4C] at 0xA7CB; cmpw R14,Load, jc 0xA7E2: enabled only with Load (ram.load) above it (A9L 0x6E1C LODNOK, aligned; ANY1 0xA907); then [0xCEAA] must be above 0 (0xA7D9). Not reached in 1GAA (scalar.knock_rpm_min)"
+
+[scalar.knock_ect_min]
+name      = "Knock control: minimum ECT"
+addr      = "0xCE9C"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 127
+label     = "FACT"
+src       = "cmpb Rab,[Rf8+0x4E] at 0xA7BF, jle 0xA7E2: enabled only with ECT (ram.ect) above it (signed; A9L 0x6E10 ECTNOK, aligned; ANY1 0xA8FB). 127 is the largest signed byte (254 °F), so it never passes in 1GAA: run p6b-misc/blocks_city, 0xA7BF executed and 0xA7C5 never"
+
+[scalar.tip_tp_filter_tc]
+name      = "Tip-in test: TP filter time constant"
+addr      = "0xD4AC"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 102
+label     = "FACT"
+src       = "ldw R36,[Rfa+0x7E] at 0xA75B; call 0x6203 (filter factor dt x 65536 / (word + dt), dt in 1/1024 s, p2-inputs' header) of TP into ram.tip_tp_filtered (A9L 0x6DAA Srolav3T(Tbart, TP, 9806), aligned; ANY1 0xA897)"
+
+[scalar.tip_load_max]
+name      = "Tip-in retard: load below which closed throttle arms it"
+addr      = "0xCE94"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 5898
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0xA777-0xA789: R2D.5 (A9L's Ctflg) is set when APT (ram.apt) is negative (closed throttle) and Load is below it; 0xA78B-0xA79E: cleared when Load is at or above it plus scalar.tip_load_hyst (A9L 0x6DCD TIPLOD, aligned; ANY1 0xA8B8). R2D.5 with R2D.6 starts the tip-in spark retard Rca from [0xCE91] at 0x57C0-0x57DE"
+
+[scalar.tip_load_hyst]
+name      = "Tip-in retard: arming load hysteresis"
+addr      = "0xCE96"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 1638
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "ldw R38,[Rf8+0x48] at 0xA78B, plus scalar.tip_load_max (held at 0xFFFF): R2D.5 is cleared at or above the sum (A9L 0x6DDC TIPHS, aligned; ANY1 0xA8C7)"
+
+[scalar.tip_tp_rate]
+name      = "Tip-in retard: TP change threshold"
+addr      = "0xCE8E"
+width     = "word"
+signed    = true
+scale     = "1/32"
+unit      = "A/D counts"
+reference = 32736
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "ldw R14,[Rf8+0x40] at 0xA7A1; cmpw R14,[0x0244], jgt 0xA7BC (signed): R2D.6 (A9L's Tipflg) needs ram.tip_tp_change at or above it (A9L 0x6DF2 KACRAT, aligned; ANY1 0xA8DD). 1023 counts, a TP step from closed to full within the filter: run p6b-misc/blocks_city, 0xA7AB never executed"
+
+[scalar.tip_ect_min]
+name      = "Tip-in retard: minimum ECT"
+addr      = "0xCE9D"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 127
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "cmpb Rab,[Rf8+0x4F] at 0xA7AB, jle 0xA7BC: R2D.6 needs ECT above it (A9L 0x6DFC [0x946D], aligned; ANY1 0xA8E7). 127 (254 °F) never passes"
+
+[scalar.tip_rpm_max]
+name      = "Tip-in retard: maximum RPM"
+addr      = "0xCE9E"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 20000
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "cmpw Ra6,[Rf8+0x50] at 0xA7B1, jc 0xA7BC: R2D.6 is set at 0xA7B7 only below it (A9L 0x6E02 NTIP, Spark Tip In Max RPM, aligned; ANY1 0xA8ED)"
+
+# ------------------------------------------------- base pointers and console (0xA832-0xA8C3, every pass)
+
+[scalar.base_pointer_count]
+name      = "Calibration base pointers loaded"
+addr      = "0x2020"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "words"
+reference = 8
+label     = "FACT"
+src       = "ldb R1a,[0x2020] at 0xA884, then 0xA889-0xA88F copy that many words from 0x2022 (the base-pointer list; the console's list when one is present) to Rf0 upward, so 8 fills Rf0-Rfe (A9L 0x84F9 'no of regs', aligned; ANY1 0xA9C0). Data in the code area. Run p6b-misc/blocks_city: 0xA880-0xA88F on every pass"
+
+[scalar.console_hso_delay]
+name      = "Calibration console: delay of its timed event"
+addr      = "0x200E"
+width     = "word"
+signed    = false
+scale     = 0.0024
+unit      = "ms"
+reference = 93
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "ad3w R86,R6,[0x200E] at 0xA843: the IO timer plus this (2.4 us ticks) is the time of HSO command 0x0F, then 0xA853-0xA85D jump to the console's routine through 0xA82A (A9L 0x84C2, 'I/O times between console executions', aligned; ANY1 0xA97F). GATED: only when external address 0x0D00's high byte reads 0x2A (A9L 'console present?'), R24.4 clear and no HSO overflow (0xA833-0xA842); a car has no console there: run p6b-misc/blocks_city, 0xA83D never executed. Defined from the code"

@@ -139,7 +139,8 @@ pub fn engine_conditions() -> Vec<Condition> {
     let hold = |rpm: f64, throttle: f64| Step::Engine(EngineSettings { hold: Some(true), rpm: Some(rpm), throttle: Some(throttle), ..EngineSettings::default() });
     let run = |seconds| Step::Run { seconds };
     let warm = vec![plant(), start(85.0), run(6.0)];
-    // Idle in gear, the roller holding 650 rpm (an automatic in drive at a stop).
+    // Idle in gear, the roller holding 650 rpm (an automatic in drive at a stop: `census_step`
+    // turns the gear into the lever's drive position).
     let in_gear = Step::Engine(EngineSettings { hold: Some(true), rpm: Some(650.0), throttle: Some(0.0), gear: Some(1), ..EngineSettings::default() });
     vec![
         Condition { name: "engine-crank", setup: vec![plant()], counted: vec![start(85.0), run(1.0)] },

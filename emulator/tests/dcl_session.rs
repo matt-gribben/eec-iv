@@ -431,7 +431,7 @@ fn refused_without_a_dcl_profile() {
     for rel in [A9L, ANTI] {
         let Some(mut s) = session(rel) else { return };
         let describe = str_of(s.execute(Command::Info).as_ref().unwrap().get("definition_match").unwrap(), "text").unwrap().to_string();
-        cases.push((s, format!("this image's strategy is not CBAZA (CBAZA) or b35a6967 (X1L) ({describe})")));
+        cases.push((s, format!("this image's strategy is not 7af4e252 (BABY), CBAZA (CBAZA), GTAS4 (1GAA) or b35a6967 (X1L) ({describe})")));
     }
     for (mut s, tail) in cases {
         let log = s.log().len();

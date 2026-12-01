@@ -1,0 +1,573 @@
+# baby-p9-fix: BABY (7af4e252) entries for the read heat left after the p1/p8/p9 port, and the
+# corrections of ported entries (each after a "# REPLACES" line). Research note: baby-p9-fix.notes.md.
+# Addresses are BABY's.
+
+[scalar.args_logger_code_144]
+name         = "Continuous-code logger arguments, code 144"
+addr         = "0x2944"
+region       = "code"
+width        = "byte"
+signed       = false
+count        = 2
+scale        = 1
+unit         = ""
+reference    = [11, 29]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Inline arguments after call 0x36D7 (the code logger, 1GAA's 0x3601) at 0x2941: code-table entry 11 (code 144), flag 0x1D; read at 0x36D9-0x36DC. BABY run baby-p9-fix/heat_drive (city-drive, no self-test, so no checksum pass): read. In 1GAA the same bytes sit in walked code (kind args), so no 1GAA entry was ported"
+
+[scalar.args_logger_code_139]
+name         = "Continuous-code logger arguments, code 139"
+addr         = "0x2987"
+region       = "code"
+width        = "byte"
+signed       = false
+count        = 2
+scale        = 1
+unit         = ""
+reference    = [10, 37]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Inline arguments after call 0x36D7 (the code logger, 1GAA's 0x3601) at 0x2984: code-table entry 10 (code 139), flag 0x25; read at 0x36D9-0x36DC. BABY run baby-p9-fix/heat_drive (city-drive, no self-test, so no checksum pass): read. In 1GAA the same bytes sit in walked code (kind args), so no 1GAA entry was ported"
+
+[scalar.args_logger_code_121]
+name         = "Continuous-code logger arguments, code 121"
+addr         = "0x2E06"
+region       = "code"
+width        = "byte"
+signed       = false
+count        = 2
+scale        = 1
+unit         = ""
+reference    = [4, 10]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Inline arguments after call 0x36D7 (the code logger, 1GAA's 0x3601) at 0x2E03: code-table entry 4 (code 121), flag 0x0A; read at 0x36D9-0x36DC. BABY run baby-p9-fix/heat_drive (city-drive, no self-test, so no checksum pass): read. In 1GAA the same bytes sit in walked code (kind args), so no 1GAA entry was ported"
+
+[scalar.args_logger_code_452]
+name         = "Continuous-code logger arguments, code 452"
+addr         = "0x3195"
+region       = "code"
+width        = "byte"
+signed       = false
+count        = 2
+scale        = 1
+unit         = ""
+reference    = [69, 128]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Inline arguments after call 0x36D7 (the code logger, 1GAA's 0x3601) at 0x3192: code-table entry 69 (code 452), flag 0x80; read at 0x36D9-0x36DC. BABY run baby-p9-fix/heat_drive (city-drive, no self-test, so no checksum pass): read. In 1GAA the same bytes sit in walked code (kind args), so no 1GAA entry was ported"
+
+[scalar.args_logger_code_536]
+name         = "Continuous-code logger arguments, code 536"
+addr         = "0x3210"
+region       = "code"
+width        = "byte"
+signed       = false
+count        = 2
+scale        = 1
+unit         = ""
+reference    = [71, 128]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Inline arguments after call 0x36D7 (the code logger, 1GAA's 0x3601) at 0x320D: code-table entry 71 (code 536), flag 0x80; read at 0x36D9-0x36DC. BABY run baby-p9-fix/heat_drive (city-drive, no self-test, so no checksum pass): read. In 1GAA the same bytes sit in walked code (kind args), so no 1GAA entry was ported"
+
+[scalar.args_logger_code_214]
+name         = "Continuous-code logger arguments, code 214"
+addr         = "0x3415"
+region       = "code"
+width        = "byte"
+signed       = false
+count        = 2
+scale        = 1
+unit         = ""
+reference    = [38, 23]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Inline arguments after call 0x36D7 (the code logger, 1GAA's 0x3601) at 0x3412: code-table entry 38 (code 214), flag 0x17; read at 0x36D9-0x36DC. BABY run baby-p9-fix/heat_drive (city-drive, no self-test, so no checksum pass): read. In 1GAA the same bytes sit in walked code (kind args), so no 1GAA entry was ported"
+
+[scalar.args_logger_code_211]
+name         = "Continuous-code logger arguments, code 211"
+addr         = "0x34A0"
+region       = "code"
+width        = "byte"
+signed       = false
+count        = 2
+scale        = 1
+unit         = ""
+reference    = [36, 128]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Inline arguments after call 0x36D7 (the code logger, 1GAA's 0x3601) at 0x349D: code-table entry 36 (code 211), flag 0x80; read at 0x36D9-0x36DC. BABY run baby-p9-fix/heat_drive (city-drive, no self-test, so no checksum pass): read. In 1GAA the same bytes sit in walked code (kind args), so no 1GAA entry was ported"
+
+[scalar.args_logger_code_212]
+name         = "Continuous-code logger arguments, code 212"
+addr         = "0x3562"
+region       = "code"
+width        = "byte"
+signed       = false
+count        = 2
+scale        = 1
+unit         = ""
+reference    = [37, 128]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Inline arguments after call 0x36D7 (the code logger, 1GAA's 0x3601) at 0x355F: code-table entry 37 (code 212), flag 0x80; read at 0x36D9-0x36DC. BABY run baby-p9-fix/heat_drive (city-drive, no self-test, so no checksum pass): read. In 1GAA the same bytes sit in walked code (kind args), so no 1GAA entry was ported"
+
+[scalar.args_logger_code_241]
+name         = "Continuous-code logger arguments, code 241"
+addr         = "0x3575"
+region       = "code"
+width        = "byte"
+signed       = false
+count        = 2
+scale        = 1
+unit         = ""
+reference    = [58, 128]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Inline arguments after call 0x36D7 (the code logger, 1GAA's 0x3601) at 0x3572: code-table entry 58 (code 241), flag 0x80; read at 0x36D9-0x36DC. BABY run baby-p9-fix/heat_drive (city-drive, no self-test, so no checksum pass): read. In 1GAA the same bytes sit in walked code (kind args), so no 1GAA entry was ported"
+
+[scalar.args_logger_code_243]
+name         = "Continuous-code logger arguments, code 243"
+addr         = "0x359D"
+region       = "code"
+width        = "byte"
+signed       = false
+count        = 2
+scale        = 1
+unit         = ""
+reference    = [59, 128]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Inline arguments after call 0x36D7 (the code logger, 1GAA's 0x3601) at 0x359A: code-table entry 59 (code 243), flag 0x80; read at 0x36D9-0x36DC. BABY run baby-p9-fix/heat_drive (city-drive, no self-test, so no checksum pass): read. In 1GAA the same bytes sit in walked code (kind args), so no 1GAA entry was ported"
+
+[scalar.args_logger_code_232_counted]
+name         = "Continuous-code logger arguments after the fault counter, code 232"
+addr         = "0x358A"
+region       = "code"
+width        = "byte"
+signed       = false
+count        = 2
+scale        = 1
+unit         = ""
+reference    = [50, 128]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Inline arguments after scall 0x3602 at 0x3588: 0x3602 updates the leaky ignition fault counter (1GAA's 0x352C) and jumps to the logger 0x36D7, which takes these two bytes: entry 50 (code 232), flag 0x80. BABY run baby-p9-fix/heat_drive (city-drive, no self-test, so no checksum pass): read"
+
+[scalar.args_flag_update_299d]
+name         = "Fault flag update arguments, code 187"
+addr         = "0x299D"
+region       = "code"
+width        = "byte"
+signed       = false
+count        = 4
+scale        = 1
+unit         = ""
+reference    = [32, 3, 2, 224]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Inline arguments after the call to 0x37DA (1GAA's 0x3704) at 0x299A: mask 0x20 tested in the pending-code byte 0x01DB (0x01D8 + 3); set, the bits 0x02 of Re0 are set, else cleared (1GAA 0x3706-0x3725). BABY run baby-p9-fix/heat_drive (city-drive, no self-test, so no checksum pass): read"
+
+[scalar.args_flag_update_29a4]
+name         = "Fault flag update arguments, code 212"
+addr         = "0x29A4"
+region       = "code"
+width        = "byte"
+signed       = false
+count        = 4
+scale        = 1
+unit         = ""
+reference    = [32, 4, 1, 224]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Inline arguments after the call to 0x37DA (1GAA's 0x3704) at 0x29A1: mask 0x20 tested in the pending-code byte 0x01DC (0x01D8 + 4); set, the bits 0x01 of Re0 are set, else cleared (1GAA 0x3706-0x3725). BABY run baby-p9-fix/heat_drive (city-drive, no self-test, so no checksum pass): read"
+
+[scalar.args_flag_update_2cdb]
+name         = "Fault flag update arguments, codes 182, 183, 184, 185, 186"
+addr         = "0x2CDB"
+region       = "code"
+width        = "byte"
+signed       = false
+count        = 4
+scale        = 1
+unit         = ""
+reference    = [31, 3, 2, 224]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Inline arguments after the call to 0x37DA (1GAA's 0x3704) at 0x2CD8: mask 0x1F tested in the pending-code byte 0x01DB (0x01D8 + 3); set, the bits 0x02 of Re0 are set, else cleared (1GAA 0x3706-0x3725). BABY run baby-p9-fix/heat_drive (city-drive, no self-test, so no checksum pass): read"
+
+[scalar.args_flag_update_2ced]
+name         = "Fault flag update arguments, codes 191, 192, 194, 195, 211"
+addr         = "0x2CED"
+region       = "code"
+width        = "byte"
+signed       = false
+count        = 4
+scale        = 1
+unit         = ""
+reference    = [31, 4, 1, 224]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Inline arguments after the call to 0x37DA (1GAA's 0x3704) at 0x2CEA: mask 0x1F tested in the pending-code byte 0x01DC (0x01D8 + 4); set, the bits 0x01 of Re0 are set, else cleared (1GAA 0x3706-0x3725). BABY run baby-p9-fix/heat_drive (city-drive, no self-test, so no checksum pass): read"
+
+[scalar.args_flag_update_2f62]
+name         = "Fault flag update arguments, codes 125, 126, 139"
+addr         = "0x2F62"
+region       = "code"
+width        = "byte"
+signed       = false
+count        = 4
+scale        = 1
+unit         = ""
+reference    = [7, 1, 128, 75]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Inline arguments after the call to 0x37DA (1GAA's 0x3704) at 0x2F5F: mask 0x07 tested in the pending-code byte 0x01D9 (0x01D8 + 1); set, the bits 0x80 of R4B are set, else cleared (1GAA 0x3706-0x3725). BABY run baby-p9-fix/heat_drive (city-drive, no self-test, so no checksum pass): read"
+
+[scalar.args_flag_update_2f69]
+name         = "Fault flag update arguments, codes 177, 178"
+addr         = "0x2F69"
+region       = "code"
+width        = "byte"
+signed       = false
+count        = 4
+scale        = 1
+unit         = ""
+reference    = [48, 2, 64, 75]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Inline arguments after the call to 0x37DA (1GAA's 0x3704) at 0x2F66: mask 0x30 tested in the pending-code byte 0x01DA (0x01D8 + 2); set, the bits 0x40 of R4B are set, else cleared (1GAA 0x3706-0x3725). BABY run baby-p9-fix/heat_drive (city-drive, no self-test, so no checksum pass): read"
+
+[scalar.args_flag_update_2f70]
+name         = "Fault flag update arguments, codes 175, 176"
+addr         = "0x2F70"
+region       = "code"
+width        = "byte"
+signed       = false
+count        = 4
+scale        = 1
+unit         = ""
+reference    = [12, 2, 32, 75]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Inline arguments after the call to 0x37DA (1GAA's 0x3704) at 0x2F6D: mask 0x0C tested in the pending-code byte 0x01DA (0x01D8 + 2); set, the bits 0x20 of R4B are set, else cleared (1GAA 0x3706-0x3725). BABY run baby-p9-fix/heat_drive (city-drive, no self-test, so no checksum pass): read"
+
+[scalar.args_flag_update_2ffb]
+name         = "Fault flag update arguments, codes 216, 217, 218, 222"
+addr         = "0x2FFB"
+region       = "code"
+width        = "byte"
+signed       = false
+count        = 4
+scale        = 1
+unit         = ""
+reference    = [15, 5, 128, 225]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Inline arguments after the call to 0x37DA (1GAA's 0x3704) at 0x2FF8: mask 0x0F tested in the pending-code byte 0x01DD (0x01D8 + 5); set, the bits 0x80 of Re1 are set, else cleared (1GAA 0x3706-0x3725). BABY run baby-p9-fix/heat_drive (city-drive, no self-test, so no checksum pass): read"
+
+[scalar.args_flag_update_3008]
+name         = "Fault flag update arguments, codes 223, 224, 227, 228"
+addr         = "0x3008"
+region       = "code"
+width        = "byte"
+signed       = false
+count        = 4
+scale        = 1
+unit         = ""
+reference    = [240, 5, 64, 225]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Inline arguments after the call to 0x37DA (1GAA's 0x3704) at 0x3005: mask 0xF0 tested in the pending-code byte 0x01DD (0x01D8 + 5); set, the bits 0x40 of Re1 are set, else cleared (1GAA 0x3706-0x3725). BABY run baby-p9-fix/heat_drive (city-drive, no self-test, so no checksum pass): read"
+
+[scalar.args_flag_update_341a]
+name         = "Fault flag update arguments, code 181"
+addr         = "0x341A"
+region       = "code"
+width        = "byte"
+signed       = false
+count        = 4
+scale        = 1
+unit         = ""
+reference    = [128, 2, 8, 225]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Inline arguments after the call to 0x37DA (1GAA's 0x3704) at 0x3417: mask 0x80 tested in the pending-code byte 0x01DA (0x01D8 + 2); set, the bits 0x08 of Re1 are set, else cleared (1GAA 0x3706-0x3725). BABY run baby-p9-fix/heat_drive (city-drive, no self-test, so no checksum pass): read"
+
+[scalar.args_flag_update_361b]
+name         = "Fault flag update arguments, codes 123, 124"
+addr         = "0x361B"
+region       = "code"
+width        = "byte"
+signed       = false
+count        = 4
+scale        = 1
+unit         = ""
+reference    = [192, 0, 128, 224]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Inline arguments after the call to 0x37DA (1GAA's 0x3704) at 0x3619: mask 0xC0 tested in the pending-code byte 0x01D8 (0x01D8 + 0); set, the bits 0x80 of Re0 are set, else cleared (1GAA 0x3706-0x3725). BABY run baby-p9-fix/heat_drive (city-drive, no self-test, so no checksum pass): read"
+
+[scalar.args_flag_update_3621]
+name         = "Fault flag update arguments, codes 121, 122"
+addr         = "0x3621"
+region       = "code"
+width        = "byte"
+signed       = false
+count        = 4
+scale        = 1
+unit         = ""
+reference    = [48, 0, 32, 224]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Inline arguments after the call to 0x37DA (1GAA's 0x3704) at 0x361F: mask 0x30 tested in the pending-code byte 0x01D8 (0x01D8 + 0); set, the bits 0x20 of Re0 are set, else cleared (1GAA 0x3706-0x3725). BABY run baby-p9-fix/heat_drive (city-drive, no self-test, so no checksum pass): read"
+
+[scalar.args_flag_update_3627]
+name         = "Fault flag update arguments, codes 117, 118"
+addr         = "0x3627"
+region       = "code"
+width        = "byte"
+signed       = false
+count        = 4
+scale        = 1
+unit         = ""
+reference    = [12, 0, 16, 224]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Inline arguments after the call to 0x37DA (1GAA's 0x3704) at 0x3625: mask 0x0C tested in the pending-code byte 0x01D8 (0x01D8 + 0); set, the bits 0x10 of Re0 are set, else cleared (1GAA 0x3706-0x3725). BABY run baby-p9-fix/heat_drive (city-drive, no self-test, so no checksum pass): read"
+
+[scalar.args_flag_update_362d]
+name         = "Fault flag update arguments, codes 112, 113"
+addr         = "0x362D"
+region       = "code"
+width        = "byte"
+signed       = false
+count        = 4
+scale        = 1
+unit         = ""
+reference    = [3, 0, 4, 224]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Inline arguments after the call to 0x37DA (1GAA's 0x3704) at 0x362B: mask 0x03 tested in the pending-code byte 0x01D8 (0x01D8 + 0); set, the bits 0x04 of Re0 are set, else cleared (1GAA 0x3706-0x3725). BABY run baby-p9-fix/heat_drive (city-drive, no self-test, so no checksum pass): read"
+
+[scalar.args_flag_update_3633]
+name         = "Fault flag update arguments, code 144"
+addr         = "0x3633"
+region       = "code"
+width        = "byte"
+signed       = false
+count        = 4
+scale        = 1
+unit         = ""
+reference    = [8, 1, 64, 224]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Inline arguments after the call to 0x37DA (1GAA's 0x3704) at 0x3631: mask 0x08 tested in the pending-code byte 0x01D9 (0x01D8 + 1); set, the bits 0x40 of Re0 are set, else cleared (1GAA 0x3706-0x3725). BABY run baby-p9-fix/heat_drive (city-drive, no self-test, so no checksum pass): read"
+
+[scalar.args_flag_update_3639]
+name         = "Fault flag update arguments, codes 173, 174"
+addr         = "0x3639"
+region       = "code"
+width        = "byte"
+signed       = false
+count        = 4
+scale        = 1
+unit         = ""
+reference    = [3, 2, 8, 224]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Inline arguments after the call to 0x37DA (1GAA's 0x3704) at 0x3637: mask 0x03 tested in the pending-code byte 0x01DA (0x01D8 + 2); set, the bits 0x08 of Re0 are set, else cleared (1GAA 0x3706-0x3725). BABY run baby-p9-fix/heat_drive (city-drive, no self-test, so no checksum pass): read"
+
+[scalar.args_flag_update_3653]
+name         = "Fault flag update arguments, codes 157, 158, 171, 172"
+addr         = "0x3653"
+region       = "code"
+width        = "byte"
+signed       = false
+count        = 4
+scale        = 1
+unit         = ""
+reference    = [240, 1, 16, 225]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Inline arguments after the call to 0x37DA (1GAA's 0x3704) at 0x3651: mask 0xF0 tested in the pending-code byte 0x01D9 (0x01D8 + 1); set, the bits 0x10 of Re1 are set, else cleared (1GAA 0x3706-0x3725). BABY run baby-p9-fix/heat_drive (city-drive, no self-test, so no checksum pass): read"
+
+[scalar.args_act_wot_curve]
+name         = "Expected full-throttle load air-temperature curve arguments"
+addr         = "0x2D5C"
+region       = "code"
+width        = "byte"
+signed       = false
+count        = 4
+scale        = 1
+unit         = ""
+reference    = [78, 32, 24, 0]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Inline arguments after call 0x6287 (signed word lookup, 1GAA's 0x618F) at 0x2D59: 4E 20 = Rf2 + 0x4E = 0xC34A (BABY's air-temperature factor curve, 1GAA's 0xC33A), 18 00 = input 0x0018 (ACT sign-extended). BABY run baby-p9-fix/heat_drive (city-drive, no self-test, so no checksum pass): read"
+
+[scalar.args_pfe_filter]
+name         = "EGR feedback filter arguments, closed-valve word"
+addr         = "0x324B"
+region       = "code"
+width        = "byte"
+signed       = false
+count        = 2
+scale        = 1
+unit         = ""
+reference    = [230, 1]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Inline argument after call 0x37C4 (1GAA's 0x36EE filter of the ad12 word) at 0x3248: RAM word 0x01E6 to filter. BABY run baby-p9-fix/heat_drive (city-drive, no self-test, so no checksum pass): read"
+
+[scalar.args_pfe_filter_2]
+name         = "EGR feedback filter arguments, running word"
+addr         = "0x3334"
+region       = "code"
+width        = "byte"
+signed       = false
+count        = 2
+scale        = 1
+unit         = ""
+reference    = [228, 1]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Inline argument after call 0x37C4 at 0x3331: RAM word 0x01E4. BABY run baby-p9-fix/heat_drive (city-drive, no self-test, so no checksum pass): read"
+
+[scalar.args_pfe_window_running]
+name         = "EGR feedback running window arguments"
+addr         = "0x3286"
+region       = "code"
+width        = "byte"
+signed       = false
+count        = 10
+scale        = 1
+unit         = ""
+reference    = [230, 1, 140, 241, 128, 241, 38, 3, 54, 3]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Inline arguments after call 0x406B (1GAA's 0x3F95) at 0x3283: input 0x01E6, window 0xF18C (Rfe + 0x18C), limits 0xF180 (Rfe + 0x180), codes 326 and 336 (1GAA's call 0x31AD). BABY run baby-p9-fix/heat_drive (city-drive, no self-test, so no checksum pass): read"
+
+[scalar.args_pfe_code_327]
+name         = "EGR feedback result to code 327 arguments"
+addr         = "0x3296"
+region       = "code"
+width        = "byte"
+signed       = false
+count        = 4
+scale        = 1
+unit         = ""
+reference    = [39, 3, 61, 3]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Inline arguments after call 0x36C5 (1GAA's 0x35EF) at 0x3293: the window result R40 equal to code 327 (BCD word) fails, then the logger takes entry 61 (code 327), flag 0x03. BABY run baby-p9-fix/heat_drive (city-drive, no self-test, so no checksum pass): read"
+
+[scalar.args_pfe_code_337]
+name         = "EGR feedback result to code 337 arguments"
+addr         = "0x329D"
+region       = "code"
+width        = "byte"
+signed       = false
+count        = 4
+scale        = 1
+unit         = ""
+reference    = [55, 3, 66, 2]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Inline arguments after call 0x36C5 (1GAA's 0x35EF) at 0x329A: the window result R40 equal to code 337 (BCD word) fails, then the logger takes entry 66 (code 337), flag 0x02. BABY run baby-p9-fix/heat_drive (city-drive, no self-test, so no checksum pass): read"
+
+[scalar.args_pfe_code_326]
+name         = "EGR feedback result to code 326 arguments"
+addr         = "0x32B5"
+region       = "code"
+width        = "byte"
+signed       = false
+count        = 4
+scale        = 1
+unit         = ""
+reference    = [38, 3, 60, 128]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Inline arguments after call 0x36C5 (1GAA's 0x35EF) at 0x32B2: the window result R40 equal to code 326 (BCD word) fails, then the logger takes entry 60 (code 326), flag 0x80. BABY run baby-p9-fix/heat_drive (city-drive, no self-test, so no checksum pass): read"
+
+[scalar.args_pfe_code_336]
+name         = "EGR feedback result to code 336 arguments"
+addr         = "0x32BC"
+region       = "code"
+width        = "byte"
+signed       = false
+count        = 4
+scale        = 1
+unit         = ""
+reference    = [54, 3, 65, 128]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Inline arguments after call 0x36C5 (1GAA's 0x35EF) at 0x32B9: the window result R40 equal to code 336 (BCD word) fails, then the logger takes entry 65 (code 336), flag 0x80. BABY run baby-p9-fix/heat_drive (city-drive, no self-test, so no checksum pass): read"
+
+[scalar.hso_record_injector_bank_1_third_part]
+name         = "Output event record, injector bank 1, third part"
+addr         = "0x47FC"
+region       = "code"
+width        = "byte"
+signed       = false
+count        = 4
+scale        = 1
+unit         = ""
+reference    = [32, 40, 92, 3]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "bytes 20-23 of the injector bank 1 record 0x47E8 (1GAA's 0x4712 + 20 = 0x4726, the same bytes 20 28 5C 03); read only at a hot restart (4 reads, BABY's heat list). Roles not traced"
+
+[scalar.hso_record_idle_air_hold]
+name         = "Output event record, the record before the idle air valve, byte 5"
+addr         = "0x481D"
+region       = "code"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 66
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "byte 5 (0x42) of the record 0x4818 (1GAA's 0x4742); read 115 times in the drives (heat_drive). Role not traced"
+
+[scalar.hso_record_idle_air_valve_on_command]
+name         = "Output event record, idle air valve on, command"
+addr         = "0x4820"
+region       = "code"
+width        = "byte"
+signed       = false
+count        = 2
+scale        = 1
+unit         = ""
+reference    = [0, 152]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "bytes 2-3 of the idle-air-valve-on record 0x481E (1GAA's 0x4748): 0x00 and the HSO command 0x98 (HSO 8 set), read by the event code (0x4821: 24301 reads in heat_drive)"
+
+[scalar.bypass_air_row_past_end_col4]
+name         = "Bypass air flow table, row read past its end, column 4"
+addr         = "0xC4D9"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 255
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "BABY's table.bypass_air_flow (0xC472) ends at 0xC4D4; the lookup always reads the next row, so at the last row it reads 0xC4D5 + column with zero weight (as scalar.bypass_air_row_past_end at 0xC4D5-0xC4D7); column 4 at KOER and the 0-60 run (3 reads)"
+
+# REPLACES scalar.console_probe
+[scalar.console_probe]
+name         = "Development console memory probe"
+addr         = "0xE002"
+width        = "word"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 65535
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0xE002 is the absolute address in BABY's start code (ldw R42,0xE002 then [R42] complemented and read back, 1GAA's 0xA8A2-0xA8BD); the port put it at 0xE14E, which nothing reads. Run heat_drive: 0xE002-0xE003 read 13380 times"

@@ -1,0 +1,26 @@
+# p4b-spark: the city drive on the engine plant (automatic, lever OD), then the details of every lookup the spark code 0x8900-0x8DFF reads (pairs, cells, call sites), the axes of its three read tables, and the points of every curve the package lists including the gated ones
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "name City drive\nabout Three stop-start cycles through first, second and third; starts warm\nambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 5\nrepeat 3\n  lever OD\n  throttle 25 over 1\n  wait until mph >= 12 timeout 15\n  throttle 30\n  wait until mph >= 25 timeout 15\n  throttle 15\n  wait 8\n  expect not stalled\n  throttle 0\n  lever N\n  brake 50\n  wait until mph < 1 timeout 30\n  brake 0\n  wait 8\n  expect not stalled\n  expect idle-error -150..200\nend\n", "max_seconds": 900}
+{"cmd": "lookup_details", "addr": "0xCE18"}
+{"cmd": "lookup_details", "addr": "0xCED4"}
+{"cmd": "lookup_details", "addr": "0xCEF8"}
+{"cmd": "lookup_details", "addr": "0xCF0C"}
+{"cmd": "lookup_details", "addr": "0xCF2C"}
+{"cmd": "lookup_details", "addr": "0xCF3A"}
+{"cmd": "lookup_details", "addr": "0xCF7A"}
+{"cmd": "lookup_details", "addr": "0xCFB2"}
+{"cmd": "lookup_details", "addr": "0xCFEA"}
+{"cmd": "lookup_details", "addr": "0xD046"}
+{"cmd": "lookup_details", "addr": "0xD052"}
+{"cmd": "lookup_details", "addr": "0xD072"}
+{"cmd": "lookup_details", "addr": "0xD1C0"}
+{"cmd": "lookup_details", "addr": "0xD1DE"}
+{"cmd": "lookup_details", "addr": "0xD216"}
+{"cmd": "axis", "addr": "0xD1C0"}
+{"cmd": "axis", "addr": "0xD1DE"}
+{"cmd": "axis", "addr": "0xD216"}
+{"cmd": "function_points", "addr": "0xCF4E", "word": false, "x_signed": false, "y_signed": true}
+{"cmd": "function_points", "addr": "0xD006", "word": false, "x_signed": false, "y_signed": true}
+{"cmd": "function_points", "addr": "0xD010", "word": false, "x_signed": true, "y_signed": true}
+{"cmd": "function_points", "addr": "0xD01E", "word": false, "x_signed": true, "y_signed": true}
+{"cmd": "function_points", "addr": "0xD4CA", "word": false, "x_signed": false, "y_signed": false}

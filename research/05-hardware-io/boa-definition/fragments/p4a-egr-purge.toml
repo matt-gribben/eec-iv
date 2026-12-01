@@ -1,0 +1,1159 @@
+# Package p4a-egr-purge: 1GAA code 0x8000-0x88FF (the transient-fuel rate 0x7F32-0x8090, the decel
+# fuel cut 0x8091-0x81AB, the fuel-used output 0x81AC, the EGR routine 0x81EC-0x84D2 with its
+# pressure-feedback branch 0x855D-0x8793 and its valve-position branch 0x87D4-0x88E5, the
+# ignition-counter flag 0x88E6). Research note: p4a-egr-purge.notes.md beside this file. Every
+# address is 1GAA's unless it says ANY1 or A9L. Runs: runs/p4a-egr-purge/*.jsonl with their logs.
+#
+# Inline lookups here are call 0x619A / 0x6124 / 0x611E / 0x6119 followed by two argument words:
+# the curve (high nibble picks the base register: 0 = Rf0, A = Rfa, E = Rfe; low 12 bits the
+# offset) and the input address. Decoded: 0x828F fn 0xC238 of 0x00A6, 0x8299 fn 0xC268 of 0x0344,
+# 0x82D5 fn 0xD4EE of 0x070F, 0x82E2 fn 0xD4E2 of 0x00AB, 0x82EC fn 0xD4FA of 0x00AC, 0x8325 fn
+# 0xC238 of 0x00A6, 0x832F fn 0xC268 of 0x0344, 0x8661 fn 0xD5A4 of 0x070F, 0x8670 fn 0xD5AE of
+# 0x009E, 0x8700 fn 0xD96E of 0x0030, 0x870A fn 0xD5D6 of 0x0224, 0x8720 fn 0xD606 of 0x0416,
+# 0x8860 fn 0xD64E of 0x0030, 0x88B3 fn 0xD636 of 0x0030.
+#
+# Units: AM (0x009E) is 1/1024 lb/min on A9L's unit (INFERENCE, p2-inputs ram.am); the EGR flows
+# 0x0416 and 0x0418 are 32 counts per AM count (FACT: 0x0334 = 0x0418 / 32 + AM, 0x8393-0x83A2),
+# so 1/32768 lb/min on the same INFERENCE. EGR percentages are 1/4 % of the charge (FACT: 0x836C-
+# 0x8384 makes 0x0416 = AM x Egrate / (400 - Egrate) x 32, so 400 counts are 100 %). The feedback
+# pressure unit 1/256 inH2O is A9L's (GUFB function.egr_flow_dp, from its XDF; INFERENCE); the
+# feedback A/D words are counts x 64 (FACT, GTAS4.md section 7). Filter words are time constants
+# in 1/1024 s (0x6203/0x620A through 0x6235, p2-inputs header; FACT).
+
+# --------------------------------------------------------------------------------------- RAM
+
+[ram.egren]
+name  = "EGR enabled"
+addr  = "0x0028"
+bit   = 0
+label = "FACT"
+field_labels = { name = "INFERENCE" }
+src   = "set at 0x825F when part throttle (APT bit 0 clear), not cranking, no fault in Fmem other than bits 0-1, the ignition-counter flag clear and the EGR timers run (Check_Timers 0x62CC on scalar.egr_timers at 0x824A); cleared at 0x8254 and 0x8206 (no EGR fitted); forced on in the self-test with Rdd.0 (0x821B-0x8221). Read by the EVR drive 0x4924 and the KOER EGR step 0x2A0B. A9L's Egren (A9L 0x5132) by the alignment of 0x8282 (A9L 0x5287); ANY1 0x82C9-0x8302. Run p4a-egr-purge/egr_dyno: R28 = 0x0B (set) on the dyno at 2500 rpm"
+
+[ram.egr_on]
+name  = "EGR flow above minimum"
+addr  = "0x0098"
+bit   = 1
+label = "FACT"
+src   = "0x8641-0x865E: set when the desired EGR flow (ram.egr_flow_desired / 32) reaches scalar.egr_min_flow + scalar.egr_min_flow_hyst, cleared at or below scalar.egr_min_flow (A9L's Egonflg, A9L 0x5435-0x544B aligned); with ram.egren and ram.egr_fb_ok it lets the feedback loop run (0x8686-0x868C). Run p4a-egr-purge/egr_dyno: R98 = 0x13"
+
+[ram.egr_fb_ok]
+name  = "EGR feedback reading in range"
+addr  = "0x00EE"
+bit   = 3
+label = "FACT"
+src   = "0x8629-0x863E: set while the filtered feedback ram.egr_fb is below scalar.egr_fb_usable_max, cleared above scalar.egr_fb_unusable; required by the feedback loop at 0x868C. Run p4a-egr-purge/egr_dyno: Ree = 0x08"
+
+[ram.egr_loop]
+name  = "EGR feedback loop running"
+addr  = "0x00E2"
+bit   = 4
+label = "FACT"
+src   = "set at 0x877F when the pressure-feedback pass computes a target (and at 0x884A on the valve-position branch), cleared at 0x8693, 0x882C, 0x8845 and 0x8209; the duty controller runs only with it (0x83D7). Run p4a-egr-purge/egr_dyno: Re2 = 0x39"
+
+[ram.egr_pfe]
+name  = "EGR pressure feedback fitted"
+addr  = "0x00E6"
+bit   = 6
+label = "FACT"
+src   = "0x81EC-0x8200: set when scalar.egr_type is 1 (A9L's Pfehp_flg, as GTAS4.md section 7); selects the pressure-feedback branch 0x855D at 0x8388 and skips the valve-position enable test 0x8235. Run p4a-egr-purge/egr_dyno: Re6 = 0xC0"
+
+[ram.egr_fitted]
+name  = "EGR fitted"
+addr  = "0x0098"
+bit   = 4
+label = "FACT"
+src   = "0x81EC-0x8200: set when scalar.egr_type is 0 or 1, clear when it is 2 or more; with it clear 0x8206-0x8217 clears ram.egren, the duty, the EGR flow and the actual EGR"
+
+[ram.egrate]
+name   = "Desired EGR"
+addr   = "0x0229"
+width  = "byte"
+signed = false
+scale  = 0.25
+unit   = "% EGR"
+label  = "FACT"
+src    = "written at 0x8368: table.egr_sea x the barometer factor 0x02FB / 128 plus table.egr_alt x function.egr_bp_alt, times function.egr_ect and function.egr_act (1/128 each) and scalar.egr_mult / 128, ramped by ram.tsegre / scalar.egr_ramp_time, less the economy-mode share, plus scalar.egr_offset, clamped at 255; 0 while ram.egren is clear (0x8285). A9L's Egrate (A9L 0x53AE). The 1/4 % is FACT: 0x836C-0x8384 turn it into ram.egr_flow_desired = AM x it / (400 - it), so 400 is 100 % of air plus EGR. Run p4a-egr-purge/egr_dyno: 25 (6.25 %) at 2500 rpm, 20 % throttle"
+
+[ram.egr_actual]
+name   = "Actual EGR"
+addr   = "0x0228"
+width  = "byte"
+signed = false
+scale  = 0.25
+unit   = "% EGR"
+label  = "FACT"
+src    = "0x83A6-0x83D0: ram.egr_flow x 100 / (ram.egr_flow / 32 + AM) on the 0x84D3/0x84F8 product-quotient routines (x 2^5 here), rounded, high byte, through the filter with scalar.egr_actual_tc; 0 with EGR off. Read by table.spark_egr (0x8BF6). Run p4a-egr-purge/egr_dyno: 25 with ram.egr_flow 14129 and AM 6480 (441 / 6921 = 6.37 %, 25.5 quarter-percent)"
+
+[ram.egr_flow_desired]
+name   = "Desired EGR flow"
+addr   = "0x0416"
+width  = "word"
+signed = false
+scale  = "1/32768"
+unit   = "lb/min"
+label  = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src    = "0x836C-0x8384: AM (0x009E) x ram.egrate / (400 - ram.egrate) on 0x84D3/0x84F8 with shift byte 11, which gives x 32 (result = a x b / c x 2^(16 - shift)); cleared at 0x8289 with EGR off. Run p4a-egr-purge/egr_dyno: 13824 = 6480 x 25 / 375 x 32 exactly. The lb/min unit follows AM's (INFERENCE)"
+
+[ram.egr_flow]
+name   = "EGR flow"
+addr   = "0x0418"
+width  = "word"
+signed = false
+scale  = "1/32768"
+unit   = "lb/min"
+label  = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src    = "pressure feedback 0x86EA-0x871C: function.egr_flow_dp of ram.egr_dp times function.egr_bp_density / 32768; valve position 0x888B-0x88CC: function.egr_flow_evp of the valve position above closed x Bp / 239; 0 with EGR off (0x820F, 0x8696, 0x882F). Same unit as ram.egr_flow_desired (0x0334 = it / 32 + AM at 0x8393). Run p4a-egr-purge/egr_dyno: 14129 with ram.egr_dp 18032 (fn 0xD5D6 gives 14315, x 32343 / 32768 = 14129)"
+
+[ram.tsegre]
+name   = "Time with EGR enabled"
+addr   = "0x0268"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "s"
+label  = "FACT"
+field_labels = { unit = "INFERENCE" }
+src    = "0x8262-0x827E: after a start with Tcstrt at or below CTlow it counts while ram.egren is set (R24.7, A9L's Tsegre_On) up to scalar.egr_ramp_time; after a warmer start it is set to scalar.egr_ramp_time at once. A9L's Tsegre (A9L 0x5264-0x5280 aligned, a 1 s timer there). Run p4a-egr-purge/egr_dyno: 10 after a hot start"
+
+[ram.egr_duty]
+name   = "EGR regulator duty"
+addr   = "0x00D2"
+width  = "word"
+signed = false
+scale  = 0.0030517578125
+unit   = "% duty"
+label  = "FACT"
+src    = "written at 0x84B8 by the duty controller 0x83E1-0x84B4 (scalar.egr_duty_last_weight and the error gains), clamped to scalar.egr_duty_max; 0 with the loop off (0x83DA, 0x820C). 0x84BB-0x84CE turn it into the EVR on time 0x040E = it x scalar.evr_period x 2 / 65536, so 32768 is 100 % (100 / 32768 a count). Run p4a-egr-purge/egr_dyno: 15057-18600 (46-57 %)"
+
+[ram.egr_dp]
+name   = "EGR pressure drop"
+addr   = "0x0224"
+width  = "word"
+signed = false
+scale  = "1/256"
+unit   = "inH2O"
+label  = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src    = "0x86AE-0x86E6: the upstream pressure (function.egr_backpressure of AM x 0xEF00 / (function.egr_bp_corr x 128), 0x8661-0x8683) less (ram.egr_fb - ram.egr_fb_zero) / 2 x scalar.egr_fb_transfer (high word, clamped and x 4 by 0x8794), floored at 0, through the filter with scalar.egr_dp_tc (0: none). A9L's Delpr (A9L 0x519E-0x51CC aligned). Run p4a-egr-purge/egr_dyno: 18032 against 18034 worked from the logged words"
+
+[ram.egr_fb_raw]
+name   = "EGR feedback A/D word"
+addr   = "0x0114"
+width  = "word"
+signed = false
+scale  = "1/64"
+unit   = "A/D counts"
+label  = "FACT"
+src    = "A/D channel 12 (GTAS4.md section 4 and 7, signal pfe); read at 0x85B9, 0x85D8, 0x861A and 0x87D7. Run p4a-egr-purge/egr_dyno: 41920 and 25600 (655 and 400 counts, the plant's follows law with the EVR off and on)"
+
+[ram.egr_fb]
+name   = "EGR feedback, filtered"
+addr   = "0x0104"
+width  = "word"
+signed = false
+scale  = "1/64"
+unit   = "A/D counts"
+label  = "FACT"
+src    = "0x8609-0x8625: ram.egr_fb_raw through the filter with scalar.egr_fb_tc; set to ram.egr_fb_zero while cranking (0x860C). A9L's EPT_Filt (A9L 0x519E aligned at 0x86AE). Run p4a-egr-purge/egr_dyno: 30384-34629"
+
+[ram.egr_fb_zero]
+name   = "EGR feedback zero"
+addr   = "0x0720"
+width  = "word"
+signed = false
+scale  = "1/64"
+unit   = "A/D counts"
+label  = "FACT"
+src    = "KAM word (A9L's KEptzer, aligned at 0x85F3 and 0x86B5): scalar.egr_fb_start at 0x8601 when KAM is lost (R28.7); learnt at key-on (0x85C6-0x85FE) and at warm idle (0x8590-0x85C1) through the filter with scalar.egr_fb_zero_tc; p1-system's scalar.egr_fb_zero_min/max bound it at start (0x20E4-0x2106). Run p4a-egr-purge/egr_dyno: 41943 (655 counts)"
+
+[ram.egr_fb_target]
+name   = "Desired EGR feedback"
+addr   = "0x0226"
+width  = "word"
+signed = false
+scale  = "1/64"
+unit   = "A/D counts"
+label  = "FACT"
+src    = "0x8755-0x877B: ram.egr_fb_zero + ram.egr_down_target x scalar.egr_fb_counts_per_dp / 8192 (0x8796 without its clamps), floored at 0; ram.egr_fb when the loop is off (0x86A5). A9L's Conpr (A9L 0x54B7). Run p4a-egr-purge/egr_dyno: 33086 = 41943 - 5902 x 12288 / 8192"
+
+[ram.egr_down_target]
+name   = "Desired EGR feedback pressure"
+addr   = "0x0222"
+width  = "word"
+signed = true
+scale  = "1/256"
+unit   = "inH2O"
+label  = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src    = "0x8720-0x8751: the upstream pressure less function.egr_desired_dp of ram.egr_flow_desired x 0xEF00 / Bp word, each / 4, the difference clamped by 0x8794 to scalar.egr_down_min .. scalar.egr_down_max and x 4, through the filter with scalar.egr_down_tc; the upstream pressure itself while the loop is off (0x86A1). A9L's Desdp (A9L 0x5484-0x548F). Run p4a-egr-purge/egr_dyno: -5902"
+
+[ram.egr_fb_error]
+name   = "EGR feedback error"
+addr   = "0x0404"
+width  = "word"
+signed = true
+scale  = "1/32"
+unit   = "A/D counts"
+label  = "FACT"
+src    = "0x8782-0x878F: ram.egr_fb / 2 - ram.egr_fb_target / 2 (valve-position branch 0x88D0-0x88E1: filtered EVP / 2 - desired EVP / 2); 0 with the loop off. The duty controller shifts it into 0x0406, 0x0408 and 0x040A each pass (0x83E1-0x8421). A9L's Egrerr (A9L 0x5515 aligned at 0x88E1)"
+
+[ram.evp_filtered]
+name   = "EGR valve position, filtered"
+addr   = "0x0414"
+width  = "word"
+signed = false
+scale  = "1/64"
+unit   = "A/D counts"
+label  = "FACT"
+src    = "valve-position branch only (scalar.egr_type 0): 0x87D4-0x8802, the A/D 12 word kept when inside scalar.evp_min .. scalar.evp_max (A9L's Evp 0x0220 path, A9L 0x386D-0x3885 aligned) through the filter with scalar.evp_tc; read by the enable test 0x8244. 1GAA runs the pressure-feedback branch, so it stays 0 (run p4a-egr-purge/egr_dyno)"
+
+[ram.evp_closed]
+name   = "EGR valve position, closed"
+addr   = "0x0122"
+width  = "word"
+signed = false
+scale  = "1/64"
+unit   = "A/D counts"
+label  = "FACT"
+src    = "valve-position branch: lowered at 0x881B-0x8821 to the slow-filtered position 0x0102 (scalar.evp_closed_tc) at closed throttle, not cranking; A9L's EVP_Def (A9L 0x511C, 0x3881 aligned at 0x8238, 0x87EB). Run p4a-egr-purge/egr_dyno: 19648 (307 counts, untouched on the pressure-feedback branch)"
+
+[ram.dfso]
+name  = "Decel fuel cut"
+addr  = "0x0027"
+bit   = 1
+label = "FACT"
+field_labels = { name = "INFERENCE" }
+src   = "0x8091-0x81AB: set at 0x81A2 (with the fuel multiplier R40 = 0 and Ppctr cleared) when the cut conditions hold, cleared at 0x81A8 (R40 = 128); read by the transient fuel at 0x7F9F and at 0x53B8. A9L's Dfsflg (A9L 0x4EE7-0x4EF0; 0x7F9F aligned with A9L 0x4FFD). Run p4a-egr-purge/coast_down: never set in a 55 mph coast-down at 196 F (below scalar.dfso_ect_min)"
+
+# ------------------------------------------------------------------------------------- tables
+
+[table.egr_sea]
+addr      = "0xD504"
+name      = "Desired EGR, sea level"
+group     = "air"
+signed    = false
+scale     = 0.25
+unit      = "% EGR"
+decimals  = 2
+rows      = "load"
+cols      = "rpm"
+used_when = "EGR enabled: part throttle, after the start delays, with no fault. Times the barometric factor, then the coolant and air temperature multipliers."
+label     = "FACT"
+src       = "UTabLookUp 0x82B1 (call 0x6267, Rfa + 0xD6 = 0xD504, 10 columns; ANY1 0x8354, A9L 0x52D7 Sea_l_EGR aligned); column Ra0 = function.rpm_norm of RPM x 4 (inline call 0x828F), row Ra2 = function.load_norm of Load (inline call 0x8299); 8 rows (load_norm's largest Y 1792 = row 7) to 0xD554, the next table. Cell x 0x02FB / 128 (Scale_R3c 0x8C82), the rest as ram.egrate. Unit FACT through ram.egrate's 400 divisor. Run p4a-egr-purge/city_lookups: 872 reads, row 4.2, column 3.3. ANY1 has EGR off (scalar.egr_type 2) and never reads it"
+
+[table.egr_alt]
+addr      = "0xD554"
+name      = "Desired EGR, altitude"
+group     = "air"
+signed    = false
+scale     = 0.25
+unit      = "% EGR"
+decimals  = 2
+rows      = "load"
+cols      = "rpm"
+used_when = "EGR enabled, with the sea-level table. Weighted by the altitude curve of barometric pressure, which is zero at every pressure here, so the table adds nothing."
+label     = "FACT"
+src       = "UTabLookUp 0x82CF (Rfa + 0x126 = 0xD554, 10 columns; ANY1 0x8372, A9L 0x52F5 alt_EGR aligned), the same Ra0 / Ra2 indices as table.egr_sea; 8 rows to 0xD5A4 (function.egr_bp_corr). Cell x function.egr_bp_alt (Scale_R3c 0x8C82), added to the sea-level term (0x82DF). Run p4a-egr-purge/city_lookups: 872 reads"
+
+[table.egr_economy_cut]
+addr      = "0xD66A"
+name      = "Economy-mode EGR reduction"
+group     = "air"
+signed    = false
+scale     = "1/128"
+unit      = "×"
+decimals  = 3
+rows      = "load"
+cols      = "rpm"
+used_when = "Economy mode with its spark and EGR changes switched on, which this calibration leaves off. The share of desired EGR removed at the mode's full weight."
+note      = "In the ROM's terms: with Rec.0 (economy mode) set and scalar.economy_spark_egr non-zero (0x8319-0x8320), Egrate x (16384 - cell x Mfamul) / 16384 (0x8341-0x8356). scalar.economy_spark_egr is 0 in 1GAA, so the lookup is never made. All 80 cells are 128."
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "UTabLookUp 0x8341 (Rfa + 0x23C = 0xD66A, 10 columns; ANY1 0x83E4); column function.rpm_norm of RPM x 4 (inline 0x8325), row function.load_norm of Load (inline 0x832F); 8 rows to 0xD6BA (the next curve's 0xFF 0x80). Defined statically from the code: gated by scalar.economy_spark_egr = 0. The economy-mode name is A9L's MFA EGR table (A9L 0x5374, GUFB table 0x9A4E) by its code, INFERENCE; ram.mfamul rises to 128 (p3a-fuel scalar.mfa_ramp_up), so at full weight a cell of 128 removes all EGR"
+
+# ---------------------------------------------------------------------------------- functions
+
+[function.egr_ect]
+addr       = "0xD4E2"
+name       = "EGR multiplier vs ECT"
+group      = "air"
+width      = "byte"
+x_signed   = true
+y_signed   = true
+x_name     = "ECT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = "1/128"
+y_unit     = "×"
+y_decimals = 3
+reference  = [[127, 32], [125, 32], [110, 127], [75, 127], [65, 0], [128, 0]]
+label      = "FACT"
+src        = "inline call 0x82E2 (call 0x611E, signed byte; argument bytes B4 A0 AB 00: Rfa + 0xB4, input ram.ect); ANY1 0x8385, A9L 0x5317 (98E2) aligned; multiplies the desired EGR with function.egr_act (ml2b 0x82F3); 1/128 FACT by ram.egrate's arithmetic (three 1/128 factors and x 8 >> 16 >> 16). No EGR at 130 F and below. Run p4a-egr-purge/city_lookups: 872 reads, input 99 (198 F)"
+
+[function.egr_act]
+addr       = "0xD4FA"
+name       = "EGR multiplier vs ACT"
+group      = "air"
+width      = "byte"
+x_signed   = true
+y_signed   = false
+x_name     = "ACT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = "1/128"
+y_unit     = "×"
+y_decimals = 3
+reference  = [[127, 128], [28, 128], [0, 102], [128, 102]]
+label      = "FACT"
+src        = "inline call 0x82EC (call 0x6119, signed X; argument bytes CC A0 AC 00: Rfa + 0xCC, input ram.act); ANY1 0x838F, A9L 0x5325 (991C, the same pairs) aligned; times function.egr_ect (0x82F3). Run p4a-egr-purge/city_lookups: input 45 (90 F)"
+
+[function.egr_bp_alt]
+addr       = "0xD4EE"
+name       = "EGR altitude-table weight vs BP"
+group      = "air"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "BP"
+x_scale    = 0.125
+x_unit     = "inHg"
+y_scale    = "1/128"
+y_unit     = "×"
+y_decimals = 3
+reference  = [[255, 0], [0, 0]]
+label      = "FACT"
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE" }
+src        = "inline call 0x82D5 (call 0x6124, unsigned byte; argument bytes C0 A0 0F 07: Rfa + 0xC0, input ram.bp); Scale_R3c 0x8C82 multiplies table.egr_alt by it / 128 (A9L 0x52FB-0x5309, 98F8, aligned; ANY1 0x8378). Zero everywhere in 1GAA. Run p4a-egr-purge/city_lookups: input 244. BP unit as ram.bp"
+
+[function.egr_bp_corr]
+addr       = "0xD5A4"
+name       = "Exhaust back-pressure BP correction"
+group      = "air"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "BP"
+x_scale    = 0.125
+x_unit     = "inHg"
+y_scale    = 0.125
+y_unit     = "inHg"
+y_decimals = 2
+reference  = [[255, 255], [196, 213], [162, 185], [0, 64]]
+label      = "FACT"
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src        = "inline call 0x8661 (call 0x6124; argument bytes 76 A1 0F 07: Rfa + 0x176, input ram.bp); Y into R41, R40 = Y x 128, the divisor of the upstream pressure 0x8677-0x8683 (x 0xEF00 = 239 x 256 / it, so the Y is on the BP scale: 239 leaves the pressure as the curve gives it). A9L's Bpcor curve 0x98B0 (the same pairs; A9L 0x515B), ANY1 0x8722. Run p4a-egr-purge/city_lookups: 3371 reads, input 244"
+
+[function.egr_backpressure]
+addr       = "0xD5AE"
+name       = "EGR upstream pressure vs air mass"
+group      = "air"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "AM"
+x_scale    = "1/1024"
+x_unit     = "lb/min"
+y_scale    = "1/128"
+y_unit     = "inH2O"
+y_decimals = 2
+reference  = [[65535, 6848], [7885, 6848], [7168, 6272], [3584, 2112], [2355, 998], [922, 0], [0, 0]]
+label      = "FACT"
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src        = "inline call 0x8670 (call 0x619A; argument bytes 80 A1 9E 00: Rfa + 0x180, input AM 0x009E, p2-inputs ram.am); upstream pressure R40 = Y x 0xEF00 / (function.egr_bp_corr x 128) (0x8677-0x8683): twice Y at standard BP, in ram.egr_dp's unit, so Y is 1/128 on that unit (INFERENCE as A9L's 0x98BA, whose input is AM x KAMRF1; 1GAA's is AM). ANY1 0x8731. Run p4a-egr-purge/city_lookups: 3371 reads, input 446; egr_dyno: AM 6480 gives 5473, R40 10766"
+
+[function.egr_bp_density]
+addr       = "0xD96E"
+name       = "EGR flow BP density correction"
+group      = "air"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Barometric pressure, scaled"
+x_scale    = "1/16384"
+x_unit     = ""
+y_scale    = "1/32768"
+y_unit     = "×"
+y_decimals = 3
+reference  = [[65535, 65533], [44973, 54289], [36700, 49042], [26214, 41448], [13107, 29308], [5243, 18537], [2621, 13106], [1311, 9322], [262, 4668], [0, 0]]
+label      = "FACT"
+src        = "inline call 0x8700 (call 0x619A; argument bytes 7C E2 30 00: Rfe + 0x27C = 0xD96E, input R30); R30 = ram.bp x 65536 / 956 (0x86EA-0x86FC: the Bp byte at 0x070F in the dword's third byte, divided by 0x3BC; 0x4000 on overflow), so X / 16384 = Bp / 239 (1.0 at 29.875 inHg), no RAM copy; ram.egr_flow = function.egr_flow_dp x Y x 2 / 65536 (0x8707-0x871C). Y = square root of X on these scales within 0.6 % at every pair from X 1311 up (calc; the smallest non-zero pair, 262, is 13 % above it). ANY1 0x87C1. Run p4a-egr-purge/city_lookups: 812 reads, input 16726; egr_dyno: Bp 239 gives 16384 and Y 32343"
+
+[function.egr_flow_dp]
+addr       = "0xD5D6"
+name       = "EGR flow vs pressure drop"
+group      = "air"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Delpr"
+x_scale    = "1/256"
+x_unit     = "inH2O"
+y_scale    = "1/32768"
+y_unit     = "lb/min"
+y_decimals = 3
+reference  = [[65535, 27787], [65280, 27787], [30720, 18809], [15360, 13369], [5120, 7700], [3072, 6029], [1536, 4260], [768, 3015], [384, 2294], [256, 1769], [26, 655], [0, 0]]
+label      = "FACT"
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src        = "inline call 0x870A (call 0x619A; argument bytes A8 A1 24 02: Rfa + 0x1A8, input ram.egr_dp); x function.egr_bp_density into ram.egr_flow (0x8711-0x871C), so Y is ram.egr_flow's unit at standard BP. Y rises as the square root of X (an orifice). A9L's EGR flow vs Delpr (0x995E, A9L 0x51D0) by role; ANY1 0x87CB. Run p4a-egr-purge/city_lookups: 812 reads, input 6509"
+
+[function.egr_desired_dp]
+addr       = "0xD606"
+name       = "EGR desired pressure drop vs desired flow"
+group      = "air"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Desired EGR flow"
+x_scale    = "1/32768"
+x_unit     = "lb/min"
+y_scale    = "1/256"
+y_unit     = "inH2O"
+y_decimals = 2
+reference  = [[65535, 65280], [27787, 65280], [18809, 30720], [13369, 15360], [7700, 5120], [6029, 3072], [4260, 1536], [3015, 768], [2294, 384], [1769, 256], [655, 26], [0, 0]]
+label      = "FACT"
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src        = "inline call 0x8720 (call 0x619A; argument bytes D8 A1 16 04: Rfa + 0x1D8, input ram.egr_flow_desired); Y x 0xEF00 / Bp word (0x8727-0x8734) is the drop subtracted from the upstream pressure for ram.egr_down_target. The inverse of function.egr_flow_dp (the same pairs, X and Y swapped). A9L 0x9986 by role (A9L 0x545B, input Egrate x Ampem there); ANY1 0x87E1. Run p4a-egr-purge/city_lookups: 812 reads, input 7695"
+
+[function.egr_flow_evp]
+addr       = "0xD636"
+name       = "EGR flow vs valve position"
+group      = "air"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "EVP above closed"
+x_scale    = "1/64"
+x_unit     = "A/D counts"
+y_scale    = "1/32768"
+y_unit     = "lb/min"
+y_decimals = 3
+reference  = [[65535, 41943], [45824, 41943], [23040, 22610], [1280, 2294], [0, 0]]
+label      = "FACT"
+field_labels = { y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src        = "inline call 0x88B3 (call 0x619A; argument bytes 08 A2 30 00: Rfa + 0x208, input R30 = ram.evp_filtered - ram.evp_closed floored at 0, 0x88A7-0x88B1); Y x Bp word / 0xEF00 (0x84D3/0x84F8, shift byte 16) into ram.egr_flow (0x88BA-0x88CC). Gated: only on the valve-position branch 0x87D4, which runs with scalar.egr_type 0; 1GAA has 1, so defined statically from the code (no run reaches it; the plant cannot change a calibration byte). A9L's 0x9904 by role; ANY1 0x8974"
+
+[function.egr_valve_pos]
+addr       = "0xD64E"
+name       = "EGR valve position vs desired flow"
+group      = "air"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Desired EGR flow (sea level)"
+x_scale    = "1/32768"
+x_unit     = "lb/min"
+y_scale    = "1/64"
+y_unit     = "A/D counts"
+y_decimals = 0
+reference  = [[65535, 65280], [41943, 65280], [41943, 45824], [22610, 23040], [2294, 1280], [0, 0]]
+label      = "FACT"
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE" }
+src        = "inline call 0x8860 (call 0x619A; argument bytes 20 A2 30 00: Rfa + 0x220, input R30 = ram.egr_flow_desired x 0xEF00 / Bp word, 0x884D-0x885E); Y + ram.evp_closed, clamped at 0xE680, filtered with scalar.evp_target_tc into the desired position 0x0364 (0x8867-0x8887). The inverse of function.egr_flow_evp. Gated: valve-position branch only (scalar.egr_type 0), defined statically as function.egr_flow_evp. A9L's 0x9926 by role; ANY1 0x8921"
+
+# ------------------------------------------------------------------------------------ scalars
+# The transient fuel rate 0x7F32-0x8090 (A9L 0x4F8D-0x50D4 aligned, A9L's Aisf film model).
+
+[scalar.tf_rate_gain]
+name      = "Transient fuel rate gain"
+addr      = "0xC540"
+width     = "byte"
+signed    = false
+scale     = "1/128"
+unit      = "×"
+reference = 186
+label     = "FACT"
+field_labels = { scale = "INFERENCE" }
+src       = "0x8060-0x807B (ANY1 0x8103): rate 0x009C = it x |target - 0x0250| x 2 / R40 (R40 the temperature term from 0x7F7F), sign of the gap; 0x0250 then moves toward its target by that rate x time (0x7FCB-0x7FFA). A9L's Kft 0x900C (A9L 0x50AC aligned); the 1/128 is A9L's (GUFB scalar, INFERENCE)"
+
+[scalar.tf_decay_mult]
+name      = "Transient fuel multiplier, falling"
+addr      = "0xC542"
+width     = "byte"
+signed    = false
+scale     = "1/128"
+unit      = "×"
+reference = 115
+label     = "FACT"
+field_labels = { scale = "INFERENCE" }
+src       = "0x804A-0x8050 (ANY1 0x80F3): taken in place of [0xC541] when the target is below the present value 0x0250; x 0x78 x the rate 0x009C into the transient fuel 0x0308/0x030A (0x807E-0x808C). A9L's Meftrd 0x9015 (A9L 0x509C aligned); 1/128 as A9L's"
+
+[scalar.tf_gap_min]
+name      = "Transient fuel minimum gap"
+addr      = "0xC546"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = "counts"
+reference = 0
+label     = "FACT"
+src       = "0x801D-0x802B (ANY1 0x80C9): |target - 0x0250| at or below it leaves the multiplier at 0 (no transient fuel this pass). Not in A9L's code. 0 in 1GAA. Raw counts of 0x0250 (FACT); the absolute unit of 0x0250 is not traced (blocker in the notes)"
+
+[scalar.tf_gap_rel_min]
+name      = "Transient fuel minimum relative gap"
+addr      = "0xC548"
+width     = "word"
+signed    = false
+scale     = "1/256"
+unit      = "×"
+reference = 5
+label     = "FACT"
+src       = "0x802D-0x8044 (ANY1 0x80E2): |target - 0x0250| x 256 / target at or below it leaves the multiplier at 0. A9L's Tfcded 0x9016 (A9L 0x508C aligned). 5 = 2 % of the target"
+
+[scalar.tf_rpm_min]
+name      = "Transient fuel minimum RPM above desired idle"
+addr      = "0xC54A"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 1200
+label     = "FACT"
+src       = "0x8003-0x801B (ANY1 0x80B9): with Iscflg above 0 (RPM-control idle), RPM x 4 - desired idle x 64 below it leaves the multiplier at 0; Iscflg below 0 or Refflg (Rec.3) leaves it at 0 always. A9L's Tfsmn 0x900E (A9L 0x5065 aligned). 300 rpm"
+
+# The decel fuel cut 0x8091-0x81AB (A9L's Sub28 0x4D8A-0x4EF3 in a different arrangement).
+
+[scalar.shift_cut_rpm]
+name      = "Shift fuel cut: minimum RPM above desired idle"
+addr      = "0xC55E"
+width     = "word"
+signed    = true
+scale     = 0.25
+unit      = "rpm"
+reference = 11000
+label     = "FACT"
+src       = "0x809E-0x80A8 (ANY1 0x8141): Re8.4 (A9L's Dcelq4) set when RPM x 4 - desired idle x 64 is above it (signed compare), cleared at or below it less scalar.shift_cut_rpm_hyst; Re8.4 opens the shift path 0x8168-0x817B. A9L's SHFRPM 0x9AD4 (A9L 0x4DEA aligned). 2750 rpm"
+
+[scalar.shift_cut_rpm_hyst]
+name      = "Shift fuel cut: RPM hysteresis"
+addr      = "0xC55C"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 800
+label     = "FACT"
+src       = "0x80AA-0x80B9 (ANY1 0x8152): subtracted from scalar.shift_cut_rpm for the clear point of Re8.4. A9L's SHMRPMH 0x9AD6 (A9L 0x4DF9 aligned). 200 rpm"
+
+[scalar.shift_cut_time]
+name      = "Shift fuel cut: maximum time since the neutral switch changed"
+addr      = "0xC56A"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 8
+label     = "FACT"
+src       = "0x8168-0x817B (ANY1 0x8219): at closed throttle with the neutral/drive input reading neutral (Re7.7 clear), Re8.4 set and the gearbox switch type at most 3, the cut is made while Rc3 (time since the neutral/drive input changed, 1/8 s; p2-inputs) is below it. scalar gearbox_switch_type is 4 in 1GAA, so this path never runs. A9L's DSTM2 0x9ACD role (A9L 0x4EAA). 1 s"
+
+[scalar.dfso_rpm]
+name      = "Decel fuel cut: minimum RPM above desired idle"
+addr      = "0xC55A"
+width     = "word"
+signed    = true
+scale     = 0.25
+unit      = "rpm"
+reference = 28000
+label     = "FACT"
+src       = "0x80BC-0x80CE (ANY1 0x8164, 0x8176): Re8.3 set when RPM x 4 - desired idle x 64 is above it (signed) and Load is at or below scalar.dfso_load_max, cleared at or below it less scalar.dfso_rpm_hyst or above the load plus its hysteresis (0x80D3-0x80EF); Re8.3 is required by the main cut path 0x8181. A9L's Minrpm_shut role (A9L 0x4E05, Dcelq5) with A9L's load test folded in. 7000 rpm above idle: past the fuel cut at 6304 rpm, so this path never cuts in 1GAA"
+
+[scalar.dfso_rpm_hyst]
+name      = "Decel fuel cut: RPM hysteresis"
+addr      = "0xC558"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 400
+label     = "FACT"
+src       = "0x80D3-0x80E0 (ANY1 0x817B): subtracted from scalar.dfso_rpm for the clear point of Re8.3. 100 rpm"
+
+[scalar.dfso_load_max]
+name      = "Decel fuel cut: maximum load"
+addr      = "0xC554"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 5243
+label     = "FACT"
+src       = "0x80BC-0x80CC (ANY1 0x815F): Load (ram.load) at or below it, with RPM above scalar.dfso_rpm, sets Re8.3. A9L's Fuel Shut Off Max Load 0x9AC4 role (A9L 0x4D8A). 0.16"
+
+[scalar.dfso_load_hyst]
+name      = "Decel fuel cut: load hysteresis"
+addr      = "0xC556"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 49
+label     = "FACT"
+src       = "0x80E2-0x80EF (ANY1 0x8185): Re8.3 clears when Load is above scalar.dfso_load_max plus it. A9L 0x9AC6's role"
+
+[scalar.dfso_speed_min]
+name      = "Decel fuel cut: minimum vehicle speed"
+addr      = "0xC568"
+width     = "byte"
+signed    = false
+scale     = 0.5
+unit      = "mph"
+reference = 34
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "0x80F2-0x80FC (ANY1 0x8195): Re3.3 set when road speed Ra9 is at or above it, cleared below it less scalar.dfso_speed_hyst; Re3.3 is required for any cut (0x815B). A9L's DFSVS 0x9ADA role (A9L 0x4E20). Ra9 in mph: run p4a-egr-purge/coast_down reads Ra9 109 at 55.0 mph and 94 at 47.3 mph (2 a mph) on the plant's vehicle file, whose speed-sensor count is an assumption there, so the mph is INFERENCE. 17 mph"
+
+[scalar.dfso_speed_hyst]
+name      = "Decel fuel cut: vehicle speed hysteresis"
+addr      = "0xC569"
+width     = "byte"
+signed    = false
+scale     = 0.5
+unit      = "mph"
+reference = 4
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "0x8101-0x810D (ANY1 0x81A4): Re3.3 clears below scalar.dfso_speed_min less it. A9L's DFSVSH 0x9ADB role. Scale as scalar.dfso_speed_min"
+
+[scalar.dfso_low_load]
+name      = "Decel fuel cut: load for a cut without delay"
+addr      = "0xC550"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 983
+label     = "FACT"
+src       = "0x8110-0x811B (ANY1 0x81B3): Re3.2 set when Load is at or below it, cleared above it plus scalar.dfso_low_load_hyst; Re3.2 (or Re3.1) lets the cut skip the closed-throttle delay scalar.dfso_ct_delay (0x8184). 0.03"
+
+[scalar.dfso_low_load_hyst]
+name      = "Decel fuel cut: low-load hysteresis"
+addr      = "0xC552"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 6554
+label     = "FACT"
+src       = "0x8120-0x812D (ANY1 0x81C3): Re3.2 clears when Load is above scalar.dfso_low_load plus it (0.23)"
+
+[scalar.dfso_ratio_max]
+name      = "Decel fuel cut: RPM to speed ratio for a cut without delay"
+addr      = "0xC566"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 40
+label     = "FACT"
+src       = "0x8130-0x813B (ANY1 0x81D3): Re3.1 set when the RPM to speed ratio 0x02FC (p2-inputs: written at 0x6B69-0x6B77, 255 at a standstill) is at or below it, cleared above it plus scalar.dfso_ratio_hyst; a high gear. Run p4a-egr-purge/coast_down: the ratio 25-38 in drive at 47-55 mph, Re3.1 set"
+
+[scalar.dfso_ratio_hyst]
+name      = "Decel fuel cut: RPM to speed ratio hysteresis"
+addr      = "0xC565"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 5
+label     = "FACT"
+src       = "0x8140-0x814D (ANY1 0x81E3): Re3.1 clears above scalar.dfso_ratio_max plus it"
+
+[scalar.dfso_ect_min]
+name      = "Decel fuel cut: minimum ECT"
+addr      = "0xC567"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 112
+label     = "FACT"
+src       = "0x8161-0x8166 (ANY1 0x8204): signed compare with ECT (Rab); below it no cut. A9L's Minect_shut 0x9AC3 role (A9L 0x4E83, which has a timer alternative 1GAA lacks). 224 F. Run p4a-egr-purge/coast_down: 55 mph coast-down in drive, closed throttle, Re3.3 and Re3.1 set, at 196 F: no cut (Re8.3 was clear as well)"
+
+[scalar.dfso_ct_min]
+name      = "Decel fuel cut: minimum closed-throttle time"
+addr      = "0xC560"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 0
+label     = "FACT"
+src       = "0x8191-0x8196 (ANY1 0x8234): the closed-throttle timer 0x0124 (A9L's Cttmr, 8 counts a second: ANY1.md section 11; run p4a-egr-purge/coast_down 0 to 87 in 11.5 s) below it, no cut. 0 in 1GAA"
+
+[scalar.dfso_ct_delay]
+name      = "Decel fuel cut: closed-throttle delay"
+addr      = "0xC561"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 0
+label     = "FACT"
+src       = "0x818A-0x818F (ANY1 0x822D): unless Re3.2 (low load) or Re3.1 (high gear) is set, the closed-throttle timer 0x0124 must be above it. A9L's [0x9ACE]/CTEDSO role (A9L 0x4EC5). 0 in 1GAA"
+
+# Fuel-used output (DOL) and the economy-mode switch.
+
+[scalar.dol_fuel_scale]
+name      = "Fuel-used output scale"
+addr      = "0xC2F0"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = "counts"
+reference = 48000
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0x81AC-0x81D2 (ANY1 0x8255): divisor R18 = 0x0C4C0000 / it (0xFFFF on overflow); the fuel tally 0x022C/0x022E is divided by R18, the remainder kept and twice the quotient added to the output count Rbe (A9L's Dol_count, A9L 0x4CE2-0x4CF8 aligned; A9L builds its divisor from InJPP x 0x1E7C). So the output counts 2 x tally x it / 206307328. HSO 2 is the DOL (GTAS4.md section 4). What one output count means to the receiving instrument is not traced (blocker)"
+
+[scalar.economy_spark_egr]
+name      = "Economy-mode spark and EGR changes enable"
+addr      = "0xC53C"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "cmpb with 0 at 0x831C and 0x8C03 (ANY1 0x83BF, 0x8CC4): with Rec.0 (economy mode) set and it non-zero, table.egr_economy_cut reduces the desired EGR (0x8322-0x8356) and the economy spark term at 0x8C09 is added. 0 in 1GAA: neither is used. The economy-mode name is A9L's MFA (INFERENCE)"
+
+# EGR enable and desired EGR (0x81EC-0x8388).
+
+[scalar.egr_timers]
+name      = "EGR start delays"
+addr      = "0xD452"
+width     = "byte"
+signed    = false
+count     = 5
+scale     = 1
+unit      = "s"
+reference = [20, 160, 0, 0, 250]
+label     = "FACT"
+src       = "0x824A-0x8252: R30 = Rfa + 0x24, call Check_Timers 0x62CC; no carry enables EGR (A9L's 0x97C7, A9L 0x510C-0x5114 aligned; ANY1 0x82ED). Five bytes as scalar.cl_timers (hot Atmr1, mid Atmr1 and Atmr2, cold Atmr1 and Atmr2, INFERENCE from that entry's reading of the same routine). Not in the package list: read through a pointer, so the census shows no scalar read; listed here because 0x824A is in this code"
+
+[scalar.egr_ramp_time]
+name      = "EGR ramp-in time after a cold start"
+addr      = "0xD451"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 10
+label     = "FACT"
+src       = "0x8265-0x827E and 0x8305-0x8316 (ANY1 0x8308, 0x83AE): after a start with Tcstrt at or below CTlow the desired EGR is scaled by ram.tsegre / it until ram.tsegre reaches it; after a warmer start ram.tsegre is set to it at once. A9L's EGRMPT 0x97D2 (A9L 0x5267, 0x5340 aligned)"
+
+[scalar.egr_offset]
+name      = "Desired EGR adder"
+addr      = "0xD457"
+width     = "byte"
+signed    = false
+scale     = 0.25
+unit      = "% EGR"
+reference = 0
+label     = "FACT"
+src       = "0x8359-0x8365 (ANY1 0x83FC): added to the desired EGR with a carry clamp to 255 before ram.egrate is stored, so it is in ram.egrate's unit. A9L 0x97CC (A9L 0x539F aligned)"
+
+[scalar.egr_mult]
+name      = "Desired EGR multiplier"
+addr      = "0xD458"
+width     = "byte"
+signed    = false
+scale     = "1/128"
+unit      = "×"
+reference = 128
+label     = "FACT"
+src       = "0x82FE-0x8302 (ANY1 0x83A1): the table sum x the temperature multipliers x 8 >> 16 is multiplied by it x 256 >> 16, so 128 is 1.0 (as ram.egrate's arithmetic). A9L's Egr_mult 0x97CD (A9L 0x5333 aligned)"
+
+[scalar.egrdb]
+name      = "EGR valve-position deadband"
+addr      = "0xD464"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 512
+label     = "FACT"
+src       = "0x8238-0x8248 (ANY1 0x82DF): valve-position branch only (ram.egr_pfe clear): EGR is enabled only when the filtered position ram.evp_filtered is above ram.evp_closed less it. A9L's EGRDB 0x97D0 (A9L 0x5120 aligned). With scalar.egr_type 1 the test is skipped. 8 counts"
+
+[scalar.egr_actual_tc]
+name      = "Actual EGR filter time constant"
+addr      = "0xD46C"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 102
+label     = "FACT"
+src       = "0x83C2-0x83D0 (ANY1 0x846C): filter 0x6203 of the actual EGR into ram.egr_actual. 0.1 s"
+
+# The duty controller 0x83D4-0x84B8: duty = scalar.egr_duty_last_weight x u[n-1] + (1 - it) x u[n-2]
+# + gain x (e[n] - k1 x e[n-1] + k2 x e[n-2]), e = ram.egr_fb_error, u = ram.egr_duty.
+
+[scalar.egr_duty_start]
+name      = "EGR duty at loop start"
+addr      = "0xD460"
+width     = "word"
+signed    = false
+scale     = 0.0030517578125
+unit      = "% duty"
+reference = 9830
+label     = "FACT"
+src       = "0x83E4-0x8400 (ANY1 0x8497): on the first pass with the loop running (R29.7 clear) both past duties 0x0400 and 0x0402 are set to it and the past errors to the present one. Unit as ram.egr_duty. 30 %"
+
+[scalar.egr_duty_max]
+name      = "EGR duty maximum"
+addr      = "0xD462"
+width     = "word"
+signed    = false
+scale     = 0.0030517578125
+unit      = "% duty"
+reference = 29491
+label     = "FACT"
+src       = "0x84AE-0x84B8 (ANY1 0x856F, 0x8575): the new duty is clamped to it before ram.egr_duty. 90 %"
+
+[scalar.egr_duty_last_weight]
+name      = "EGR duty controller: weight of the last duty"
+addr      = "0xD45A"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "×"
+reference = 629
+label     = "FACT"
+src       = "0x846C-0x8495 (ANY1 0x852D): base duty = it x last duty 0x0400 / 1024 + (1024 - it) x the duty before 0x0402 / 1024 (0x8525, unsigned). 0.61"
+
+[scalar.egr_err_k1]
+name      = "EGR duty controller: weight of the error one pass back"
+addr      = "0xD45C"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "×"
+reference = 1676
+label     = "FACT"
+src       = "0x8448-0x845E (ANY1 0x84EB): it x the error one pass back (0x0408) / 1024 (0x8529, signed) is subtracted from the error sum. 1.64"
+
+[scalar.egr_err_k2]
+name      = "EGR duty controller: weight of the error two passes back"
+addr      = "0xD45E"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "×"
+reference = 686
+label     = "FACT"
+src       = "0x842C-0x8446 (ANY1 0x84CF): it x the error two passes back (0x040A) / 1024 is added to the present error (0x0406). 0.67"
+
+[scalar.egr_err_gain]
+name      = "EGR duty controller: error gain"
+addr      = "0xD466"
+width     = "word"
+signed    = false
+scale     = "1/512"
+unit      = "×"
+reference = 1573
+label     = "FACT"
+src       = "0x8460-0x84AC (ANY1 0x8502): the error sum x it / 512 (0x8529 with shift 9) is added to the base duty, the sum floored at 0. With the error in 1/32 count and the duty in 1/32768: 3.07, about 0.3 % duty per count of feedback error"
+
+# The pressure-feedback branch 0x855D-0x8793.
+
+[scalar.egr_fb_pip_blank]
+name      = "EGR feedback key-on learn: power-up blanking time"
+addr      = "0xD48A"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 51
+label     = "FACT"
+src       = "0x8564-0x856E (ANY1 0x8629): while Putmr is below it R28.1 (set by the PIP handler at 0x52E8) is cleared, so the key-on learn (which needs R28.1 clear, 0x857D and 0x85C9) is not stopped by a PIP in the first 50 ms"
+
+[scalar.egr_fb_learn_end]
+name      = "EGR feedback key-on learn: end of window"
+addr      = "0xD48E"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 522
+label     = "FACT"
+src       = "0x85CC-0x85D6 (ANY1 0x8693): the key-on learn takes the reading while Putmr is between TKYON2 (scalar.tkyon2, 0x85CC) and it, no PIP seen and the learn requested (Rec.5). The A9L pairing (0x9484) is with unrelated code. 0.51 s"
+
+[scalar.egr_fb_relearn_time]
+name      = "EGR feedback key-on learn: run time before the next learn"
+addr      = "0xD490"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 10
+label     = "FACT"
+src       = "0x8571-0x857A (ANY1 0x8635): out of underspeed with Atmr1 above it, bit 7 of the KAM byte 0x0710 (set by a key-on learn, 0x85FE) is cleared; while that bit is set no key-on learn is requested (0x8583). So one learn per key-on until the engine has run this long"
+
+[scalar.egr_fb_keyon_offset]
+name      = "EGR feedback key-on learn: offset"
+addr      = "0xD47A"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 1536
+label     = "FACT"
+src       = "0x85EA-0x85FB (ANY1 0x86AB): added to the key-on reading (inside p1-system's closed-valve window 0xD876-0xD878) before it is filtered into ram.egr_fb_zero, so the zero sits this far above the reading with no exhaust pressure. The A9L pairing (0x947E) is with unrelated code. 24 counts"
+
+[scalar.egr_fb_idle_learn]
+name      = "EGR feedback idle learn enable"
+addr      = "0xD46F"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "cmpb with 0 at 0x8599 (ANY1 0x865A): 0 stops the warm-idle learn of ram.egr_fb_zero. 1 in 1GAA"
+
+[scalar.egr_fb_idle_ect]
+name      = "EGR feedback idle learn: minimum ECT"
+addr      = "0xD46E"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 90
+label     = "FACT"
+src       = "0x859F-0x85A3 (ANY1 0x8660): signed compare with ECT; below it no idle learn. 180 F"
+
+[scalar.egr_fb_idle_rpm]
+name      = "EGR feedback idle learn: RPM above desired idle"
+addr      = "0xD47C"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 200
+label     = "FACT"
+src       = "0x85A5-0x85B3 (ANY1 0x866D): the idle learn needs RPM x 4 at or below desired idle x 64 plus it, at closed throttle, not cranking, no fault bit 4 in Fmem. 50 rpm"
+
+[scalar.egr_fb_zero_tc]
+name      = "EGR feedback zero filter time constant"
+addr      = "0xD488"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 410
+label     = "FACT"
+src       = "0x85BD and 0x85F7 (ANY1 0x867E, 0x86B8): filter 0x6203 of the reading (idle) or reading plus offset (key-on) into ram.egr_fb_zero. 0.4 s"
+
+[scalar.egr_fb_tc]
+name      = "EGR feedback filter time constant"
+addr      = "0xD486"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 143
+label     = "FACT"
+src       = "0x861E-0x8625 (ANY1 0x86DF): filter 0x6203 of ram.egr_fb_raw into ram.egr_fb. 0.14 s"
+
+[scalar.egr_fb_usable_max]
+name      = "EGR feedback usable below"
+addr      = "0xD478"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 64000
+label     = "FACT"
+src       = "0x8629-0x8636 (ANY1 0x86EE): ram.egr_fb below it sets ram.egr_fb_ok. The A9L pairing (0x9ADC, a load test) is with A9L code that reads Load where 1GAA reads the feedback word. 1000 counts"
+
+[scalar.egr_fb_unusable]
+name      = "EGR feedback unusable above"
+addr      = "0xD476"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 64640
+label     = "FACT"
+src       = "0x8638-0x863E (ANY1 0x86F9): ram.egr_fb above it clears ram.egr_fb_ok. 1010 counts"
+
+[scalar.egr_min_flow]
+name      = "Minimum desired EGR flow"
+addr      = "0xD480"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "lb/min"
+reference = 26
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "0x8648-0x865E (ANY1 0x8709, 0x8719): ram.egr_flow_desired / 32 (AM's unit) at or below it clears ram.egr_on. A9L [0x97DE] (A9L 0x5435, 0x5445 aligned). Unit as AM (INFERENCE)"
+
+[scalar.egr_min_flow_hyst]
+name      = "Minimum desired EGR flow hysteresis"
+addr      = "0xD470"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "lb/min"
+reference = 26
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "0x864C (ANY1 0x870D): ram.egr_on sets at scalar.egr_min_flow plus it. A9L [0x97E0] (A9L 0x5439 aligned)"
+
+[scalar.egr_fb_transfer]
+name      = "EGR feedback pressure per count"
+addr      = "0xD492"
+width     = "word"
+signed    = false
+scale     = "1/131072"
+unit      = "inH2O per count"
+reference = 21889
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "0x86AE-0x86C7 (ANY1 0x8780): (ram.egr_fb - ram.egr_fb_zero) / 2 x it, high word x 4 (0x8794), is the feedback pressure in ram.egr_dp's unit: per A/D count that is it / 512 of 1/256 inH2O, it / 131072 inH2O (0.167). A9L's XFREPT 0x97D4 (A9L 0x51B0 aligned); inH2O is A9L's unit (INFERENCE)"
+
+[scalar.egr_fb_counts_per_dp]
+name      = "EGR feedback counts per pressure"
+addr      = "0xD47E"
+width     = "word"
+signed    = false
+scale     = "1/2048"
+unit      = "counts per inH2O"
+reference = 12288
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "0x8755-0x877B (ANY1 0x8816): ram.egr_fb_target = ram.egr_fb_zero + ram.egr_down_target x it / 8192 in the A/D word, it / 2048 A/D counts per inH2O (6.0), the inverse of scalar.egr_fb_transfer (5.99). A9L 0x97D6 (A9L 0x5493 aligned)"
+
+[scalar.egr_down_max]
+name      = "Desired EGR feedback pressure maximum"
+addr      = "0xD472"
+width     = "word"
+signed    = true
+scale     = "1/256"
+unit      = "inH2O"
+reference = 12800
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "0x87C7-0x87D0 (ANY1 0x8888): signed upper clamp in 0x8794 of the target before the filter into ram.egr_down_target. 50 inH2O"
+
+[scalar.egr_down_min]
+name      = "Desired EGR feedback pressure minimum"
+addr      = "0xD474"
+width     = "word"
+signed    = true
+scale     = "1/256"
+unit      = "inH2O"
+reference = -25600
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "0x87BA-0x87C3 (ANY1 0x887B): signed lower clamp in 0x8794 (jge at 0x87C1) of the same target. 0x9C00, -100 inH2O"
+
+[scalar.egr_dp_tc]
+name      = "EGR pressure drop filter time constant"
+addr      = "0xD482"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 0
+label     = "FACT"
+src       = "0x86DB-0x86E6 (ANY1 0x87A0): filter 0x6203 into ram.egr_dp; 0 gives a factor of 1, no filtering (run p4a-egr-purge/egr_dyno: the stored word equals the one worked out)"
+
+[scalar.egr_down_tc]
+name      = "Desired EGR feedback pressure filter time constant"
+addr      = "0xD484"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 143
+label     = "FACT"
+src       = "0x8746-0x8751 (ANY1 0x880B): filter 0x620A into ram.egr_down_target. A9L [0x97EA] (A9L 0x5488 FilterX aligned). 0.14 s"
+
+# The valve-position branch 0x87D4-0x88E5 (runs with scalar.egr_type 0; 1GAA has 1, so these are
+# read by code no run reaches; defined from the code).
+
+[scalar.evp_min]
+name      = "EGR valve position minimum"
+addr      = "0xD7F8"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 2560
+label     = "FACT"
+src       = "0x87E2-0x87E7 (ANY1 0x88A3): the A/D 12 word below it is not taken as the valve position (the last good one is kept). A9L's Evpmin 0x8F0A (A9L 0x3878 aligned). Valve-position branch only. 40 counts"
+
+[scalar.evp_max]
+name      = "EGR valve position maximum"
+addr      = "0xD7FA"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 63040
+label     = "FACT"
+src       = "0x87DB-0x87E0 (ANY1 0x889C): the A/D 12 word above it is not taken. A9L's Evpmax 0x8F0C (A9L 0x3871 aligned). 985 counts"
+
+[scalar.evp_tc]
+name      = "EGR valve position filter time constant"
+addr      = "0xD49A"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 102
+label     = "FACT"
+src       = "0x87F3-0x8802 (ANY1 0x88BC): filter 0x6203 of the kept position 0x0220 into ram.evp_filtered. 0.1 s"
+
+[scalar.evp_closed_tc]
+name      = "EGR valve closed-position filter time constant"
+addr      = "0xD498"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 26
+label     = "FACT"
+src       = "0x8806-0x8811 (ANY1 0x88CB): filter 0x6203 into 0x0102, the reading ram.evp_closed is lowered to at closed throttle (0x8815-0x8821). 0.025 s"
+
+[scalar.evp_target_tc]
+name      = "Desired EGR valve position filter time constant"
+addr      = "0xD496"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 59
+label     = "FACT"
+src       = "0x8872-0x8887 (ANY1 0x8937): filter 0x6203 of the position from function.egr_valve_pos into the desired position 0x0364 (A9L's Delopt), clamped at 0xE680. 0.06 s"
+
+# The ignition-counter flag 0x88E6-0x891D.
+
+[scalar.ign_count_limit]
+name      = "Ignition fault count limit"
+addr      = "0xD6E1"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "counts"
+reference = 180
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0x88EC-0x8916 (ANY1 0x89AD): ram.count_over is set when one of the counters 0x0262-0x0265 (two, three or four of them as PIPsC is 4, 6 or 8) is at or above it; the counters are p1-system's per-cylinder ignition check counts (0x352C-0x353E), whose role name is INFERENCE there. ram.count_over stops EGR (0x8226), closed loop (0x729E) and changes the bank firing (0x5E4A)"
+
+[scalar.ign_count_enable]
+name      = "Ignition fault count limit enable"
+addr      = "0xD6E2"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "cmpb with 0 at 0x88E6 (ANY1 0x89A7): 0 keeps ram.count_over clear (0x891A). 0 in 1GAA"

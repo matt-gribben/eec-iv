@@ -1,0 +1,13 @@
+# p9-read-heat: the non-checksum reader of 0xC4C5-0xC4C7 at KOEO (engine off, STI grounded): the read at 0x6280 in the table lookup 0x6267, with the caller, the table address R38, the column and row positions R30/R32 and the column count R34
+{"cmd":"plant","plant":"engine"}
+{"cmd":"set_hsi","pins":"0xF7"}
+{"cmd":"watch","addr":"0xC4C5","len":11,"on":"read","condition":"pc != 0x37CD"}
+{"cmd":"run","seconds":25}
+{"cmd":"stack"}
+{"cmd":"eval","expr":"R38"}
+{"cmd":"eval","expr":"R30"}
+{"cmd":"eval","expr":"R32"}
+{"cmd":"eval","expr":"R34"}
+{"cmd":"run","seconds":25}
+{"cmd":"stack"}
+{"cmd":"unwatch"}

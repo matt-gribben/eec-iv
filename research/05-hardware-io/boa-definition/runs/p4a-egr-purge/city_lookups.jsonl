@@ -1,0 +1,18 @@
+# p4a-egr-purge: the city drive on the engine plant (automatic, lever OD), then the details of every lookup the package lists (0x8000-0x88FF: EGR with pressure feedback, purge, fuel pump) and the axes of its two tables
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "name City drive\nabout Three stop-start cycles through first, second and third; starts warm\nambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 5\nrepeat 3\n  lever OD\n  throttle 25 over 1\n  wait until mph >= 12 timeout 15\n  throttle 30\n  wait until mph >= 25 timeout 15\n  throttle 15\n  wait 8\n  expect not stalled\n  throttle 0\n  lever N\n  brake 50\n  wait until mph < 1 timeout 30\n  brake 0\n  wait 8\n  expect not stalled\n  expect idle-error -150..200\nend\n", "max_seconds": 900}
+{"cmd": "lookup_details", "addr": "0xD4E2"}
+{"cmd": "lookup_details", "addr": "0xD4EE"}
+{"cmd": "lookup_details", "addr": "0xD4FA"}
+{"cmd": "lookup_details", "addr": "0xD504"}
+{"cmd": "lookup_details", "addr": "0xD554"}
+{"cmd": "lookup_details", "addr": "0xD5A4"}
+{"cmd": "lookup_details", "addr": "0xD5AE"}
+{"cmd": "lookup_details", "addr": "0xD5D6"}
+{"cmd": "lookup_details", "addr": "0xD606"}
+{"cmd": "lookup_details", "addr": "0xD636"}
+{"cmd": "lookup_details", "addr": "0xD64E"}
+{"cmd": "lookup_details", "addr": "0xD66A"}
+{"cmd": "lookup_details", "addr": "0xD96E"}
+{"cmd": "axis", "addr": "0xD504"}
+{"cmd": "axis", "addr": "0xD554"}

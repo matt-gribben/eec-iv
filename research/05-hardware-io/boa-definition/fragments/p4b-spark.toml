@@ -1,0 +1,943 @@
+# Package p4b-spark: 1GAA code 0x8900-0x8DFF (spark advance: the closed-throttle, part-throttle and
+# WOT sums of 0x891E-0x8C81, the spark adders and retards around the part-throttle tables, the
+# idle-spark stage 0x8D4A, and the ignition-type-2 mode block 0x8CB9). Research note:
+# p4b-spark.notes.md beside this file. Every address is 1GAA's unless it says ANY1 or A9L.
+# Inline lookup calls carry four argument bytes after the call (function word: the base register
+# R(0xF0 + bits 15-12), plus bits 11-0; then the input address); each src gives the decoded pair.
+# Lookup routines (program): byte 0x6124 unsigned, 0x6119 signed X, 0x6121 signed Y, 0x611E both;
+# word 0x619A unsigned, 0x618F signed X, 0x6197 signed Y, 0x6194 both; tables 0x6267 (unsigned
+# interpolation), 0x6264 (signed). The spark sum is in quarter degrees throughout: it is stored to
+# 0x043E at 0x8C78 and becomes Rbc, then the spark word ram.saftot.
+
+# ----------------------------------------------------------------------------------------- ram
+
+[ram.spark_temp]
+name   = "Spark temperature"
+addr   = "0x0447"
+width  = "byte"
+signed = true
+scale  = 2
+unit   = "°F"
+label  = "FACT"
+src    = "written at 0x89E0 (0x891E): ECT (Rab, sign-extended) + (ACT - ECT) x scalar.spark_temp_act_weight / 65536 through the blend 0x620C (R3e = R32 + (R34 - R32) x R36 / 65536, 0x620E-0x6234); with the weight 0 in 1GAA it equals ECT. Read at 0x89E4 as the input of function.spark_temp_norm, the column of table.spark_ect_adder. Run p4b-spark/ram_on_road: 97 (194 °F) at warm idle with ECT 89.8 °C"
+
+[ram.road_speed]
+name   = "Road speed"
+addr   = "0x00A9"
+width  = "byte"
+signed = false
+scale  = "10/9"
+unit   = "Hz"
+label  = "FACT"
+src    = "high byte of Ra8, the filtered speed word written at 0x6B66 (0x6B5B-0x6B66: filter 0x6203 of 0x0288, the VSS speed from the HSI 5 period, time constant [0xD4C4]); 0.9 count per Hz of VSS (GTAS4.md section 11, ANY1.md section 11). Run p4b-spark/ram_on_road: 82 at 41.6 mph and 57 at 28.5 mph with the car file's 8000 pulses per mile (a PLACEHOLDER there), 2.0 per mph. A9L's Mph_FiltH (0x02BD) is the same byte of the same filter"
+
+[ram.rpm_rate]
+name   = "RPM rate"
+addr   = "0x0432"
+width  = "word"
+signed = true
+scale  = 0.25
+unit   = "rpm/s"
+label  = "FACT"
+field_labels = { scale = "INFERENCE" }
+src    = "written at 0x6C87 (0x6BBC, the PIP-period code): 0x03E2 = (Ra6 now - Ra6 at the last pass 0x0438) x 1024 / (PIP-time ticks since the last pass 0x029C / 0x197), signed, 0x7FFF on overflow (0x6C51-0x6C71), then a first-order filter through 0x620A with the time constant [0xD4A2]. 0x197 ticks of 2.4 us is 0.977 ms, so one count is 4 / (1024 x 0.977 ms) of Ra6 per second: 0.25 rpm/s (INFERENCE: arithmetic, the 2.4 us tick from GTAS4.md section 3). Run p4b-spark/ram_on_road: 0 at idle, -586 at a steady 41 mph cruise, 6058 then 10385 during a free rev in neutral (the filter lags the rise). Read at 0x8A74 as the input of function.rpm_rate_spark"
+
+[ram.dashpot_air]
+name   = "Dashpot air"
+addr   = "0x0168"
+width  = "word"
+signed = false
+scale  = "1/4096"
+unit   = "lb/min"
+label  = "FACT"
+field_labels = { unit = "INFERENCE" }
+src    = "written at 0x93E0 (0x931E, the code aligned with A9L's dashpot 0x5B34 Dstpbr/Daspot): off closed throttle it is built from the filtered TP 0x0166 above the closed TP plus [0xCC42], times [0xCC40], clipped by curves of RPM above the desired idle (0x935D-0x93BF); at closed throttle it is lowered each pass by a curve's step (0x933E-0x935B). Kept in R1c, it is added to the desired idle air (p5a-idle's trace: 0x95A4-0x95C4), so its unit is the desired air's 1/4096 lb/min (INFERENCE, A9L's through ANY1). The spark code reads it at 0x8B3E: 0x0168 / 32 is the input of function.dashpot_spark_mult. Run p4b-spark/dashpot_timer: 3071-3247 with the throttle held 30 % in neutral, then 2568, 1924, 1530 and down to 506 at 0.2 s steps after it closes. Same id and address as p5a-idle's entry"
+
+[ram.rpm_coarse]
+name   = "RPM, coarse"
+addr   = "0x00A7"
+width  = "byte"
+signed = false
+scale  = 64
+unit   = "rpm"
+label  = "FACT"
+src    = "high byte of Rpmx4 (ram.rpmx4, Ra6 = RPM x 4), so 64 rpm a count. Read at 0x8C34 as the input of function.ect_spark_weight"
+
+[ram.ect_spark_add]
+name   = "ECT spark adder"
+addr   = "0x044A"
+width  = "word"
+signed = true
+scale  = 0.25
+unit   = "°"
+label  = "FACT"
+src    = "written at 0x89FF: the cell of table.spark_ect_adder, sign-extended (0x89FC). Added into the part-throttle sum times function.ect_spark_weight / 128 (0x8C34-0x8C41) and into ram.idle_spark_max (0x8A0A)"
+
+[ram.rpm_rate_spark_add]
+name   = "RPM-rate spark adder"
+addr   = "0x0442"
+width  = "word"
+signed = true
+scale  = 0.25
+unit   = "°"
+label  = "FACT"
+src    = "written at 0x8A8F: function.rpm_rate_spark (low byte, sign-extended) x function.rpm_rate_spark_weight / 128 (0x8A74-0x8A8C) while the throttle is near closed (Ref.5), the vehicle slow (Ref.4), the filtered TP change at or below scalar.rpm_rate_spark_tp_rate_max, the timer 0x042D at or above scalar.rpm_rate_spark_min_time and Iscflg not negative; else 0 (0x8A1A-0x8A72). Added to the closed-throttle sum (0x8AE2) and to the part-throttle sum (0x8C44)"
+
+[ram.idle_spark_max]
+name   = "Idle spark upper limit"
+addr   = "0x0448"
+width  = "word"
+signed = true
+scale  = 0.25
+unit   = "° BTDC"
+label  = "FACT"
+src    = "written at 0x8A16: function.idle_spark_max_rpm + ram.ect_spark_add + the cell of table.spark_act_adder - ram.spark_retard (0x8A03-0x8A12). The idle-spark stage's closed-loop spark is clamped at or below it (0x8E3D-0x8E43) and at or above [0xC572]. Run p4b-spark/ram_on_road: 98 (24.5°) at warm idle (100 from the curve at 720 rpm, -2 from the ECT adder)"
+
+[ram.spark_retard]
+name   = "Spark retard, octane and counter"
+addr   = "0x0256"
+width  = "word"
+signed = true
+scale  = 0.25
+unit   = "°"
+label  = "FACT"
+src    = "written at 0x89BB: scalar.octane_retard when [0xCE72] is not 0 and the octane input Rc7.3 is set (0x898D-0x8999; Rc7.3 is the debounced port 0x0930 bit 1, which KOEO reports as 341 at 0x38E6), minus scalar.counter_spark_add while ram.count_over is set off closed throttle (0x899C-0x89A2), clamped to -240..240 (0x89A6-0x89B7). Subtracted from the final spark sum (0x8C74) and from ram.idle_spark_max (0x8A12). A positive value retards. 0 in 1GAA (both scalars 0)"
+
+[ram.fast_close_timer]
+name   = "Time since a fast throttle close"
+addr   = "0x042D"
+width  = "byte"
+signed = false
+scale  = 0.125
+unit   = "s"
+label  = "FACT"
+src    = "counts up in 1/8 s and holds at 255 (timer list entry 0xA451: type 0x40, address 0x042D, the 1/8 s up-counting type of 0x01D0 at 0xA462); cleared at 0xA277 while the filtered TP change 0x0430 is below [0xD4A8] = -9600 (a fast close). A9L's Nwotmr (aligned A9L 0x68BC). Run p4b-spark/dashpot_timer: 255 at idle and through a throttle blip. Read at 0x8A64 against scalar.rpm_rate_spark_min_time"
+
+# ----------------------------------------------------------------------------------- functions
+# Pairs: lookup_details after run p4b-spark/city_lookups (city drive), or the ROM bytes for the
+# curves no run reads (gated; function_points in the same run).
+
+[function.spark_temp_norm]
+addr       = "0xCED4"
+name       = "Temperature normaliser (spark adder columns)"
+group      = "spark"
+width      = "word"
+x_signed   = true
+y_signed   = false
+x_name     = "ECT (ACT-weighted) or ACT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = "1/256"
+y_unit     = "column"
+y_decimals = 2
+reference  = [[32767, 1536], [127, 1536], [98, 1280], [80, 1024], [73, 768], [53, 256], [50, 0], [32768, 0]]
+label      = "FACT"
+src        = "inline calls 0x89E4 and 0x8C9D (call 0x618F, word, signed X; argument bytes 86 80: Rf8 + 0x086 = 0xCED4). 0x89E4: input 0x003E = R3e = ram.spark_temp (0x89D3-0x89DD), result the column of table.spark_ect_adder (0x89EB); 0x8C9D: input 0x003C = R3c = ACT (ldsbw R3c,Rac at 0x8C9A), result the column of table.spark_act_adder (0x8CA4). Largest Y 1536 = column 6: 7 columns. A9L's 0x9488 'ECT normalizing function' (aligned A9L 0x57B8-0x57C0) through the same code. Run p4b-spark/city_lookups: 7942 lookups"
+
+[function.load_high_norm]
+addr       = "0xCEF8"
+name       = "Load normaliser (torque-reduction rows)"
+group      = "spark"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Load"
+x_scale    = "1/32768"
+x_unit     = ""
+y_scale    = "1/256"
+y_unit     = "row"
+y_decimals = 2
+reference  = [[65535, 512], [39322, 512], [34406, 0], [0, 0]]
+label      = "FACT"
+src        = "inline call 0x8AA7 (call 0x619A, word unsigned; argument bytes AA 80 44 03: Rf8 + 0x0AA = 0xCEF8, input 0x0344 = ram.load); result R32, the row of table.spark_torque_reduction (0x8AAE). Largest Y 512 = row 2: 3 rows. The axis tool's candidate 0xC31A is wrong here: the code passes this curve's result as the row. Run p4b-spark/city_lookups: 1598 lookups"
+
+[function.ct_spark_rpm]
+addr       = "0xCF0C"
+name       = "Closed-throttle spark vs RPM"
+group      = "spark"
+width      = "word"
+x_signed   = true
+y_signed   = true
+x_name     = "RPM"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = 0.25
+y_unit     = "° BTDC"
+y_decimals = 2
+reference  = [[32767, 80], [6000, 80], [3000, 60], [32768, 60]]
+label      = "FACT"
+field_labels = { name = "INFERENCE" }
+src        = "inline call 0x8AD4 (call 0x6194, word, signed X and Y; argument bytes BE 80 A6 00: Rf8 + 0x0BE = 0xCF0C, input Ra6 = ram.rpmx4); added to the closed-throttle sum in quarter degrees (0x8ADB). A9L's 0x94AC 'Closed Throttle Base spark advance (RPM->adv)' at the aligned place (A9L 0x562C-0x5637). 15° at 750 rpm, 20° from 1500 rpm. Run p4b-spark/ram_on_road: 0x043E = 60 (15°) at warm idle, 720 rpm. Run p4b-spark/city_lookups: 1937 lookups"
+
+[function.ct_spark_ect]
+addr       = "0xCF2C"
+name       = "Closed-throttle spark adder vs ECT"
+group      = "spark"
+width      = "byte"
+x_signed   = true
+y_signed   = true
+x_name     = "ECT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = 0.25
+y_unit     = "°"
+y_decimals = 2
+reference  = [[127, 0], [75, 0], [25, 20], [0, 28], [246, 40], [128, 40]]
+label      = "FACT"
+field_labels = { name = "INFERENCE" }
+src        = "inline call 0x8ACA (call 0x611E, byte, signed X and Y; argument bytes DE 80 AB 00: Rf8 + 0x0DE = 0xCF2C, input Rab = ram.ect); sign-extended into the closed-throttle sum (0x8AD1). A9L's 0x94C0 'Closed Throttle Spark advance (added, ECT->adv)' at the aligned place (A9L 0x561E-0x5629). 0 from 150 °F up, 5° at 50 °F, 10° at -20 °F and below. Run p4b-spark/city_lookups: 1937 lookups"
+
+[function.idle_spark_max_rpm]
+addr       = "0xCF3A"
+name       = "Idle spark upper limit vs RPM"
+group      = "spark"
+width      = "word"
+x_signed   = false
+y_signed   = true
+x_name     = "RPM"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = 0.25
+y_unit     = "° BTDC"
+y_decimals = 2
+reference  = [[65535, 120], [8000, 120], [4000, 100], [2400, 100], [0, 0]]
+label      = "FACT"
+src        = "inline call 0x8A03 (call 0x6197, word, signed Y; argument bytes EC 80 A6 00: Rf8 + 0x0EC = 0xCF3A, input Ra6 = ram.rpmx4); plus ram.ect_spark_add and the ACT adder, minus ram.spark_retard, into ram.idle_spark_max (0x8A0A-0x8A16), the ceiling of the idle-spark stage's closed-loop spark (0x8E3D-0x8E43). 25° from 600 to 1000 rpm, 30° from 2000 rpm. Run p4b-spark/ram_on_road: 0x0448 = 98 at 720 rpm (100 - 2). Run p4b-spark/city_lookups: 3293 lookups"
+
+[function.start_retard_bp]
+addr       = "0xCF4E"
+name       = "After-start closed-throttle spark retard vs BP"
+group      = "spark"
+width      = "byte"
+x_signed   = false
+y_signed   = true
+x_name     = "BP"
+x_scale    = 0.125
+x_unit     = "inHg"
+y_scale    = 0.25
+y_unit     = "°"
+y_decimals = 2
+reference  = [[255, 0], [0, 0]]
+label      = "FACT"
+field_labels = { name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE" }
+src        = "GATED: inline call 0x8B1E (call 0x6121, byte, signed Y; argument bytes 00 81 0F 07: Rf8 + 0x100 = 0xCF4E, input 0x070F = ram.bp); sign-extended and subtracted from the closed-throttle sum (0x8B25-0x8B27) while R28.6 is set: above scalar.start_retard_rpm (Red.4, 0x8AE6-0x8AFB) with Atmr1 below function.start_retard_time of the start ECT (0x8B01-0x8B0D). That curve is 0 everywhere in 1GAA, so R28.6 never sets and no run reaches this call; defined from the bytes (0 everywhere). A9L's 0x94CE (BP input) under its start kicker 0x9568 (aligned A9L 0x5656-0x5677); the x unit is ram.bp's (INFERENCE)"
+
+[function.act_spark_weight]
+addr       = "0xCF7A"
+name       = "ACT spark adder weight vs RPM"
+group      = "spark"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = "1/128"
+y_unit     = "×"
+y_decimals = 2
+reference  = [[65535, 51], [24000, 51], [23000, 64], [22000, 64], [21000, 77], [20000, 45], [19000, 45], [18000, 58], [14000, 58], [13000, 64], [12000, 26], [6000, 38], [4000, 0], [0, 0]]
+label      = "FACT"
+src        = "inline call 0x8C4A (call 0x619A, word unsigned; argument bytes 2C 81 A6 00: Rf8 + 0x12C = 0xCF7A, input Ra6 = ram.rpmx4); multiplies the cell of table.spark_act_adder (from 0x8C48) by Y / 128 (0x8C51, 0x8C82-0x8C86: sml2w, asrdw 7) before it joins the part-throttle sum (0x8C53). 0 below 1000 rpm, 0.2 to 0.6 above. Run p4b-spark/city_lookups: 1356 lookups"
+
+[function.wot_spark_rpm]
+addr       = "0xCFB2"
+name       = "WOT spark adder vs RPM"
+group      = "spark"
+width      = "word"
+x_signed   = false
+y_signed   = true
+x_name     = "RPM"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = 0.25
+y_unit     = "°"
+y_decimals = 2
+reference  = [[65535, 26], [24000, 26], [22000, 18], [21000, 9], [20000, 12], [17000, 12], [16000, 2], [15000, 0], [14000, 17], [13000, 24], [12000, 6], [11000, 14], [10000, 0], [0, 0]]
+label      = "FACT"
+field_labels = { name = "INFERENCE" }
+src        = "inline call 0x8B53 (call 0x6197, word, signed Y; argument bytes 64 81 A6 00: Rf8 + 0x164 = 0xCFB2, input Ra6 = ram.rpmx4), the curve's only call site (lookup_details in run p4b-spark/city_lookups: one call, 0x8B53). The result is kept in R1a (0x8B5A), cleared off WOT (APT bit 0 clear, 0x8B5D to 0x8B94), and at WOT with scalar.wot_spark_mode not 0, as in 1GAA, it is added to the part-throttle sum (0x8C56); with the mode 0 it would be the base of the WOT sum (0x8B6F). It is a spark adder in quarter degrees (Y 0 to 26), not a normaliser: no table takes it as a row or column (the gearbox tables' '0xCFB2?' row candidate is the axis tool's guess from a position value). A9L's 0x9504 'WOT spark advance vs RPM' at the aligned place (A9L 0x56A1-0x56AF). Up to 6.5° above 5500 rpm. Run p4b-spark/city_lookups: 1356 lookups"
+
+[function.ect_spark_weight]
+addr       = "0xCFEA"
+name       = "ECT spark adder weight vs RPM"
+group      = "spark"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM"
+x_scale    = 64
+x_unit     = "rpm"
+y_scale    = "1/128"
+y_unit     = "×"
+y_decimals = 2
+reference  = [[255, 128], [82, 128], [78, 99], [59, 70], [51, 56], [43, 56], [39, 70], [20, 70], [0, 0]]
+label      = "FACT"
+src        = "inline call 0x8C34 (call 0x6124, byte unsigned; argument bytes 9C 81 A7 00: Rf8 + 0x19C = 0xCFEA, input Ra7 = ram.rpm_coarse); multiplies ram.ect_spark_add by Y / 128 (0x8C3B-0x8C3F) before it joins the part-throttle sum (0x8C41); reached on every part-throttle pass after the economy-mode adder (0x8C00-0x8C31). 0.55 at 1280-2500 rpm, 1.0 from 5250 rpm. Run p4b-spark/city_lookups: 1356 lookups"
+
+[function.wot_spark_bp]
+addr       = "0xD006"
+name       = "WOT spark adder vs BP"
+group      = "spark"
+width      = "byte"
+x_signed   = false
+y_signed   = true
+x_name     = "BP"
+x_scale    = 0.125
+x_unit     = "inHg"
+y_scale    = 0.25
+y_unit     = "°"
+y_decimals = 2
+reference  = [[255, 0], [0, 0]]
+label      = "FACT"
+field_labels = { name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE" }
+src        = "GATED: inline call 0x8B66 (call 0x6121, byte, signed Y; argument bytes B8 81 0F 07: Rf8 + 0x1B8 = 0xD006, input 0x070F = ram.bp); sign-extended and added to the WOT sum (0x8B6D-0x8B6F). Reached only at WOT with scalar.wot_spark_mode = 0 (0x8B60-0x8B64); it is 1 in 1GAA, so no run reaches it; defined from the bytes (0 everywhere). A9L's 0x9528 Wotadvbap 'Spark Advance vs. BP' at the aligned place (A9L 0x56B2-0x56C0); the x unit is ram.bp's (INFERENCE)"
+
+[function.wot_spark_ect]
+addr       = "0xD010"
+name       = "WOT spark adder vs ECT"
+group      = "spark"
+width      = "byte"
+x_signed   = true
+y_signed   = true
+x_name     = "ECT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = 0.25
+y_unit     = "°"
+y_decimals = 2
+reference  = [[127, 236], [125, 236], [115, 0], [25, 0], [0, 40], [128, 40]]
+label      = "FACT"
+field_labels = { name = "INFERENCE" }
+src        = "GATED: inline call 0x8B73 (call 0x611E, byte, signed X and Y; argument bytes C2 81 AB 00: Rf8 + 0x1C2 = 0xD010, input Rab = ram.ect); sign-extended and added to the WOT sum (0x8B7A-0x8B7C). Reached only at WOT with scalar.wot_spark_mode = 0; 1 in 1GAA, so defined from the bytes. A9L's 0x9532 Wotadvect 'WOT Spark Advance vs ECT' at the aligned place (A9L 0x56C3-0x56D0). +10° at 0 °F and below, 0 from 50 to 230 °F, -5° from 250 °F"
+
+[function.wot_spark_act]
+addr       = "0xD01E"
+name       = "WOT spark adder vs ACT"
+group      = "spark"
+width      = "byte"
+x_signed   = true
+y_signed   = true
+x_name     = "ACT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = 0.25
+y_unit     = "°"
+y_decimals = 2
+reference  = [[127, 0], [25, 0], [10, 20], [128, 20]]
+label      = "FACT"
+field_labels = { name = "INFERENCE" }
+src        = "GATED: inline call 0x8B7F (call 0x611E, byte, signed X and Y; argument bytes D0 81 AC 00: Rf8 + 0x1D0 = 0xD01E, input Rac = ram.act); sign-extended and added to the WOT sum (0x8B86-0x8B88). Reached only at WOT with scalar.wot_spark_mode = 0; 1 in 1GAA, so defined from the bytes. A9L's 0x9540 Wotadvact 'WOT Spark Advance vs ACT' at the aligned place (A9L 0x56D3-0x56E0). +5° at 20 °F and below, 0 from 50 °F"
+
+[function.start_retard_time]
+addr       = "0xD046"
+name       = "After-start closed-throttle retard time vs start ECT"
+group      = "spark"
+width      = "byte"
+x_signed   = true
+y_signed   = false
+x_name     = "Start ECT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = 1
+y_unit     = "s"
+y_decimals = 0
+reference  = [[127, 0], [128, 0]]
+label      = "FACT"
+field_labels = { name = "INFERENCE" }
+src        = "inline call 0x8B01 (call 0x6119, byte, signed X; argument bytes F8 81 AA 00: Rf8 + 0x1F8 = 0xD046, input Raa = ram.tcstrt), made while Red.4 is set (above scalar.start_retard_rpm); Atmr1 (ram.atmr1, seconds) below the result sets R28.6 (0x8B08-0x8B0D), which subtracts function.start_retard_bp from the closed-throttle spark and keeps the idle-spark stage out (0x8D50). 0 everywhere in 1GAA, so R28.6 never sets. A9L's 0x9568 'Time since startup kicker time delay, sec. Input is TCSTRT' at the aligned place (A9L 0x5659-0x5667). Run p4b-spark/city_lookups: 1930 lookups"
+
+[function.rpm_rate_spark]
+addr       = "0xD052"
+name       = "Spark adder vs RPM rate, near-closed throttle"
+group      = "spark"
+width      = "word"
+x_signed   = true
+y_signed   = true
+x_name     = "RPM rate"
+x_scale    = 0.25
+x_unit     = "rpm/s"
+y_scale    = 0.25
+y_unit     = "°"
+y_decimals = 2
+reference  = [[32767, 0], [32768, 0]]
+label      = "FACT"
+field_labels = { x_scale = "INFERENCE", name = "INFERENCE" }
+src        = "inline call 0x8A74 (call 0x6194, word, signed X and Y; argument bytes 04 82 32 04: Rf8 + 0x204 = 0xD052, input 0x0432 = ram.rpm_rate); the low byte of the result, sign-extended (0x8A7B), times function.rpm_rate_spark_weight / 128 (0x8A85-0x8A8C) is ram.rpm_rate_spark_add, added in quarter degrees to the closed-throttle and part-throttle sums. 0 everywhere in 1GAA. Read under the conditions of ram.rpm_rate_spark_add; run p4b-spark/city_lookups: 356 lookups. The x scale is ram.rpm_rate's (INFERENCE)"
+
+[function.rpm_rate_spark_weight]
+addr       = "0xD072"
+name       = "RPM-rate spark adder weight vs vehicle speed"
+group      = "spark"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Vehicle speed"
+x_scale    = "10/9"
+x_unit     = "Hz"
+y_scale    = "1/128"
+y_unit     = "×"
+y_decimals = 2
+reference  = [[255, 128], [0, 128]]
+label      = "FACT"
+src        = "inline call 0x8A7E (call 0x6124, byte unsigned; argument bytes 24 82 A9 00: Rf8 + 0x224 = 0xD072, input Ra9 = ram.road_speed); multiplies function.rpm_rate_spark by Y / 128 (0x8A85-0x8A8C). 1.0 everywhere in 1GAA. Run p4b-spark/city_lookups: 356 lookups"
+
+[function.high_speed_retard]
+addr       = "0xD4CA"
+name       = "High vehicle speed spark retard"
+group      = "spark"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Vehicle speed"
+x_scale    = "10/9"
+x_unit     = "Hz"
+y_scale    = 0.25
+y_unit     = "°"
+y_decimals = 2
+reference  = [[255, 0], [0, 0]]
+label      = "FACT"
+field_labels = { name = "INFERENCE" }
+src        = "GATED: inline call 0x8C6A (call 0x6124, byte unsigned; argument bytes 9C A0 A9 00: Rfa + 0x09C = 0xD4CA, input Ra9 = ram.road_speed); subtracted from the spark (0x8C71) while Hspflg (ram.hspflg, Re7.2) is set (0x8C67). Hspflg is set by the speed limiter's compare (0x6E79-0x6EC7), whose limits scalar.speed_limits are all 255: Ra9 never exceeds them, so no run reaches the call; defined from the bytes (0 everywhere). A9L's 0x980D HSS_retard 'High Speed Spark retard, mph' at the aligned place (A9L 0x57F9-0x5808)"
+
+[function.dashpot_spark_mult]
+addr       = "0xCE18"
+name       = "Deceleration spark multiplier vs dashpot air"
+group      = "spark"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Dashpot air"
+x_scale    = "1/128"
+x_unit     = "lb/min"
+y_scale    = "1/128"
+y_unit     = "×"
+y_decimals = 2
+reference  = [[255, 192], [13, 192], [0, 128]]
+label      = "FACT"
+field_labels = { name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE" }
+src        = "inline call 0x8B45 (call 0x6124, byte unsigned; argument bytes 2E 62 30 00: Rf6 + 0x22E = 0xCE18, input 0x0030 = R30 = ram.dashpot_air / 32, 0x8B3E-0x8B42); the closed-throttle spark (after the torque-reduction retard) times Y / 128 (0x8B4C, 0x8C82) while Iscflg (ram.iscflg) is negative (bit 7, 0x8B37-0x8B3B: the deceleration value 255, run p4b-spark/dashpot_timer). 1.0 with no dashpot air, 1.5 from 416 counts of ram.dashpot_air (0.10 lb/min). The x scale is ram.dashpot_air's / 32 (its lb/min INFERENCE). Run p4b-spark/city_lookups: 642 lookups"
+
+# ---------------------------------------------------------------------------------------- axes
+
+[axis.load_high]
+name   = "Load"
+unit   = ""
+values = [1.05, 1.125, 1.2]
+source = "function.load_high_norm"
+label  = "INFERENCE"
+src    = "function.load_high_norm inverted at whole rows: 34406 -> 0, 36864 -> 1, 39322 -> 2 (Load x 32768); input ram.load (inline call 0x8AA7)"
+
+[axis.spark_ect]
+name   = "ECT (ACT-weighted)"
+unit   = "°F"
+values = [100, 106, 126, 146, 160, 196, 254]
+source = "function.spark_temp_norm"
+label  = "INFERENCE"
+src    = "function.spark_temp_norm inverted at whole columns: 50 -> 0, 53 -> 1, 63 -> 2, 73 -> 3, 80 -> 4, 98 -> 5, 127 -> 6 (2 °F a count); input ram.spark_temp (inline call 0x89E4), which is ECT while scalar.spark_temp_act_weight is 0, as in 1GAA"
+
+[axis.spark_act]
+name   = "ACT"
+unit   = "°F"
+values = [100, 106, 126, 146, 160, 196, 254]
+source = "function.spark_temp_norm"
+label  = "INFERENCE"
+src    = "function.spark_temp_norm inverted at whole columns, as axis.spark_ect; input ACT (ram.act, ldsbw R3c,Rac at 0x8C9A, inline call 0x8C9D)"
+
+# -------------------------------------------------------------------------------------- tables
+
+[table.spark_torque_reduction]
+addr      = "0xD1C0"
+name      = "Torque-reduction spark retard"
+group     = "spark"
+signed    = false
+scale     = 0.25
+unit      = "°"
+decimals  = 1
+rows      = "load_high"
+cols      = "rpm"
+used_when = "Engine speed high for the road speed, as in a slipping converter or a low gear; subtracted from the spark at closed throttle, part throttle and WOT."
+note      = "In the ROM's terms: while Ra9 x scalar.torque_reduction_rpm_per_speed is below RPM x 4 / 8 (0x8A93-0x8AA5), else 0. All 30 cells are 0 in 1GAA."
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "table lookup 0x8ABC (call 0x6267, unsigned; R38 = Rf8 + 0x372 = 0xD1C0, R34 = 10 columns), column R30 = Ra0 (function.rpm_norm, 0x89BF), row R32 = function.load_high_norm of Load (0x8AA7-0x8AAE); 3 rows (its largest Y 512 = row 2), 30 bytes to table.spark_ect_adder at 0xD1DE. The cell (ldzbw at 0x8ABF) is R18, subtracted from the closed-throttle sum (0x8B33), the WOT sum (0x8B8F) and the part-throttle sum (0x8C59). A9L's 0x96C0 'Torque Reduction Table (auto trans protection)' at the aligned place (A9L 0x55F0-0x5616, the same speed test with [0x9448]); A9L's rows are its Load normaliser, 1GAA's the high-load curve. Run p4b-spark/city_lookups: 1598 lookups, row 0"
+
+[table.spark_ect_adder]
+addr      = "0xD1DE"
+name      = "Part-throttle spark adder vs ECT"
+group     = "spark"
+signed    = true
+scale     = 0.25
+unit      = "°"
+decimals  = 1
+rows      = "load"
+cols      = "spark_ect"
+used_when = "Part throttle, times a weight that rises with RPM; it also raises the idle spark ceiling."
+note      = "In the ROM's terms: the cell is ram.ect_spark_add, added to the part-throttle sum times function.ect_spark_weight / 128 (0x8C34-0x8C41) and to ram.idle_spark_max unweighted (0x8A0A)."
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "signed table lookup 0x89F9 (call 0x6264; R38 = Rf8 + 0x390 = 0xD1DE, R34 = 7 columns), column R30 = function.spark_temp_norm of ram.spark_temp (0x89E4-0x89EB), row R32 = Ra2 (function.load_norm, 0x89C9); 8 rows (load_norm's largest Y 1792 = row 7), 56 bytes to table.spark_act_adder at 0xD216. Cell sign-extended (0x89FC) into 0x044A. A9L's 0x9710 '(ECT,LOAD) Part throttle spark modifier' at the aligned place (A9L 0x57B8-0x57D7). -5° to -7° at 126-160 °F and light load, +4° at 126-160 °F and full load. Run p4b-spark/city_lookups: 3293 lookups"
+
+[table.spark_act_adder]
+addr      = "0xD216"
+name      = "Part-throttle spark adder vs ACT"
+group     = "spark"
+signed    = true
+scale     = 0.25
+unit      = "°"
+decimals  = 1
+rows      = "load"
+cols      = "spark_act"
+used_when = "Part throttle, times a weight that rises with RPM; it also shifts the idle spark ceiling."
+note      = "In the ROM's terms: the cell times function.act_spark_weight / 128 joins the part-throttle sum (0x8C48-0x8C53); unweighted it joins ram.idle_spark_max (0x8A0D-0x8A0F)."
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "signed table lookup 0x8CB2 (call 0x6264; R38 = Rf8 + 0x3C8 = 0xD216, R34 = 7 columns) in the subroutine 0x8C9A (called from 0x8A0D and 0x8C48), column R30 = function.spark_temp_norm of ACT (0x8C9A-0x8CA4), row R32 = Ra2 (function.load_norm); 8 rows, 56 bytes to table.spark_economy_adder at 0xD24E. Cell sign-extended (0x8CB5). A9L's Ptadvact (an ACT curve, A9L 0x57DA-0x57E7) has the same place in the sum; 1GAA's is a table of ACT and load. 0 at light load, down to -18° in hot air at high load. Run p4b-spark/city_lookups: 4649 lookups"
+
+[table.spark_economy_adder]
+addr      = "0xD24E"
+name      = "Economy-mode spark adder"
+group     = "spark"
+signed    = true
+scale     = 0.25
+unit      = "°"
+decimals  = 1
+rows      = "load"
+cols      = "rpm"
+used_when = "Economy mode, when its switch in the calibration is on: times the mode's ramp-in. The switch is off here, so the table is out of use."
+note      = "In the ROM's terms: only while Rec.0 is set and [0xC53C] is not 0 (0x8C00-0x8C07), times ram.mfamul / 128 (0x8C28-0x8C31). [0xC53C] = 0 in 1GAA and all 80 cells are 0."
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "GATED: table lookup 0x8C25 (call 0x6267; R38 = Rf8 + 0x400 = 0xD24E, R34 = 10 columns), column function.rpm_norm of Ra6 (inline call 0x8C09), row function.load_norm of Load (inline call 0x8C13); 8 rows (load_norm's largest Y = row 7), 80 bytes to the next curve at 0xD29E. The cell is sign-extended (ldsbw at 0x8C28) and multiplied by Mfamul 0x0275 / 128 (0x8C2B-0x8C2F) into the part-throttle sum (0x8C31). Gated by [0xC53C] = 0, so no run reaches it; defined from the code and bytes. A9L's 0x96B4 'Spark adv from engine speed N and LOAD' times Mfamul at the aligned place (A9L 0x5795-0x57B5); the economy-mode name follows the same Mfamul ramp's fuel table (A9L's MFA)"
+
+# ------------------------------------------------------------------------------------- scalars
+# The spark sums (0x891E-0x8C81).
+
+[scalar.spark_temp_act_weight]
+name      = "Weight of ACT in the spark temperature"
+addr      = "0xCE6C"
+width     = "word"
+signed    = false
+scale     = "1/65536"
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "0x89D9 (ldw R36,[Rf8+1e]; ANY1 0x8A9A): the weight R36 of the blend 0x620C that makes ram.spark_temp = ECT + (ACT - ECT) x weight (0x89D3-0x89E0). 0: the spark temperature is ECT"
+
+[scalar.ct_spark_add]
+name      = "Closed-throttle spark adder"
+addr      = "0xCE5C"
+width     = "word"
+signed    = true
+scale     = 0.25
+unit      = "°"
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0x8ADE (ad2w R42,[Rf8+e]; ANY1 0x8B9F): added to the closed-throttle sum after function.ct_spark_rpm and function.ct_spark_ect. A9L's Cl_th_spkadd 0x9032 'spark adder closed throttle' at the aligned place (A9L 0x563A)"
+
+[scalar.start_retard_rpm]
+name      = "After-start closed-throttle retard: RPM above which it may act"
+addr      = "0xCE60"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 3200
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0x8AE6-0x8AEF (ANY1 0x8BA7): Rpmx4 above it sets Red.4 (A9L's Hcsdq, aligned A9L 0x563E-0x5647), under which function.start_retard_time is read (0x8AFE-0x8B0D). 800 rpm"
+
+[scalar.start_retard_rpm_hyst]
+name      = "After-start closed-throttle retard: RPM hysteresis"
+addr      = "0xCE62"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 400
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0x8AF2-0x8AFB (ANY1 0x8BB3): Red.4 clears at or below scalar.start_retard_rpm minus it (A9L [0x9438], aligned A9L 0x564A-0x5653). 100 rpm: clears at 700 rpm"
+
+[scalar.ct_spark_from_pt]
+name      = "Closed throttle takes the part-throttle spark (1 = yes)"
+addr      = "0xCE79"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "0x8B10-0x8B19 (ANY1 0x8BD1): when it equals 1 the closed-throttle branch jumps to the part-throttle sum at 0x8B94, skipping the start retard, the neutral adder and the dashpot multiplier. 0 in 1GAA"
+
+[scalar.ct_spark_add_neutral]
+name      = "Closed-throttle spark adder out of drive"
+addr      = "0xCE6E"
+width     = "word"
+signed    = true
+scale     = 0.25
+unit      = "°"
+reference = 0
+label     = "FACT"
+src       = "0x8B2C-0x8B2F (ANY1 0x8BF0): added to the closed-throttle sum while Re7.7 is clear (neutral/drive reading neutral, 0x6649-0x6653: boa-definition/GEARBOX.md section 2) and the after-start retard is not acting. A9L's [0x9442] has the same place under its Nflg (aligned A9L 0x567C-0x567F)"
+
+[scalar.wot_spark_mode]
+name      = "WOT spark from the part-throttle sum (0 = the WOT curves)"
+addr      = "0xCE71"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "0x8B60-0x8B64 (ANY1 0x8C21): at WOT (APT bit 0), 0 builds the spark from function.wot_spark_rpm + function.wot_spark_bp + function.wot_spark_ect + function.wot_spark_act + scalar.wot_spark_add - the torque-reduction retard (0x8B66-0x8B92, A9L's WOT sum 0x56A1-0x56EA); any other value takes the part-throttle sum with function.wot_spark_rpm added (0x8B96, 0x8C56). 1 in 1GAA: the WOT curves are out of use"
+
+[scalar.wot_spark_add]
+name      = "WOT spark adder"
+addr      = "0xCE64"
+width     = "word"
+signed    = true
+scale     = 0.25
+unit      = "°"
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0x8B8B (ad2w R42,[Rf8+16]; ANY1 0x8C4C): added to the WOT sum, reached only with scalar.wot_spark_mode = 0 (1 in 1GAA, so out of use). A9L's Wotspkad 0x943A 'spark adder WOT' at the aligned place (A9L 0x56E3)"
+
+[scalar.pt_spark_mult]
+name      = "Part-throttle spark multiplier"
+addr      = "0xCE68"
+width     = "byte"
+signed    = false
+scale     = "1/128"
+unit      = "×"
+reference = 128
+label     = "FACT"
+src       = "0x8C5C-0x8C60 (ANY1 0x8D1D): the part-throttle sum (tables, adders, the WOT RPM adder, less the torque-reduction retard) times it / 128 (0x8C82: sml2w, asrdw 7). A9L's [0x943E] at the same place (A9L 0x57EE-0x57F2). 1.0"
+
+[scalar.pt_spark_add]
+name      = "Part-throttle spark adder"
+addr      = "0xCE5E"
+width     = "word"
+signed    = true
+scale     = 0.25
+unit      = "°"
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0x8C62 (ad3w R42,R3c,[Rf8+10]; ANY1 0x8D23): added after scalar.pt_spark_mult. A9L's Ptspkad 0x9434 'spark adder for part throttle' at the same place (A9L 0x57F4)"
+
+[scalar.torque_reduction_rpm_per_speed]
+name      = "Torque-reduction retard: engine to road speed ratio above which it acts"
+addr      = "0xCE70"
+width     = "byte"
+signed    = false
+scale     = 2
+unit      = "rpm per speed count"
+reference = 44
+label     = "FACT"
+src       = "0x8A93-0x8AA5 (ANY1 0x8B59): Ra9 (ram.road_speed) times it (ml2b) at or above RPM x 4 / 8 skips table.spark_torque_reduction; below it the table's cell is subtracted. So the retard acts above RPM / Ra9 = 2 x 44 = 88 rpm per speed count (176 rpm per mph at the car file's 2.0 counts per mph). A9L's [0x9448] in the same test (A9L 0x55F2-0x5603)"
+
+[scalar.octane_retard]
+name      = "Spark retard with the octane input set"
+addr      = "0xCE66"
+width     = "word"
+signed    = true
+scale     = 0.25
+unit      = "°"
+reference = 0
+label     = "FACT"
+src       = "0x8998 (ldw R30,[Rf8+18]; ANY1 0x8A59): ram.spark_retard takes it when [0xCE72] is not 0 and Rc7.3 is set (0x898F-0x8995); Rc7.3 is the debounced port 0x0930 bit 1, the input KOEO reports as 341 (0x38E6-0x38E9, ANY1.md section 4: octane adjust). Subtracted from the spark. 0 in 1GAA, and [0xCE72] = 0 keeps it off"
+
+[scalar.counter_spark_add]
+name      = "Spark adder while the counter flag is set"
+addr      = "0xD6E4"
+width     = "word"
+signed    = true
+scale     = 0.25
+unit      = "°"
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0x899C-0x89A2 (ANY1 0x8A63): while ram.count_over (Re1.5) is set and the throttle is not closed, ram.spark_retard is lowered by it, so the spark rises by it (0x8C74). Re1.5 itself never sets in 1GAA ([0xD6E2] = 0); 0. What the counters 0x0262-0x0265 count is not traced (ram.count_over), so the role is mechanical"
+
+[scalar.fixed_spark_load_on]
+name      = "Fixed 10° spark at low RPM: load at or above which it arms"
+addr      = "0xCE54"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 65535
+label     = "FACT"
+src       = "0x893A-0x8944 (ANY1 0x89FF): Load (ram.load) at or above it sets Re6.4 (A9L's Taq6, aligned A9L 0x6228). With Re6.5 (RPM below scalar.fixed_spark_rpm_on) and off closed throttle Re7.6 sets (0x8952-0x895B), and Re7.6 holds Rbc at 0x28, 10° (0x8963-0x8984), as underspeed does. 65535 (2.0): Load never reaches it, so the fixed spark never acts"
+
+[scalar.fixed_spark_load_off]
+name      = "Fixed 10° spark at low RPM: load below which it clears"
+addr      = "0xCE52"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 65535
+label     = "FACT"
+src       = "0x8949-0x894F (ANY1 0x8A0A): Load below it clears Re6.4 (A9L's Taq6 clear, aligned A9L 0x622D-0x6233)"
+
+[scalar.fixed_spark_rpm_on]
+name      = "Fixed 10° spark at low RPM: RPM below which it arms"
+addr      = "0xCE57"
+width     = "byte"
+signed    = false
+scale     = 16
+unit      = "rpm"
+reference = 0
+label     = "FACT"
+src       = "0x8922-0x892C (ANY1 0x89E7): N_byte 0x0279 (RPM / 16, written at 0x6CE1, A9L's N_byte) below it sets Re6.5. 0: never"
+
+[scalar.fixed_spark_rpm_off]
+name      = "Fixed 10° spark at low RPM: RPM at or above which it clears"
+addr      = "0xCE56"
+width     = "byte"
+signed    = false
+scale     = 16
+unit      = "rpm"
+reference = 0
+label     = "FACT"
+src       = "0x8931-0x8937 (ANY1 0x89F2): N_byte 0x0279 at or above it clears Re6.5"
+
+[scalar.rpm_rate_spark_tp_max]
+name      = "RPM-rate spark adder: TP above closed at or below which it may act"
+addr      = "0xD49C"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "counts"
+reference = 3200
+label     = "FACT"
+src       = "0x8A1C-0x8A25 (ANY1 0x8ADD): Rce (relative TP, A/D counts x 64) at or below it sets Ref.5, one condition of ram.rpm_rate_spark_add. 50 counts"
+
+[scalar.rpm_rate_spark_tp_hyst]
+name      = "RPM-rate spark adder: TP hysteresis"
+addr      = "0xD49E"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "counts"
+reference = 640
+label     = "FACT"
+src       = "0x8A2A-0x8A35 (ANY1 0x8AEB): Ref.5 clears above scalar.rpm_rate_spark_tp_max plus it. 10 counts: clears above 60"
+
+[scalar.rpm_rate_spark_speed_max]
+name      = "RPM-rate spark adder: vehicle speed at or below which it may act"
+addr      = "0xD4A6"
+width     = "byte"
+signed    = false
+scale     = "10/9"
+unit      = "Hz"
+reference = 40
+label     = "FACT"
+src       = "0x8A38-0x8A41 (ANY1 0x8AF9): Ra9 (ram.road_speed) at or below it sets Ref.4, one condition of ram.rpm_rate_spark_add. 44 Hz of VSS (20 mph at the car file's 2.0 counts per mph)"
+
+[scalar.rpm_rate_spark_speed_hyst]
+name      = "RPM-rate spark adder: vehicle speed hysteresis"
+addr      = "0xD4A7"
+width     = "byte"
+signed    = false
+scale     = "10/9"
+unit      = "Hz"
+reference = 10
+label     = "FACT"
+src       = "0x8A46-0x8A51 (ANY1 0x8B07): Ref.4 clears above scalar.rpm_rate_spark_speed_max plus it (50 counts)"
+
+[scalar.rpm_rate_spark_tp_rate_max]
+name      = "RPM-rate spark adder: largest TP change per pass"
+addr      = "0xD4A0"
+width     = "word"
+signed    = true
+scale     = "1/32"
+unit      = "counts per pass"
+reference = 1600
+label     = "FACT"
+field_labels = { unit = "INFERENCE" }
+src       = "0x8A5A-0x8A62 (ANY1 0x8B1F): the filtered TP change 0x0430 above it (signed) skips ram.rpm_rate_spark_add. 0x0430 is written at 0x6516: half the change of Rce (A/D counts x 64) since the last background pass, filtered through 0x620A with the time constant [0xD4A4] (0x6502-0x6516), so counts x 32 per pass of about 10 ms (the pass time INFERENCE, p3a-fuel's scalar.load_filter_tc). 50 counts per pass. Run p4b-spark/dashpot_timer: 53 then 25 with the throttle held, -317 as it closes"
+
+[scalar.rpm_rate_spark_min_time]
+name      = "RPM-rate spark adder: time since a fast throttle close at or above which it may act"
+addr      = "0xD4AA"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 0
+label     = "FACT"
+src       = "0x8A64-0x8A6C (ANY1 0x8B29): ram.fast_close_timer below it skips ram.rpm_rate_spark_add. 0: always met"
+
+# The idle-spark stage (0x8D4A-0x8EB5) and the base idle speeds it reads.
+
+[scalar.base_idle_neutral]
+name      = "Base idle speed in neutral"
+addr      = "0xCC58"
+width     = "word"
+signed    = false
+scale     = 8
+unit      = "rpm"
+reference = 91
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0x8D69 (sb2w R30,[Rf6+6e]): subtracted from Dsdrpm x 2 (ram.desired_idle, rpm / 16) when R26.6 (drive) is clear, for the idle-spark stage's entry test with scalar.idle_spark_raise_max; also read by the idle-speed code at 0x90B8, 0x9119 and 0x91A4 (ANY1 0x8E2A, 0x9179, 0x91DA). A9L's Nubase 0x904A 'Base Idle Speed (target) in Neutral' at the aligned place (A9L 0x90B8). 728 rpm (GTAS4.md section 13: Dsdrpm 45 at warm idle in neutral, run eng_hot_start)"
+
+[scalar.base_idle_drive]
+name      = "Base idle speed in drive"
+addr      = "0xCC5A"
+width     = "word"
+signed    = false
+scale     = 8
+unit      = "rpm"
+reference = 91
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0x8D63 (sb2w R30,[Rf6+70]): as scalar.base_idle_neutral while R26.6 (A9L's Dndsup, drive selected) is set; also 0x91AA (ANY1 0x8E24, 0x926B). A9L's Neu_rpm 0x904C 'Base Idle Speed (target) in Drive' at the aligned place (A9L 0x91AA). 728 rpm"
+
+[scalar.idle_spark_raise_max]
+name      = "Idle spark stage: largest idle-speed raise over the base that lets it start"
+addr      = "0xC580"
+width     = "word"
+signed    = false
+scale     = 8
+unit      = "rpm"
+reference = 88
+label     = "FACT"
+src       = "0x8D59-0x8D76 (ANY1 0x8E30): Dsdrpm x 2 minus the base idle (scalar.base_idle_neutral or scalar.base_idle_drive) at or below it, with Iscflg positive (idle) and the after-start retard off, sets R23.0, which lets the stage leave state 0 (0x8D9D) or return from state 3 (0x8E55). 704 rpm"
+
+[scalar.idle_spark_before_start]
+name      = "Spark until the idle speed control has started after a start"
+addr      = "0xC586"
+width     = "word"
+signed    = true
+scale     = 0.25
+unit      = "° BTDC"
+reference = 80
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0x8D93-0x8D9B (ANY1 0x8E57): in state 0 of the idle-spark stage (0x03DE = 0) while R25.3 is clear, the spark is this value in place of the computed sum. R25.3 is cleared on cranking entry (0x6338) and set by the idle-speed code once the speed first rises above the desired idle by [0xCC7E] after Ectcnt reaches 8 (0x9305-0x931A), or in the fixed-duty self-test idle (0x905E). 20°"
+
+[scalar.idle_spark_tolerance]
+name      = "Idle spark stage: spark difference counted as reached"
+addr      = "0xC56E"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "°"
+reference = 8
+label     = "FACT"
+src       = "0x8DD1, 0x8E00, 0x8E63 (ANY1 0x8E92, 0x8EC1, 0x8F24): in the ramp-in (state 1) the ramped spark within it of the target (0x8DC3-0x8DD6, 0x8DF8-0x8E0D: then it snaps to the target), with scalar.idle_spark_ramp_share, moves the stage to closed loop (state 2); in the ramp-out (state 3) the spark within it of the computed sum ends the stage (state 0, 0x8E5A-0x8E6C). 2°"
+
+[scalar.idle_spark_ramp_share]
+name      = "Idle spark stage: share of the ramp-in time before closed loop"
+addr      = "0xC570"
+width     = "byte"
+signed    = false
+scale     = 0.78125
+unit      = "%"
+reference = 102
+label     = "FACT"
+src       = "0x8DD8-0x8DDD (ANY1 0x8E99): R14 (0x03DF) = the stage's timer 0x013C x 128 / [0xC588], capped at 128 (0x8EB6-0x8ECE), at or above it with the spark within scalar.idle_spark_tolerance of the target moves the stage from ramp-in to closed loop. 102 / 128: 79.7 % of the ramp time"
+
+[scalar.idle_spark_ramp_tc]
+name      = "Idle spark stage: ramp-in time constant"
+addr      = "0xC58C"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 10
+label     = "FACT"
+src       = "0x8DE9-0x8DF1 (ANY1 0x8EAA): the ramp-in moves 0x043C (the spark x 64) toward the target spark (0x043A) through the filter 0x620A with this time constant (gain dt / (tc + dt), dt the background-loop time in 1/1024 s: 0x6235, as p3a-fuel's scalar.load_filter_tc). 0.01 s. Run p4b-spark/ram_on_road: state 2 (0x03DE) at warm idle with the spark at the drive/neutral target 72 (18°)"
+
+# The ignition-type-2 mode (0x8CB9-0x8D49): runs only with scalar.ign_type = 2 (0x8CB9-0x8CC2);
+# 1GAA's is 4, so the block returns at once. R2F.6 picks the HSO command and the IDM bits of the
+# type-2 ignition (0x4AAC-0x4AB7, 0x5674-0x5688); what the two modes are is not traced.
+
+[scalar.ign2_rpm_high]
+name      = "Ignition type 2 mode: RPM above which the high-RPM condition is met"
+addr      = "0xC01C"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 25600
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0x8CC3-0x8CCF (ANY1 0x8D84): Rpmx4 above it sets Re4.2; at or below it less scalar.ign2_rpm_hyst clears it (0x8CD1-0x8CDC). Only with scalar.ign_type = 2 (4 in 1GAA). A9L's Niac 0x8E68 compare has the same shape (A9L 0x65AA-0x65B3, Iacflg) but a different use. 6400 rpm. The mode's role is UNKNOWN"
+
+[scalar.ign2_rpm_low]
+name      = "Ignition type 2 mode: RPM below which the low-RPM condition is met"
+addr      = "0xC01E"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 25600
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0x8CDF-0x8CEB (ANY1 0x8DA0): Rpmx4 below it sets Re4.1; at or above it plus scalar.ign2_rpm_hyst clears it (0x8CED-0x8CF8). Only with scalar.ign_type = 2. 6400 rpm. The mode's role is UNKNOWN"
+
+[scalar.ign2_rpm_hyst]
+name      = "Ignition type 2 mode: RPM hysteresis"
+addr      = "0xC020"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0x8CD1 and 0x8CED (ANY1 0x8D92, 0x8DAE): subtracted from scalar.ign2_rpm_high and added to scalar.ign2_rpm_low for their clear thresholds. Only with scalar.ign_type = 2. 0"
+
+[scalar.ign2_load_high]
+name      = "Ignition type 2 mode: load above which the load condition is met"
+addr      = "0xC018"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 65503
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0x8CFB-0x8D08 (ANY1 0x8DBC): Load (ram.load) above it sets Re4.0; at or below it less scalar.ign2_load_hyst clears it (0x8D0A-0x8D16). A9L's Min_cl_ld compare has the same shape (aligned A9L 0x41FF-0x4209). Only with scalar.ign_type = 2. 65503 (2.0)"
+
+[scalar.ign2_load_hyst]
+name      = "Ignition type 2 mode: load hysteresis"
+addr      = "0xC01A"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0x8D0A (sb2w R42,[Rf0+1a]; ANY1 0x8DCB): subtracted from scalar.ign2_load_high for Re4.0's clear threshold. Only with scalar.ign_type = 2. 0"
+
+[scalar.ign2_act_max]
+name      = "Ignition type 2 mode: ACT above which the mode switches off"
+addr      = "0xC016"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 115
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0x8D22-0x8D2E (ANY1 0x8DE3): ACT (Rac) above it (jle, signed) with Re4.2, Re4.1 and Re4.0 all set clears R2F.6 (0x8D31-0x8D34), with R4F.3 set and 0x021C cleared at the change (0x8D3F-0x8D42); otherwise R2F.6 is set. Only with scalar.ign_type = 2. 230 °F. The mode's role is UNKNOWN"
+
+[scalar.ign2_start_ect_min]
+name      = "Ignition type 2 mode: start ECT below which an underspeed switches it off"
+addr      = "0xC017"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 10
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0x8D19-0x8D1F (ANY1 0x8DDA): Tcstrt (Raa, ram.tcstrt) below it (jge, signed) with underspeed (Re2.2) clears R2F.6 as scalar.ign2_act_max does. Only with scalar.ign_type = 2. 20 °F. The mode's role is UNKNOWN"

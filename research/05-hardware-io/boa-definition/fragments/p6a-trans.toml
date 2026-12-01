@@ -1,0 +1,1013 @@
+# Package p6a-trans: 1GAA code 0x9A00-0x9DFF (the gearbox routine's tail: the converter clutch
+# command, the 3-4 shift solenoid and the kickdown override; the schedule helpers 0x9AD6-0x9B29
+# and the two normalisers; the air check and thermactor air 0x9B2A-0x9C3C; canister purge
+# 0x9C3D-0x9CEF; the A/C clutch cut-out 0x9CF0-0x9E0C). Research note: p6a-trans.notes.md beside
+# this file. Every address is 1GAA's unless it says ANY1 or A9L. Runs: runs/p6a-trans/*.jsonl
+# with their logs.
+#
+# The schedule tables are read through two helpers: 0x9AD6 (UTabLookUp 0x6267 at 0x9ADF, then the
+# cell x R14 / 256 compared with road speed R1c = Ra9 at 0x9AE2-0x9AF3) and 0x9AF4 (0x6267 at
+# 0x9AFD, the cell stored at [R40++] from 0x20). Both pass column R30 = R1e and row R32 = R1a,
+# written once a pass by 0x9B15-0x9B29 (called at 0x975E): R1a = function.trans_load_norm of
+# 0x041A (inline call 0x9B15, argument bytes C8 85 1A 04), R1e = function.trans_tp_norm of
+# Rce (inline call 0x9B1F, argument bytes D4 84 CE 00). The row is not fn 0xCFB2 nor 0xD02C (the
+# axis tool's candidates): R1a and R1e have no other writer in the routine (FACT, code).
+# R14 = [0xCEAD] (18) x 256 / KAM [0x0701] (0x9986-0x9995), so a cell is road speed in Ra9 counts
+# (0.9 per Hz of VSS) when the learnt ratio [0x0701] equals its default 18, and cell x 18 /
+# [0x0701] otherwise; since 0x0701 is learnt from RPM / road speed over the gear factor 0x0422
+# (0x98E9-0x990E), a cell is in effect an engine speed in direct drive (cell x 24.7 rpm).
+# Run p6a-trans/shift_schedule confirms every speed against the cells (notes).
+
+# ----------------------------------------------------------------------------------------- RAM
+
+[ram.trans_load]
+name   = "Gearbox schedule load"
+addr   = "0x041A"
+width  = "word"
+signed = false
+scale  = "1/32768"
+unit   = ""
+label  = "FACT"
+src    = "written at 0x6E19 (ANY1 0x6EB7): Load (ram.load) when [0xD6E0] = 0, as in 1GAA, or Load / 2 x 65536 / peak load (0x6E31) when it is non-zero (0x6E0D-0x6E17). Read only by the inline call at 0x9B15 (argument bytes C8 85 1A 04: Rf8 + 0x5C8 = 0xD416, input 0x041A), which the walked listing reads as instructions: the row input of the gearbox schedules. Run p6a-trans/shift_schedule: 17829-27328 on the road (Load 0.54-0.83)"
+
+[ram.gear_factor]
+name   = "Gear factor"
+addr   = "0x0422"
+width  = "byte"
+signed = false
+scale  = "1/128"
+unit   = ""
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "written at 0x98A5 (ANY1 0x9968): 0x80 by default (0x9850), 0x60 when the RPM / road-speed check finds the 4th-gear band (0x988B-0x98A2) or, with the clutch off, when the 3-4 solenoid R46.4 is on and no failed shift is flagged (Rcb.2, 0x9899-0x98A2); kept while the clutch is applied. Loaded into R18 at 0x98A9: it divides the ratio learnt into 0x0701 (0x98F0-0x98F4: Ra6 x 994 / (R18 x Ra9)), and bit 7 picks the lock-up tables (0x99A0, 0x99AC, 0x99E7). 128 = 1.00 and 96 = 0.75, the A4LD's 3rd and 4th ratios (INFERENCE: with GEARBOX.md section 3's quotients Ra6 / Ra9 = 102 in 3rd and 77 in 4th the learnt ratio comes out 18.6 and 18.7, the same in both gears; run p6a-trans/shift_schedule: 0x0701 learnt 19). Run p6a-trans/shift_schedule: 128 before each 3-4 shift, 96 after"
+
+[ram.gear_check_delay]
+name   = "Gear check delay after the 3-4 shift"
+addr   = "0x0423"
+width  = "byte"
+signed = false
+scale  = 0.125
+unit   = "s"
+label  = "FACT"
+src    = "set to scalar.ss34_gear_check_delay at each 3-4 shift (0x9ACA-0x9ACE), counted down in 1/8 s by the timer list 0xA391 (type 0x44); the gear check by RPM / road speed (0x985D) runs only when it is 0"
+
+[ram.tcc_on_time]
+name   = "Lock-up applied time"
+addr   = "0x0426"
+width  = "byte"
+signed = false
+scale  = 0.125
+unit   = "s"
+label  = "FACT"
+src    = "counted up in 1/8 s while the clutch command Rcb.3 is set (timer list 0xA391, type 0x41 on Rcb bit 3), cleared at 0x9A53 when the command drops. Read at 0x9758 into R16: the gear check needs it at [0xCEAE] (0x9863) and the scheduled 3-4 shift with the clutch applied needs it at scalar.ss34_min_tcc_on (0x9A8B)"
+
+[ram.tcc_off_time]
+name   = "Lock-up released time"
+addr   = "0x0427"
+width  = "byte"
+signed = false
+scale  = 0.125
+unit   = "s"
+label  = "FACT"
+src    = "counted up in 1/8 s while the clutch command Rcb.3 is clear (timer list 0xA391, type 0x49), cleared at 0x9A5C each pass the clutch is applied. Read at 0x9A6A: the 4-3 shift by speed needs it at scalar.ds43_min_tcc_off (0x9A76), the scheduled 3-4 shift with the clutch off at scalar.ss34_min_tcc_off (0x9A91). Run p6a-trans/shift_schedule: 30-56 (4-7 s) at each 4-3 shift"
+
+[ram.since_43_shift]
+name   = "Time since the 4-3 shift"
+addr   = "0x0428"
+width  = "byte"
+signed = false
+scale  = 0.125
+unit   = "s"
+label  = "FACT"
+src    = "cleared at 0x9ABE when the 3-4 solenoid drops, counted up in 1/8 s (timer list 0xA391, type 0x40), held at 255. The scheduled 3-4 shift needs it at scalar.ss34_after_43 (0x9A97-0x9A9F)"
+
+[ram.since_tcc_release]
+name   = "Time since lock-up release"
+addr   = "0x042C"
+width  = "byte"
+signed = false
+scale  = 0.125
+unit   = "s"
+label  = "FACT"
+src    = "cleared at 0x9A66 on the pass the clutch command drops (Re9.2, last pass's Rcb.3 copied at 0x99F6-0x99FC, set and Rcb.3 now clear), counted up in 1/8 s (timer list 0xA391, type 0x40), held at 255. Read at 0x9A05: the clutch is applied again only once it reaches scalar.tcc_reapply_delay (0x9A0C, 0x9A36)"
+
+[ram.ds43_speed]
+name   = "4-3 downshift speed in use"
+addr   = "0x0420"
+width  = "byte"
+signed = false
+scale  = "10/9"
+unit   = "Hz"
+label  = "FACT"
+src    = "table.ds43_speed (cell to R21 at 0x9938) at 0x994D, or with the throttle opening faster than its filtered value table.ds43_speed_tipin blended in by fn 0xC0EC (0x995A-0x9982: (C1AA cell x w + C178 cell x (128 - w)) / 128). Read at 0x9A6E: x R14 / 256 against road speed Ra9 (0x9AE5). Road speed counts, 0.9 per Hz of VSS. Run p6a-trans/shift_schedule: 62 at a closed throttle, 75 at 60 %"
+
+[ram.tcc_release_speed]
+name   = "Lock-up release speed in use, 4th"
+addr   = "0x0421"
+width  = "byte"
+signed = false
+scale  = "10/9"
+unit   = "Hz"
+label  = "FACT"
+src    = "table.tcc_release_4th (cell to R20 at 0x9931) at 0x9949, or table.tcc_release_4th_tipin blended in by fn 0xC0EC (0x9953-0x9976). Read at 0x99B8 with the gear factor below 0x80 (4th): x R14 / 256 against road speed Ra9 (0x9AE5). Run p6a-trans/shift_schedule: 72 at a closed throttle, 130 at 60 %"
+
+[ram.purge_time_total]
+name   = "Purge time since start"
+addr   = "0x0156"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "s"
+label  = "FACT"
+src    = "counted up in seconds while purge is on (Ref.6, timer list 0xA391 type 0x81 on Ref bit 6), cleared while cranking (0x9F41, A9L's Edftmr clear aligned A9L 0x65F6); not cleared when purge stops, so it is the purge time accumulated since the start (A9L's Prgtmr role, A9L 0x6391). Input of function.purge_mult_total (inline call 0x9CAC); also read by the self-test at 0x2A48. Run p6a-trans/purge_drive: 5 at 170 s, 145 at 310 s"
+
+[ram.purge_time_event]
+name   = "Time since purge start"
+addr   = "0x0157"
+width  = "byte"
+signed = false
+scale  = 0.125
+unit   = "s"
+label  = "FACT"
+src    = "counted up in 1/8 s while purge is on (Ref.6, timer list 0xA391 type 0x41), cleared at 0x9CD5 whenever the purge conditions fail (A9L's Cprgtmr, aligned A9L 0x63BA). Input of function.purge_mult_event (inline call 0x9CB9). Run p6a-trans/purge_drive: 44 at 170 s, 255 from 210 s"
+
+[ram.purge_duty]
+name   = "Purge duty"
+addr   = "0x0126"
+width  = "byte"
+signed = false
+scale  = "100/128"
+unit   = "%"
+label  = "FACT"
+src    = "written at 0x9CD9 (A9L's Purgdc, aligned A9L 0x63BE): function.purge_duty_am x function.purge_mult_total / 128 x function.purge_mult_event / 128 (0x9C92-0x9CC3), 0 when a purge condition fails. 0x9CDD-0x9CEF set the BIDI 1 period 0x0128 = 0xA3 and the on-time 0x0127 = duty x 0xA3 x 2 / 256, so 128 is 100 % (signal canp). Run p6a-trans/purge_drive: 0 until Atmr1 passes 165 s, then 10, 53, 96 and 128 at 170-230 s"
+
+[ram.ac_wot_time]
+name   = "A/C wide-open cut-out time"
+addr   = "0x036C"
+width  = "byte"
+signed = false
+scale  = 0.125
+unit   = "s"
+label  = "FACT"
+src    = "counted up in 1/8 s while R98.6 (the wide-open flag, set at 0x9D30) is set (timer list 0xA391, type 0x41 on R98 bit 6), cleared at 0x9D46 while it is clear. Read at 0x9D9F against scalar.ac_wot_cut_time; also read by the fan code at 0x9EAB. Run p6a-trans/ac_cutout: 4, 8 ... 32 in 0.5 s steps at full throttle"
+
+[ram.ac_tp_release_time]
+name   = "Time since the throttle was at the A/C wide-open release"
+addr   = "0x036D"
+width  = "byte"
+signed = false
+scale  = 0.125
+unit   = "s"
+label  = "FACT"
+src    = "cleared at 0x9D25 while relative TP Rce is at or above scalar.ac_wot_tp_off (0x9D1E), counted up in 1/8 s otherwise (timer list 0xA391, type 0x40). Read at 0x9D3A against scalar.ac_wot_hold. Run p6a-trans/ac_cutout: 0 at full throttle, then 4, 8 ... in 0.5 s steps at 15 %"
+
+[ram.ac_rpm_release_time]
+name   = "Time since RPM was at the A/C high-RPM release"
+addr   = "0x0369"
+width  = "byte"
+signed = false
+scale  = 0.125
+unit   = "s"
+label  = "FACT"
+src    = "cleared at 0x9D1A while Ra6 is at or above scalar.ac_high_rpm_off (0x9D13), counted up in 1/8 s otherwise (timer list 0xA391, type 0x40). Read at 0x9D87 against scalar.ac_high_rpm_hold"
+
+[ram.ac_ct_cut_time]
+name   = "A/C closed-throttle cut-out time"
+addr   = "0x036A"
+width  = "word"
+signed = false
+scale  = "1/1024"
+unit   = "s"
+label  = "FACT"
+src    = "counted up in 1/1024 s while Rea.2 (the closed-throttle cut-out, set at 0x9DF1) is set (timer list 0xA391, type 0x23 on Rea bit 2), cleared at 0x9CF3 while it is clear. Read at 0x9DE8 against scalar.ac_ct_engage_delay"
+
+[ram.nactmr]
+name   = "Time off closed throttle"
+addr   = "0x00C4"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "s"
+label  = "FACT"
+src    = "counted up in seconds while R24.5 is set (timer list 0xA391, type 0x81), and R24.5 is set off closed throttle and cleared with Rc4 at closed throttle (0x9F47-0x9F54) and while cranking (0x9F3F): A9L's Nactmr (aligned A9L 0x6605-0x6609). Read by the purge at 0x9C80 (scalar.purge_after_ct) and the thermactor air at 0x9C23. Run p6a-trans/purge_drive: 40 at 50 s, counting with the throttle open"
+
+[ram.awotmr]
+name   = "Time at wide-open throttle"
+addr   = "0x00C2"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "s"
+label  = "FACT"
+src    = "counted up in seconds while R24.2 is set (timer list 0xA391, type 0x81); R24.2 is set with WOT (R24.0) until Rc2 reaches 0xFE, and Rc2 is cleared off WOT (0x9F5E-0x9F71) and while cranking (0x9F3A): A9L's Awotmr (aligned A9L 0x6613-0x6626). Read at 0x9B6B (scalar.air_check_wot_delay) and 0x9BF1"
+
+# ----------------------------------------------------------------------------------- functions
+
+[function.trans_tp_norm]
+addr       = "0xD322"
+name       = "Relative TP normaliser (gearbox schedule columns)"
+group      = "sensor"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Relative throttle"
+x_scale    = "1/64"
+x_unit     = "A/D counts"
+y_scale    = "1/256"
+y_unit     = "column"
+y_decimals = 2
+reference  = [[65535, 2304], [34560, 2304], [23040, 1536], [19264, 1280], [19200, 1024], [7680, 256], [0, 0]]
+label      = "FACT"
+src        = "inline call 0x9B1F (call 0x619A, word, unsigned; argument bytes D4 84 CE 00: Rf8 + 0x4D4 = 0xD322, input 0x00CE = Rce, relative TP, the ram.tp_rel of the inputs package: TP less the closed-throttle TP, A/D counts x 64, 0x64F0-0x64FB); ANY1 0x9BE2 aligned. Result to R1e at 0x9B26: the column (R30) of every gearbox schedule table (0x9AD6, 0x9AF4). Run p6a-trans/road_lookups: 4808 lookups"
+note       = "Columns 4 and 5 sit 1 count apart (300 and 301 counts), so the schedules step there."
+
+[function.trans_load_norm]
+addr       = "0xD416"
+name       = "Load normaliser (gearbox schedule rows)"
+group      = "sensor"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Load"
+x_scale    = "1/32768"
+x_unit     = ""
+y_scale    = "1/256"
+y_unit     = "row"
+y_decimals = 2
+reference  = [[65535, 1024], [22938, 1024], [22938, 0], [0, 0]]
+label      = "FACT"
+src        = "inline call 0x9B15 (call 0x619A, word, unsigned; argument bytes C8 85 1A 04: Rf8 + 0x5C8 = 0xD416, input 0x041A = ram.trans_load); ANY1 0x9BD8 aligned. Result to R1a at 0x9B1C: the row (R32) of every gearbox schedule table. A step at Load 0.70: row 0 below it, row 4 at and above it, so rows 1-3 of the tables are never read with this calibration. Run p6a-trans/shift_schedule: row 0 at 15 %, row 4 (1024) at 25, 40 and 60 %"
+
+[function.purge_duty_am]
+addr       = "0xD6D2"
+name       = "Purge duty vs air flow"
+group      = "fuel"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "AM"
+x_scale    = 0.125
+x_unit     = "lb/min"
+y_scale    = "100/128"
+y_unit     = "%"
+y_decimals = 0
+reference  = [[255, 128], [24, 128], [10, 77], [10, 0], [0, 0]]
+label      = "FACT"
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE" }
+src        = "inline call 0x9C9D (call 0x6124, byte; argument bytes A4 A2 31 00: Rfa + 0x2A4 = 0xD6D2, input R31), R31 = the high byte of AM (R9E, the ram.am of the inputs package) x 2, saturated at 255 (0x9C92-0x9C9A), so one X count is AM / 128 raw, 1/8 lb/min with that entry's 1/1024 lb/min (its scale is INFERENCE, A9L's unit). Y 0 stops the purge (0x9CA4-0x9CA7); otherwise it is the purge duty before the two time multipliers, 128 = 100 % (ram.purge_duty). A9L's 'Canister Purge Duty Cycle vs. AM' 0x9A72 at the aligned code (A9L 0x636E). Run p6a-trans/purge_drive: X 41 (AM 5250, 5.1 lb/min) gives 128"
+
+[function.purge_mult_total]
+addr       = "0xD6BA"
+name       = "Purge duty multiplier vs purge time since start"
+group      = "fuel"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Time with purge on"
+x_scale    = 1
+x_unit     = "s"
+y_scale    = "1/128"
+y_unit     = "×"
+y_decimals = 2
+reference  = [[255, 128], [60, 128], [0, 0]]
+label      = "FACT"
+src        = "inline call 0x9CAC (call 0x6124, byte; argument bytes 8C A2 56 01: Rfa + 0x28C = 0xD6BA, input 0x0156 = ram.purge_time_total); the product with function.purge_duty_am x 2, high byte (0x9CB3-0x9CB6), so 128 = 1.0. A9L's 'Canister Purge Duty Cycle Multiplier' vs Prgtmr 0x9A5A (A9L 0x638C). Run p6a-trans/purge_drive: 5 s gives duty 10, 25 s 53, 45 s 96, then 128"
+
+[function.purge_mult_event]
+addr       = "0xD6C6"
+name       = "Purge duty multiplier vs time since purge start"
+group      = "fuel"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Time since purge start"
+x_scale    = 0.125
+x_unit     = "s"
+y_scale    = "1/128"
+y_unit     = "×"
+y_decimals = 2
+reference  = [[255, 128], [8, 128], [0, 0]]
+label      = "FACT"
+src        = "inline call 0x9CB9 (call 0x6124, byte; argument bytes 98 A2 57 01: Rfa + 0x298 = 0xD6C6, input 0x0157 = ram.purge_time_event); multiplies the high byte of the product before it, then >> 7 (0x9CC0-0x9CC3), so 128 = 1.0: the duty ramps in over the first second of each purge. A9L's second multiplier 0x9A66 vs Cprgtmr (A9L 0x639E). Run p6a-trans/purge_drive: 5063 lookups"
+
+# ---------------------------------------------------------------------------------------- axes
+
+[axis.trans_tp]
+name   = "Relative throttle"
+unit   = "A/D counts"
+values = [0, 120, 180, 240, 300, 301, 360, 420, 480, 540]
+source = "function.trans_tp_norm"
+label  = "INFERENCE"
+src    = "function.trans_tp_norm inverted at each whole column (axis tool on 0xC114, 0xD34E, 0xD3B2, 0xD3E4: breakpoints 0, 7680 ... 34560 raw, / 64): input Rce, relative TP"
+
+[axis.trans_load_band]
+name   = "Load band"
+unit   = ""
+values = [0, 1, 2, 3, 4]
+source = "function.trans_load_norm"
+label  = "INFERENCE"
+src    = "index axis: function.trans_load_norm is a vertical step at Load 0.70 (22938 / 32768): row 0 below it, row 4 at and above it, rows 1-3 share the step's X, so breakpoints in Load are not strictly ascending. Input ram.trans_load"
+
+# -------------------------------------------------------------------------------------- tables
+# Every cell is road speed in Ra9 counts (0.9 per Hz of VSS) at the default learnt ratio; the code
+# compares Ra9 with cell x R14 / 256, R14 = 18 x 256 / [0x0701] (header). Unit "Hz" of VSS.
+
+[table.ss34_speed]
+addr      = "0xD3E4"
+name      = "3-4 upshift speed"
+group     = "sensor"
+signed    = false
+scale     = "10/9"
+unit      = "Hz"
+decimals  = 1
+rows      = "trans_load_band"
+cols      = "trans_tp"
+used_when = "Not in 4th, with the kickdown switch open: road speed at or above this energises the 3-4 shift solenoid, once the shift delays have run."
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "R38 = Rf8 + 0x596 at 0x9AA1 (ANY1 0x9B64), helper 0x9AD6 (UTabLookUp 0x6267 at 0x9ADF): road speed R1c at or above cell x R14 / 256 (jc 0x9AC4) sets R46.4 (LSO 4, signal ss34) at 0x9AC7 and loads 0x0423 (0x9ACA). Reached with the kickdown switch Re5.2 clear, with the clutch applied for scalar.ss34_min_tcc_on or released for scalar.ss34_min_tcc_off (0x9A88-0x9A95) and 0x0428 at scalar.ss34_after_43 (0x9A97-0x9A9F). Read again at 0x99EA with the gear factor 0x80 and no failed shift (Rcb.2 clear): reaching it sets Re5.0, next pass Re5.1 (0x99D8-0x99F3), the routine's lock-up timing before the shift. Run p6a-trans/shift_schedule: the upshift at Ra9 82 (15 %, row 0, column 0.91, cell 82, R14 256), 77 (25 %, row 4, 82 x 242 / 256), 91 (40 %, cell 97) and 154 (60 %, cell 163): each the cell to the count. Scale: Ra9 is 0.9 per Hz (GTAS4.md section 11); in Hz at the learnt ratio's default (the INFERENCE labels: the threshold moves with the KAM ratio 0x0701, header)"
+note      = "In mph it needs the car's pulses per mile. With the Scorpio file's 8000 pulses per mile (a PLACEHOLDER of the vehicle file) a count is about half a mph: 82 is about 41 mph."
+
+[table.ds43_speed]
+addr      = "0xC178"
+name      = "4-3 downshift speed"
+group     = "sensor"
+signed    = false
+scale     = "10/9"
+unit      = "Hz"
+decimals  = 1
+rows      = "trans_load_band"
+cols      = "trans_tp"
+used_when = "In 4th at a steady throttle: road speed at or below this drops the 3-4 shift solenoid once the converter clutch has been released for a moment."
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "R38 = Rf0 + 0x178 at 0x9933 (ANY1 0x99F6), helper 0x9AF4 (0x6267 at 0x9AFD): the cell to R21, to 0x0420 at 0x994D (ram.ds43_speed). 0x9A6E-0x9A7B: road speed at or below 0x0420 x R14 / 256 with 0x0427 at scalar.ds43_min_tcc_off clears R46.4 (0x9AB8-0x9ABB). Run p6a-trans/shift_schedule: each 4-3 shift on the coast down at Ra9 58 with 0x0420 = 62 (62 x 242 / 256 = 58); 0x0420 read 64 at 40 % and 75 at 60 % as the cells interpolate"
+
+[table.ds43_speed_tipin]
+addr      = "0xC1AA"
+name      = "4-3 downshift speed, throttle opening"
+group     = "sensor"
+signed    = false
+scale     = "10/9"
+unit      = "Hz"
+decimals  = 1
+rows      = "trans_load_band"
+cols      = "trans_tp"
+used_when = "As the 4-3 downshift speed, blended in while the throttle opens faster than its filtered position."
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "R38 = Rf0 + 0x1AA at 0x995A (ANY1 0x9A1D), helper 0x9AF4: the cell to R23, read only when TP (Ra4) less its filtered copy 0x041E (0x6E66-0x6E74) exceeds [0xC022] = 640 (10 counts, 0x993A-0x9947); then 0x0420 = (cell x w + table.ds43_speed cell x (128 - w)) / 128 (0x997A-0x9982, helper 0x9B04), w = fn 0xC0EC of that TP lead (inline call 0x9961, the routine's first part). Run p6a-trans/road_lookups: 269 lookups"
+
+[table.tcc_release_4th]
+addr      = "0xC114"
+name      = "Lock-up release speed in 4th"
+group     = "sensor"
+signed    = false
+scale     = "10/9"
+unit      = "Hz"
+decimals  = 1
+rows      = "trans_load_band"
+cols      = "trans_tp"
+used_when = "In 4th at a steady throttle: below the apply speed, road speed at or below this releases the converter clutch."
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "R38 = Rf0 + 0x114 at 0x992C (ANY1 0x99EF), helper 0x9AF4: the cell to R20, to 0x0421 at 0x9949 (ram.tcc_release_speed). 0x99B8-0x99BE: with the gear factor below 0x80 and road speed under table.tcc_apply_4th, road speed at or below 0x0421 x R14 / 256 clears Rcb.5 (0x99CB), the lock-up speed flag the clutch command needs (0x9A12); above it Rcb.4 is set (the band between, 0x99D5). Run p6a-trans/shift_schedule: 0x0421 = 72 (row 0, column 0) and 78 (row 4, column 0), the cells; 85 at 40 % and 130 at 60 %"
+
+[table.tcc_release_4th_tipin]
+addr      = "0xC146"
+name      = "Lock-up release speed in 4th, throttle opening"
+group     = "sensor"
+signed    = false
+scale     = "10/9"
+unit      = "Hz"
+decimals  = 1
+rows      = "trans_load_band"
+cols      = "trans_tp"
+used_when = "As the lock-up release speed in 4th, blended in while the throttle opens faster than its filtered position."
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "R38 = Rf0 + 0x146 at 0x9953 (ANY1 0x9A16), helper 0x9AF4: the cell to R22, read only with the TP lead over 0x041E above [0xC022] (0x993A-0x9947); 0x0421 = (cell x w + table.tcc_release_4th cell x (128 - w)) / 128 (0x996E-0x9976), w = fn 0xC0EC (inline call 0x9961). Its column is function.trans_tp_norm, as for every table here (R1e, written only at 0x9B26; the axis tool's 0xC8AC candidate is not read here). Run p6a-trans/road_lookups: 269 lookups"
+
+[table.tcc_apply_3rd]
+addr      = "0xD34E"
+name      = "Lock-up apply speed in 3rd"
+group     = "sensor"
+signed    = false
+scale     = "10/9"
+unit      = "Hz"
+decimals  = 1
+rows      = "trans_load_band"
+cols      = "trans_tp"
+used_when = "Not in 4th: road speed at or above this allows the converter clutch to apply."
+label     = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE" }
+src       = "R38 = Rf8 + 0x500 at 0x999B (ANY1 0x9A5E), kept when the gear factor R18 has bit 7 set (0x80, 0x99A0); helper 0x9AD6 at 0x99A8: road speed at or above cell x R14 / 256 sets Rcb.5 (0x99D0), which with the lock-up delay 0x0424 at 0 applies the clutch (0x9A12-0x9A19, Rcb.3 at 0x9A59, HSO 1, signal tcc). 'In 3rd': the gear factor 0x80 is 1.00, direct drive (ram.gear_factor, INFERENCE). Run p6a-trans/shift_schedule: at 60 % the clutch applied in 3rd at Ra9 120, above this table's 111 (cell 118 x 242 / 256), after the lock-up delay"
+
+[table.tcc_release_3rd]
+addr      = "0xD380"
+name      = "Lock-up release speed in 3rd"
+group     = "sensor"
+signed    = false
+scale     = "10/9"
+unit      = "Hz"
+decimals  = 1
+rows      = "trans_load_band"
+cols      = "trans_tp"
+used_when = "Not in 4th: below the apply speed, road speed at or below this releases the converter clutch."
+label     = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE" }
+src       = "R38 = Rf8 + 0x532 at 0x99AF (ANY1 0x9A72), with the gear factor's bit 7 set (0x99AC); helper 0x9AD6 at 0x99B4: road speed at or below cell x R14 / 256 clears Rcb.5 (0x99BE-0x99CB). Run p6a-trans/road_lookups: 1949 lookups"
+
+[table.tcc_apply_4th]
+addr      = "0xD3B2"
+name      = "Lock-up apply speed in 4th"
+group     = "sensor"
+signed    = false
+scale     = "10/9"
+unit      = "Hz"
+decimals  = 1
+rows      = "trans_load_band"
+cols      = "trans_tp"
+used_when = "In 4th: road speed at or above this allows the converter clutch to apply."
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "R38 = Rf8 + 0x564 at 0x99A3 (ANY1 0x9A66) when the gear factor R18 has bit 7 clear (0x60, 4th); helper 0x9AD6 at 0x99A8: road speed at or above cell x R14 / 256 sets Rcb.5 (0x99D0). Run p6a-trans/shift_schedule: the clutch applied 0.3-0.5 s after each 3-4 shift at Ra9 84 (15 %, cell 84, R14 256), 79 (25 %, 84 x 242 / 256) and 93 (40 %, cell 99 x 242 / 256)"
+
+# ------------------------------------------------------------------- scalars: clutch and shift
+# Road speeds are Ra9 counts (0.9 per Hz of VSS, unit Hz with scale 10/9) compared directly, not
+# through R14. RPM is Ra6 (RPM x 4). Times are the 1/8 s timers of the timer list 0xA391.
+
+[scalar.ss34_gear_check_delay]
+name      = "Gear check delay after the 3-4 shift"
+addr      = "0xCEBE"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 12
+label     = "FACT"
+src       = "ldb R30,[Rf8+0x70] at 0x9ACA (ANY1 0x9B8D): stored to 0x0423 (ram.gear_check_delay) with each 3-4 shift; the RPM / road-speed gear check (0x985D) waits until it has counted down: 1.5 s"
+
+[scalar.tcc_wot_tp]
+name      = "Wide-open lock-up throttle"
+addr      = "0xCEC6"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 65472
+label     = "FACT"
+src       = "cmpw R42,[Rf8+0x78] at 0x9A21 (ANY1 0x9AE4), R42 = Rce (relative TP, counts x 64): with the kickdown switch open, the re-apply delay run (0x9A0C), the speed schedule not asking for lock-up (Rcb.5 clear, or the lock-up delay 0x0424 running, 0x9A12-0x9A19) and the brake off (0x9A1B), relative TP at or above it and road speed above scalar.tcc_wot_speed apply the clutch (0x9A59); below it the clutch is released (0x9A4E). 1023 counts in 1GAA: relative TP never reaches it, so this path only releases"
+
+[scalar.ds43_min_tcc_off]
+name      = "Clutch-off time before the 4-3 shift"
+addr      = "0xCECE"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 2
+label     = "FACT"
+src       = "cmpb R42,[Rf8+0x80] at 0x9A76 (ANY1 0x9B39), R42 = 0x0427 (ram.tcc_off_time): at or below the 4-3 speed (0x9A72-0x9A74) the 3-4 solenoid drops only once the clutch has been released this long (jc 0x9AB8): 0.25 s"
+
+[scalar.tcc_wot_speed]
+name      = "Wide-open lock-up road speed"
+addr      = "0xCED0"
+width     = "byte"
+signed    = false
+scale     = "10/9"
+unit      = "Hz"
+reference = 254
+label     = "FACT"
+src       = "cmpb R1c,[Rf8+0x82] at 0x9A27 (ANY1 0x9AEA), R1c = Ra9: above it (jgtu 0x9A59) with relative TP at scalar.tcc_wot_tp the clutch is applied. 254 in 1GAA (Ra9 tops out at 255)"
+
+[scalar.kd_tcc_min_rpm]
+name      = "Kickdown lock-up hold, minimum RPM"
+addr      = "0xD71A"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 12000
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "cmpw Ra6,[Rfe+0x28] at 0x9A3C (ANY1 0x9AFF): with the kickdown switch Re5.2 set (0x9A09) the clutch is released while the lock-up delay 0x0424 runs (0x9A30-0x9A34); otherwise, with the re-apply delay run, it stays applied at or above this RPM and road speed scalar.kd_tcc_min_speed (0x9A42), and below them it is released at or below [0xD718] (2000 rpm, 0x9A48) and left as it is above. 3000 rpm. Kickdown: the switch's role (GEARBOX.md section 4, INFERENCE)"
+
+[scalar.ss34_forced_rpm]
+name      = "Forced 3-4 shift RPM"
+addr      = "0xD71E"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 23600
+label     = "FACT"
+src       = "cmpw Ra6,[Rfe+0x2C] at 0x9AAA (ANY1 0x9B6D): at or above this RPM with road speed at scalar.ss34_forced_speed the 3-4 solenoid is energised (0x9AC4) whatever the schedule and its delays; reached with the kickdown switch set once RPM is above [0xD71C] (4200 rpm, 0x9A80) and whenever the schedule's gates fail. 5900 rpm (GEARBOX.md section 3)"
+
+[scalar.kd_tcc_min_speed]
+name      = "Kickdown lock-up hold, minimum road speed"
+addr      = "0xD720"
+width     = "byte"
+signed    = false
+scale     = "10/9"
+unit      = "Hz"
+reference = 186
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "cmpb R1c,[Rfe+0x2E] at 0x9A42 (ANY1 0x9B05), R1c = Ra9: with the kickdown switch set and RPM at scalar.kd_tcc_min_rpm, road speed at or above it keeps the clutch applied (jc 0x9A59). 186 counts (about 93 mph with the Scorpio file's 8000 pulses per mile)"
+
+[scalar.ss34_forced_speed]
+name      = "Forced 3-4 shift minimum road speed"
+addr      = "0xD721"
+width     = "byte"
+signed    = false
+scale     = "10/9"
+unit      = "Hz"
+reference = 186
+label     = "FACT"
+src       = "cmpb R1c,[Rfe+0x2F] at 0x9AB0 (ANY1 0x9B73): with RPM at scalar.ss34_forced_rpm, road speed at or above it energises the 3-4 solenoid (jc 0x9AC4)"
+
+[scalar.ss34_min_tcc_off]
+name      = "Clutch-off time before the 3-4 shift"
+addr      = "0xD724"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 0
+label     = "FACT"
+src       = "cmpb R42,[Rfe+0x32] at 0x9A91 (ANY1 0x9B54), R42 = 0x0427 (ram.tcc_off_time): with the clutch released, the scheduled 3-4 shift waits until it has been released this long (jnc 0x9AAA). 0 in 1GAA: no wait"
+
+[scalar.ss34_after_43]
+name      = "Time after a 4-3 shift before the 3-4 shift"
+addr      = "0xD728"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 8
+label     = "FACT"
+src       = "cmpb R30,[Rfe+0x36] at 0x9A9B (ANY1 0x9B5E), R30 = 0x0428 (ram.since_43_shift): the scheduled 3-4 shift waits this long after the last 4-3 shift (jnc 0x9AAA): 1 s"
+
+[scalar.tcc_reapply_delay]
+name      = "Lock-up re-apply delay"
+addr      = "0xD729"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 8
+label     = "FACT"
+src       = "cmpb R42,[Rfe+0x37] at 0x9A0C and 0x9A36 (ANY1 0x9ACF, 0x9AF9), R42 = 0x042C (ram.since_tcc_release): the clutch is applied again only this long after it was last released (jnc 0x9A4E with the kickdown switch open; jnc 0x9A48 with it set): 1 s"
+
+[scalar.ss34_min_tcc_on]
+name      = "Lock-up time before the 3-4 shift"
+addr      = "0xD72A"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 0
+label     = "FACT"
+src       = "cmpb R16,[Rfe+0x38] at 0x9A8B (ANY1 0x9B4E), R16 = 0x0426 (ram.tcc_on_time): with the clutch applied, the scheduled 3-4 shift waits until it has been applied this long (jnc 0x9AAA). 0 in 1GAA: no wait"
+
+# --------------------------------------------------------- scalars: air check and thermactor air
+# 0x9B2A-0x9C3C is A9L's thermactor air logic (aligned A9L 0x6191-0x62B1). 0x9B2A-0x9B73 run on
+# every pass and decide the air check flag R25.7 (A9L's Chkair_flag); with scalar.thermactor_fitted
+# [0xD711] = 0, as in 1GAA, 0x9B7B-0x9B86 copy it to Chkair (ram.chkair, a closed-loop chain item)
+# and return, so 0x9B89-0x9C3C (the thermactor air states: upstream R47.6 and R46.0 set, Chkair
+# clear; downstream R46.0 only; dump both clear) never run in 1GAA. The scalars they read are
+# defined from the code; no run can reach them on this calibration (a real car cannot change it).
+
+[scalar.air_check_wot_delay]
+name      = "Wide-open time before the air check opens the loop"
+addr      = "0xCC06"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "cmpb Rc2,[Rf6+0x1C] at 0x9B6B (ANY1 0x9C2E, A9L 0x61E6 vs [0x93BD]), Rc2 = ram.awotmr: with APT = 1 (WOT, 0x9B66) and the time at WOT at or above it, R25.7 is cleared (0x9B71), so Chkair drops and the closed-loop chain's air item opens the loop. 0 in 1GAA: at once. Name from A9L's Chkair_flag role"
+
+[scalar.air_check_act_hot]
+name      = "Air check hot hold, ACT limit"
+addr      = "0xCC07"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 120
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "ldb R39,[Rf6+0x1D] at 0x9B2E (ANY1 0x9BF1, A9L 0x6195 [0x93BE]): R29.3 (A9L's Taq1) is set when ECT is above scalar.air_check_ect_hot and ACT above this (0x9B32-0x9B3C), and cleared when ACT falls below this less scalar.air_check_hot_hys (0x9B4F-0x9B5D); with R29.3 set R25.7 is cleared (0x9B63), the loop held open. 240 deg F. ECT's limit is 254 deg F, the top of the signed byte, so R29.3 never sets in 1GAA"
+
+[scalar.air_check_ect_hot]
+name      = "Air check hot hold, ECT limit"
+addr      = "0xCC08"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 127
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "ldb R38,[Rf6+0x1E] at 0x9B2A (ANY1 0x9BED, A9L 0x6191 [0x93BF]): ECT above it (signed, jle 0x9B41) with ACT above scalar.air_check_act_hot sets R29.3; ECT below it less scalar.air_check_hot_hys clears it (0x9B41-0x9B4D). 127 = 254 deg F, the largest ECT value: never exceeded"
+
+[scalar.air_check_hot_hys]
+name      = "Air check hot hold hysteresis"
+addr      = "0xCC09"
+width     = "byte"
+signed    = false
+scale     = 2
+unit      = "°F"
+reference = 5
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "sb2b R38,[Rf6+0x1F] at 0x9B41 and sb2b R39,[Rf6+0x1F] at 0x9B4F (ANY1 0x9C04, 0x9C12; A9L 0x61A8 [0x93C0]): taken from both limits for the clear side (overflow gives -128): 10 deg F"
+
+[scalar.thermactor_start_timers]
+name      = "Thermactor air start delay timers"
+addr      = "0xCC0A"
+width     = "byte"
+signed    = false
+count     = 5
+scale     = 1
+unit      = "s"
+reference = [0, 120, 0, 60, 60]
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "Check_Timers 0x62CC called at 0x9BC9 with Rf6 + 0x20 (ANY1 0x9C8C, A9L 0x623C with 0x93B6): hot Atmr1, mid Atmr1 and Atmr2, cold Atmr1 and Atmr2 (as scalar.cl_timers); until they have run the air is dumped (R47.6 and R46.0 clear, 0x9BCC). Read only with scalar.thermactor_fitted = 1 (0 in 1GAA)"
+
+[scalar.thermactor_upstream_timers]
+name      = "Thermactor upstream air timers"
+addr      = "0xCC1C"
+width     = "byte"
+signed    = false
+count     = 5
+scale     = 1
+unit      = "s"
+reference = [0, 0, 72, 0, 0]
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "Check_Timers 0x62CC called at 0x9BE1 with Rf6 + 0x32 (ANY1 0x9CA4, A9L 0x6254 with 0x93CE): until they have run the air goes upstream (0x9C30-0x9C39: Re3.7 set, Chkair clear, R47.6 and R46.0 set). Read only with scalar.thermactor_fitted = 1"
+
+[scalar.thermactor_decel_delay]
+name      = "Thermactor upstream air on deceleration, delay"
+addr      = "0xCC14"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 1
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "cmpb R38,[Rf6+0x2A] at 0x9BFE (ANY1 0x9CC1, A9L 0x6276 [0x93C6] vs Ctatmr): with Reb.3 set (closed throttle above the RPM [0xCC12] + [0xCC10], 0xA27B-0xA2A5, A9L's Ctupr_flg) and the timer 0x014F (seconds, timer list 0xA391, cleared at 0xA2A1 when the condition is gone) at or above it, the air goes upstream (0x9C30). Read only with scalar.thermactor_fitted = 1"
+
+[scalar.thermactor_upstream_atmr1]
+name      = "Thermactor upstream air, time since start limit"
+addr      = "0xCC15"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "cmpb Rc0,[Rf6+0x2B] at 0x9BE6 and 0x9C11 (ANY1 0x9CA9, 0x9CD4; A9L 0x625E [0x93C7]), Rc0 = Atmr1: the WOT (0x9BEC-0x9BF5) and high-load (0x9C04-0x9C15) upstream cases apply only while Atmr1 is at or below it. Read only with scalar.thermactor_fitted = 1"
+
+[scalar.thermactor_hl_time]
+name      = "Thermactor upstream air at high load, time limit"
+addr      = "0xCC16"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "cmpb R38,[Rf6+0x2C] at 0x9C0B (ANY1 0x9CCE, A9L 0x6283 [0x93C8] vs Hmtmr): with Reb.2 set (Perload above [0xCC18] + [0xCC1A], 0xA00B-0xA030) and its timer 0x014E (seconds, counted while Reb.2 is set) at or below it, within scalar.thermactor_upstream_atmr1 of the start, the air goes upstream. Read only with scalar.thermactor_fitted = 1"
+
+[scalar.thermactor_wot_time]
+name      = "Thermactor upstream air at WOT, time limit"
+addr      = "0xCC21"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 5
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "cmpb Rc2,[Rf6+0x37] at 0x9BF1 (ANY1 0x9CB4, A9L 0x6269 [0x93D3]), Rc2 = ram.awotmr: at WOT within scalar.thermactor_upstream_atmr1 of the start and with the time at WOT below it, the air goes upstream (jnc 0x9C30). Read only with scalar.thermactor_fitted = 1"
+
+[scalar.thermactor_dump_load]
+name      = "Thermactor dump load"
+addr      = "0xCC22"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 36045
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "ldw R38,[Rf6+0x38] at 0x9B9D (ANY1 0x9C60, A9L 0x6215 [0x93D4]): R29.1 (A9L's Taq6) is set with Load (ram.load) below it less scalar.thermactor_dump_load_hys (0x9BA1-0x9BB0) and cleared with Load above it (0x9BB5-0x9BBB); with R29.1 clear the air is dumped after scalar.thermactor_dump_time off closed throttle (0x9C20-0x9C29). Load 1.10. Read only with scalar.thermactor_fitted = 1"
+
+[scalar.thermactor_dump_load_hys]
+name      = "Thermactor dump load hysteresis"
+addr      = "0xCC24"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 983
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "sb3w R3a,R38,[Rf6+0x3A] at 0x9BA1 (ANY1 0x9C64): taken from scalar.thermactor_dump_load (floored at 0) for the set side. Load 0.03. Read only with scalar.thermactor_fitted = 1"
+
+[scalar.thermactor_dump_time]
+name      = "Thermactor dump time off closed throttle"
+addr      = "0xCC26"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 255
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "cmpb Rc4,[Rf6+0x3C] at 0x9C23 (ANY1 0x9CE6, A9L 0x629B [0x93D8]), Rc4 = ram.nactmr: with R29.1 clear (load above scalar.thermactor_dump_load) and the time off closed throttle above it the air is dumped (0x9BD4). 255 s. Read only with scalar.thermactor_fitted = 1"
+
+[scalar.thermactor_economy_time]
+name      = "Thermactor dump time in the economy window"
+addr      = "0xCC27"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 10
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "cmpb Rc5,[Rf6+0x3D] at 0x9C1A (ANY1 0x9CDD, A9L 0x6292 [0x93DF] vs Mfatmr): Rc5 counts seconds while Rec.0 is set (timer list 0xA391; Rec.0 is the economy-mode window set at 0xA0C6, the fuel package's ram.mfamul gate); above it the air is dumped with Chkair kept (0x9C1E). Read only with scalar.thermactor_fitted = 1"
+
+# --------------------------------------------------------------------- scalars: canister purge
+# 0x9C3D-0x9CEF is A9L's Upd_canpTm / Upd_canP (aligned A9L 0x6335-0x63CD).
+
+[scalar.purge_enabled]
+name      = "Canister purge enabled"
+addr      = "0xCC28"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "cmpb R0,[Rf6+0x3E] at 0x9C3D (ANY1 0x9D00): 0 returns at once (no purge duty is written); non-zero runs the purge logic. 1 in 1GAA (ANY1.md section 2: the purge test byte). Run p6a-trans/purge_drive: purge on from 165 s"
+
+[scalar.purge_ect_max]
+name      = "Purge ECT limit"
+addr      = "0xCC29"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 118
+label     = "FACT"
+src       = "ldb R14,[Rf6+0x3F] at 0x9C44 (ANY1 0x9D07, A9L 0x6335 [0x93ED]): ECT above it clears Red.3 (A9L's Hvq1, 0x9C4D), ECT below it less scalar.purge_ect_hys sets it (0x9C59); the purge needs Red.3 (0x9C7D). 236 deg F: no purge while the engine is that hot"
+
+[scalar.purge_ect_hys]
+name      = "Purge ECT hysteresis"
+addr      = "0xCC2A"
+width     = "byte"
+signed    = false
+scale     = 2
+unit      = "°F"
+reference = 3
+label     = "FACT"
+src       = "sb2b R14,[Rf6+0x40] at 0x9C50 (ANY1 0x9D13, A9L 0x6341 [0x93EE]): taken from scalar.purge_ect_max for the side that allows purge again: 6 deg F"
+
+[scalar.purge_in_open_loop]
+name      = "Purge in open loop enabled"
+addr      = "0xCC2B"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "cmpb R0,[Rf6+0x41] at 0x9C8C (ANY1 0x9D4F): with Re3.4 set and this 0 there is no purge (0x9C89-0x9C90). Re3.4 is set at 0x747D on the open-loop lambda path (Lambse1 and 2 from the open-loop value, 0x7487-0x748B) and cleared at 0x74C5 and 0x7319 on the closed-loop path, so it marks open-loop fuel (INFERENCE from those writers). A9L's [0x93EF] 'Canister Purge O/L Enable - PURGSW' at the aligned test (A9L 0x6365, with Olflg). 1 in 1GAA: purge in open loop too"
+
+[scalar.purge_after_ct]
+name      = "Purge delay off closed throttle"
+addr      = "0xCC2C"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 2
+label     = "FACT"
+src       = "cmpb Rc4,[Rf6+0x42] at 0x9C80 (ANY1 0x9D43, A9L 0x635F [0x93F0] vs Nactmr), Rc4 = ram.nactmr: no purge until the throttle has been off its closed position this long (jnc 0x9CD0): 2 s, so purge stops at closed throttle"
+
+[scalar.purge_speed_off]
+name      = "Purge road speed, off"
+addr      = "0xCC2D"
+width     = "byte"
+signed    = false
+scale     = "10/9"
+unit      = "Hz"
+reference = 0
+label     = "FACT"
+src       = "cmpb Ra9,[Rf6+0x43] at 0x9C67 (ANY1 0x9D2A): road speed below it clears Re2.5 (0x9C6D); the purge needs Re2.5 (0x9C86). 0 in 1GAA"
+
+[scalar.purge_speed_on]
+name      = "Purge road speed, on"
+addr      = "0xCC2E"
+width     = "byte"
+signed    = false
+scale     = "10/9"
+unit      = "Hz"
+reference = 0
+label     = "FACT"
+src       = "cmpb Ra9,[Rf6+0x44] at 0x9C5C (ANY1 0x9D1F): road speed at or above it sets Re2.5 (0x9C62). 0 in 1GAA, so Re2.5 is always set: purge at a standstill too"
+
+[scalar.purge_start_timers]
+name      = "Purge start delay timers"
+addr      = "0xCC2F"
+width     = "byte"
+signed    = false
+count     = 5
+scale     = 1
+unit      = "s"
+reference = [165, 220, 0, 0, 180]
+label     = "FACT"
+src       = "Check_Timers 0x62CC called at 0x9C78 with Rf6 + 0x45 (ANY1 0x9D36, A9L 0x6350 with 0x93F6 'Purge Hot Startup Delay', A9L's bytes a5 dc 00 00 dc): hot Atmr1, mid Atmr1 and Atmr2, cold Atmr1 and Atmr2 (as scalar.cl_timers); no purge until they have run (jc 0x9CD0). Run p6a-trans/purge_drive (hot start): duty 0 at Atmr1 150 s, purging at 170 s"
+
+# ---------------------------------------------------------------------- scalars: A/C cut-out
+# 0x9CF0-0x9E0C drive R46.6 (LSO 6, signal wac): set is the cut-out on. The A/C request is Ree.7,
+# set from the HSI 4 level (R89.4, 0x6634-0x663A; signal acc). Rea.3 (0x9DFF-0x9E08) is the
+# request on with the cut-out off: the compressor clutch engaged. Run p6a-trans/ac_cutout.
+
+[scalar.ac_cut_follows_request]
+name      = "A/C cut-out follows the A/C request"
+addr      = "0xCC8C"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "cmpb R0,[Rf6+0xA2] at 0x9D90 and 0x9DD9 (ANY1 0x9EC5, 0x9F0E): non-zero: with the A/C request Ree.7 clear the cut-out is on (0x9D97, jnb to 0x9DBB), and with it set the closed-throttle engage delay applies (0x9DE0); 0: the request is not tested there and the cut-out is released with the request on (0x9DF6). 1 in 1GAA. Run p6a-trans/ac_cutout: R46.6 set at idle and on the road with no A/C request"
+
+[scalar.ac_cut_after_start]
+name      = "A/C cut-out after the start"
+addr      = "0xCC8D"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 5
+label     = "FACT"
+src       = "cmpb Rc0,[Rf6+0xA3] at 0x9DA8 (ANY1 0x9EDD), Rc0 = Atmr1: the cut-out is on until this long after crank exit (jnc 0x9DBB): 5 s"
+
+[scalar.ac_wot_cut_time]
+name      = "A/C wide-open cut-out time limit"
+addr      = "0xCC8E"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 200
+label     = "FACT"
+src       = "ldb R42,[Rf6+0xA4] at 0x9D9A (ANY1 0x9ECF): while it is above ram.ac_wot_time and the wide-open flag R98.6 is set, the cut-out is on (0x9DA5); after it the compressor may engage again at full throttle: 25 s. Also read by the fan code at 0x9EAF (cmpb R42 against ram.ac_wot_time, ANY1 0x9FE4)"
+
+[scalar.ac_min_off_time]
+name      = "A/C clutch minimum off time"
+addr      = "0xCC8F"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 2
+label     = "FACT"
+src       = "ldb R42,[Rf6+0xA5] at 0x9DC3 (ANY1 0x9EF8): with no cut-out condition, the output is left as it is (jc 0x9DFF) while 0x0368 (seconds since the clutch was last engaged, cleared at 0x9D0F while Rea.3 is set) is at or below it; only then does the engage logic run: the compressor stays off at least 2 s"
+
+[scalar.ac_high_rpm_hold]
+name      = "A/C high-RPM cut-out hold"
+addr      = "0xCC90"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 16
+label     = "FACT"
+src       = "ldb R42,[Rf6+0xA6] at 0x9D82 (ANY1 0x9EB7): R98.5 (set above scalar.ac_high_rpm_on, 0x9D7D) is cleared once ram.ac_rpm_release_time is above it (0x9D87-0x9D8D): the high-RPM cut-out holds 2 s after RPM falls below scalar.ac_high_rpm_off"
+
+[scalar.ac_wot_hold]
+name      = "A/C wide-open cut-out hold"
+addr      = "0xCC91"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 16
+label     = "FACT"
+src       = "ldb R42,[Rf6+0xA7] at 0x9D35 (ANY1 0x9E6A): R98.6 (set above scalar.ac_wot_tp_on, 0x9D30) is cleared once ram.ac_tp_release_time is above it (0x9D3A-0x9D40): 2 s after relative TP falls below scalar.ac_wot_tp_off. Run p6a-trans/ac_cutout: R98 0x55 at full throttle, bit 6 still set 2 s after the return to 15 %, clear at 2.5 s"
+
+[scalar.ac_hot_ect_on]
+name      = "A/C cut-out ECT, on"
+addr      = "0xCC92"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 124
+label     = "FACT"
+src       = "cmpb Rab,[Rf6+0xA8] at 0x9D4A (ANY1 0x9E7F): ECT above it sets Reb.6 (0x9D51), which puts the cut-out on (0x9DB2): 248 deg F"
+
+[scalar.ac_hot_ect_off]
+name      = "A/C cut-out ECT, off"
+addr      = "0xCC93"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 119
+label     = "FACT"
+src       = "cmpb Rab,[Rf6+0xA9] at 0x9D56 (ANY1 0x9E8B): ECT below it clears Reb.6 (0x9D5D): 238 deg F"
+
+[scalar.ac_ct_engage_delay]
+name      = "A/C engage delay at closed throttle"
+addr      = "0xCC94"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 410
+label     = "FACT"
+src       = "ldw R42,[Rf6+0xAA] at 0x9DE3 (ANY1 0x9F18): with the A/C request on at closed throttle (Rd0.7), the cut-out is held on (R46.6 and Rea.2 set, 0x9DEE-0x9DF1) until ram.ac_ct_cut_time reaches it (jleu 0x9DF9): 0.40 s; off closed throttle the clutch engages at once (0x9DE0)"
+
+[scalar.ac_low_rpm_on]
+name      = "A/C cut-out low RPM, on"
+addr      = "0xCC96"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 1600
+label     = "FACT"
+src       = "cmpw Ra6,[Rf6+0xAC] at 0x9D60 (ANY1 0x9E95, aligned with A9L 0x4E42 [0x9ADC]): RPM below it sets Reb.5 (0x9D67), which puts the cut-out on (0x9DB5): 400 rpm, a stalling engine"
+
+[scalar.ac_low_rpm_off]
+name      = "A/C cut-out low RPM, off"
+addr      = "0xCC98"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 2000
+label     = "FACT"
+src       = "cmpw Ra6,[Rf6+0xAE] at 0x9D6C (ANY1 0x9EA1, A9L 0x4E4D [0x9ADE]): RPM above it clears Reb.5 (0x9D73): 500 rpm"
+
+[scalar.ac_high_rpm_on]
+name      = "A/C cut-out high RPM, on"
+addr      = "0xCC9A"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 28000
+label     = "FACT"
+src       = "cmpw Ra6,[Rf6+0xB0] at 0x9D76 (ANY1 0x9EAB): RPM above it sets R98.5 (0x9D7D), which puts the cut-out on (0x9DB8): 7000 rpm"
+
+[scalar.ac_high_rpm_off]
+name      = "A/C cut-out high RPM, release"
+addr      = "0xCC9C"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 24000
+label     = "FACT"
+src       = "cmpw Ra6,[Rf6+0xB2] at 0x9D13 (ANY1 0x9E48): at or above it ram.ac_rpm_release_time is cleared (0x9D1A), so R98.5 clears scalar.ac_high_rpm_hold after RPM falls below it: 6000 rpm"
+
+[scalar.ac_wot_tp_off]
+name      = "A/C wide-open cut-out release throttle"
+addr      = "0xCC9E"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 34560
+label     = "FACT"
+src       = "cmpw Rce,[Rf6+0xB4] at 0x9D1E (ANY1 0x9E53), Rce = relative TP (counts x 64): at or above it ram.ac_tp_release_time is cleared (0x9D25), so R98.6 clears scalar.ac_wot_hold after relative TP falls below it: 540 counts"
+
+[scalar.ac_wot_tp_on]
+name      = "A/C wide-open cut-out throttle"
+addr      = "0xCCA0"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 35840
+label     = "FACT"
+src       = "cmpw Rce,[Rf6+0xB6] at 0x9D29 (ANY1 0x9E5E): relative TP above it sets R98.6 (0x9D30), the wide-open flag that puts the cut-out on for up to scalar.ac_wot_cut_time (0x9D9A-0x9DA5): 560 counts. Run p6a-trans/ac_cutout: Rce 46336 (724 counts) at full throttle sets R98.6"

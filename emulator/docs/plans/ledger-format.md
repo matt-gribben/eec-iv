@@ -948,6 +948,7 @@ but `fuel_in_sync`, `lugtmr` (RUTH R4), `map`, `boost_duty` and `idle_rpm` (RUTH
 | `code_format` | field, `v` = `"decimal"` (a byte, the code in decimal), `"bcd"` (a byte or a word as the table is, its hex digits the code: 0x51 = 51, 0x0112 = 112; a digit above 9 is no code) or `"obd2"` (a word: bits 15-14 the letter P, C, B or U, then four hex digits, the first of two bits: 0x0117 = P0117) | optional (absent: `"decimal"`) | `"bcd"`. The EEC-IV ledgers: `"bcd"` (GUFB's byte table since 2026-11-28: A9L flashes the nibbles, 0x70C4-0x70FA); the EEC-V ones `"obd2"` |
 | `vip` | `ram.<id>` | optional; nothing reads this key. The phase readout reads the VIP bits through `[phase] predicates` (`koeo`, `koer`; §4.17) | `"ram.vip"` |
 | `fast_digit_order` | field, `v` = a permutation of `[1, 2, 3]` (F9): position i of a fast block's three-digit code carries digit `v[i]` (1 = hundreds) | optional (absent: `[1, 2, 3]`, as sent) | absent. ANY1: `[2, 3, 1]` (its digit sender, 0x250F-0x251A) |
+| `prompt` | field, `v` = how the prompt shows on the STO line: `"slow_pulse"` (one slow pulse, a slow block that is one whole code of one pulse, read as 10, before any fast block carrying a code); with `control`, the driver's control that answers it (`"brake"`, `"ac"` or `"kickdown"`, as `[plant.inputs] switches` names them; it must be one `switches` maps to an input, or it is refused with "`<control>`: [plant.inputs] switches maps no input to it"), and `hold_s`, the seconds the operator holds it (above 0, at most 60). An `UNKNOWN` prompt (no `v`) declares none | optional (a self-test step that waits for the operator) | absent. GTAS4 and 7af4e252: `{ v = "slow_pulse", control = "kickdown", hold_s = 1.5 }` (the KOEO kickdown step: 576 when the switch is not worked, 577 when it is closed at the step's start) |
 | `link` | `[self_test.link]`: `koeo`, `koer`, `results`, each a field whose `v` is the request's data bytes (1 to 7, a request mode 1 to 63 first, in `[scan] physical`); `started`, a field whose `v` is a byte; `deadline_s`, a field whose `v` is seconds (above 0, at most 600) | optional (RUTH full build R10, scan-tool SC6) | RUTH: `[49, 129]`, `[49, 130]`, `[51]`, `0`, `120`. A self-test started and read on the bus, for a strategy with no STI or STO pin: the scan tool learns the node from the module's answer to PID 00, sends `koeo` or `koer` to it (a negative answer `7F`.. ending in `started` means the test started; any other last byte is a refusal, shown as the module sent it), then asks `results` and the routine (the start's bytes after its mode) once a second until the module answers with the results mode + 0x40 and its codes, three a frame, or `deadline_s` passes |
 
 - Wherever `code_table` and `stored_codes` are both named, with or without `obd`, the table must be
@@ -963,6 +964,13 @@ but `fuel_in_sync`, `lugtmr` (RUTH R4), `map`, `boost_duty` and `idle_rpm` (RUTH
   at every harvest; the UI trims the log's oldest half before it fills.
 - `fast_digit_order` applies to three-digit codes in fast blocks only (`sto::decode_ordered`);
   slow blocks and the one-pulse separator are as sent.
+- `prompt` is answered by the routine step `answer prompts` (`routine.rs`), which the built-in
+  `koeo` routine runs after grounding STI: from that step the operator watches the STO blocks for
+  the prompt and works its control for `hold_s` (on the engine plant through the driver's
+  controls, the kickdown being the pedal floored; on the bench, or with no plant, by closing the
+  switch input `switches` maps to it), then lets go. A strategy with no `prompt` runs the routine
+  as before. The prompt is read once whole (a code gap of quiet after the pulse), so the module's
+  wait for the control must outlast the slow code gap (3 s) and `hold_s`.
 - Without `mil` the lamp is drawn disabled in the UI ("No lamp output for this strategy").
 - `mil` is read with either capability (RUTH R8): the self-test's lamp, or a stored-code-only
   strategy's (`Profile::mil`). An LSO lamp lights for a pulse since the last frame (the STO strategies

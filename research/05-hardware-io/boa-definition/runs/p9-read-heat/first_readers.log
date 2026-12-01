@@ -1,0 +1,134 @@
+{"ok":true,"cmd":"load","name":"1GAA.bin","size":57344,"rom_start":"0x2000","rom_end":"0xFFFF","image_first":"0x2000","image_last":"0xFFFF","bank_map":[],"hooks":{"table":"0x6267","byte_function":"0x6145","word_function":"0x61BB"},"definition":"GTAS4 (1GAA)","definition_match":{"kind":"verified","definition":"GTAS4 (1GAA)","text":"verified: GTAS4 (1GAA)"},"a9l_features":true,"ledger":"v3-dc30578a665ed111","ledger_source":"/Users/matthew/Development/Personal/eec-iv/.claude/worktrees/agent-a56a0bf72fdf6c99e/research/05-hardware-io/boa-definition/../../09-calibrations/GTAS4/ledger.toml","ledger_state":"beside","capabilities":["definition","cal","labels","key_cycle","self_test","dashboard","bench","engine","phase","dcl","obd","faults"],"identity":{"strategy":"v3-dc30578a665ed111","calibration":"3fb25c1a0fc78654","fingerprint":"ck@37e0-reset352571e08b2d8c27","verdict":"ok"},"dcl":null,"plant":"none","time_s":0.0,"states":0,"instructions":0,"pc":"0x2000","edits":0,"pats":{"route":null,"ledger_route":null,"transponder":"valid","patches":[],"held":0},"snapshots":[]}
+{"ok":true,"cmd":"plant","plant":"engine","owned_ad":8158,"owned_hsi":177}
+{"ok":true,"cmd":"engine","mode":"crank","hold":false,"target_rpm":200.0,"throttle":0.0,"brake":0.0,"ac":false,"steer":false,"launch_rpm":null,"torque_model":"closed-cycle model","ac_clutch":false,"ac_high_pressure":false,"ac_head_kpa":0.0,"fan_on":false,"runner_position":0.0,"gear":0,"ambient":20.0,"warmup_rate":1.0,"rpm":0.0,"mph":0.0,"ect_c":88.0,"act_c":88.0,"airflow_kgh":0.0,"lambda":[0.0,0.0],"torque_nm":0.0,"vbat":12.4,"stalled":false,"spark_adv":null,"isc_duty":0.0,"inj_close_deg":[],"map_kpa":101.3,"boost_kpa":0.0,"boost_duty":null,"blower_rpm":null,"bypass":null,"turbo_rpm":null,"wastegate":null,"wastegate_shut":false,"map_open":false,"cam_open":false,"charge_c":null,"ignition":{"kind":"tfi","choice":"auto","from_calibration":false,"selector":null,"pipsc":null,"pipsc_ignored":false,"cylinders":6,"pips_per_rev":3.0,"firing_order":[1,4,2,5,3,6],"spark_only":false,"synced":true,"los":false,"saw_us":null,"commanded_adv":0.0,"decoded_adv":null,"fired_adv":null,"landed_adv":null,"msd":false,"msd_enabled":false,"bad_reads":0,"rejects":0,"missing":0,"coil_fires":[0],"coil_pins":[],"los_fires":0,"misses":0,"idm_pulses":0,"cto_pulses":null,"spark_out_open":false,"coil_open":0,"defaults":["los_after_pip_periods"],"unscoped":[],"params":[{"name":"pip_rise_btdc","value":10.0,"label":"FACT","source":"A9L SPOUT arithmetic (engine-sim-a9l.md §5.5)"},{"name":"pip_duty","value":0.5,"label":"FACT","source":"45-55 % accepted (engine-sim-a9l.md §1)"},{"name":"signature_duty","value":0.35,"label":"INFERENCE","source":"Sigkal 30-40 %"},{"name":"los_after_pip_periods","value":1.5,"label":"UNKNOWN (default)","source":"TFI fires on PIP with SPOUT open; the threshold is chosen"}]},"hold_speed":false,"gearbox":{"transmission":"a4ld","lever":"P","range":"N","ratio":0.0,"output_rpm":0.0,"turbine_rpm":0.0,"slip_rpm":0.0,"lockup":0.0,"lockup_duty":0.0,"tft_c":88.0,"solenoids":{"ss34":false,"tcc":false},"backward":false},"gearbox_unplugged":false,"gearbox_connector":[{"signal":"tcc","pin":"hso:1","kind":"output","unplugged":"no load"},{"signal":"ss34","pin":"lso:4","kind":"output","unplugged":"no load"},{"signal":"nds","pin":"ad:10","kind":"analog","unplugged":"1023 counts (INFERENCE)"}]}
+{"ok":true,"cmd":"run","instructions":13727409,"seconds":20.0000004,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":20.0000004,"pc":"0xA38B"}
+{"ok":true,"cmd":"watch","addr":"0x2021","len":17,"on":"read","condition":null,"hits":0}
+{"ok":true,"cmd":"run","instructions":11336,"seconds":0.0165618,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":20.0165622,"pc":"0xA88C","stop":{"kind":"watchpoint","text":"Read of 2022 at A889","addr":"0x2022","write":false,"old":0,"new":0,"by":"0xA889"}}
+{"ok":true,"cmd":"unwatch","removed":1}
+{"ok":true,"cmd":"watch","addr":"0x277A","len":166,"on":"read","condition":null,"hits":0}
+{"ok":true,"cmd":"run","instructions":12490,"seconds":0.0182752,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":20.0348374,"pc":"0x3917","stop":{"kind":"watchpoint","text":"Read of 277A at 3914","addr":"0x277A","write":false,"old":104,"new":104,"by":"0x3914"}}
+{"ok":true,"cmd":"unwatch","removed":1}
+{"ok":true,"cmd":"watch","addr":"0x2BDA","len":26,"on":"read","condition":null,"hits":0}
+{"ok":true,"cmd":"run","instructions":744,"seconds":0.0010318,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":20.0358692,"pc":"0x2BCB","stop":{"kind":"watchpoint","text":"Read of 2BDA at 2BC6","addr":"0x2BDA","write":false,"old":233,"new":233,"by":"0x2BC6"}}
+{"ok":true,"cmd":"unwatch","removed":1}
+{"ok":true,"cmd":"watch","addr":"0x2F38","len":32,"on":"read","condition":null,"hits":0}
+{"ok":true,"cmd":"run","instructions":867,"seconds":0.0012448,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":20.037114,"pc":"0x374B","stop":{"kind":"watchpoint","text":"Read of 2F53 at 3747","addr":"0x2F53","write":false,"old":4,"new":4,"by":"0x3747"}}
+{"ok":true,"cmd":"unwatch","removed":1}
+{"ok":true,"cmd":"watch","addr":"0x3265","len":8,"on":"read","condition":null,"hits":0}
+{"ok":true,"cmd":"run","instructions":13730622,"seconds":20.000001,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":40.037115,"pc":"0xA327"}
+{"ok":true,"cmd":"unwatch","removed":1}
+{"ok":true,"cmd":"watch","addr":"0x46C5","len":45,"on":"read","condition":null,"hits":0}
+{"ok":true,"cmd":"run","instructions":578,"seconds":0.0007358,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":40.0378508,"pc":"0x4B7F","stop":{"kind":"watchpoint","text":"Read of 46E4 at 4B7C","addr":"0x46E4","write":false,"old":150,"new":150,"by":"0x4B7C"}}
+{"ok":true,"cmd":"unwatch","removed":1}
+{"ok":true,"cmd":"watch","addr":"0x4704","len":4,"on":"read","condition":null,"hits":0}
+{"ok":true,"cmd":"run","instructions":6189,"seconds":0.0093636,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":40.0472144,"pc":"0x47C8","stop":{"kind":"watchpoint","text":"Read of 4705 at 47C4","addr":"0x4705","write":false,"old":85,"new":85,"by":"0x47C4"}}
+{"ok":true,"cmd":"unwatch","removed":1}
+{"ok":true,"cmd":"watch","addr":"0x470C","len":4,"on":"read","condition":null,"hits":0}
+{"ok":true,"cmd":"run","instructions":34,"seconds":0.0000466,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":40.047261,"pc":"0x47C8","stop":{"kind":"watchpoint","text":"Read of 470D at 47C4","addr":"0x470D","write":false,"old":197,"new":197,"by":"0x47C4"}}
+{"ok":true,"cmd":"unwatch","removed":1}
+{"ok":true,"cmd":"watch","addr":"0x4714","len":10,"on":"read","condition":null,"hits":0}
+{"ok":true,"cmd":"run","instructions":9763,"seconds":0.013851,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":40.061112,"pc":"0x5EDE","stop":{"kind":"watchpoint","text":"Read of 4717 at 5EDA","addr":"0x4717","write":false,"old":14,"new":14,"by":"0x5EDA"}}
+{"ok":true,"cmd":"unwatch","removed":1}
+{"ok":true,"cmd":"watch","addr":"0x4720","len":6,"on":"read","condition":null,"hits":0}
+{"ok":true,"cmd":"run","instructions":47,"seconds":0.0000604,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":40.0611724,"pc":"0x5FEA","stop":{"kind":"watchpoint","text":"Read of 4724 at 5FE6","addr":"0x4724","write":false,"old":128,"new":128,"by":"0x5FE6"}}
+{"ok":true,"cmd":"unwatch","removed":1}
+{"ok":true,"cmd":"watch","addr":"0x472C","len":10,"on":"read","condition":null,"hits":0}
+{"ok":true,"cmd":"run","instructions":71,"seconds":0.0000964,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":40.0612688,"pc":"0x5EDE","stop":{"kind":"watchpoint","text":"Read of 472F at 5EDA","addr":"0x472F","write":false,"old":26,"new":26,"by":"0x5EDA"}}
+{"ok":true,"cmd":"unwatch","removed":1}
+{"ok":true,"cmd":"watch","addr":"0x4738","len":10,"on":"read","condition":null,"hits":0}
+{"ok":true,"cmd":"run","instructions":47,"seconds":0.0000604,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":40.0613292,"pc":"0x5FEA","stop":{"kind":"watchpoint","text":"Read of 473C at 5FE6","addr":"0x473C","write":false,"old":64,"new":64,"by":"0x5FE6"}}
+{"ok":true,"cmd":"unwatch","removed":1}
+{"ok":true,"cmd":"watch","addr":"0x474C","len":2,"on":"read","condition":null,"hits":0}
+{"ok":true,"cmd":"run","instructions":3427,"seconds":0.0053376,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":40.0666668,"pc":"0x482C","stop":{"kind":"watchpoint","text":"Read of 474D at 4828","addr":"0x474D","write":false,"old":56,"new":56,"by":"0x4828"}}
+{"ok":true,"cmd":"unwatch","removed":1}
+{"ok":true,"cmd":"watch","addr":"0x4752","len":4,"on":"read","condition":null,"hits":0}
+{"ok":true,"cmd":"run","instructions":2739,"seconds":0.0040042,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":40.070671,"pc":"0x47C8","stop":{"kind":"watchpoint","text":"Read of 4753 at 47C4","addr":"0x4753","write":false,"old":136,"new":136,"by":"0x47C4"}}
+{"ok":true,"cmd":"unwatch","removed":1}
+{"ok":true,"cmd":"watch","addr":"0x50A2","len":494,"on":"read","condition":null,"hits":0}
+{"ok":true,"cmd":"run","instructions":6092,"seconds":0.0088044,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":40.0794754,"pc":"0x6D3C","stop":{"kind":"watchpoint","text":"Read of 528C at 6D38","addr":"0x528C","write":false,"old":171,"new":171,"by":"0x6D38"}}
+{"ok":true,"cmd":"unwatch","removed":1}
+{"ok":true,"cmd":"watch","addr":"0x574E","len":18,"on":"read","condition":null,"hits":0}
+{"ok":true,"cmd":"run","instructions":15930,"seconds":0.0231658,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":40.1026412,"pc":"0x58A8","stop":{"kind":"watchpoint","text":"Read of 575C at 58A2","addr":"0x575C","write":false,"old":0,"new":0,"by":"0x58A2"}}
+{"ok":true,"cmd":"unwatch","removed":1}
+{"ok":true,"cmd":"watch","addr":"0x6BB0","len":12,"on":"read","condition":null,"hits":0}
+{"ok":true,"cmd":"run","instructions":14191,"seconds":0.020682,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":40.1233232,"pc":"0x6C09","stop":{"kind":"watchpoint","text":"Read of 6BB2 at 6C04","addr":"0x6BB2","write":false,"old":252,"new":252,"by":"0x6C04"}}
+{"ok":true,"cmd":"unwatch","removed":1}
+{"ok":true,"cmd":"watch","addr":"0xA391","len":294,"on":"read","condition":null,"hits":0}
+{"ok":true,"cmd":"run","instructions":690,"seconds":0.0010122,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":40.1243354,"pc":"0xA32A","stop":{"kind":"watchpoint","text":"Read of A391 at A327","addr":"0xA391","write":false,"old":32,"new":32,"by":"0xA327"}}
+{"ok":true,"cmd":"unwatch","removed":1}
+{"ok":true,"cmd":"watch","addr":"0xA96D","len":137,"on":"read","condition":null,"hits":0}
+{"ok":true,"cmd":"run","instructions":13730960,"seconds":20.0000008,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":60.1243362,"pc":"0x4BCF"}
+{"ok":true,"cmd":"unwatch","removed":1}
+{"ok":true,"cmd":"watch","addr":"0xC4C5","len":3,"on":"read","condition":null,"hits":0}
+{"ok":true,"cmd":"run","instructions":13732687,"seconds":19.9999996,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":80.1243358,"pc":"0x6288"}
+{"ok":true,"cmd":"unwatch","removed":1}
+{"ok":true,"cmd":"engine","mode":"run","hold":true,"target_rpm":2500.0,"throttle":20.0,"brake":0.0,"ac":false,"steer":false,"launch_rpm":null,"torque_model":"closed-cycle model","ac_clutch":false,"ac_high_pressure":false,"ac_head_kpa":0.0,"fan_on":false,"runner_position":0.0,"gear":0,"ambient":20.0,"warmup_rate":1.0,"rpm":720.457649889085,"mph":0.0,"ect_c":90.75720813691986,"act_c":46.47371812497003,"airflow_kgh":10.439499848092044,"lambda":[1.0003646384541407,0.9984420005474332],"torque_nm":0.002723091492690344,"vbat":14.199999999999733,"stalled":false,"spark_adv":17.8125,"isc_duty":35.253456221198434,"inj_close_deg":[300.56568197353045,540.5656819735304,60.565681973530445,419.82908709871117,659.8290870987112,179.82908709871117],"map_kpa":21.237611282762078,"boost_kpa":-80.06238871723792,"boost_duty":null,"blower_rpm":null,"bypass":null,"turbo_rpm":null,"wastegate":null,"wastegate_shut":false,"map_open":false,"cam_open":false,"charge_c":null,"ignition":{"kind":"edis-6","choice":"auto","from_calibration":true,"selector":4,"pipsc":6,"pipsc_ignored":false,"cylinders":6,"pips_per_rev":3.0,"firing_order":[1,4,2,5,3,6],"spark_only":false,"synced":true,"los":false,"saw_us":1080.0,"commanded_adv":18.0,"decoded_adv":17.8125,"fired_adv":17.8125,"landed_adv":17.812915949500166,"msd":false,"msd_enabled":false,"bad_reads":0,"rejects":0,"missing":1,"coil_fires":[1010,1010,1010],"coil_pins":[10,11,12],"los_fires":4,"misses":0,"idm_pulses":3030,"cto_pulses":null,"spark_out_open":false,"coil_open":0,"defaults":["pip_rise_btdc","pip_duty","pip_inverted","sync_after_gap_deg","los_after","los_taper_rpm","los_taper_from_adv","msd_max_rpm","msd_max_sparks","msd_spacing_deg","msd_counter_wraps","saw_restart","idm_per_spark","idm_inverted","idm_delay_us"],"unscoped":["read_atdc","valid_min_us","valid_max_us","msd_code_us","idm_us","idm_koeo_period_ms"],"params":[{"name":"gap_btdc","value":60.0,"label":"FACT","source":"P874, DAI, MM"},{"name":"wheel_gap_btdc","value":60.0,"label":"INFERENCE","source":"the engine file's plant.crank_gap_btdc (its own label there)"},{"name":"pip_rise_btdc","value":10.0,"label":"UNKNOWN (default)","source":"Ford P676/P874/GUFB say 10°; BG/MM and DAI disagree"},{"name":"pip_duty","value":0.5,"label":"UNKNOWN (default)","source":"P676 50 %; BG/MM: dwell-dependent"},{"name":"pip_inverted","value":0.0,"label":"UNKNOWN (default)","source":"Ford's description; not scoped"},{"name":"sync_after_gap_deg","value":10.0,"label":"UNKNOWN (default)","source":"INFERENCE: the tooth after the gap"},{"name":"read_atdc","value":10.0,"label":"FACT, unscoped","source":"P874, P676: about 10° ATDC; scope item 3"},{"name":"clock_us","value":4.0,"label":"FACT","source":"DAI: 250 kHz"},{"name":"zero_us","value":1536.0,"label":"FACT","source":"P874: 1536 − 25.6 × advance"},{"name":"valid_min_us","value":64.0,"label":"FACT, unscoped","source":"P874; BG measured 59° to 0°; scope item 6"},{"name":"valid_max_us","value":1792.0,"label":"FACT, unscoped","source":"P874; BG measured 59° to 0°; scope item 6"},{"name":"los_after","value":5.0,"label":"UNKNOWN (default)","source":"DAI 5 events; fordscorpio 5 missed SAWs; P874 'continued'; GUFB 1 PIP; MM 0.5 s"},{"name":"los_exit_after","value":3.0,"label":"INFERENCE","source":"fordscorpio: 'after three successive SAW signals' (one source; eec-v.md §3.8)"},{"name":"los_adv","value":10.0,"label":"FACT","source":"every source"},{"name":"los_taper_rpm","value":0.0,"label":"UNKNOWN (default)","source":"MM (single source): near TDC up to 10° below about 400 rpm; 0 = off; scope item 9"},{"name":"los_taper_from_adv","value":0.0,"label":"UNKNOWN (default)","source":"MM: 'near TDC'; scope item 9"},{"name":"msd_code_us","value":2048.0,"label":"FACT, unscoped","source":"P676: 2048 ±64 µs; scope item 6"},{"name":"msd_max_rpm","value":1200.0,"label":"UNKNOWN (default)","source":"P676 1200; others 1000 or 1800; a profile sets its stage's limit ([plant.ignition] msd_max_rpm)"},{"name":"msd_max_sparks","value":4.0,"label":"UNKNOWN (default)","source":"P676 4; DAI 3"},{"name":"msd_spacing_deg","value":10.0,"label":"UNKNOWN (default)","source":"not in any source"},{"name":"msd_counter_wraps","value":1.0,"label":"UNKNOWN (default)","source":"P676 wraps bit 9; P874 saturates"},{"name":"saw_restart","value":0.0,"label":"UNKNOWN (default)","source":"P874: the accumulator sums between reads; a profile can restart it per pulse"},{"name":"idm_us","value":512.0,"label":"FACT, unscoped","source":"DAI: 512 µs per firing; scope item 8"},{"name":"idm_per_spark","value":0.0,"label":"UNKNOWN (default)","source":"no source; scope item 7 (IDM per burst)"},{"name":"idm_inverted","value":1.0,"label":"UNKNOWN (default)","source":"no source; scope item 8 (IDM polarity)"},{"name":"idm_koeo_period_ms","value":262.144,"label":"FACT, unscoped","source":"DAI: 64 µs every 262.144 ms; scope item 8"},{"name":"idm_delay_us","value":10.0,"label":"UNKNOWN (default)","source":"INFERENCE"}]},"hold_speed":false,"gearbox":{"transmission":"a4ld","lever":"P","range":"P","ratio":0.0,"output_rpm":0.0,"turbine_rpm":720.4575458746519,"slip_rpm":0.00010401443307728186,"lockup":0.0,"lockup_duty":0.0,"tft_c":90.75718953794328,"solenoids":{"ss34":false,"tcc":false},"backward":false},"gearbox_unplugged":false,"gearbox_connector":[{"signal":"tcc","pin":"hso:1","kind":"output","unplugged":"no load"},{"signal":"ss34","pin":"lso:4","kind":"output","unplugged":"no load"},{"signal":"nds","pin":"ad:10","kind":"analog","unplugged":"1023 counts (INFERENCE)"}]}
+{"ok":true,"cmd":"watch","addr":"0xC4CF","len":1,"on":"read","condition":null,"hits":0}
+{"ok":true,"cmd":"run","instructions":13659849,"seconds":20.0000004,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":100.1243362,"pc":"0x375E"}
+{"ok":true,"cmd":"unwatch","removed":1}
+{"ok":true,"cmd":"watch","addr":"0xC51E","len":5,"on":"read","condition":null,"hits":0}
+{"ok":true,"cmd":"run","instructions":3814,"seconds":0.0055114,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":100.1298476,"pc":"0x62D5","stop":{"kind":"watchpoint","text":"Read of C51E at 62D2","addr":"0xC51E","write":false,"old":5,"new":5,"by":"0x62D2"}}
+{"ok":true,"cmd":"unwatch","removed":1}
+{"ok":true,"cmd":"watch","addr":"0xC73D","len":1,"on":"read","condition":null,"hits":0}
+{"ok":true,"cmd":"run","instructions":13661745,"seconds":20.0000008,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":120.1298484,"pc":"0x4777"}
+{"ok":true,"cmd":"unwatch","removed":1}
+{"ok":true,"cmd":"watch","addr":"0xD734","len":4,"on":"read","condition":null,"hits":0}
+{"ok":true,"cmd":"run","instructions":13662200,"seconds":20.0000002,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":140.1298486,"pc":"0x3661"}
+{"ok":true,"cmd":"unwatch","removed":1}
+{"ok":true,"cmd":"watch","addr":"0xD73A","len":2,"on":"read","condition":null,"hits":0}
+{"ok":true,"cmd":"run","instructions":13662627,"seconds":20.0000038,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":160.1298524,"pc":"0x61F1"}
+{"ok":true,"cmd":"unwatch","removed":1}
+{"ok":true,"cmd":"watch","addr":"0xD73E","len":6,"on":"read","condition":null,"hits":0}
+{"ok":true,"cmd":"run","instructions":13664285,"seconds":19.9999964,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":180.1298488,"pc":"0xA332"}
+{"ok":true,"cmd":"unwatch","removed":1}
+{"ok":true,"cmd":"watch","addr":"0xD778","len":2,"on":"read","condition":null,"hits":0}
+{"ok":true,"cmd":"run","instructions":13662925,"seconds":19.9999992,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":200.129848,"pc":"0x61D7"}
+{"ok":true,"cmd":"unwatch","removed":1}
+{"ok":true,"cmd":"watch","addr":"0xD77C","len":2,"on":"read","condition":null,"hits":0}
+{"ok":true,"cmd":"run","instructions":13661819,"seconds":20.0000006,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":220.1298486,"pc":"0x3637"}
+{"ok":true,"cmd":"unwatch","removed":1}
+{"ok":true,"cmd":"watch","addr":"0xD77F","len":3,"on":"read","condition":null,"hits":0}
+{"ok":true,"cmd":"run","instructions":13661771,"seconds":19.9999996,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":240.1298482,"pc":"0x47E3"}
+{"ok":true,"cmd":"unwatch","removed":1}
+{"ok":true,"cmd":"watch","addr":"0xD79F","len":15,"on":"read","condition":null,"hits":0}
+{"ok":true,"cmd":"run","instructions":1381,"seconds":0.001947,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":240.1317952,"pc":"0x468A","stop":{"kind":"watchpoint","text":"Read of D7A0 at 4686","addr":"0xD7A0","write":false,"old":213,"new":213,"by":"0x4686"}}
+{"ok":true,"cmd":"unwatch","removed":1}
+{"ok":true,"cmd":"watch","addr":"0xD7CE","len":1,"on":"read","condition":null,"hits":0}
+{"ok":true,"cmd":"run","instructions":13737,"seconds":0.0202326,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":240.1520278,"pc":"0x2807","stop":{"kind":"watchpoint","text":"Read of D7CE at 2803","addr":"0xD7CE","write":false,"old":1,"new":1,"by":"0x2803"}}
+{"ok":true,"cmd":"unwatch","removed":1}
+{"ok":true,"cmd":"watch","addr":"0xD80C","len":4,"on":"read","condition":null,"hits":0}
+{"ok":true,"cmd":"run","instructions":13661141,"seconds":20.0,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":260.1520278,"pc":"0x491C"}
+{"ok":true,"cmd":"unwatch","removed":1}
+{"ok":true,"cmd":"watch","addr":"0xD814","len":4,"on":"read","condition":null,"hits":0}
+{"ok":true,"cmd":"run","instructions":13662616,"seconds":20.0,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":280.1520278,"pc":"0x6188"}
+{"ok":true,"cmd":"unwatch","removed":1}
+{"ok":true,"cmd":"watch","addr":"0xD843","len":1,"on":"read","condition":null,"hits":0}
+{"ok":true,"cmd":"run","instructions":13661905,"seconds":20.0000004,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":300.1520282,"pc":"0x623C"}
+{"ok":true,"cmd":"unwatch","removed":1}
+{"ok":true,"cmd":"watch","addr":"0xD854","len":4,"on":"read","condition":null,"hits":0}
+{"ok":true,"cmd":"run","instructions":17664,"seconds":0.0259082,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":300.1779364,"pc":"0x27E3","stop":{"kind":"watchpoint","text":"Read of D856 at 27DF","addr":"0xD856","write":false,"old":32,"new":32,"by":"0x27DF"}}
+{"ok":true,"cmd":"unwatch","removed":1}
+{"ok":true,"cmd":"watch","addr":"0xD85A","len":4,"on":"read","condition":null,"hits":0}
+{"ok":true,"cmd":"run","instructions":13661764,"seconds":20.0,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":320.1779364,"pc":"0xA327"}
+{"ok":true,"cmd":"unwatch","removed":1}
+{"ok":true,"cmd":"watch","addr":"0xD86D","len":9,"on":"read","condition":null,"hits":0}
+{"ok":true,"cmd":"run","instructions":13661605,"seconds":20.0000004,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":340.1779368,"pc":"0x810D"}
+{"ok":true,"cmd":"unwatch","removed":1}
+{"ok":true,"cmd":"watch","addr":"0xD87A","len":8,"on":"read","condition":null,"hits":0}
+{"ok":true,"cmd":"run","instructions":13661266,"seconds":19.9999996,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":360.1779364,"pc":"0x6149"}
+{"ok":true,"cmd":"unwatch","removed":1}
+{"ok":true,"cmd":"watch","addr":"0xD896","len":5,"on":"read","condition":null,"hits":0}
+{"ok":true,"cmd":"run","instructions":13661782,"seconds":20.0000002,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":380.1779366,"pc":"0x62C7"}
+{"ok":true,"cmd":"unwatch","removed":1}
+{"ok":true,"cmd":"watch","addr":"0xD8BC","len":78,"on":"read","condition":null,"hits":0}
+{"ok":true,"cmd":"run","instructions":14401,"seconds":0.0212412,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":380.1991778,"pc":"0x362D","stop":{"kind":"watchpoint","text":"Read of D907 at 3628","addr":"0xD907","write":false,"old":4,"new":4,"by":"0x3628"}}
+{"ok":true,"cmd":"unwatch","removed":1}
+{"ok":true,"cmd":"watch","addr":"0xD90B","len":2,"on":"read","condition":null,"hits":0}
+{"ok":true,"cmd":"run","instructions":13661555,"seconds":20.0000004,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":400.1991782,"pc":"0x4B7A"}
+{"ok":true,"cmd":"unwatch","removed":1}
+{"ok":true,"cmd":"watch","addr":"0xD910","len":84,"on":"read","condition":null,"hits":0}
+{"ok":true,"cmd":"run","instructions":10149,"seconds":0.0152992,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":400.2144774,"pc":"0x3637","stop":{"kind":"watchpoint","text":"Read of D952 at 3631","addr":"0xD952","write":false,"old":0,"new":0,"by":"0x3631"}}
+{"ok":true,"cmd":"unwatch","removed":1}
+{"ok":true,"cmd":"watch","addr":"0xE002","len":2,"on":"read","condition":null,"hits":0}
+{"ok":true,"cmd":"run","instructions":2576,"seconds":0.003703,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":400.2181804,"pc":"0xA8A9","stop":{"kind":"watchpoint","text":"Read of E002 at A8A6","addr":"0xE002","write":false,"old":255,"new":255,"by":"0xA8A6"}}
+{"ok":true,"cmd":"unwatch","removed":1}

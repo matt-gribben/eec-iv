@@ -1,0 +1,4 @@
+# p4b-spark: with the fragment appended (check_fragment.sh -s), the city drive then the lookups no entry defines; none of the spark code 0x8900-0x8DFF should be listed
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "name City drive\nabout Three stop-start cycles through first, second and third; starts warm\nambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 5\nrepeat 3\n  lever OD\n  throttle 25 over 1\n  wait until mph >= 12 timeout 15\n  throttle 30\n  wait until mph >= 25 timeout 15\n  throttle 15\n  wait 8\n  expect not stalled\n  throttle 0\n  lever N\n  brake 50\n  wait until mph < 1 timeout 30\n  brake 0\n  wait 8\n  expect not stalled\n  expect idle-error -150..200\nend\n", "max_seconds": 900}
+{"cmd": "undefined"}

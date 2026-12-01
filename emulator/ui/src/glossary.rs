@@ -1180,6 +1180,11 @@ pub const TERMS: &[(&str, &str)] = &[
     ("axis.Untraced input", "Untraced input\nAn input the static census has not followed to its source. The entry's note gives the RAM it reads."),
     ("axis.Valve air", "Valve air\nThe air the idle-air valve passes."),
     ("axis.Atmr1", "Time since crank exit\nSeconds since the engine left cranking."),
+    // The axes of the BOA strategies' complete definitions (GTAS4, 7af4e252): each named for
+    // what the code feeds the table or curve (research/05-hardware-io/boa-definition/fragments/).
+    ("axis.Accel fuel peak", "Acceleration fuel peak\nThe largest acceleration fuel amount held while the throttle keeps opening."),
+    ("axis.Load band", "Load band\nWhich side of a load threshold the engine is on: the first row below it, the last at or above."),
+    ("axis.Lowest RPM above desired idle", "Lowest RPM above desired idle\nThe lowest engine speed since the throttle closed, less the desired idle speed."),
     ("axis.Atmr3", "Time since underspeed\nSeconds since the engine left underspeed."),
     ("axis.Time cranking", "Time cranking\nSeconds the engine has been cranking."),
     ("axis.BP frequency", "Barometric pressure sensor frequency\nThe BP sensor's output frequency, before the curve turns it into pressure."),
@@ -1416,6 +1421,10 @@ pub const TERMS: &[(&str, &str)] = &[
     ("sig.ACC", "A/C compressor clutch"),
     // 10-sources/pdfs/GUFB-strategy-book.txt ch.3 (WAC)
     ("sig.WAC", "Wide open throttle A/C cutoff\nTurns the A/C off for a while at full throttle."),
+    // 05-hardware-io/boa-definition/fragments/pins.notes.md (the BOA strategies' HSO 0: high above an engine speed when calibrated on)
+    ("sig.RPM OUT", "Engine speed output\nAn output the ECU switches on above a calibrated engine speed. What it drives is not traced."),
+    // 05-hardware-io/boa-definition/fragments/pins.notes.md (A9L's Psps_lvl at the aligned code)
+    ("sig.PSPS", "Power steering pressure switch\nCloses when the steering pump works hard, so the ECU can add idle air."),
     // 10-sources/pdfs/GUFB-strategy-book.txt ch.3 (FP)
     ("sig.FP", "Fuel pump\nRelay that powers the electric fuel pump."),
     // 00-index/GLOSSARY.md (FPM)

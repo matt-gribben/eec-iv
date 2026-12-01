@@ -1,0 +1,61 @@
+# LOOKUPS: addr kind layout returns(call sites) ANY1-site A9L-site axis-normalisers condition-that-read-it
+0xC114	table	10c 5r	0x9B00	9afd:9bc0	9afd:	r:0xCFB2? | c:0xD322	city-drive
+0xC146	table	10c 5r	0x9B00	9afd:9bc0	9afd:	r:0xCFB2? | c:0xC8AC	city-drive
+0xC178	table	10c 5r	0x9B00	9afd:9bc0	9afd:	r:0xCFB2? | c:0xD322	city-drive
+0xC1AA	table	10c 5r	0x9B00	9afd:9bc0	9afd:	r:0xCFB2? | c:0xC8AC	city-drive
+0xD322	function	word	0x9B26	9b1f:9be2	9b1f:		city-drive
+0xD34E	table	10c 5r	0x9AE2	9adf:9ba2	9adf:	r:0xCFB2? | c:0xD322	city-drive
+0xD380	table	10c 5r	0x9AE2	9adf:9ba2	9adf:	r:0xCFB2? | c:0xD322	city-drive
+0xD3B2	table	10c 1r	0x9AE2	9adf:9ba2	9adf:	r:0xCFB2? | c:0xD322	city-drive
+0xD3E4	table	10c 5r	0x9AE2	9adf:9ba2	9adf:	r:0xCFB2? | c:0xD322	city-drive
+0xD416	function	word	0x9B1C	9b15:9bd8	9b15:		city-drive
+0xD6BA	function	byte	0x9CB3	9cac:9d6f	9cac:		purge
+0xD6C6	function	byte	0x9CC0	9cb9:9d7c	9cb9:		purge
+0xD6D2	function	byte	0x9CA4	9c9d:9d60	9c9d:		purge
+# SCALARS: addr width signed bits value sites ANY1-sites A9L-site A9L-proposal
+0xCC06	byte	unsigned		0	9b6b cmpb Rc2,[Rf6+1c]	ANY1 9c2e	9b6b: 61e6 # timer?	A9L 93BD [Reg 0xF6 points here (93a8)] 0
+0xCC07	byte	unsigned		120	9b2e ldb R39,[Rf6+1d]	ANY1 9bf1	9b2e: 6195 R39 = [93be];	A9L 93BE [Reg 0xF6 points here (93a8)] 71
+0xCC08	byte	unsigned		127	9b2a ldb R38,[Rf6+1e]	ANY1 9bed	9b2a: 6191 R38 = [93bf];	A9L 93BF [Reg 0xF6 points here (93a8)] 76
+0xCC09	byte	unsigned		5	9b41 sb2b R38,[Rf6+1f]; 9b4f sb2b R39,[Rf6+1f]	ANY1 9c04,9c12	9b41: 61a8 R38 -= [93c0];	A9L 93C0 [Reg 0xF6 points here (93a8)] 5
+0xCC14	byte	unsigned		1	9bfe cmpb R38,[Rf6+2a]	ANY1 9cc1	9bfe: 6276	A9L 93C6 [Reg 0xF6 points here (93a8)] 14
+0xCC15	byte	unsigned		0	9be6 cmpb Rc0,[Rf6+2b]; 9c11 cmpb Rc0,[Rf6+2b]	ANY1 9ca9,9cd4	9be6: 625e	A9L 93C7 [Reg 0xF6 points here (93a8)] 9b
+0xCC16	byte	unsigned		0	9c0b cmpb R38,[Rf6+2c]	ANY1 9cce	9c0b: 6283	A9L 93C8 [Reg 0xF6 points here (93a8)] 3
+0xCC21	byte	unsigned		5	9bf1 cmpb Rc2,[Rf6+37]	ANY1 9cb4	9bf1: 6269 # timer?	A9L 93D3 [Reg 0xF6 points here (93a8)] 0
+0xCC22	word	unsigned		36045	9b9d ldw R38,[Rf6+38]	ANY1 9c60	9b9d: 6215 R38 = [93d4];	A9L 93D4 [Reg 0xF6 points here (93a8)] 6666
+0xCC24	word	unsigned		983	9ba1 sb3w R3a,R38,[Rf6+3a]	ANY1 9c64	9ba1: 6219	
+0xCC26	byte	unsigned		255	9c23 cmpb Rc4,[Rf6+3c]	ANY1 9ce6	9c23: 629b # timer?	A9L 93D8 [Reg 0xF6 points here (93a8)] ff
+0xCC27	byte	unsigned		10	9c1a cmpb Rc5,[Rf6+3d]	ANY1 9cdd	9c1a: 6292 # RCE timer?	A9L 93DF [Reg 0xF6 points here (93a8)] ff
+0xCC28	byte	unsigned		1	9c3d cmpb R0,[Rf6+3e]	ANY1 9d00		
+0xCC29	byte	unsigned		118	9c44 ldb R14,[Rf6+3f]	ANY1 9d07	9c44: 6335 R14 = [93ed];	A9L 93ED [Reg 0xF6 points here (93a8)] 76
+0xCC2A	byte	unsigned		3	9c50 sb2b R14,[Rf6+40]	ANY1 9d13	9c50: 6341 R14 -= [93ee];	A9L 93EE [Reg 0xF6 points here (93a8)] 3
+0xCC2B	byte	unsigned		1	9c8c cmpb R0,[Rf6+41]	ANY1 9d4f		
+0xCC2C	byte	unsigned		2	9c80 cmpb Rc4,[Rf6+42]	ANY1 9d43		
+0xCC2D	byte	unsigned		0	9c67 cmpb Ra9,[Rf6+43]	ANY1 9d2a		
+0xCC2E	byte	unsigned		0	9c5c cmpb Ra9,[Rf6+44]	ANY1 9d1f		
+0xCC8C	byte	unsigned		1	9d90 cmpb R0,[Rf6+a2]; 9dd9 cmpb R0,[Rf6+a2]	ANY1 9ec5,9f0e		
+0xCC8D	byte	unsigned		5	9da8 cmpb Rc0,[Rf6+a3]	ANY1 9edd		
+0xCC8E	byte	unsigned		200	9d9a ldb R42,[Rf6+a4]; 9eaf cmpb R42,[Rf6+a4]	ANY1 9ecf,9fe4		
+0xCC8F	byte	unsigned		2	9dc3 ldb R42,[Rf6+a5]	ANY1 9ef8		
+0xCC90	byte	unsigned		16	9d82 ldb R42,[Rf6+a6]	ANY1 9eb7		
+0xCC91	byte	unsigned		16	9d35 ldb R42,[Rf6+a7]	ANY1 9e6a		
+0xCC92	byte	unsigned		124	9d4a cmpb Rab,[Rf6+a8]	ANY1 9e7f		
+0xCC93	byte	unsigned		119	9d56 cmpb Rab,[Rf6+a9]	ANY1 9e8b		
+0xCC94	word	unsigned		410	9de3 ldw R42,[Rf6+aa]	ANY1 9f18		
+0xCC96	word	unsigned		1600	9d60 cmpw Ra6,[Rf6+ac]	ANY1 9e95	9d60: 4e42	A9L 9ADC [Reg 0xFC points here (9a7e)] 0
+0xCC98	word	unsigned		2000	9d6c cmpw Ra6,[Rf6+ae]	ANY1 9ea1	9d6c: 4e4d	A9L 9ADE [Reg 0xFC points here (9a7e)] 0
+0xCC9A	word	unsigned		28000	9d76 cmpw Ra6,[Rf6+b0]	ANY1 9eab		
+0xCC9C	word	unsigned		24000	9d13 cmpw Ra6,[Rf6+b2]	ANY1 9e48		
+0xCC9E	word	unsigned		34560	9d1e cmpw Rce,[Rf6+b4]	ANY1 9e53		
+0xCCA0	word	unsigned		35840	9d29 cmpw Rce,[Rf6+b6]	ANY1 9e5e		
+0xCEBE	byte	unsigned		12	9aca ldb R30,[Rf8+70]	ANY1 9b8d		
+0xCEC6	word	unsigned		65472	9a21 cmpw R42,[Rf8+78]	ANY1 9ae4		
+0xCECE	byte	unsigned		2	9a76 cmpb R42,[Rf8+80]	ANY1 9b39		
+0xCED0	byte	unsigned		254	9a27 cmpb R1c,[Rf8+82]	ANY1 9aea		
+0xD71A	word	unsigned		12000	9a3c cmpw Ra6,[Rfe+28]	ANY1 9aff		
+0xD71E	word	unsigned		23600	9aaa cmpw Ra6,[Rfe+2c]	ANY1 9b6d		
+0xD720	byte	unsigned		186	9a42 cmpb R1c,[Rfe+2e]	ANY1 9b05		
+0xD721	byte	unsigned		186	9ab0 cmpb R1c,[Rfe+2f]	ANY1 9b73		
+0xD724	byte	unsigned		0	9a91 cmpb R42,[Rfe+32]	ANY1 9b54		
+0xD728	byte	unsigned		8	9a9b cmpb R30,[Rfe+36]	ANY1 9b5e		
+0xD729	byte	unsigned		8	9a0c cmpb R42,[Rfe+37]; 9a36 cmpb R42,[Rfe+37]	ANY1 9acf,9af9		
+0xD72A	byte	unsigned		0	9a8b cmpb R16,[Rfe+38]	ANY1 9b4e		

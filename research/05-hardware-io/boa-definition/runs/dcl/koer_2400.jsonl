@@ -1,0 +1,8 @@
+# DCL P7: KOER over DCL at 2400 baud: the engine plant warm at idle in Park, handshake at 19200, command 81 to 2400, dcl_koeo; the list against 0x0382
+{"cmd":"plant","plant":"engine"}
+{"cmd":"dcl_attach"}
+{"cmd":"routine","text":"ambient 20\nwarmup 1\nengine-temp 88\nlever P\nstart\nwait 30\n","max_seconds":60}
+{"cmd":"dcl_handshake"}
+{"cmd":"dcl_baud","baud":2400}
+{"cmd":"dcl_koeo","max_blocks":2000}
+{"cmd":"read","addr":"0x0382","len":40}

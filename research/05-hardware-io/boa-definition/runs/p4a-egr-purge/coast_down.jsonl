@@ -1,0 +1,387 @@
+# p4a-egr-purge: a coast-down in drive (warm car on the road, lever OD, 35 % throttle to 55 mph, then the throttle shut): the decel fuel shut-off conditions of 0x8091-0x81AB (Re8.4, Re8.3, Re3.3, Re3.2, Re3.1, the closed-throttle timer 0x0124) and the shut-off flag R27.1, read every 0.5 s with the speed the engine reports
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nlever P\nstart\nwait 5\nbrake 100\nlever OD\nwait 1\nbrake 0\nthrottle 35 over 1\nwait until mph >= 55 timeout 60\nthrottle 0\n", "max_seconds": 200}
+{"cmd": "engine"}
+{"cmd": "read", "addr": "0x0027", "len": 1}
+{"cmd": "read", "addr": "0x00D0", "len": 1}
+{"cmd": "read", "addr": "0x00E8", "len": 1}
+{"cmd": "read", "addr": "0x00E3", "len": 1}
+{"cmd": "read", "addr": "0x0124", "len": 1}
+{"cmd": "read", "addr": "0x00AB", "len": 1}
+{"cmd": "read", "addr": "0x00A9", "len": 1}
+{"cmd": "read", "addr": "0x02FC", "len": 1}
+{"cmd": "read", "addr": "0x00E7", "len": 1}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x0172", "len": 1}
+{"cmd": "read", "addr": "0x0344", "len": 2}
+{"cmd": "read", "addr": "0x0040", "len": 2}
+{"cmd": "read", "addr": "0x035C", "len": 2}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "engine"}
+{"cmd": "read", "addr": "0x0027", "len": 1}
+{"cmd": "read", "addr": "0x00D0", "len": 1}
+{"cmd": "read", "addr": "0x00E8", "len": 1}
+{"cmd": "read", "addr": "0x00E3", "len": 1}
+{"cmd": "read", "addr": "0x0124", "len": 1}
+{"cmd": "read", "addr": "0x00AB", "len": 1}
+{"cmd": "read", "addr": "0x00A9", "len": 1}
+{"cmd": "read", "addr": "0x02FC", "len": 1}
+{"cmd": "read", "addr": "0x00E7", "len": 1}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x0172", "len": 1}
+{"cmd": "read", "addr": "0x0344", "len": 2}
+{"cmd": "read", "addr": "0x0040", "len": 2}
+{"cmd": "read", "addr": "0x035C", "len": 2}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "engine"}
+{"cmd": "read", "addr": "0x0027", "len": 1}
+{"cmd": "read", "addr": "0x00D0", "len": 1}
+{"cmd": "read", "addr": "0x00E8", "len": 1}
+{"cmd": "read", "addr": "0x00E3", "len": 1}
+{"cmd": "read", "addr": "0x0124", "len": 1}
+{"cmd": "read", "addr": "0x00AB", "len": 1}
+{"cmd": "read", "addr": "0x00A9", "len": 1}
+{"cmd": "read", "addr": "0x02FC", "len": 1}
+{"cmd": "read", "addr": "0x00E7", "len": 1}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x0172", "len": 1}
+{"cmd": "read", "addr": "0x0344", "len": 2}
+{"cmd": "read", "addr": "0x0040", "len": 2}
+{"cmd": "read", "addr": "0x035C", "len": 2}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "engine"}
+{"cmd": "read", "addr": "0x0027", "len": 1}
+{"cmd": "read", "addr": "0x00D0", "len": 1}
+{"cmd": "read", "addr": "0x00E8", "len": 1}
+{"cmd": "read", "addr": "0x00E3", "len": 1}
+{"cmd": "read", "addr": "0x0124", "len": 1}
+{"cmd": "read", "addr": "0x00AB", "len": 1}
+{"cmd": "read", "addr": "0x00A9", "len": 1}
+{"cmd": "read", "addr": "0x02FC", "len": 1}
+{"cmd": "read", "addr": "0x00E7", "len": 1}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x0172", "len": 1}
+{"cmd": "read", "addr": "0x0344", "len": 2}
+{"cmd": "read", "addr": "0x0040", "len": 2}
+{"cmd": "read", "addr": "0x035C", "len": 2}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "engine"}
+{"cmd": "read", "addr": "0x0027", "len": 1}
+{"cmd": "read", "addr": "0x00D0", "len": 1}
+{"cmd": "read", "addr": "0x00E8", "len": 1}
+{"cmd": "read", "addr": "0x00E3", "len": 1}
+{"cmd": "read", "addr": "0x0124", "len": 1}
+{"cmd": "read", "addr": "0x00AB", "len": 1}
+{"cmd": "read", "addr": "0x00A9", "len": 1}
+{"cmd": "read", "addr": "0x02FC", "len": 1}
+{"cmd": "read", "addr": "0x00E7", "len": 1}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x0172", "len": 1}
+{"cmd": "read", "addr": "0x0344", "len": 2}
+{"cmd": "read", "addr": "0x0040", "len": 2}
+{"cmd": "read", "addr": "0x035C", "len": 2}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "engine"}
+{"cmd": "read", "addr": "0x0027", "len": 1}
+{"cmd": "read", "addr": "0x00D0", "len": 1}
+{"cmd": "read", "addr": "0x00E8", "len": 1}
+{"cmd": "read", "addr": "0x00E3", "len": 1}
+{"cmd": "read", "addr": "0x0124", "len": 1}
+{"cmd": "read", "addr": "0x00AB", "len": 1}
+{"cmd": "read", "addr": "0x00A9", "len": 1}
+{"cmd": "read", "addr": "0x02FC", "len": 1}
+{"cmd": "read", "addr": "0x00E7", "len": 1}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x0172", "len": 1}
+{"cmd": "read", "addr": "0x0344", "len": 2}
+{"cmd": "read", "addr": "0x0040", "len": 2}
+{"cmd": "read", "addr": "0x035C", "len": 2}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "engine"}
+{"cmd": "read", "addr": "0x0027", "len": 1}
+{"cmd": "read", "addr": "0x00D0", "len": 1}
+{"cmd": "read", "addr": "0x00E8", "len": 1}
+{"cmd": "read", "addr": "0x00E3", "len": 1}
+{"cmd": "read", "addr": "0x0124", "len": 1}
+{"cmd": "read", "addr": "0x00AB", "len": 1}
+{"cmd": "read", "addr": "0x00A9", "len": 1}
+{"cmd": "read", "addr": "0x02FC", "len": 1}
+{"cmd": "read", "addr": "0x00E7", "len": 1}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x0172", "len": 1}
+{"cmd": "read", "addr": "0x0344", "len": 2}
+{"cmd": "read", "addr": "0x0040", "len": 2}
+{"cmd": "read", "addr": "0x035C", "len": 2}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "engine"}
+{"cmd": "read", "addr": "0x0027", "len": 1}
+{"cmd": "read", "addr": "0x00D0", "len": 1}
+{"cmd": "read", "addr": "0x00E8", "len": 1}
+{"cmd": "read", "addr": "0x00E3", "len": 1}
+{"cmd": "read", "addr": "0x0124", "len": 1}
+{"cmd": "read", "addr": "0x00AB", "len": 1}
+{"cmd": "read", "addr": "0x00A9", "len": 1}
+{"cmd": "read", "addr": "0x02FC", "len": 1}
+{"cmd": "read", "addr": "0x00E7", "len": 1}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x0172", "len": 1}
+{"cmd": "read", "addr": "0x0344", "len": 2}
+{"cmd": "read", "addr": "0x0040", "len": 2}
+{"cmd": "read", "addr": "0x035C", "len": 2}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "engine"}
+{"cmd": "read", "addr": "0x0027", "len": 1}
+{"cmd": "read", "addr": "0x00D0", "len": 1}
+{"cmd": "read", "addr": "0x00E8", "len": 1}
+{"cmd": "read", "addr": "0x00E3", "len": 1}
+{"cmd": "read", "addr": "0x0124", "len": 1}
+{"cmd": "read", "addr": "0x00AB", "len": 1}
+{"cmd": "read", "addr": "0x00A9", "len": 1}
+{"cmd": "read", "addr": "0x02FC", "len": 1}
+{"cmd": "read", "addr": "0x00E7", "len": 1}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x0172", "len": 1}
+{"cmd": "read", "addr": "0x0344", "len": 2}
+{"cmd": "read", "addr": "0x0040", "len": 2}
+{"cmd": "read", "addr": "0x035C", "len": 2}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "engine"}
+{"cmd": "read", "addr": "0x0027", "len": 1}
+{"cmd": "read", "addr": "0x00D0", "len": 1}
+{"cmd": "read", "addr": "0x00E8", "len": 1}
+{"cmd": "read", "addr": "0x00E3", "len": 1}
+{"cmd": "read", "addr": "0x0124", "len": 1}
+{"cmd": "read", "addr": "0x00AB", "len": 1}
+{"cmd": "read", "addr": "0x00A9", "len": 1}
+{"cmd": "read", "addr": "0x02FC", "len": 1}
+{"cmd": "read", "addr": "0x00E7", "len": 1}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x0172", "len": 1}
+{"cmd": "read", "addr": "0x0344", "len": 2}
+{"cmd": "read", "addr": "0x0040", "len": 2}
+{"cmd": "read", "addr": "0x035C", "len": 2}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "engine"}
+{"cmd": "read", "addr": "0x0027", "len": 1}
+{"cmd": "read", "addr": "0x00D0", "len": 1}
+{"cmd": "read", "addr": "0x00E8", "len": 1}
+{"cmd": "read", "addr": "0x00E3", "len": 1}
+{"cmd": "read", "addr": "0x0124", "len": 1}
+{"cmd": "read", "addr": "0x00AB", "len": 1}
+{"cmd": "read", "addr": "0x00A9", "len": 1}
+{"cmd": "read", "addr": "0x02FC", "len": 1}
+{"cmd": "read", "addr": "0x00E7", "len": 1}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x0172", "len": 1}
+{"cmd": "read", "addr": "0x0344", "len": 2}
+{"cmd": "read", "addr": "0x0040", "len": 2}
+{"cmd": "read", "addr": "0x035C", "len": 2}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "engine"}
+{"cmd": "read", "addr": "0x0027", "len": 1}
+{"cmd": "read", "addr": "0x00D0", "len": 1}
+{"cmd": "read", "addr": "0x00E8", "len": 1}
+{"cmd": "read", "addr": "0x00E3", "len": 1}
+{"cmd": "read", "addr": "0x0124", "len": 1}
+{"cmd": "read", "addr": "0x00AB", "len": 1}
+{"cmd": "read", "addr": "0x00A9", "len": 1}
+{"cmd": "read", "addr": "0x02FC", "len": 1}
+{"cmd": "read", "addr": "0x00E7", "len": 1}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x0172", "len": 1}
+{"cmd": "read", "addr": "0x0344", "len": 2}
+{"cmd": "read", "addr": "0x0040", "len": 2}
+{"cmd": "read", "addr": "0x035C", "len": 2}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "engine"}
+{"cmd": "read", "addr": "0x0027", "len": 1}
+{"cmd": "read", "addr": "0x00D0", "len": 1}
+{"cmd": "read", "addr": "0x00E8", "len": 1}
+{"cmd": "read", "addr": "0x00E3", "len": 1}
+{"cmd": "read", "addr": "0x0124", "len": 1}
+{"cmd": "read", "addr": "0x00AB", "len": 1}
+{"cmd": "read", "addr": "0x00A9", "len": 1}
+{"cmd": "read", "addr": "0x02FC", "len": 1}
+{"cmd": "read", "addr": "0x00E7", "len": 1}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x0172", "len": 1}
+{"cmd": "read", "addr": "0x0344", "len": 2}
+{"cmd": "read", "addr": "0x0040", "len": 2}
+{"cmd": "read", "addr": "0x035C", "len": 2}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "engine"}
+{"cmd": "read", "addr": "0x0027", "len": 1}
+{"cmd": "read", "addr": "0x00D0", "len": 1}
+{"cmd": "read", "addr": "0x00E8", "len": 1}
+{"cmd": "read", "addr": "0x00E3", "len": 1}
+{"cmd": "read", "addr": "0x0124", "len": 1}
+{"cmd": "read", "addr": "0x00AB", "len": 1}
+{"cmd": "read", "addr": "0x00A9", "len": 1}
+{"cmd": "read", "addr": "0x02FC", "len": 1}
+{"cmd": "read", "addr": "0x00E7", "len": 1}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x0172", "len": 1}
+{"cmd": "read", "addr": "0x0344", "len": 2}
+{"cmd": "read", "addr": "0x0040", "len": 2}
+{"cmd": "read", "addr": "0x035C", "len": 2}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "engine"}
+{"cmd": "read", "addr": "0x0027", "len": 1}
+{"cmd": "read", "addr": "0x00D0", "len": 1}
+{"cmd": "read", "addr": "0x00E8", "len": 1}
+{"cmd": "read", "addr": "0x00E3", "len": 1}
+{"cmd": "read", "addr": "0x0124", "len": 1}
+{"cmd": "read", "addr": "0x00AB", "len": 1}
+{"cmd": "read", "addr": "0x00A9", "len": 1}
+{"cmd": "read", "addr": "0x02FC", "len": 1}
+{"cmd": "read", "addr": "0x00E7", "len": 1}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x0172", "len": 1}
+{"cmd": "read", "addr": "0x0344", "len": 2}
+{"cmd": "read", "addr": "0x0040", "len": 2}
+{"cmd": "read", "addr": "0x035C", "len": 2}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "engine"}
+{"cmd": "read", "addr": "0x0027", "len": 1}
+{"cmd": "read", "addr": "0x00D0", "len": 1}
+{"cmd": "read", "addr": "0x00E8", "len": 1}
+{"cmd": "read", "addr": "0x00E3", "len": 1}
+{"cmd": "read", "addr": "0x0124", "len": 1}
+{"cmd": "read", "addr": "0x00AB", "len": 1}
+{"cmd": "read", "addr": "0x00A9", "len": 1}
+{"cmd": "read", "addr": "0x02FC", "len": 1}
+{"cmd": "read", "addr": "0x00E7", "len": 1}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x0172", "len": 1}
+{"cmd": "read", "addr": "0x0344", "len": 2}
+{"cmd": "read", "addr": "0x0040", "len": 2}
+{"cmd": "read", "addr": "0x035C", "len": 2}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "engine"}
+{"cmd": "read", "addr": "0x0027", "len": 1}
+{"cmd": "read", "addr": "0x00D0", "len": 1}
+{"cmd": "read", "addr": "0x00E8", "len": 1}
+{"cmd": "read", "addr": "0x00E3", "len": 1}
+{"cmd": "read", "addr": "0x0124", "len": 1}
+{"cmd": "read", "addr": "0x00AB", "len": 1}
+{"cmd": "read", "addr": "0x00A9", "len": 1}
+{"cmd": "read", "addr": "0x02FC", "len": 1}
+{"cmd": "read", "addr": "0x00E7", "len": 1}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x0172", "len": 1}
+{"cmd": "read", "addr": "0x0344", "len": 2}
+{"cmd": "read", "addr": "0x0040", "len": 2}
+{"cmd": "read", "addr": "0x035C", "len": 2}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "engine"}
+{"cmd": "read", "addr": "0x0027", "len": 1}
+{"cmd": "read", "addr": "0x00D0", "len": 1}
+{"cmd": "read", "addr": "0x00E8", "len": 1}
+{"cmd": "read", "addr": "0x00E3", "len": 1}
+{"cmd": "read", "addr": "0x0124", "len": 1}
+{"cmd": "read", "addr": "0x00AB", "len": 1}
+{"cmd": "read", "addr": "0x00A9", "len": 1}
+{"cmd": "read", "addr": "0x02FC", "len": 1}
+{"cmd": "read", "addr": "0x00E7", "len": 1}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x0172", "len": 1}
+{"cmd": "read", "addr": "0x0344", "len": 2}
+{"cmd": "read", "addr": "0x0040", "len": 2}
+{"cmd": "read", "addr": "0x035C", "len": 2}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "engine"}
+{"cmd": "read", "addr": "0x0027", "len": 1}
+{"cmd": "read", "addr": "0x00D0", "len": 1}
+{"cmd": "read", "addr": "0x00E8", "len": 1}
+{"cmd": "read", "addr": "0x00E3", "len": 1}
+{"cmd": "read", "addr": "0x0124", "len": 1}
+{"cmd": "read", "addr": "0x00AB", "len": 1}
+{"cmd": "read", "addr": "0x00A9", "len": 1}
+{"cmd": "read", "addr": "0x02FC", "len": 1}
+{"cmd": "read", "addr": "0x00E7", "len": 1}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x0172", "len": 1}
+{"cmd": "read", "addr": "0x0344", "len": 2}
+{"cmd": "read", "addr": "0x0040", "len": 2}
+{"cmd": "read", "addr": "0x035C", "len": 2}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "engine"}
+{"cmd": "read", "addr": "0x0027", "len": 1}
+{"cmd": "read", "addr": "0x00D0", "len": 1}
+{"cmd": "read", "addr": "0x00E8", "len": 1}
+{"cmd": "read", "addr": "0x00E3", "len": 1}
+{"cmd": "read", "addr": "0x0124", "len": 1}
+{"cmd": "read", "addr": "0x00AB", "len": 1}
+{"cmd": "read", "addr": "0x00A9", "len": 1}
+{"cmd": "read", "addr": "0x02FC", "len": 1}
+{"cmd": "read", "addr": "0x00E7", "len": 1}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x0172", "len": 1}
+{"cmd": "read", "addr": "0x0344", "len": 2}
+{"cmd": "read", "addr": "0x0040", "len": 2}
+{"cmd": "read", "addr": "0x035C", "len": 2}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "engine"}
+{"cmd": "read", "addr": "0x0027", "len": 1}
+{"cmd": "read", "addr": "0x00D0", "len": 1}
+{"cmd": "read", "addr": "0x00E8", "len": 1}
+{"cmd": "read", "addr": "0x00E3", "len": 1}
+{"cmd": "read", "addr": "0x0124", "len": 1}
+{"cmd": "read", "addr": "0x00AB", "len": 1}
+{"cmd": "read", "addr": "0x00A9", "len": 1}
+{"cmd": "read", "addr": "0x02FC", "len": 1}
+{"cmd": "read", "addr": "0x00E7", "len": 1}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x0172", "len": 1}
+{"cmd": "read", "addr": "0x0344", "len": 2}
+{"cmd": "read", "addr": "0x0040", "len": 2}
+{"cmd": "read", "addr": "0x035C", "len": 2}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "engine"}
+{"cmd": "read", "addr": "0x0027", "len": 1}
+{"cmd": "read", "addr": "0x00D0", "len": 1}
+{"cmd": "read", "addr": "0x00E8", "len": 1}
+{"cmd": "read", "addr": "0x00E3", "len": 1}
+{"cmd": "read", "addr": "0x0124", "len": 1}
+{"cmd": "read", "addr": "0x00AB", "len": 1}
+{"cmd": "read", "addr": "0x00A9", "len": 1}
+{"cmd": "read", "addr": "0x02FC", "len": 1}
+{"cmd": "read", "addr": "0x00E7", "len": 1}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x0172", "len": 1}
+{"cmd": "read", "addr": "0x0344", "len": 2}
+{"cmd": "read", "addr": "0x0040", "len": 2}
+{"cmd": "read", "addr": "0x035C", "len": 2}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "engine"}
+{"cmd": "read", "addr": "0x0027", "len": 1}
+{"cmd": "read", "addr": "0x00D0", "len": 1}
+{"cmd": "read", "addr": "0x00E8", "len": 1}
+{"cmd": "read", "addr": "0x00E3", "len": 1}
+{"cmd": "read", "addr": "0x0124", "len": 1}
+{"cmd": "read", "addr": "0x00AB", "len": 1}
+{"cmd": "read", "addr": "0x00A9", "len": 1}
+{"cmd": "read", "addr": "0x02FC", "len": 1}
+{"cmd": "read", "addr": "0x00E7", "len": 1}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x0172", "len": 1}
+{"cmd": "read", "addr": "0x0344", "len": 2}
+{"cmd": "read", "addr": "0x0040", "len": 2}
+{"cmd": "read", "addr": "0x035C", "len": 2}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "engine"}
+{"cmd": "read", "addr": "0x0027", "len": 1}
+{"cmd": "read", "addr": "0x00D0", "len": 1}
+{"cmd": "read", "addr": "0x00E8", "len": 1}
+{"cmd": "read", "addr": "0x00E3", "len": 1}
+{"cmd": "read", "addr": "0x0124", "len": 1}
+{"cmd": "read", "addr": "0x00AB", "len": 1}
+{"cmd": "read", "addr": "0x00A9", "len": 1}
+{"cmd": "read", "addr": "0x02FC", "len": 1}
+{"cmd": "read", "addr": "0x00E7", "len": 1}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x0172", "len": 1}
+{"cmd": "read", "addr": "0x0344", "len": 2}
+{"cmd": "read", "addr": "0x0040", "len": 2}
+{"cmd": "read", "addr": "0x035C", "len": 2}
+{"cmd": "run", "seconds": 0.5}

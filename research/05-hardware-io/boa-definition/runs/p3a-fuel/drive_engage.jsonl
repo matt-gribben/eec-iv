@@ -1,0 +1,127 @@
+# p3a-fuel: the drive-engagement lambda multiplier (0x721B-0x723C: with [0xD6FF] >= 4, Lammul 0x0170 = fn 0xC87E of ECT at the pass the lever reaches drive) and its step back to 256 every fn 0xC762 (ECT) in 1/1024 s (0x7240-0x7263). A cold-soaked car (5 deg C), started in P, idled 8 s, then the brake held and the lever put in drive; 0x0170 read every 50 ms for 3 s (ECT 22 = 44 deg F: fn 0xC87E gives 205, fn 0xC762 39 ms a step)
+{"cmd":"plant","plant":"engine"}
+{"cmd":"routine","text":"ambient 5\nengine-temp 5\nlever P\nstart\nwait 8\nbrake 100\n","max_seconds":60}
+{"cmd":"read","addr":"0x0170","len":2}
+{"cmd":"read","addr":"0x00AB","len":1}
+{"cmd":"routine","text":"lever OD\nwait 0.05\n","max_seconds":5}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0x0170", "len": 2}
+{"cmd": "read", "addr": "0x00AB", "len": 1}

@@ -1,0 +1,53 @@
+# baby-additions: without (the baseline) the alternate idle mode entered (key on, engine stopped, hot, P: the self-test line worked at 5 Hz for 2 s); then a start: Atmr1, Dsdrpm 0x0176, RPM and Rdd read at 1, 3, 6, 9, 12, 15, 20 and 30 s; then a drive in OD at 40 mph for 60 s: road speed, the distance count 0x04C4-0x04C6, Rdd and 0x077A
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nlever P\nwait 2\n", "max_seconds": 30}
+{"cmd": "run", "seconds": 1}
+{"cmd": "read", "addr": "0x00DD", "len": 1}
+{"cmd": "routine", "text": "start\n", "max_seconds": 10}
+{"cmd": "run", "seconds": 1}
+{"cmd": "read", "addr": "0x00C0", "len": 1}
+{"cmd": "read", "addr": "0x0176", "len": 1}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x00DD", "len": 1}
+{"cmd": "run", "seconds": 2}
+{"cmd": "read", "addr": "0x00C0", "len": 1}
+{"cmd": "read", "addr": "0x0176", "len": 1}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x00DD", "len": 1}
+{"cmd": "run", "seconds": 3}
+{"cmd": "read", "addr": "0x00C0", "len": 1}
+{"cmd": "read", "addr": "0x0176", "len": 1}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x00DD", "len": 1}
+{"cmd": "run", "seconds": 3}
+{"cmd": "read", "addr": "0x00C0", "len": 1}
+{"cmd": "read", "addr": "0x0176", "len": 1}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x00DD", "len": 1}
+{"cmd": "run", "seconds": 3}
+{"cmd": "read", "addr": "0x00C0", "len": 1}
+{"cmd": "read", "addr": "0x0176", "len": 1}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x00DD", "len": 1}
+{"cmd": "run", "seconds": 3}
+{"cmd": "read", "addr": "0x00C0", "len": 1}
+{"cmd": "read", "addr": "0x0176", "len": 1}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x00DD", "len": 1}
+{"cmd": "run", "seconds": 5}
+{"cmd": "read", "addr": "0x00C0", "len": 1}
+{"cmd": "read", "addr": "0x0176", "len": 1}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x00DD", "len": 1}
+{"cmd": "run", "seconds": 10}
+{"cmd": "read", "addr": "0x00C0", "len": 1}
+{"cmd": "read", "addr": "0x0176", "len": 1}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x00DD", "len": 1}
+{"cmd": "routine", "text": "brake 0\nlever OD\nthrottle 25 over 2\nwait until mph >= 40 timeout 60\nwait 60\n", "max_seconds": 200}
+{"cmd": "read", "addr": "0x00A9", "len": 1}
+{"cmd": "read", "addr": "0x04C4", "len": 2}
+{"cmd": "read", "addr": "0x04C6", "len": 2}
+{"cmd": "read", "addr": "0x00DD", "len": 1}
+{"cmd": "read", "addr": "0x077A", "len": 1}
+{"cmd": "engine"}

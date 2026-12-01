@@ -1,0 +1,182 @@
+# p5a-idle: warm idle on the engine plant (hot start in P, 40 s; then brake and drive 15 s; then neutral, the throttle to 30 % and closed again, the dashpot read every 0.25 s); the idle RAM at each state and lookup_details of every lookup in 0x8E00-0x93FF
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nlever P\nstart\nwait 40\n", "max_seconds": 120}
+{"cmd": "read", "addr": "0x00C0", "len": 1}
+{"cmd": "read", "addr": "0x015A", "len": 1}
+{"cmd": "read", "addr": "0x0172", "len": 1}
+{"cmd": "read", "addr": "0x016E", "len": 2}
+{"cmd": "read", "addr": "0x0174", "len": 1}
+{"cmd": "read", "addr": "0x0164", "len": 2}
+{"cmd": "read", "addr": "0x0168", "len": 2}
+{"cmd": "read", "addr": "0x0166", "len": 2}
+{"cmd": "read", "addr": "0x0160", "len": 2}
+{"cmd": "read", "addr": "0x0162", "len": 2}
+{"cmd": "read", "addr": "0x015E", "len": 2}
+{"cmd": "read", "addr": "0x03D2", "len": 2}
+{"cmd": "read", "addr": "0x034A", "len": 2}
+{"cmd": "read", "addr": "0x00B2", "len": 2}
+{"cmd": "read", "addr": "0x02FA", "len": 1}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x00AB", "len": 1}
+{"cmd": "read", "addr": "0x00A9", "len": 1}
+{"cmd": "read", "addr": "0x0173", "len": 1}
+{"cmd": "read", "addr": "0x00CC", "len": 2}
+{"cmd": "read", "addr": "0x00A4", "len": 2}
+{"cmd": "read", "addr": "0x03DE", "len": 1}
+{"cmd": "read", "addr": "0x043E", "len": 2}
+{"cmd": "read", "addr": "0x00BC", "len": 2}
+{"cmd": "read", "addr": "0x03E4", "len": 2}
+{"cmd": "routine", "text": "brake 100\nlever OD\nwait 15\n", "max_seconds": 60}
+{"cmd": "read", "addr": "0x00C0", "len": 1}
+{"cmd": "read", "addr": "0x015A", "len": 1}
+{"cmd": "read", "addr": "0x0172", "len": 1}
+{"cmd": "read", "addr": "0x016E", "len": 2}
+{"cmd": "read", "addr": "0x0174", "len": 1}
+{"cmd": "read", "addr": "0x0164", "len": 2}
+{"cmd": "read", "addr": "0x0168", "len": 2}
+{"cmd": "read", "addr": "0x0166", "len": 2}
+{"cmd": "read", "addr": "0x0160", "len": 2}
+{"cmd": "read", "addr": "0x0162", "len": 2}
+{"cmd": "read", "addr": "0x015E", "len": 2}
+{"cmd": "read", "addr": "0x03D2", "len": 2}
+{"cmd": "read", "addr": "0x034A", "len": 2}
+{"cmd": "read", "addr": "0x00B2", "len": 2}
+{"cmd": "read", "addr": "0x02FA", "len": 1}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x00AB", "len": 1}
+{"cmd": "read", "addr": "0x00A9", "len": 1}
+{"cmd": "read", "addr": "0x0173", "len": 1}
+{"cmd": "read", "addr": "0x00CC", "len": 2}
+{"cmd": "read", "addr": "0x00A4", "len": 2}
+{"cmd": "read", "addr": "0x03DE", "len": 1}
+{"cmd": "read", "addr": "0x043E", "len": 2}
+{"cmd": "read", "addr": "0x00BC", "len": 2}
+{"cmd": "read", "addr": "0x03E4", "len": 2}
+{"cmd": "routine", "text": "lever N\nwait 5\nthrottle 30 over 0.5\nwait 3\n", "max_seconds": 60}
+{"cmd": "read", "addr": "0x00C0", "len": 1}
+{"cmd": "read", "addr": "0x015A", "len": 1}
+{"cmd": "read", "addr": "0x0172", "len": 1}
+{"cmd": "read", "addr": "0x016E", "len": 2}
+{"cmd": "read", "addr": "0x0174", "len": 1}
+{"cmd": "read", "addr": "0x0164", "len": 2}
+{"cmd": "read", "addr": "0x0168", "len": 2}
+{"cmd": "read", "addr": "0x0166", "len": 2}
+{"cmd": "read", "addr": "0x0160", "len": 2}
+{"cmd": "read", "addr": "0x0162", "len": 2}
+{"cmd": "read", "addr": "0x015E", "len": 2}
+{"cmd": "read", "addr": "0x03D2", "len": 2}
+{"cmd": "read", "addr": "0x034A", "len": 2}
+{"cmd": "read", "addr": "0x00B2", "len": 2}
+{"cmd": "read", "addr": "0x02FA", "len": 1}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x00AB", "len": 1}
+{"cmd": "read", "addr": "0x00A9", "len": 1}
+{"cmd": "read", "addr": "0x0173", "len": 1}
+{"cmd": "read", "addr": "0x00CC", "len": 2}
+{"cmd": "read", "addr": "0x00A4", "len": 2}
+{"cmd": "read", "addr": "0x03DE", "len": 1}
+{"cmd": "read", "addr": "0x043E", "len": 2}
+{"cmd": "read", "addr": "0x00BC", "len": 2}
+{"cmd": "read", "addr": "0x03E4", "len": 2}
+{"cmd": "routine", "text": "throttle 0\n", "max_seconds": 5}
+{"cmd": "run", "seconds": 0.25}
+{"cmd": "read", "addr": "0x0168", "len": 2}
+{"cmd": "read", "addr": "0x0166", "len": 2}
+{"cmd": "read", "addr": "0x03D2", "len": 2}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x03DE", "len": 2}
+{"cmd": "read", "addr": "0x00BC", "len": 2}
+{"cmd": "run", "seconds": 0.25}
+{"cmd": "read", "addr": "0x0168", "len": 2}
+{"cmd": "read", "addr": "0x0166", "len": 2}
+{"cmd": "read", "addr": "0x03D2", "len": 2}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x03DE", "len": 2}
+{"cmd": "read", "addr": "0x00BC", "len": 2}
+{"cmd": "run", "seconds": 0.25}
+{"cmd": "read", "addr": "0x0168", "len": 2}
+{"cmd": "read", "addr": "0x0166", "len": 2}
+{"cmd": "read", "addr": "0x03D2", "len": 2}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x03DE", "len": 2}
+{"cmd": "read", "addr": "0x00BC", "len": 2}
+{"cmd": "run", "seconds": 0.25}
+{"cmd": "read", "addr": "0x0168", "len": 2}
+{"cmd": "read", "addr": "0x0166", "len": 2}
+{"cmd": "read", "addr": "0x03D2", "len": 2}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x03DE", "len": 2}
+{"cmd": "read", "addr": "0x00BC", "len": 2}
+{"cmd": "run", "seconds": 0.25}
+{"cmd": "read", "addr": "0x0168", "len": 2}
+{"cmd": "read", "addr": "0x0166", "len": 2}
+{"cmd": "read", "addr": "0x03D2", "len": 2}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x03DE", "len": 2}
+{"cmd": "read", "addr": "0x00BC", "len": 2}
+{"cmd": "run", "seconds": 0.25}
+{"cmd": "read", "addr": "0x0168", "len": 2}
+{"cmd": "read", "addr": "0x0166", "len": 2}
+{"cmd": "read", "addr": "0x03D2", "len": 2}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x03DE", "len": 2}
+{"cmd": "read", "addr": "0x00BC", "len": 2}
+{"cmd": "run", "seconds": 0.25}
+{"cmd": "read", "addr": "0x0168", "len": 2}
+{"cmd": "read", "addr": "0x0166", "len": 2}
+{"cmd": "read", "addr": "0x03D2", "len": 2}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x03DE", "len": 2}
+{"cmd": "read", "addr": "0x00BC", "len": 2}
+{"cmd": "run", "seconds": 0.25}
+{"cmd": "read", "addr": "0x0168", "len": 2}
+{"cmd": "read", "addr": "0x0166", "len": 2}
+{"cmd": "read", "addr": "0x03D2", "len": 2}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x03DE", "len": 2}
+{"cmd": "read", "addr": "0x00BC", "len": 2}
+{"cmd": "run", "seconds": 0.25}
+{"cmd": "read", "addr": "0x0168", "len": 2}
+{"cmd": "read", "addr": "0x0166", "len": 2}
+{"cmd": "read", "addr": "0x03D2", "len": 2}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x03DE", "len": 2}
+{"cmd": "read", "addr": "0x00BC", "len": 2}
+{"cmd": "run", "seconds": 0.25}
+{"cmd": "read", "addr": "0x0168", "len": 2}
+{"cmd": "read", "addr": "0x0166", "len": 2}
+{"cmd": "read", "addr": "0x03D2", "len": 2}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x03DE", "len": 2}
+{"cmd": "read", "addr": "0x00BC", "len": 2}
+{"cmd": "run", "seconds": 0.25}
+{"cmd": "read", "addr": "0x0168", "len": 2}
+{"cmd": "read", "addr": "0x0166", "len": 2}
+{"cmd": "read", "addr": "0x03D2", "len": 2}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x03DE", "len": 2}
+{"cmd": "read", "addr": "0x00BC", "len": 2}
+{"cmd": "run", "seconds": 0.25}
+{"cmd": "read", "addr": "0x0168", "len": 2}
+{"cmd": "read", "addr": "0x0166", "len": 2}
+{"cmd": "read", "addr": "0x03D2", "len": 2}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x03DE", "len": 2}
+{"cmd": "read", "addr": "0x00BC", "len": 2}
+{"cmd": "lookup_details", "addr": "0xC0CE"}
+{"cmd": "lookup_details", "addr": "0xC0DE"}
+{"cmd": "lookup_details", "addr": "0xCCD8"}
+{"cmd": "lookup_details", "addr": "0xCCEC"}
+{"cmd": "lookup_details", "addr": "0xCD36"}
+{"cmd": "lookup_details", "addr": "0xCD44"}
+{"cmd": "lookup_details", "addr": "0xCD5C"}
+{"cmd": "lookup_details", "addr": "0xCD78"}
+{"cmd": "lookup_details", "addr": "0xCD84"}
+{"cmd": "lookup_details", "addr": "0xCDA0"}
+{"cmd": "lookup_details", "addr": "0xCDCA"}
+{"cmd": "lookup_details", "addr": "0xCDF4"}
+{"cmd": "lookup_details", "addr": "0xCE06"}
+{"cmd": "lookup_details", "addr": "0xCE26"}
+{"cmd": "lookup_details", "addr": "0xCE42"}
+{"cmd": "lookup_details", "addr": "0xD02C"}
+{"cmd": "lookup_details", "addr": "0xD038"}

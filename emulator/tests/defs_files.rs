@@ -816,6 +816,22 @@ fn the_other_automatics_read_and_behave() {
     assert_eq!((lockup_target(&a4ld, 1.0, Range::Forward(4)), lockup_target(&a4ld, 0.0, Range::Forward(4))), (1.0, 0.0));
 }
 
+/// Every automatic has a drive position: the forward position where the box picks every forward
+/// gear (OD on the overdrive boxes), which the census selects where a manual car takes a gear.
+#[test]
+fn every_automatic_has_a_drive_position() {
+    let near = [root()];
+    let near: Vec<&std::path::Path> = near.iter().map(|p| p.as_path()).collect();
+    for id in ["a4ld", "a4lde", "aod", "e4od", "4r70w"] {
+        let t = TransmissionDef::find(&near, id).unwrap_or_else(|e| panic!("{id}: {e}"));
+        let i = t.drive_position().unwrap_or_else(|| panic!("{id} has no drive position"));
+        let p = &t.lever[i];
+        assert_eq!((p.drive, p.hold_gear, p.max_gear), (eec_emu::defs::Drive::Forward, None, None), "{id}: {}", p.name);
+    }
+    let a4ld = TransmissionDef::find(&near, "a4ld").unwrap();
+    assert_eq!(a4ld.lever[a4ld.drive_position().unwrap()].name, "OD");
+}
+
 /// The plant's inertia is the engine file's `friction.inertia` where the file gives one (the 5.0
 /// and the 4.6 0.25, the 2.5 Duratec 0.16, all placeholders), and none where the file leaves it
 /// UNKNOWN (the 4.0, the 3.8 SC, the YB): the plant then runs on its named stand-in

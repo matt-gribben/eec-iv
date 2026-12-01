@@ -1,0 +1,28 @@
+# BABY (7af4e252, research/09-calibrations/7af4e252/roms/BABY.bin) additions: what BABY's code reads that 1GAA's has no counterpart for, after GTAS4's entries were ported (tools/port_new.py, port_fix.py).
+# LOOKUPS (BABY addresses; inline calls `call 0x62xx` followed by a word fn address (bits 15-13 pick Rf0..Rfe, BABY bases Rf0 C000, Rf2 C2FC, Rf4 C4D6, Rf6 CC84, Rf8 CF00, Rfa D534, Rfc D7E6, Rfe D81A) and a word input address)
+0xD7F0	function	read on every routine (call sites: lookup_details after a drive)
+0xC02A	function GATED	inline call 0x927E, input Rab (ECT); in the 16-byte block BABY inserted before the MAF curve (0xC03A)
+0xC5C4	function GATED	inline call 0x733E, input R30
+0xC5E4	function GATED	inline call 0x7A64, input Rab (ECT)
+0xCF86	function GATED	inline call 0x8C2E, input Rab (ECT)
+0xCFCC	function GATED	inline call 0x8CE3, input Rab (ECT), beside 0x8CEF (D124, the WOT spark vs ACT curve ported from 1GAA)
+0xDA8C	function GATED	inline call 0x8B32, input R3e
+# SCALARS (BABY cal_reads outside every entry: address, read sites)
+0xC4DA	0x8FDF
+0xC4DC	0x8EFD
+0xC4DE	0x9079
+0xC4E0	0x9094
+0xCC8E	0x233F
+0xCC8F	0x2337
+0xCC90	0x2371
+0xCC92	0x232A
+0xCC94	0x92AC
+0xCC96	0x92A8
+0xCC98	0x8EDB,0x9391
+0xCC9A	0x93FD
+0xCC9C	0x8EEC,0x925E
+0xCC9E	0x831E
+0xCCA0	0x951A
+0xCCA2	0x2309
+0xCCA4	0x2313
+0xD5D0	0x22FD

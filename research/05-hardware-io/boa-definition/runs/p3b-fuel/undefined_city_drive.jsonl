@@ -1,0 +1,4 @@
+# p3b-fuel: the city-drive routine (lever in place of gears) with the fragment loaded (run on a private copy of the ledger folder with fragments/p3b-fuel.toml appended, eec-bench --ledgers COPY COPY/GTAS4/roms/1GAA.bin; run.sh alone loads the ledger without it), then the lookups still undefined
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "name City drive\nabout Three stop-start cycles through first, second and third; starts warm\nambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 5\nrepeat 3\n  lever OD\n  throttle 25 over 1\n  wait until mph >= 12 timeout 15\n  throttle 30\n  wait until mph >= 25 timeout 15\n  throttle 15\n  wait 8\n  expect not stalled\n  throttle 0\n  lever N\n  brake 50\n  wait until mph < 1 timeout 30\n  brake 0\n  wait 8\n  expect not stalled\n  expect idle-error -150..200\nend\n"}
+{"cmd": "undefined"}

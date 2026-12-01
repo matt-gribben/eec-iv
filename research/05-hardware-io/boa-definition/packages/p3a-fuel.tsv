@@ -1,0 +1,52 @@
+# LOOKUPS: addr kind layout returns(call sites) ANY1-site A9L-site axis-normalisers condition-that-read-it
+0xC0A2	function	byte	0x6F2A	6f23:6fbd	6f23:		city-drive
+0xC0AC	function	word	0x6EF1	6eea:6f84	6eea:		city-drive
+0xC202	function	byte xs	0x6F02	6efb:6f95	6efb:		city-drive
+0xC5AC	function	word	0x6D8C	6d85:6e1f	6d85:3ee1 UUWordLu();		city-drive
+0xC5D4	function	word	0x6DE2	6ddb:6e75	6ddb:407b UUWordLu();		city-drive
+0xC610	function	word	0x6DCC	6dc5:6e5f	6dc5:		city-drive
+0xC620	function	word	0x6DD7	6dd0:6e6a	6dd0:		city-drive
+0xC630	function	byte	0x6F20	6f19:6fb3	6f19:		city-drive
+0xC63A	table	8c 7r	0x6F16	6f13:6fad	6f13:	r:0xC284 | c:0xC0AC	city-drive
+0xC672	function	word xs	0x7049,0x7057	7042:70dc / 7050:70ea	7042: / 7050:		city-drive
+0xC6BE	function	word	0x7124	711d:71b7	711d:		city-drive
+0xC6D6	function	word xs	0x7131	712a:71c4	712a:		city-drive
+0xC70B	table	5c 1r	0x7065	7062:70fc	7062:	r:0xC31A? | c:None	city-drive
+0xC724	table	5c 5r	0x713F	713c:71d6	713c:	r:0xC6D6 | c:None	city-drive
+0xC73E	function	word xs	0x7106	70ff:7199	70ff:4ae7 SUWordLU();		city-drive
+0xC762	function	byte xs	0x7247	7240:72da	7240:4a3a subyteLU();		city-drive
+0xC87E	function	word xs	0x723C	7235:72cf	7235:		city-drive
+0xCA48	table	10c 7r	0x7286	7283:731d	7283:	r:0xC31A? | c:None	city-drive
+0xD964	function	byte	0x6F61	6f5a:6ff4	6f5a:		city-drive
+# SCALARS: addr width signed bits value sites ANY1-sites A9L-site A9L-proposal
+0xC4CA	byte	unsigned		0	70c9 cmpb R32,[Rf4+4]	ANY1 7163		
+0xC4CB	byte	unsigned		0	70be ldb R14,[Rf4+5]	ANY1 7158		
+0xC4CC	byte	unsigned		0	70dc cmpb R0,[Rf4+6]	ANY1 7176		
+0xC4D0	word	unsigned		133	6d57 ldw R36,[Rf4+a]	ANY1 6df1	6d57: 3e7c R36 = Archlk;	A9L 9018 [RF4 points here (8fd6)] 0 Archlk
+0xC4E4	byte	unsigned		16	6ecb ldzbw R40,[Rf4+1e]	ANY1 6f65		
+0xC4E5	byte	unsigned		0	6ef4 ldb R36,[Rf4+1f]	ANY1 6f8e		
+0xC4E8	word	unsigned		128	6f30 ldw R38,[Rf4+22]	ANY1 6fca		
+0xC4F1	byte	unsigned		1	7310 cmpb R30,[Rf4+2b]	ANY1 73aa		
+0xC4F4	byte	unsigned		10	718f sb2b R30,[Rf4+2e]	ANY1 7229		
+0xC4F5	byte	unsigned		127	71de cmpb Rab,[Rf4+2f]	ANY1 7278	71de: 41ca # Engine Temp 220 degrees F ?	A9L 97B3 [RFA points here (97a8)] 6e Ldeh # Fuel Lugging Mode O/L Min ECT - LDEH
+0xC4F6	byte	unsigned		70	71d8 cmpb Rab,[Rf4+30]	ANY1 7272	71d8: 41c4 # Engine Temp 254 degrees F ?	A9L 97B2 [RFA points here (97a8)] 7f Ldel # 254 degrees?
+0xC4F7	byte	unsigned		0	71e8 cmpb R42,[Rf4+31]	ANY1 7282	71e8: 41d4	A9L 97B5 [RFA points here (97a8)] 28 LDLTM # Min Time for Lugging O/L -  The minimum time in lugging mode required for the Lugging O/L Flag
+0xC4F8	word	unsigned		32440	71b2 ldw R30,[Rf4+32]	ANY1 724c		
+0xC4FA	word	unsigned		492	71b6 ad3w R32,R30,[Rf4+34]	ANY1 7250		
+0xC50A	word	unsigned		65012	7035 ldw R36,[Rf4+44]	ANY1 70cf		
+0xC50C	byte	unsigned		0	7390 ldb R36,[Rf4+46]	ANY1 742a		
+0xC50D	byte	unsigned		0	73cd ldb R36,[Rf4+47]	ANY1 7467		
+0xC512	word	unsigned		0	735f ml2w R30,[Rf4+4c]; 7370 ldw R3a,[Rf4+4c]	ANY1 73f9,740a		
+0xC514	word	unsigned		256	7347 ml2w R38,[Rf4+4e]; 7406 ldw R38,[Rf4+4e]; 745c ml2w R34,[Rf4+4e]	ANY1 73e1,74a0		
+0xC51C	byte	unsigned		5	71fb sb2b R38,[Rf4+56]	ANY1 7295		
+0xC51D	byte	unsigned		13	7205 ldb R38,[Rf4+57]	ANY1 729f	7205: 67e5 R38 = Mfarmp;	A9L 8FF8 [RF4 points here (8fd6)] d Mfarmp # MFA Ramp Increment
+0xCBEE	byte	unsigned		2	6df6 ldb R42,[Rf6+4]	ANY1 6e90		
+0xCBF6	byte	unsigned		1	6d77 cmpb R0,[Rf6+c]	ANY1 6e11		
+0xCE58	word	unsigned		7500	6d09 cmpw Ra6,[Rf8+a]	ANY1 6da3	6d09: 6222 # engine load (VE? )	A9L 025C [] 
+0xCE5A	word	unsigned		6300	6d14 cmpw Ra6,[Rf8+c]	ANY1 6dae	6d14: 622d # engine load (VE? )	
+0xD430	word	unsigned		96	6d1d ldw R32,[Rfa+2]; 78c2 cmpw R14,[Rfa+2]; 78ea ldw R30,[Rfa+2]; 797b ldw R30,[Rfa+2]	ANY1 6db7,7956,797e	6d1d: 3e42 R32 = [9aac];                     # = 256	A9L 9AAC [Reg 0xFC points here (9a7e)] 100
+0xD436	byte	unsigned		3	6f8b ldb R18,[Rfa+8]; 7159 ldzbw R40,[Rfa+8]; 7a99 ldb R34,[Rfa+8]	ANY1 7025,71f3,7b2d	7a99: 4ab1 R34 = InJPP;	A9L 9AAF [Reg 0xFC points here (9a7e)] 1 InJPP Injectors Per Output Port - No of injectors fired by each port.
+0xD444	word	unsigned		230	6e25 ldw R36,[Rfa+16]	ANY1 6ebf		
+0xD4C0	word	unsigned		512	6e49 ldw R36,[Rfa+92]	ANY1 6ee3		
+0xD6E0	byte	unsigned		0	6e11 cmpb R0,[Rfc+2]	ANY1 6eab		
+0xD726	word	unsigned		410	6e6d ldw R36,[Rfe+34]	ANY1 6f07		

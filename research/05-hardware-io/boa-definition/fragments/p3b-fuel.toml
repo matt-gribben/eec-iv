@@ -1,0 +1,967 @@
+# p3b-fuel: 1GAA code 0x7400-0x7FFF (the open-loop λ paths and their mode multipliers, the HEGO
+# limit-cycle controller, the per-PIP fuel switch, the idle fuel multiplier, adaptive fuel learning
+# and the transient (surface) fuel). Runs: research/05-hardware-io/boa-definition/runs/p3b-fuel/.
+# Inline lookup calls (call 0x6119 byte X signed, 0x6124 byte, 0x619A word) carry 4 argument
+# bytes: the function's offset with its base register in the top nibble (0 = Rf0 0xC000,
+# 4 = Rf4 0xC4C6, 6 = Rf6 0xCBEA, 8 = Rf8 0xCE4E, A = Rfa 0xD42E) and the input's address.
+
+# ------------------------------------------------------------------------------------------ ram
+
+[ram.perload]
+name   = "Perload"
+addr   = "0x0348"
+width  = "word"
+signed = false
+scale  = "1/32768"
+unit   = ""
+label  = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE" }
+src    = "written at 0x6E09 (one writer); read by the open-loop table rows (fn 0xC284 at 0x73A0, fn 0xC7DC at 0x7426) and the lugging window 0x71BD/0x71C6. Name and scale A9L's Perload (load over peak load) through ANY1 (aligned 0x6EA3); run p3b-fuel/probe_warm_ol: 32768 (1.0) at wide-open throttle"
+
+[ram.vehicle_speed]
+name   = "Vehicle speed"
+addr   = "0x00A9"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "mph"
+label  = "FACT"
+field_labels = { unit = "INFERENCE" }
+src    = "high byte of the filtered speed word 0x00A8, written at 0x6B66 (stw R3e,Ra8) from the VSS period (96000000 / time per pulse at 0x6B3F-0x6B4F, A9L 0x3D23 Mph_Raw); 25 readers (the speed limiter 0x6E8B, the low-load window 0xA1F2, inline curves 0x755E and 0x76C4). Unit A9L's mph through the aligned code; the sensor's pulses per mile decide it on a car (ledger scalar.ll_speed_min: 0.9 per Hz of VSS). Run p3b-fuel/probe_hego: 0 on the dyno with the rollers still"
+
+[ram.rpm_byte]
+name   = "RPM byte"
+addr   = "0x0279"
+width  = "byte"
+signed = false
+scale  = 16
+unit   = "rpm"
+label  = "FACT"
+src    = "0x6CD3-0x6CE1: RPM x 4 shifted right 6, 255 when above (A9L 0x3E16-0x3E24 N_byte, aligned); read at 0x7AEE (idle fuel window), 0x7F78 (inline curve 0xCB38), 0x8922, 0x9E26. Run p3b-fuel/probe_hego: 93 at RPM x 4 5992 (5992 / 64 = 93.6)"
+
+[ram.hego_bias]
+name   = "HEGO bias in use"
+addr   = "0x0318"
+width  = "word"
+signed = true
+scale  = "1/8192"
+unit   = "λ"
+label  = "FACT"
+src    = "stored at 0x76D2: the HEGO bias table cell (table.hego_bias) x function.hego_bias_speed_mult / 128 (sml2w, asrdw 7 at 0x76CB-0x76CF); read at 0x7D26 and 0x2C52. The adaptive learning centres its λ window on Lambse 0x8000 + 4 x it (0x7D26-0x7D2D), so the module itself counts it in 4 Lambse counts, 1/8192 λ. Run p3b-fuel/probe_hego: 5 with the cell 5; every cell +8 gives 13"
+
+[ram.kamrf1]
+name   = "Kamrf1"
+addr   = "0x0704"
+width  = "word"
+signed = false
+scale  = "1/256"
+unit   = "×"
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "0x7EE9-0x7EF1: the bilinear lookup of the four bank-1 adaptive cells around the load and RPM (UTabLookUp 0x7ED0 on the 2 x 2 copy in R3C-R3F), + 128; 128 + 128 = 256 while cranking or with the KAM flags of 0x0710 (0x7E30-0x7E36); multiplies the fuel at 0x7A39 (x it, shldw 5), so 256 = 1.0. A9L's Kamrf1 (0x4A03 aligned). Run p3b-fuel/probe_hego: 256"
+
+[ram.kamrf2]
+name   = "Kamrf2"
+addr   = "0x0706"
+width  = "word"
+signed = false
+scale  = "1/256"
+unit   = "×"
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "0x7EED-0x7EF5: as ram.kamrf1 from the bank-2 cells (UTabLookUp 0x7EE3 on R40-R43); copied from Kamrf1 with one HEGO ([0xD702] = 1, 0x7EFC-0x7F09). A9L's Kamrf2 (0x4A08 aligned). Run p3b-fuel/probe_hego: 256"
+
+[ram.adaptive_cells_1]
+name   = "Adaptive fuel cells, bank 1"
+addr   = "0x078C"
+width  = "byte"
+signed = false
+count  = 81
+scale  = 1
+unit   = "counts"
+label  = "FACT"
+src    = "KAM bytes indexed by the cell index (row x 10 + column, or the map's negated entry, table.adaptive_cell_map): read at 0x7E56-0x7EB9 into R3C-R3F, stepped by one at 0x7DC5 (down) and 0x7E0E (up) at 0x7D87 with R40 = 0x078C (0x7D56); the fuel multiplier is (cell + 128) / 256 (ram.kamrf1). 81 bytes: the map's largest index is 80 (bytes)"
+
+[ram.adaptive_cells_2]
+name   = "Adaptive fuel cells, bank 2"
+addr   = "0x07E2"
+width  = "byte"
+signed = false
+count  = 81
+scale  = 1
+unit   = "counts"
+label  = "FACT"
+src    = "as ram.adaptive_cells_1 with R40 = 0x07E2 (0x7D76, learned with two HEGOs only, 0x7D61-0x7D68) and read into R40-R43 (0x7E5B-0x7EBE). The indices 10-57 and 80 the map uses reach 0x07EC-0x081B and 0x0832, past the top of KAM 0x07FF: FACT from the bytes; what the module keeps there over a key cycle is not traced"
+
+# ------------------------------------------------------------------------------------ functions
+# The HEGO limit-cycle controller 0x76AE-0x7843 (called per bank from 0x765A, A9L's Sub11 0x4366,
+# aligned instruction by instruction from 0x76FB): Ra0 and Ra2 from the two normalisers below
+# (0x7859-0x786D), bias, amplitude and delay tables (4 columns), then the ramp (0x771C-0x7784)
+# or, at a HEGO switch, the jump and the expected-PIP count (0x7786-0x7843).
+
+[function.hego_load_norm]
+addr       = "0xC20C"
+name       = "Load normaliser (HEGO and adaptive rows)"
+group      = "fuel"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Load"
+x_scale    = "1/32768"
+x_unit     = ""
+y_scale    = "1/256"
+y_unit     = "row"
+y_decimals = 2
+reference  = [[65535, 1792], [26214, 1792], [6554, 256], [4588, 0], [0, 0]]
+label      = "FACT"
+field_labels = { x_scale = "INFERENCE" }
+src        = "inline calls (call 0x619A, argument bytes 0C 02 44 03: Rf0 + 0x20C, input 0x0344 = ram.load) at 0x7863 (Ra2, the rows of the HEGO bias, amplitude and delay tables, 0x786A), 0x7C60 (the row of the adaptive cell learned, 0x7C67) and 0x7E6C (the rows of the adaptive cells read, 0x7E73); ANY1 0x78F7, 0x7CFA aligned; A9L 0x4772 and 0x4982 (Nrmrld, fn8CB2) aligned. Run p3b-fuel/probe_hego: Load 14086 gives row 3.297 (6554 -> 1, 3276.7 a row: 3.298)"
+
+[function.hego_rpm_norm]
+addr       = "0xC9A8"
+name       = "RPM normaliser (HEGO table columns)"
+group      = "fuel"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = "1/256"
+y_unit     = "column"
+y_decimals = 2
+reference  = [[65535, 768], [20000, 768], [6000, 512], [4000, 256], [2800, 0], [0, 0]]
+label      = "FACT"
+src        = "inline call 0x7859 (call 0x619A, argument bytes E2 44 A6 00: Rf4 + 0x4E2, input Ra6 = ram.rpmx4) into Ra0 (0x7860), the column of the HEGO bias, amplitude and delay tables (4 columns); ANY1 0x78ED aligned (A9L's emission RPM scaler fn9B10 has the same role at 0x4366). Run p3b-fuel/probe_hego: RPM x 4 5992 gives column 1.99"
+
+[function.hego_ramp_mult]
+addr       = "0xC2A0"
+name       = "HEGO ramp-rate multiplier"
+group      = "fuel"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "|Bias| ÷ amplitude"
+x_scale    = "1/512"
+x_unit     = "λ/λ"
+y_scale    = "1/128"
+y_unit     = "×"
+y_decimals = 3
+reference  = [[255, 255], [205, 200], [154, 162], [88, 128], [0, 128]]
+label      = "FACT"
+field_labels = { x_scale = "INFERENCE" }
+src        = "inline call 0x7726 (call 0x6124, argument bytes A0 02 1C 00: Rf0 + 0x2A0, input R1C); R1C = min(230, 32 x |bias| / amplitude cell) at 0x76FE-0x7714 (a register, no RAM home). Ramp = (16 x amplitude cell - |bias|) x Y, or x (256 - Y) against the bias (negb 0x7738), x 16 / (delay cell x 61440 / RPM x 4) Lambse counts per second (0x771C-0x7757). Bytes identical to A9L's fn8D6E (HEGO ramp-rate multiplier); A9L 0x4402 aligned. Run p3b-fuel/probe_hego: input 6 with bias 5 and amplitude 26 (5 x 32 / 26 = 6.2). x unit: ratio of the two tables' λ, through their scales (INFERENCE)"
+
+[function.hego_jump_mult]
+addr       = "0xC2AA"
+name       = "HEGO jumpback multiplier"
+group      = "fuel"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "|Bias| ÷ amplitude"
+x_scale    = "1/512"
+x_unit     = "λ/λ"
+y_scale    = "1/128"
+y_unit     = "×"
+y_decimals = 3
+reference  = [[255, 0], [88, 0], [51, 34], [26, 64], [10, 89], [5, 101], [0, 128]]
+label      = "FACT"
+field_labels = { x_scale = "INFERENCE" }
+src        = "inline call 0x77C4 (call 0x6124, argument bytes AA 02 1C 00: Rf0 + 0x2AA, input R1C as function.hego_ramp_mult); the jump at a HEGO switch = 16 x amplitude cell x Y >> 6, scaled by the PIPs seen over the PIPs expected (0x77CB-0x780D); used when the HEGO reads lean and the bias is zero or lean, or rich with a rich bias (0x77AB-0x77B3). Bytes identical to A9L's fn8D78; A9L 0x447E aligned. Run p3b-fuel/probe_hego: read 136 times in 75 s of closed loop"
+
+[function.hego_jump_mult_bias]
+addr       = "0xC2B8"
+name       = "HEGO jumpback multiplier, bias side"
+group      = "fuel"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "|Bias| ÷ amplitude"
+x_scale    = "1/512"
+x_unit     = "λ/λ"
+y_scale    = "1/128"
+y_unit     = "×"
+y_decimals = 3
+reference  = [[255, 91], [230, 91], [154, 110], [88, 128], [0, 128]]
+label      = "FACT"
+field_labels = { x_scale = "INFERENCE" }
+src        = "inline call 0x77B9 (call 0x6124, argument bytes B8 02 1C 00: Rf0 + 0x2B8, input R1C); used, with |bias| added to the jump (0x77B6), when the HEGO reads rich and the bias is zero or lean, or lean with a rich bias (0x77AB-0x77B6, A9L 0x4469-0x4474 aligned); it also sets R19.0 (0x77C0), so the expected-PIP count takes 16 in place of function.hego_delay_mult. Bytes identical to A9L's fn8D86"
+
+[function.hego_delay_mult]
+addr       = "0xC2C2"
+name       = "HEGO delay PIP multiplier"
+group      = "fuel"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "|Bias| ÷ amplitude"
+x_scale    = "1/512"
+x_unit     = "λ/λ"
+y_scale    = "1/16"
+y_unit     = "×"
+y_decimals = 2
+reference  = [[255, 243], [230, 243], [205, 122], [179, 82], [154, 62], [128, 50], [87, 39], [26, 25], [5, 20], [0, 16]]
+label      = "FACT"
+field_labels = { x_scale = "INFERENCE" }
+src        = "inline call 0x7823 (call 0x6124, argument bytes C2 02 1C 00: Rf0 + 0x2C2, input R1C) after a jump with function.hego_jump_mult; the expected PIPs to the next switch = (2 x delay cell x Y x PIPsC) >> 8 into 0x026C + bank (0x7817-0x7839), with 16 in place of Y after a bias-side jump, so 16 = 1.0. Bytes identical to A9L's fn8D90; A9L 0x44E1 aligned. Run p3b-fuel/probe_hego: 0x026C = 37 = 2 x 40 x 20 x 6 / 256 (Y 20 at input 6); with the delay table doubled 60 = 2 x 80 x 16 x 6 / 256 after a bias-side jump"
+
+[function.hego_bias_speed_mult]
+addr       = "0xC8AC"
+name       = "HEGO bias multiplier vs vehicle speed"
+group      = "fuel"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Vehicle speed"
+x_scale    = 1
+x_unit     = "mph"
+y_scale    = "1/128"
+y_unit     = "×"
+y_decimals = 2
+reference  = [[255, 128], [0, 128]]
+label      = "FACT"
+field_labels = { x_unit = "INFERENCE" }
+src        = "inline call 0x76C4 (call 0x6124, argument bytes E6 43 A9 00: Rf4 + 0x3E6, input 0x00A9 = ram.vehicle_speed); the bias cell x Y (sml2w), asrdw 7, into ram.hego_bias (0x76C1-0x76D2), so 128 = 1.0; ANY1 0x7758 aligned. 128 at every speed in 1GAA. Run p3b-fuel/probe_hego: bias 5 with the cell 5"
+note       = "Flat at 1.0 in 1GAA."
+
+# The open-loop λ mode multiplier, subroutine 0x754C (called from both open-loop paths, 0x738E and
+# 0x741A): it returns a byte, 128 = 1.0, that multiplies the open-loop λ (0x73F9 on the cold path,
+# 0x743B on the warm path). In priority order: the counter test (ram.count_over) -> fn 0xCCC4 of
+# Load; the speed limiter (ram.hspflg) -> fn 0xC89E of vehicle speed; lugging (ram.ldflg) ->
+# (fn 0xC838 x fn 0xD4D8 + fn 0xC854 x fn 0xCF6E) / 128, the barometric blend; closed throttle
+# (APT bit 7) -> fn 0xC800 or the constants 0xC50E-0xC510; WOT (APT bit 0) -> fn 0xC818; else 128.
+# A word lookup whose high byte is not zero gives 255 (0x7608-0x760D). ANY1 0x75E0-0x76A7 aligned.
+
+[function.ct_lambda_mult]
+addr       = "0xC800"
+name       = "Closed-throttle λ multiplier vs RPM"
+group      = "fuel"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = "1/128"
+y_unit     = "×"
+y_decimals = 2
+reference  = [[65535, 128], [0, 128]]
+label      = "FACT"
+src        = "inline call 0x75B8 (call 0x619A, argument bytes 3A 43 A6 00: Rf4 + 0x33A, input Ra6 = ram.rpmx4); taken at closed throttle (APT bit 7, 0x75A3) when drive is selected (R26.6, A9L's Dndsup) or [0xD6FF] <= 3, unless the closed-loop timers have run (ram.wrmego) with R26.2 set (0x75A6-0x75B5); ANY1 0x764C aligned; census idle in drive. 128 = 1.0 as function.wot_lambda_mult (same use). 128 everywhere in 1GAA"
+note       = "Flat at 1.0 in 1GAA."
+
+[function.wot_lambda_mult]
+addr       = "0xC818"
+name       = "Wide-open-throttle λ multiplier vs RPM"
+group      = "fuel"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = "1/128"
+y_unit     = "×"
+y_decimals = 3
+reference  = [[65535, 103], [21000, 103], [18000, 100], [17000, 105], [15000, 108], [14000, 105], [10000, 105], [0, 118]]
+label      = "FACT"
+src        = "inline call 0x7601 (call 0x619A, argument bytes 52 43 A6 00: Rf4 + 0x352, input Ra6 = ram.rpmx4); taken at WOT (APT bit 0, 0x75FE) when no earlier mode applies; ANY1 0x7695 aligned. Run p3b-fuel/probe_warm_ol (hot, 3000 rpm, WOT, warm open loop): Lambse1 26880 = 32768 x 105 / 128 with Y 105 at RPM x 4 11984, and every cell of table.ol_lambda_warm +8 moves it by 1680 = 8 x 256 x 105 / 128"
+
+[function.lug_lambda_mult_sea]
+addr       = "0xC838"
+name       = "Lugging λ multiplier vs RPM, sea level"
+group      = "fuel"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = "1/128"
+y_unit     = "×"
+y_decimals = 3
+reference  = [[65535, 118], [19200, 118], [10000, 111], [4800, 105], [3800, 97], [2800, 96], [0, 96]]
+label      = "FACT"
+field_labels = { name = "INFERENCE", y_scale = "INFERENCE" }
+src        = "inline call 0x756A (call 0x619A, argument bytes 72 43 A6 00: Rf4 + 0x372, input Ra6 = ram.rpmx4); taken with ram.ldflg (0x7567); multiplier = (Y x fn 0xD4D8 of Bp + Y of function.lug_lambda_mult_alt x fn 0xCF6E of Bp) / 128 (0x756A-0x75EC), so with 1GAA's weights (128 and 0) it is this curve alone; ANY1 0x75FE aligned. GATED: no run sets ram.ldflg; it needs Perload at or above [0xC4F8] + [0xC4FA] = 32932 (1.005) without WOT (0x71B2-0x71F1), above the 32768 the WOT run reads (run p3b-fuel/probe_warm_ol); defined from the code. The y scale is the one the WOT curve's run proves for the same multiplier byte. Name: A9L's Ldflg is the lugging flag (through ANY1)"
+
+[function.lug_lambda_mult_alt]
+addr       = "0xC854"
+name       = "Lugging λ multiplier vs RPM, altitude"
+group      = "fuel"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = "1/128"
+y_unit     = "×"
+y_decimals = 3
+reference  = [[65535, 120], [14000, 120], [10000, 115], [4800, 115], [3800, 114], [2800, 111], [0, 109]]
+label      = "FACT"
+field_labels = { name = "INFERENCE", y_scale = "INFERENCE" }
+src        = "inline call 0x7583 (call 0x619A, argument bytes 8E 43 A6 00: Rf4 + 0x38E, input Ra6 = ram.rpmx4); times fn 0xCF6E of Bp (function.bp_alt_mult, 0 at every Bp in 1GAA) at 0x758D-0x7594, added to the sea-level term; ANY1 0x7617 aligned. GATED with function.lug_lambda_mult_sea (ram.ldflg never set in the runs); defined from the code. With the altitude weight 0 it has no effect in 1GAA"
+
+[function.speed_limit_lambda_mult]
+addr       = "0xC89E"
+name       = "Speed-limiter λ multiplier vs vehicle speed"
+group      = "fuel"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Vehicle speed"
+x_scale    = 1
+x_unit     = "mph"
+y_scale    = "1/128"
+y_unit     = "×"
+y_decimals = 3
+reference  = [[255, 114], [244, 114], [240, 122], [238, 127], [0, 127]]
+label      = "FACT"
+field_labels = { x_unit = "INFERENCE", y_scale = "INFERENCE" }
+src        = "inline call 0x755E (call 0x6124, argument bytes D8 43 A9 00: Rf4 + 0x3D8, input 0x00A9 = ram.vehicle_speed); taken with ram.hspflg (0x755B), which only the vehicle-speed limiter sets (0x6EBA); ANY1 0x75F2 aligned. GATED: the limiter's thresholds [0xD440-0xD443] are 255 (ledger scalar.speed_limits), so the flag never sets on any car; defined from the code. y scale as function.wot_lambda_mult (the same multiplier byte)"
+
+[function.count_test_lambda_mult]
+addr       = "0xCCC4"
+name       = "λ multiplier vs load in the counter test"
+group      = "fuel"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Load"
+x_scale    = "1/32768"
+x_unit     = ""
+y_scale    = "1/128"
+y_unit     = "×"
+y_decimals = 2
+reference  = [[65535, 128], [0, 128]]
+label      = "FACT"
+field_labels = { name = "INFERENCE", y_scale = "INFERENCE" }
+src        = "inline call 0x7552 (call 0x619A, argument bytes DA 60 44 03: Rf6 + 0xDA, input 0x0344 = ram.load); taken first, with ram.count_over (Re1.5, 0x754F), set at 0x8916 when [0xD6E2] is not zero and a count byte 0x0262-0x0265 is below [0xD6E1]; ANY1 0x75E6 aligned. GATED: [0xD6E2] = 0 keeps the test off (GTAS4.md section 11), so no engine reaches it; defined from the code. 128 = 1.0 as function.wot_lambda_mult; 128 everywhere in 1GAA. What the counts measure is not traced (name INFERENCE)"
+note       = "Flat at 1.0 in 1GAA."
+
+# The warm open-loop path 0x741A-0x747D, taken when the closed-loop timers have run (ram.wrmego,
+# Ref.2) and R26.2 is set (0x7386-0x738C; R26.2 set at 0x71A2 when warm, A9L's chain): λ =
+# mode multiplier x table.ol_lambda_warm x fn 0xC870 (ECT) x function.ol_act_mult (ACT) x Lammul
+# (0x0170) x [0xC514], normalised (0x7452-0x747A): Lambse = product / 2^28, both banks (0x7487).
+
+[function.ol_warm_rpm_norm]
+addr       = "0xC7C4"
+name       = "RPM normaliser (warm open-loop λ columns)"
+group      = "fuel"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = "1/256"
+y_unit     = "column"
+y_decimals = 2
+reference  = [[65535, 2304], [24000, 2304], [20000, 1280], [10000, 0], [0, 0]]
+label      = "FACT"
+src        = "inline call 0x741C (call 0x619A, argument bytes FE 42 A6 00: Rf4 + 0x2FE, input Ra6 = ram.rpmx4) into R30, the column of table.ol_lambda_warm (UTabLookUp 0x7438, 10 columns); ANY1 0x74B6 aligned. Run p3b-fuel/probe_warm_ol: column 0.988 at RPM x 4 11984"
+
+[function.ol_warm_perload_norm]
+addr       = "0xC7DC"
+name       = "Perload normaliser (warm open-loop λ rows)"
+group      = "fuel"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Perload"
+x_scale    = "1/32768"
+x_unit     = ""
+y_scale    = "1/256"
+y_unit     = "row"
+y_decimals = 2
+reference  = [[65535, 1792], [32768, 1792], [9830, 0], [0, 0]]
+label      = "FACT"
+field_labels = { x_scale = "INFERENCE" }
+src        = "inline call 0x7426 (call 0x619A, argument bytes 16 43 48 03: Rf4 + 0x316, input 0x0348 = ram.perload) into R32, the row of table.ol_lambda_warm; ANY1 0x74C0 aligned. Run p3b-fuel/probe_warm_ol: row 7.0 at Perload 32768"
+
+[function.ol_warm_ect_mult]
+addr       = "0xC870"
+name       = "Warm open-loop λ multiplier vs ECT"
+group      = "fuel"
+width      = "byte"
+x_signed   = true
+y_signed   = false
+x_name     = "ECT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = "1/128"
+y_unit     = "×"
+y_decimals = 2
+reference  = [[127, 128], [128, 128]]
+label      = "FACT"
+src        = "inline call 0x743E (call 0x6119, X signed, argument bytes AA 43 AB 00: Rf4 + 0x3AA, input Rab = ram.ect) into R40, times function.ol_act_mult (0x7448-0x744F) in the warm open-loop product; 128 = 1.0 by the product's normalisation (Lambse = product / 2^28 with the table cell, this, the ACT multiplier 64, Lammul 256 and [0xC514] 256: 128 x 128 x 128 x 64 x 256 x 256 / 2^28 = 32768); ANY1 0x74D8 aligned. Run p3b-fuel/probe_warm_ol: read 207 times with ECT 204 deg F. 128 everywhere in 1GAA"
+note       = "Flat at 1.0 in 1GAA."
+
+# Transient (surface) fuel 0x7F32-0x807B (A9L 0x4F8D-0x50C7, aligned) and the fuel-mass routine
+# 0x792D.
+
+[function.tf_tau_rpm_mult]
+addr       = "0xCB38"
+name       = "Surface-fuel time-constant multiplier vs RPM"
+group      = "fuel"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM"
+x_scale    = 16
+x_unit     = "rpm"
+y_scale    = "1/32"
+y_unit     = "×"
+y_decimals = 2
+reference  = [[255, 32], [0, 32]]
+label      = "FACT"
+field_labels = { y_scale = "INFERENCE" }
+src        = "inline call 0x7F78 (call 0x6124, argument bytes 72 46 79 02: Rf4 + 0x672, input 0x0279 = ram.rpm_byte); ml3b R40 = table.tf_ect_1 cell x Y (0x7F7F), the divisor of the surface-fuel rate after 0x807B: in A9L the same product is the time-constant cell x the scalar Mteftc (A9L 0x4FDC aligned with 0x7F7F; GUFB scalar.mteftc 1/32 from the XDF, so the y scale is INFERENCE); 1GAA makes the scalar a curve of RPM. ANY1 0x801B aligned. Run p3b-fuel/probe_hego: input 93 at 1500 rpm. 32 everywhere in 1GAA"
+note       = "Flat in 1GAA."
+
+[function.undsp_fuel_ect_mult]
+addr       = "0xCB46"
+name       = "Underspeed fuel multiplier vs ECT"
+group      = "fuel"
+width      = "byte"
+x_signed   = true
+y_signed   = false
+x_name     = "ECT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = "1/64"
+y_unit     = "×"
+y_decimals = 3
+reference  = [[127, 70], [75, 70], [35, 74], [0, 80], [128, 80]]
+label      = "FACT"
+src        = "inline call 0x7936 (call 0x6119, X signed, argument bytes 80 46 AB 00: Rf4 + 0x680, input Rab = ram.ect), only in underspeed (ram.underspeed, 0x7933); otherwise R38 = 64 (0x7930), so 64 = 1.0. The fuel multiplier R14 = R40 x the idle fuel multiplier 0x03E6 / 1024 x Y / 64 (0x793D-0x794A), applied to both banks' fuel at 0x7A54; ANY1 0x79CA aligned. 1.25 at 0 deg F and below, 1.09 from 150 deg F"
+
+# ----------------------------------------------------------------------------------------- axes
+
+[axis.hego_load]
+name   = "Load"
+unit   = ""
+values = [0.14, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8]
+source = "function.hego_load_norm"
+label  = "INFERENCE"
+src    = "fn 0xC20C (Load x 32768 to row x 256): 4588 -> 0, 6554 -> 1, 26214 -> 7, linear between (3276.7 a row); input ram.load"
+
+[axis.hego_rpm]
+name   = "RPM"
+unit   = "rpm"
+values = [700, 1000, 1500, 5000]
+source = "function.hego_rpm_norm"
+label  = "INFERENCE"
+src    = "fn 0xC9A8 (RPM x 4 to column x 256): 2800 -> 0, 4000 -> 1, 6000 -> 2, 20000 -> 3; input ram.rpmx4"
+
+[axis.ol_warm_perload]
+name   = "Perload"
+unit   = ""
+values = [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
+source = "function.ol_warm_perload_norm"
+label  = "INFERENCE"
+src    = "fn 0xC7DC (Perload x 32768 to row x 256): 9830 -> 0, 32768 -> 7, linear between (3276.9 a row); input ram.perload"
+
+[axis.ol_warm_rpm]
+name   = "RPM"
+unit   = "rpm"
+values = [2500, 3000, 3500, 4000, 4500, 5000, 5250, 5500, 5750, 6000]
+source = "function.ol_warm_rpm_norm"
+label  = "INFERENCE"
+src    = "fn 0xC7C4 (RPM x 4 to column x 256): 10000 -> 0, 20000 -> 5, 24000 -> 9, linear between (2000 then 1000 a column); input ram.rpmx4"
+
+[axis.adaptive_row]
+name   = "Adaptive row"
+unit   = ""
+values = [0, 1, 2, 3, 4, 5, 6, 7, 8]
+label  = "INFERENCE"
+src    = "an index axis: the learned and read cell index is row x 10 + column (0x7C9A-0x7C9D, 0x7E76-0x7E7C); rows 0-7 are the Load rows of axis.hego_load (fn 0xC20C, 0x7C60 and 0x7E6C) and row 8 the idle row (0x7C45-0x7C4D: row 8, column Isflag 0x0174), used only when [0xC5AB] is not zero"
+note   = "Rows 0-7: Load 0.14 to 0.8 (axis.hego_load). Row 8: the idle row, its columns the idle state byte."
+
+# --------------------------------------------------------------------------------------- tables
+
+[table.ol_lambda_warm]
+addr      = "0xC8B8"
+name      = "Open-loop fuel, warm (λ)"
+group     = "fuel"
+signed    = false
+scale     = "1/128"
+unit      = "λ"
+decimals  = 3
+rows      = "ol_warm_perload"
+cols      = "ol_warm_rpm"
+used_when = "Open loop once the engine is warm and the closed-loop start delays have run, as at wide-open throttle: times the mode, ECT and ACT multipliers, with no startup enrichment."
+label     = "FACT"
+src       = "UTabLookUp 0x7438 (call 0x6267, Rf4 + 0x3F2, 10 columns; ANY1 0x74D2 aligned), column function.ol_warm_rpm_norm, row function.ol_warm_perload_norm; taken when ram.wrmego and R26.2 are both set (0x7386-0x738C), else the cold path (table.ol_lambda less table.startup_enrichment); 8 rows (the row normaliser's top 1792 = row 7; 0xC908 follows). Run p3b-fuel/probe_warm_ol (EXPERIMENT, a tuner's edit): hot, 3000 rpm, WOT, row 7.0 column 0.99: Lambse1 26880 = cell 128 x WOT multiplier 105 / 128 x 256; every cell +8 moves Lambse1 by +1680 = 8 x 256 x 105 / 128, so a count is 1/128 λ"
+
+[table.hego_bias]
+addr      = "0xCA28"
+name      = "HEGO bias"
+group     = "fuel"
+signed    = true
+scale     = "1/8192"
+unit      = "λ"
+decimals  = 4
+rows      = "hego_load"
+cols      = "hego_rpm"
+used_when = "Closed loop. Positive leans."
+label     = "FACT"
+field_labels = { used_when = "INFERENCE" }
+src       = "STabLookup 0x76BE (call 0x6264, signed, Rf4 + 0x562, 4 columns; ANY1 0x7752, A9L 0x4391 Hego_bias aligned), rows function.hego_load_norm, columns function.hego_rpm_norm (0x786E path shared by the three tables); x function.hego_bias_speed_mult into ram.hego_bias (0x76C1-0x76D2). It shortens the ramp (16 x amplitude - |bias|), adds |bias| to the jump on one side and sets the curves' input 32 x |bias| / amplitude (0x76D6-0x7714). Scale FACT from the code: the adaptive learning centres its window on Lambse 0x8000 + 4 x bias (0x7D26-0x7D2D), 1/8192 λ a count; it agrees with A9L's arithmetic (4 x amplitude - |bias|, 128 x |bias| / amplitude: A9L's bias count is four of 1GAA's, measured on A9L at 1/2048 λ, GUFB table.hego_bias). 'Positive leans' is A9L's measured sign through the same direction logic (0x772D-0x7738, 0x77AB-0x77B6 aligned). Run p3b-fuel/probe_hego (EXPERIMENT): every cell +8 moves ram.hego_bias from 5 to 13; 8 rows (Load normaliser top row 7; 0xCA48 follows)"
+
+[table.hego_amplitude]
+addr      = "0xCA08"
+name      = "HEGO limit-cycle amplitude (peak to peak)"
+group     = "fuel"
+signed    = false
+scale     = "1/512"
+unit      = "λ"
+decimals  = 3
+rows      = "hego_load"
+cols      = "hego_rpm"
+used_when = "Closed loop"
+label     = "FACT"
+field_labels = { scale = "INFERENCE" }
+src       = "UTabLookUp via 0x786E called at 0x76E7 (Rf4 + 0x542, 4 columns; ANY1 0x777B aligned, A9L 0x43B2 Hego_ampl), rows and columns as table.hego_bias; into R1A, x 16 at 0x7711: the ramp term 16 x cell - |bias| and the jump 16 x cell x jump multiplier >> 6 (0x771C, 0x77A8-0x77CE). Scale: A9L's arithmetic (4 x cell against a bias a quarter the size) gives the same λ per count, measured on A9L at 1/512 λ peak to peak (GUFB table.hego_amplitude), INFERENCE. Run p3b-fuel/probe_hego: cell 26 at row 3.3 column 2.0 (input 6 to the curves with bias 5)"
+
+[table.hego_delay_1]
+addr      = "0xC9C8"
+name      = "HEGO transport delay, bank 1"
+group     = "fuel"
+signed    = false
+scale     = 0.25
+unit      = "rev"
+decimals  = 2
+rows      = "hego_load"
+cols      = "hego_rpm"
+used_when = "Closed loop, the first HEGO's bank"
+label     = "FACT"
+src       = "UTabLookUp via 0x786E called at 0x76F9 with Rf4 + 0x502 (0x76EC) when the bank index R14 is 0 (0x76F1; ANY1 0x778D aligned, A9L 0x43C6 Ex_pulse), rows and columns as table.hego_bias; into R1D: the expected PIPs to the next switch (2 x cell x function.hego_delay_mult x PIPsC) >> 8, 0.75 x cell PIPs at the multiplier's 16, a quarter revolution a count at 3 PIPs a revolution (0x7817-0x7839), and the ramp's time divisor cell x 61440 / RPM x 4 in 1/1024 s (0x7740-0x7747, a quarter revolution a count). Run p3b-fuel/probe_hego (EXPERIMENT): every cell doubled, the bank-1 expected-PIP byte 0x026C 37 -> 60 (2 x 80 x 16 x 6 / 256 after a bias-side jump; 37 = 2 x 40 x 20 x 6 / 256 before)"
+
+[table.hego_delay_2]
+addr      = "0xC9E8"
+name      = "HEGO transport delay, bank 2"
+group     = "fuel"
+signed    = false
+scale     = 0.25
+unit      = "rev"
+decimals  = 2
+rows      = "hego_load"
+cols      = "hego_rpm"
+used_when = "Closed loop, the second HEGO's bank"
+label     = "FACT"
+src       = "as table.hego_delay_1 with Rf4 + 0x522 when the bank index R14 bit 0 is set (0x76F1-0x76F4, the second call of 0x76AE from 0x769C with two HEGOs); same cells as bank 1 in 1GAA. Run p3b-fuel/probe_hego: lookup_details shows the call 0x76F9 last with 0xC9E8 (2407 reads of each)"
+
+[table.adaptive_cell_map]
+addr      = "0xCB90"
+name      = "Adaptive cell map"
+group     = "fuel"
+signed    = true
+scale     = 1
+unit      = ""
+decimals  = 0
+rows      = "adaptive_row"
+cols      = "rpm"
+used_when = "Closed-loop learning, and the adaptive fuel correction while running. Indexed directly, never interpolated."
+label     = "FACT"
+src       = "read byte by byte at [cell index + Rf4 + 0x6CA]: 0x7CA5 (negative: no learning in that cell), 0x7DAC and 0x7DF5 (2 x the value: the passes a step needs), 0x7F26 (negative: the KAM cell of index -value is read instead); ANY1 0x7D3F, 0x7FC9 aligned, A9L 0x4A8A Lcellindx and GUFB table.adaptive_cells (0x9E00) the same role. Columns from fn 0xC238 (function.rpm_norm, 0x7C7C and 0x7E62), rows from fn 0xC20C (0x7C60, 0x7E6C) and row 8 for idle; 90 bytes to 0xCBEA (Rf6). Bytes: row 0 borrows row 1's cells, rows 1-5 learn (2 to 10), rows 5 (last two) to 8 all borrow cell 80"
+note      = "Positive or zero: the KAM cell of that index is learned and read; it steps one count after more than 2 x value qualifying passes. Negative: not learned, and the KAM cell -value is read instead."
+
+# -------------------------------------------------------------------------------------- scalars
+# Open-loop λ: the closed-throttle constants of subroutine 0x754C (0x75A3-0x75FC). At closed
+# throttle with neutral and [0xD6FF] = 4 (1GAA), or in drive once warm (ram.wrmego and R26.2),
+# the multiplier is a constant: in drive [0xC50F]; in neutral [0xC510], or [0xC510] x [0xC50E] /
+# 128 while the start ECT is in its window and Atmr1 is below [0xC508] (0x75C4-0x75EC).
+
+[scalar.ct_neutral_start_time]
+name      = "Closed-throttle neutral start multiplier: time limit"
+addr      = "0xC508"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 255
+label     = "FACT"
+src       = "cmpb Atmr1 (ram.atmr1) with it at 0x75D6 (ANY1 0x766A): the start multiplier applies while Atmr1 is below it (jc 0x75F1 otherwise). 255 s in 1GAA"
+
+[scalar.ct_neutral_start_ect_max]
+name      = "Closed-throttle neutral start multiplier: start ECT upper limit"
+addr      = "0xC509"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 112
+label     = "FACT"
+src       = "cmpb ram.tcstrt with it at 0x75CD (signed, jge 0x75F1; ANY1 0x7661): the start multiplier applies while the start ECT is below it and above [0xD6F6] = 28 (56 deg F, 0x75C7). 224 deg F"
+
+[scalar.ct_neutral_start_mult]
+name      = "Closed-throttle neutral start λ multiplier"
+addr      = "0xC50E"
+width     = "byte"
+signed    = false
+scale     = "1/128"
+unit      = "×"
+reference = 128
+label     = "FACT"
+src       = "ml2b with [0xC510] at 0x75E0 (ANY1 0x7674), shlw 1 and the high byte (0x75E4-0x75EC): [0xC510] x it / 128 becomes the λ multiplier inside the start window, so 128 = 1.0. 1.0 in 1GAA"
+
+[scalar.ct_drive_lambda_mult]
+name      = "Closed-throttle λ multiplier in drive, warm"
+addr      = "0xC50F"
+width     = "byte"
+signed    = false
+scale     = "1/128"
+unit      = "×"
+reference = 128
+label     = "FACT"
+src       = "ldb at 0x75F1 (ANY1 0x7685), kept when drive is selected (R26.6, A9L's Dndsup, 0x75F5): the λ multiplier at closed throttle in drive once ram.wrmego and R26.2 are set (0x75B2-0x75C1); 128 = 1.0 as function.wot_lambda_mult (the same multiplier byte, run p3b-fuel/probe_warm_ol). 1.0 in 1GAA"
+
+[scalar.ct_neutral_lambda_mult]
+name      = "Closed-throttle λ multiplier in neutral"
+addr      = "0xC510"
+width     = "byte"
+signed    = false
+scale     = "1/128"
+unit      = "×"
+reference = 128
+label     = "FACT"
+src       = "ldb at 0x75F8 (neutral, after 0x75F5) and 0x75DC (times [0xC50E] in the start window); ANY1 0x768C, 0x7670. 128 = 1.0 as function.wot_lambda_mult. 1.0 in 1GAA"
+
+[scalar.cl_jump_lambda_step]
+name      = "λ step at the closed-loop jump"
+addr      = "0xC51A"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = "λ"
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0x74CB-0x74FC (ANY1 0x7577; A9L 0x4518 LMBJMP 'HEGO Rich Correction', aligned): when R26.3 (A9L's Jmpflg) is set and Refflg (Rec.3) is not, the flag is cleared and both banks' Lambse (1/32768 λ) lose it, floored at scalar.lambda_min [0xC518]. 0 in 1GAA: no step"
+
+[scalar.cl_entry_lambda_clip]
+name      = "Clip λ to 1.0 on entering closed loop"
+addr      = "0xD710"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "cmpb R0 with it at 0x7518 (ANY1 0x75AC; A9L 0x4342 [0x9E64] 'Lambda Reset Switch', aligned): with Reb.0 (set at 0x74C2 when the open-loop λ was written on the pass before, Re3.4) and it not zero, 0x7614 clips both banks' Lambse to 0x8000 (λ 1.0, no leaner) and Reb.0 is cleared (0x751E-0x7520). 1: on in 1GAA"
+
+[scalar.per_pip_fuel_off]
+name      = "Per-PIP air-charge fuel update: off switch"
+addr      = "0xC2F4"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "cmpb R0 with it at 0x7898 (ANY1 0x792C; A9L 0x4B68 Bfulsw, aligned): at 0 Re7.5 (A9L's Ffulflg) is set unless the MAF fault Ree.6, Re0.3, ram.hspflg, ram.fofflg or Refflg (Rec.3) is set (0x789E-0x78B2); with Re7.5 the injector scheduler rescales the background fuel by the newest air charge (Archfg 0x0340 x Ffulm / 0x03BE + Ffulc at 0x5D2A-0x5D55, A9L 0x2E62 aligned). Non-zero clears Re7.5. 0 in 1GAA: the update is on"
+
+[scalar.inj_delay_target]
+name      = "Injection delay after the PIP, sequential"
+addr      = "0xC4C8"
+width     = "byte"
+signed    = false
+scale     = "1/32"
+unit      = "PIPs"
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "ldzbw at 0x78BE (ANY1 0x7952): the target of 0x0271, which steps toward it 16 a pass and is reset to 0 when the target is lower (0x78C2-0x78DF), limited by [0xD430] (scalar pips_per_fuel_cycle, 1/32 PIP); the scheduler 0x5D91-0x5DB8 takes 32 off 0x0271 for each PIP it adds to the injection divider Rb1, so 32 = one PIP. Only with signature PIP sync (ram.sigsync, R2E.6), R48.6 and R2E.2 (0x78B5-0x78BB); otherwise 0x0271 = 0. ram.sigsync is never set on the EDIS PIP, so 1GAA never uses it; 0 here as well"
+
+# Transient (surface) fuel, 0x7F32-0x807B (A9L 0x4F8D-0x50C7 aligned).
+
+[scalar.tf_start_delay]
+name      = "Transient fuel start delay"
+addr      = "0xC545"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 1
+label     = "FACT"
+src       = "cmpb Atmr1 (ram.atmr1) with it at 0x7F3C (ANY1 0x7FDF; A9L 0x4F97 Tfctm, aligned): below it, and while cranking or in underspeed, the transient fuel is off (Efflg1 R28.3 cleared, 0x7F42-0x7F47)"
+
+[scalar.tf_ect_act_weight]
+name      = "Transient fuel: ACT weight in the temperature blend"
+addr      = "0xC53F"
+width     = "byte"
+signed    = false
+scale     = "1/128"
+unit      = "×"
+reference = 0
+label     = "FACT"
+src       = "ldb R36 at 0x7F49 (ANY1 0x7FEC), the weight of the blend 0x763B: (w x ACT + (128 - w) x ECT) / 128, w above 127 taken as 127 (0x763B-0x7656), whose result fn 0xC22C turns into the column of the transient tables (0x7F50). 0: coolant only"
+
+[scalar.tf_surface_fuel_mult]
+name      = "Surface-fuel target multiplier"
+addr      = "0xC543"
+width     = "byte"
+signed    = false
+scale     = "1/32"
+unit      = "×"
+reference = 6
+label     = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE" }
+src       = "ml3b at 0x7F94 (ANY1 0x8037; A9L 0x4FF2, aligned): target = table.tf_ect_2 cell x it / 2 (shrw 1, 0x7F99), the level the surface fuel (Aisf 0x0250) moves toward. A9L's Mteisf (GUFB scalar.mteisf, 1/32 from the XDF; INFERENCE)"
+
+[scalar.tf_accel_mult]
+name      = "Transient fuel multiplier, filling"
+addr      = "0xC541"
+width     = "byte"
+signed    = false
+scale     = "1/128"
+unit      = "×"
+reference = 115
+label     = "FACT"
+field_labels = { scale = "INFERENCE" }
+src       = "ldb R18 at 0x7F32 and 0x8046 (ANY1 0x7FD5, 0x80E9; A9L 0x4F8D and 0x5092 Meftra, aligned): the multiplier of the surface-fuel rate Eftr into the fuel when the target is at or above the surface fuel (else [0xC542], 0x804A-0x8050), once the deficit passes [0xC546] and [0xC548] (0x801D-0x8044); 0 otherwise (0x7FFE). A9L's Meftra (GUFB 1/128, INFERENCE)"
+
+[scalar.dfso_surface_fuel_frac]
+name      = "Surface fuel kept in decel fuel shut-off"
+addr      = "0xC53E"
+width     = "byte"
+signed    = false
+scale     = "1/128"
+unit      = "×"
+reference = 58
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0x7FA2-0x7FC0 (ANY1 0x8045; A9L 0x5000 [0x9AC2], aligned): with R27.1 set (at 0x81A2; A9L's Dfsflg, decel fuel shut-off) the surface fuel Aisf is set to the target x it x 512 / 65536 = target x it / 128 each pass. 0.45 in 1GAA"
+
+[flag.tf_surface_fuel_init]
+name      = "Surface fuel starts at its target"
+addr      = "0xC544"
+bit       = 0
+reference = 1
+label     = "FACT"
+src       = "jb B0 at 0x7FB7 after ldb at 0x7FB3 (ANY1 0x8056; A9L 0x5011 Tfcisw, aligned): on the first pass after the start delay (Efflg1 R28.3 clear) the surface fuel Aisf is set to its target with the bit set, to 0 with it clear (0x7FBA-0x7FC0). Set in 1GAA"
+
+# Idle fuel multiplier 0x7ABF-0x7B4B: Refflg (Rec.3) and the multiplier 0x03E6 (1024 = 1.0, x the
+# fuel at 0x793D; 0x0434 = it - 1024). Refflg is set when the idle flag R25.3 (set in the idle
+# code 0x905E, 0x931A) is set, relative TP is at or below [0xCC4E] (+ [0xD70C] to stay) and the
+# RPM byte is at or below desired idle + [0xCC79]; forced (1.0) in the self-test (R2B.4).
+
+[scalar.idle_fuel_tp_max]
+name      = "Idle fuel mode: relative TP limit"
+addr      = "0xCC4E"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 832
+label     = "FACT"
+src       = "ldw at 0x7AC9 (ANY1 0x7B5D): compared with relative TP (Rce, p2-inputs ram.tp_rel, 1/64 count) at 0x7AD4 and 0x7ADE: at or below it the idle fuel mode can enter; 13 counts"
+
+[scalar.idle_fuel_tp_hyst]
+name      = "Idle fuel mode: relative TP hysteresis"
+addr      = "0xD70C"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 0
+label     = "FACT"
+src       = "ad3w with [0xCC4E] at 0x7ACD (ANY1 0x7B61): the mode stays set while relative TP is at or below the limit plus it (0x7AD2-0x7AF4). 0 in 1GAA"
+
+[scalar.idle_fuel_rpm_margin]
+name      = "Idle fuel mode: RPM margin above desired idle"
+addr      = "0xCC79"
+width     = "byte"
+signed    = false
+scale     = 16
+unit      = "rpm"
+reference = 6
+label     = "FACT"
+src       = "ad2b with desired idle (ram.desired_idle, 16 rpm) at 0x7AE7 (ANY1 0x7B7B), compared with ram.rpm_byte (16 rpm) at 0x7AEE: the mode enters only at or below desired idle + it. 96 rpm"
+
+[scalar.idle_fuel_rate_gain]
+name      = "Idle fuel multiplier gain on RPM rate"
+addr      = "0xCC7A"
+width     = "word"
+signed    = true
+scale     = "1/32768"
+unit      = "× per rpm/s"
+reference = 0
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "sml2w with 0x03E0 at 0x7AFB (ANY1 0x7B8F), shrdw 7, clipped to 0x7FFF, subtracted from 1024 (0x7AF7-0x7B1F) into the idle fuel multiplier 0x03E6. 0x03E0 is a first-order filter (0x620A, constant [0xCC86]) of 0x03E2 = change of RPM x 4 x 1024 / 0x0440 (0x6C4F-0x6C9E), 0x0440 the time between RPM updates in 407 ticks (0x6C47): RPM x 4 per second if a tick is 2.4 us (INFERENCE). Rising RPM lowers the fuel when it is positive. 0 in 1GAA: no effect"
+
+[scalar.idle_fuel_mult_max]
+name      = "Idle fuel multiplier maximum"
+addr      = "0xCC74"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "×"
+reference = 1024
+label     = "FACT"
+src       = "0x7B24-0x7B2B (ANY1 0x7BB8; aligned with A9L's Lammax clamp at 0x44FE, a different quantity here): the idle fuel multiplier 0x03E6 (1024 = 1.0, x the fuel at 0x793D) is clipped to it. 1.0 in 1GAA"
+
+[scalar.idle_fuel_mult_min]
+name      = "Idle fuel multiplier minimum"
+addr      = "0xCC76"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "×"
+reference = 1024
+label     = "FACT"
+src       = "0x7B30-0x7B37 (ANY1 0x7BC4): the idle fuel multiplier is floored at it, also when the subtraction goes negative (0x7B22). 1.0 in 1GAA, so with the maximum the multiplier is held at 1.0"
+
+# Adaptive fuel learning 0x7C03-0x7E25 (A9L 0x4729-0x4935, aligned): a cell steps when the
+# controller's Lambse sits outside a window round the bias-shifted λ 1.0 for more than 2 x the
+# cell map's value passes, with the conditions below.
+
+[scalar.adaptive_delay]
+name      = "Adaptive learning: delay"
+addr      = "0xC598"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 0
+label     = "FACT"
+src       = "cmpw Adptmr 0x0140 with it at 0x7C12 (ANY1 0x7CAC; A9L 0x472D ADAPTIM, aligned): no learning below it. Adptmr is cleared while cranking (0x9F28) and while ECT is outside [0xC594]-[0xC595] (0xA269) and counts 1 a second (run p3b-fuel/adptmr_rate: 9, 11, 13, 15 at 2 s steps, with Atmr1). 0: no delay"
+
+[scalar.adaptive_act_min]
+name      = "Adaptive learning: ACT minimum"
+addr      = "0xC596"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 16
+label     = "FACT"
+src       = "cmpb ACT (ram.act) with it at 0x7CF0, signed (jle: no learning at or below; ANY1 0x7D8A; A9L 0x4803 Minact_adp, aligned). 32 deg F"
+
+[scalar.adaptive_act_max]
+name      = "Adaptive learning: ACT maximum"
+addr      = "0xC597"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 100
+label     = "FACT"
+src       = "cmpb ACT with it at 0x7CF7, signed (learning only below; ANY1 0x7D91; A9L 0x4809 Maxact_adp, aligned). 200 deg F"
+
+[scalar.adaptive_lambda_window]
+name      = "Adaptive learning: λ window"
+addr      = "0xC59A"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = "λ"
+reference = 983
+label     = "FACT"
+src       = "ldw at 0x7D30 and 0x7D7E (ANY1 0x7DCA, 0x7E18; A9L 0x484B [0x9AE8], aligned): with the HEGO reading rich (Rea.7 bank 1, Rea.6 bank 2) a pass counts toward a step down when Lambse is at or above 0x8000 + 4 x ram.hego_bias + it (0x7D8F-0x7D9A), reading lean toward a step up when Lambse is at or below 0x8000 + 4 x bias - it (0x7DD6-0x7DE3); Lambse in 1/32768 λ. 0.030"
+
+[scalar.adaptive_row_drift_max]
+name      = "Adaptive learning: largest row move"
+addr      = "0xC59C"
+width     = "word"
+signed    = false
+scale     = "1/256"
+unit      = "row"
+reference = 128
+label     = "FACT"
+src       = "cmpw |row now - row last pass| (Ra2 and 0x024A, 8.8 rows) with it at 0x7CB5 (ANY1 0x7D4F; A9L 0x47CC [0x9AEA], aligned): a larger move skips learning and keeps the new row (0x7CCC). Half a row"
+
+[scalar.adaptive_col_drift_max]
+name      = "Adaptive learning: largest column move"
+addr      = "0xC59E"
+width     = "word"
+signed    = false
+scale     = "1/256"
+unit      = "column"
+reference = 64
+label     = "FACT"
+src       = "cmpw |column now - column last pass| (Ra0 and 0x024C) with it at 0x7CC5 (ANY1 0x7D5F; A9L 0x47DB [0x9AEC], aligned). A quarter column"
+
+[scalar.adaptive_accel_fuel_max]
+name      = "Adaptive learning: acceleration fuel limit"
+addr      = "0xC5A2"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = "counts"
+reference = 0
+label     = "FACT"
+src       = "Unit raw counts, UNKNOWN (the loader takes no UNKNOWN field label). cmpw the acceleration fuel 0x030C (A9L's Aefuel; written at 0x6F4F-0x6F56, p3a-fuel) with it at 0x7CDA (ANY1 0x7D74; A9L 0x47EF [0x9AF0], aligned): above it no learning. 0 in 1GAA: any acceleration fuel stops learning. The mass unit of 0x030C is not traced (UNKNOWN)"
+
+[scalar.adaptive_tf_rate_max]
+name      = "Adaptive learning: transient fuel rate limit"
+addr      = "0xC5A4"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = "counts/s"
+reference = 13107
+label     = "FACT"
+src       = "cmpw |Eftr| (R9C) with it at 0x7CE9 (ANY1 0x7D83; A9L 0x47FD [0x9AF4], aligned): at or above it no learning. Eftr is the surface-fuel rate in surface-fuel (Aisf 0x0250) counts a second: Aisf += Eftr x dt, dt in 1/65536 s from the 2.4 us timer x 0x2844 (0x7FCB-0x7FFA). The mass of an Aisf count is A9L's 2^-16 lb (INFERENCE, GUFB table.tf_surface_fuel)"
+
+[scalar.adaptive_fast_cycles]
+name      = "Adaptive learning: fast-learning cycle count"
+addr      = "0xC5A8"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 3
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "cmpb the KAM byte 0x0779 with it at 0x7D39 (ANY1 0x7DD3; A9L 0x4854 'Adaptive Max Fast Cycles - KWUCNT', aligned): below it the switch count per step is [0xC5A7], at or above [0xC5A6]. 0x0779 is cleared at 0xA903 when the KAM checksum fails; what counts it up is not among the walked writers (name INFERENCE from A9L)"
+
+[scalar.adaptive_switches_fast]
+name      = "Adaptive learning: HEGO switches a pass, fast learning"
+addr      = "0xC5A7"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "ldb at 0x7D40 (ANY1 0x7DDA; A9L 0x485A [0x9AF7], aligned) while 0x0779 is below [0xC5A8]: a bank learns on a pass only when its HEGO switch count (KAM 0x0708, 0x0709, counted at 0x7D0C-0x7D22 and cleared after each step) is at least it (0x7D4C, 0x7D6A). 0: every qualifying pass"
+
+[scalar.adaptive_switches]
+name      = "Adaptive learning: HEGO switches a pass"
+addr      = "0xC5A6"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "ldb at 0x7D47 (ANY1 0x7DE1; A9L 0x4860 [0x9AF6], aligned) once 0x0779 has reached [0xC5A8]: as scalar.adaptive_switches_fast. 1 in 1GAA"
+
+[scalar.idle_cell_enable]
+name      = "Adaptive idle cell: on switch"
+addr      = "0xC5AB"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "cmpb R0 with it at 0x7C31 (learning) and 0x7E46 (reading) (ANY1 0x7CCB, 0x7EE9): at 0 the idle row (row 8, column the idle state 0x0174) is never used, even with Refflg; non-zero uses it in the idle fuel mode with Iscflg 1 (0x7C1E-0x7C52, 0x7E4D-0x7E5B). 0 in 1GAA"
+
+[scalar.idle_cell_off_flag]
+name      = "Adaptive idle cell: off with the idle-speed flag"
+addr      = "0xC5AA"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "cmpb R0 with it at 0x7C2A and 0x7E3F (ANY1 0x7CC4, 0x7EE2), reached only with R26.7 set (0x7C27, 0x7E3C; A9L's Hcamfg, set in the idle code 0x9061, 0x915C, 0x91D9): non-zero then keeps the idle row out. What R26.7 means is not traced (name INFERENCE)"

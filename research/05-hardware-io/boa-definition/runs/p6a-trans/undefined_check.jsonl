@@ -1,0 +1,7 @@
+# p6a-trans: with the fragment loaded (tools/check_fragment.sh -s), a road drive in OD through the 3-4 shift, lock-up, a kickdown, a stop and a 200 s cruise past the purge start delay; then the lookups still undefined (the package's own addresses must not be among them) and the details of two package lookups under their new entries
+{"cmd": "plant_files", "engine": "ford-cosworth-boa-2.9-24v", "vehicle": "ford-scorpio-24v-auto-1991"}
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nlever P\nstart\nwait 8\nlever OD\nwait 3\nthrottle 40\nwait until mph >= 60 timeout 90\nthrottle 15\nwait 10\nthrottle 100\nwait 3\nthrottle 15\nwait 200\nthrottle 0\nbrake 50\nwait until mph < 1 timeout 60\n", "max_seconds": 900}
+{"cmd": "undefined"}
+{"cmd": "lookup_details", "addr": "0xD3E4"}
+{"cmd": "lookup_details", "addr": "0xD6D2"}

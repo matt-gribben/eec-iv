@@ -1,0 +1,18 @@
+{"ok":true,"cmd":"load","name":"1GAA.bin","size":57344,"rom_start":"0x2000","rom_end":"0xFFFF","image_first":"0x2000","image_last":"0xFFFF","bank_map":[],"hooks":{"table":"0x6267","byte_function":"0x6145","word_function":"0x61BB"},"definition":"GTAS4 (1GAA)","definition_match":{"kind":"verified","definition":"GTAS4 (1GAA)","text":"verified: GTAS4 (1GAA)"},"a9l_features":true,"ledger":"v3-dc30578a665ed111","ledger_source":"/Users/matthew/Development/Personal/eec-iv/.claude/worktrees/agent-a56a0bf72fdf6c99e/research/05-hardware-io/boa-definition/../../09-calibrations/GTAS4/ledger.toml","ledger_state":"beside","capabilities":["definition","cal","labels","key_cycle","self_test","dashboard","bench","engine","phase","dcl","obd","faults"],"identity":{"strategy":"v3-dc30578a665ed111","calibration":"3fb25c1a0fc78654","fingerprint":"ck@37e0-reset352571e08b2d8c27","verdict":"ok"},"dcl":null,"plant":"none","time_s":0.0,"states":0,"instructions":0,"pc":"0x2000","edits":0,"pats":{"route":null,"ledger_route":null,"transponder":"valid","patches":[],"held":0},"snapshots":[]}
+{"ok":true,"cmd":"plant","plant":"engine","owned_ad":8158,"owned_hsi":177}
+{"ok":true,"cmd":"set_hsi","requested":247,"pins":247,"driven_elsewhere":177}
+{"ok":true,"cmd":"watch","addr":"0xCB3C","len":10,"on":"read","condition":"pc != 0x37CD","hits":0}
+{"ok":true,"cmd":"run","instructions":28582634,"seconds":40.0000008,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":40.0000008,"pc":"0xA32A"}
+{"ok":true,"cmd":"stack","pc":"0xA32A","sp":"0x08FE","functions":["0xA2B7"],"frames":[{"slot":"0x08FE","ret":"0x21E2","call":"0x21E0","target":"0x2032","caller":["0x2000"]}]}
+{"ok":true,"cmd":"eval","expr":"R38","value":7.0}
+{"ok":true,"cmd":"unwatch","removed":1}
+{"ok":true,"cmd":"key_cycle","time_s":40.0000008}
+{"ok":true,"cmd":"set_hsi","requested":247,"pins":231,"driven_elsewhere":177}
+{"ok":true,"cmd":"watch","addr":"0xD805","len":3,"on":"read","condition":"pc != 0x37CD","hits":0}
+{"ok":true,"cmd":"run","instructions":28582367,"seconds":39.9999996,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":80.0000004,"pc":"0xA32A"}
+{"ok":true,"cmd":"unwatch","removed":1}
+{"ok":true,"cmd":"key_cycle","time_s":80.0000004}
+{"ok":true,"cmd":"set_hsi","requested":247,"pins":231,"driven_elsewhere":177}
+{"ok":true,"cmd":"watch","addr":"0xD72C","len":2,"on":"read","condition":"pc != 0x37CD","hits":0}
+{"ok":true,"cmd":"run","instructions":2882410,"seconds":4.017865,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":84.0178654,"pc":"0x3939","stop":{"kind":"watchpoint","text":"Read of D72C at 3936","addr":"0xD72C","write":false,"old":0,"new":0,"by":"0x3936"}}
+{"ok":true,"cmd":"unwatch","removed":1}

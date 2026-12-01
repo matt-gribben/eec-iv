@@ -134,7 +134,7 @@ fn refusals_name_the_line_and_field() {
         // within the pin's range, a known class.
         (edit(t, "evp      = { pin = \"ad:12\", display = \"EVP\",", "evp      = { pin = \"ad:12\", display = \"EVP\", open = { v = 5, label = \"UNKNOWN\", src = \"x\" },"), "signal.evp.class", "need the signal's class", "evp      = { pin"),
         (edit(t, "evp      = { pin = \"ad:12\", display = \"EVP\",", "evp      = { pin = \"ad:12\", display = \"EVP\", class = { v = \"ratiometric\", label = \"FACT\", src = \"x\" }, short_vref = { v = 1024, label = \"FACT\", src = \"x\" },"), "signal.evp.short_vref.v", "0-1023", "evp      = { pin"),
-        (edit(t, "evp      = { pin = \"ad:12\", display = \"EVP\",", "evp      = { pin = \"ad:12\", display = \"EVP\", class = { v = \"piezo\", label = \"FACT\", src = \"x\" },"), "signal.evp.class", "thermistor, ratiometric or absolute", "evp      = { pin"),
+        (edit(t, "evp      = { pin = \"ad:12\", display = \"EVP\",", "evp      = { pin = \"ad:12\", display = \"EVP\", class = { v = \"piezo\", label = \"FACT\", src = \"x\" },"), "signal.evp.class", "thermistor, ratiometric, absolute or switch", "evp      = { pin"),
         (edit(t, "inj8     = { pin = \"hso:8\",", "inj8     = { pin = \"hso:8\", class = { v = \"absolute\", label = \"FACT\", src = \"x\" },"), "signal.inj8.class", "for analogue inputs", "inj8     = { pin"),
         // RAM bit names: inside the value's width, known keys, every field given.
         (edit(t, "{ bit = 7, name = \"ECT\"", "{ bit = 8, name = \"ECT\""), "ram.fmem.bits", "outside the value's 8 bits", "bits         = ["),
@@ -190,6 +190,23 @@ fn refusals_name_the_line_and_field() {
 
 /// `xdf_title` is accepted on scalars and flags, as on tables and functions.
 /// A RAM value's bit names load in bit order, each with its label (the FMEM badge's notes).
+/// A two-state switch on an analogue pin (a neutral/drive switch) takes the class `switch`, with
+/// its levels and codes as any analogue input (faults plan §2.3).
+#[test]
+fn a_switch_on_an_analogue_pin_takes_its_wiring() {
+    let t = text();
+    let from = "nds      = { pin = \"ad:10\", display = \"NDS\",";
+    let to = "nds      = { pin = \"ad:10\", display = \"NDS\", class = { v = \"switch\", label = \"INFERENCE\", src = \"x\" }, open = { v = 1023, label = \"INFERENCE\", src = \"x\" }, short_ground = { v = 0, label = \"INFERENCE\", src = \"x\" }, expect = { open = \"67\", label = \"INFERENCE\", src = \"x\" },";
+    let l = parse(&edit(t, from, to)).unwrap_or_else(|r| panic!("{r:?}"));
+    let w = l.signal("nds").and_then(|s| s.wiring.as_ref()).expect("nds has its wiring");
+    assert_eq!(w.class, eec_emu::ledger::InputClass::Switch);
+    assert_eq!(w.class.name(), "switch");
+    assert_eq!(w.open.as_ref().map(|l| l.counts), Some(1023));
+    assert_eq!(w.short_ground.as_ref().map(|l| l.counts), Some(0));
+    assert!(w.short_vref.is_none());
+    assert_eq!(w.expect.as_ref().and_then(|e| e.open.as_deref()), Some("67"));
+}
+
 #[test]
 fn ram_bit_names_load_in_bit_order() {
     let l = parse(text()).unwrap_or_else(|r| panic!("{r}"));
@@ -1414,6 +1431,34 @@ fn fast_digit_order_is_a_permutation_of_one_to_three() {
     assert_eq!(parse(text()).unwrap().profile.self_test.as_ref().unwrap().fast_digit_order, [1, 2, 3]);
     for bad in ["[1, 1, 2]", "[1, 2]", "[0, 1, 2]", "[1, 2, 3, 4]", "[2, 3, 4]", "\"231\""] {
         refused(&with(bad), "self_test.fast_digit_order", "v is a permutation of [1, 2, 3]");
+    }
+}
+
+/// §4.14: `[self_test] prompt` is a field whose `v` is how the prompt shows, with the driver's
+/// control that answers it and the seconds it is held; the control must be one `[plant.inputs]
+/// switches` maps to an input (GUFB maps none, so every prompt is refused there); an UNKNOWN
+/// prompt declares none, and absent there is none.
+#[test]
+fn a_self_test_prompt_names_its_form_control_and_hold() {
+    let with = |inner: &str| edit(text(), "vip          = \"ram.vip\"", &format!("vip          = \"ram.vip\"\nprompt = {{ {inner} }}"));
+    let src = "src = \"research/05-hardware-io/boa-definition/GTAS4.md section 6\"";
+    assert_eq!(parse(text()).unwrap().profile.self_test.as_ref().unwrap().prompt, None);
+    let unknown = parse(&with("label = \"UNKNOWN\"")).unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!(unknown.profile.self_test.as_ref().unwrap().prompt, None);
+    let r = refused(&with(&format!("v = \"slow_pulse\", control = \"kickdown\", hold_s = 1.5, label = \"FACT\", {src}")), "self_test.prompt.control", "kickdown: [plant.inputs] switches maps no input to it");
+    let line = line_of(&with("label = \"UNKNOWN\""), "prompt = {");
+    assert!(r.problems.iter().any(|p| p.field == "self_test.prompt.control" && p.reason.starts_with(&format!("line {line}: "))), "{r}");
+    for (inner, field, reason) in [
+        ("v = \"two_pulses\", control = \"brake\", hold_s = 1, label = \"FACT\"", "self_test.prompt", "v is how the prompt shows, one of slow_pulse, not \"two_pulses\""),
+        ("v = 1, control = \"brake\", hold_s = 1, label = \"FACT\"", "self_test.prompt", "one of slow_pulse, not a"),
+        ("v = \"slow_pulse\", control = \"horn\", hold_s = 1, label = \"FACT\"", "self_test.prompt.control", "one of brake, ac, kickdown, not \"horn\""),
+        ("v = \"slow_pulse\", hold_s = 1, label = \"FACT\"", "self_test.prompt.control", "missing"),
+        ("v = \"slow_pulse\", control = \"brake\", label = \"FACT\"", "self_test.prompt.hold_s", "missing"),
+        ("v = \"slow_pulse\", control = \"brake\", hold_s = 0, label = \"FACT\"", "self_test.prompt.hold_s", "above 0 and at most 60"),
+        ("v = \"slow_pulse\", control = \"brake\", hold_s = 61, label = \"FACT\"", "self_test.prompt.hold_s", "above 0 and at most 60"),
+        ("v = \"slow_pulse\", control = \"brake\", hold_s = 1, label = \"FACT\", hold = 2", "self_test.prompt.hold", "unknown key 'hold'"),
+    ] {
+        refused(&with(&format!("{inner}, {src}")), field, reason);
     }
 }
 

@@ -1,0 +1,15 @@
+# EXPERIMENT (p3a-fuel): the rate of the byte timer 0x0154 that the drive-engagement lambda multiplier's step period (fn 0xC762, 0x7240-0x7263) is compared with; 0x0154 is zeroed with write_ram (a diagnostic experiment, not a fix) and read every 50 ms with the key on; also the background-loop time 0x0142 the filters use
+{"cmd":"run","seconds":1.0}
+{"cmd":"write_ram","addr":"0x0154","bytes":[0]}
+{"cmd":"read","addr":"0x0154","len":1}
+{"cmd":"run","seconds":0.05}
+{"cmd":"read","addr":"0x0154","len":1}
+{"cmd":"run","seconds":0.05}
+{"cmd":"read","addr":"0x0154","len":1}
+{"cmd":"run","seconds":0.05}
+{"cmd":"read","addr":"0x0154","len":1}
+{"cmd":"run","seconds":0.05}
+{"cmd":"read","addr":"0x0154","len":1}
+{"cmd":"run","seconds":0.1}
+{"cmd":"read","addr":"0x0154","len":1}
+{"cmd":"read","addr":"0x0142","len":2}

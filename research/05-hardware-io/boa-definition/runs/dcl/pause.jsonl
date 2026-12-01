@@ -1,0 +1,18 @@
+# DCL P7: command 80 pauses the link (CCR 0x40); the ways back: the self-test line (HSI 3 grounded 2 s, KOEO starts, released: the module re-initialises its link) and a power-on (reset)
+{"cmd":"dcl_attach"}
+{"cmd":"run","seconds":2}
+{"cmd":"dcl_handshake"}
+{"cmd":"dcl_command","code":128,"nibble":1}
+{"cmd":"run","seconds":2}
+{"cmd":"info"}
+{"cmd":"set_hsi","pins":"0xF7"}
+{"cmd":"run","seconds":2}
+{"cmd":"set_hsi","pins":"0xFF"}
+{"cmd":"run","seconds":3}
+{"cmd":"info"}
+{"cmd":"read","addr":"0x002A","len":1}
+{"cmd":"dcl_handshake"}
+{"cmd":"dcl_command","code":128,"nibble":1}
+{"cmd":"reset"}
+{"cmd":"run","seconds":2}
+{"cmd":"dcl_handshake"}

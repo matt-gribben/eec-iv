@@ -1,0 +1,29 @@
+# EXPERIMENT (a tuner's edit): 1GAA hot on the dyno at 1500 rpm and 10 % throttle, 75 s after the crank (closed loop); lookup_details of the HEGO limit-cycle tables, their normalisers and curves and the transient-fuel and adaptive lookups; then two probes from that state: every cell of table 0xCA28 raised by 8 counts (watch the bias word 0x0318), and every cell of table 0xC9C8 doubled (watch the expected-PIP byte 0x026C)
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "engine", "ambient": 20, "temperature": 88, "hold": true, "rpm": 1500, "throttle": 10}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "engine", "mode": "crank"}
+{"cmd": "run", "seconds": 75}
+{"cmd": "read", "addr": "0x0098"}
+{"cmd": "read_word", "addr": "0x0318"}
+{"cmd": "read", "addr": "0x026C", "len": 2}
+{"cmd": "read_word", "addr": "0x0344"}
+{"cmd": "read_word", "addr": "0x00A6"}
+{"cmd": "read", "addr": "0x00A9"}
+{"cmd": "read", "addr": "0x0279"}
+{"cmd": "read_word", "addr": "0x0704"}
+{"cmd": "read_word", "addr": "0x0706"}
+{"cmd": "lookup_details", "addr": "0xCA28"}
+{"cmd": "lookup_details", "addr": "0xCA08"}
+{"cmd": "lookup_details", "addr": "0xC9C8"}
+{"cmd": "lookup_details", "addr": "0xC9E8"}
+{"cmd": "lookup_details", "addr": "0xC20C"}
+{"cmd": "lookup_details", "addr": "0xC9A8"}
+{"cmd": "lookup_details", "addr": "0xC8AC"}
+{"cmd": "lookup_details", "addr": "0xC2A0"}
+{"cmd": "lookup_details", "addr": "0xC2AA"}
+{"cmd": "lookup_details", "addr": "0xC2B8"}
+{"cmd": "lookup_details", "addr": "0xC2C2"}
+{"cmd": "lookup_details", "addr": "0xCB38"}
+{"cmd": "probe", "change": [{"cmd": "poke_cal", "addr": "0xCA28", "bytes": "08 0d 0d 0d 08 0d 0d 0d 0d 0d 0d 0d 0d 0d 0d 0d 0d 0d 0d 0d 0d 0d 0d 0d 08 0c 0c 0c 08 08 08 08"}], "watch": ["word[0x0318]", "ram.olflg", "ram.rpmx4"], "seconds": 1}
+{"cmd": "probe", "change": [{"cmd": "poke_cal", "addr": "0xC9C8", "bytes": "60 48 50 50 60 48 50 50 60 48 50 50 60 48 50 50 68 54 50 50 6c 58 54 50 70 5c 58 50 78 5c 58 50"}], "watch": ["byte[0x026C]", "ram.olflg", "ram.rpmx4"], "seconds": 2}

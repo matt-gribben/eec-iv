@@ -1,0 +1,12 @@
+# DCL P7: KOER over DCL. The engine plant warm at idle in Park with the host on the wire, then dcl_handshake and dcl_koeo (the flags predict KOER: engine flags 0x00E2 bits 7 and 2 clear); the list against 0x0382 and the step at the end
+{"cmd":"plant","plant":"engine"}
+{"cmd":"dcl_attach"}
+{"cmd":"routine","text":"ambient 20\nwarmup 1\nengine-temp 88\nlever P\nstart\nwait 30\n","max_seconds":60}
+{"cmd":"read","addr":"0x00E2","len":1}
+{"cmd":"read","addr":"0x002A","len":1}
+{"cmd":"dcl_handshake"}
+{"cmd":"dcl_koeo","max_blocks":2000}
+{"cmd":"read","addr":"0x0382","len":40}
+{"cmd":"read","addr":"0x01F9","len":1}
+{"cmd":"run","seconds":5}
+{"cmd":"info"}

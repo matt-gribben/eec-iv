@@ -1,0 +1,24 @@
+# p5a-idle: static facts: raw pairs of every curve in the package, and the functions of 0x8D00-0x93FF
+{"cmd": "function_points", "addr": "0xC0CE", "word": false, "x_signed": true}
+{"cmd": "function_points", "addr": "0xC0DE", "word": false, "x_signed": true}
+{"cmd": "function_points", "addr": "0xCCD8", "word": true, "x_signed": false}
+{"cmd": "function_points", "addr": "0xCCEC", "word": false, "x_signed": true}
+{"cmd": "function_points", "addr": "0xCD36", "word": false, "x_signed": true}
+{"cmd": "function_points", "addr": "0xCD44", "word": true, "x_signed": false}
+{"cmd": "function_points", "addr": "0xCD5C", "word": true, "x_signed": false}
+{"cmd": "function_points", "addr": "0xCD78", "word": false, "x_signed": true}
+{"cmd": "function_points", "addr": "0xCD84", "word": true, "x_signed": false}
+{"cmd": "function_points", "addr": "0xCDF4", "word": false, "x_signed": false}
+{"cmd": "function_points", "addr": "0xCE06", "word": false, "x_signed": false}
+{"cmd": "function_points", "addr": "0xCE26", "word": true, "x_signed": false}
+{"cmd": "function_points", "addr": "0xCE42", "word": false, "x_signed": false}
+{"cmd": "function_points", "addr": "0xD02C", "word": false, "x_signed": false}
+{"cmd": "function_points", "addr": "0xD038", "word": false, "x_signed": false}
+{"cmd": "function", "addr": "0x8D81"}
+{"cmd": "function", "addr": "0x8EB6"}
+{"cmd": "function", "addr": "0x8F1C"}
+{"cmd": "function", "addr": "0x9016"}
+{"cmd": "function", "addr": "0x90AC"}
+{"cmd": "function", "addr": "0x92CD"}
+{"cmd": "function", "addr": "0x931E"}
+{"cmd": "function", "addr": "0x93E5"}

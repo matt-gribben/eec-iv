@@ -989,6 +989,39 @@ impl Program {
                 _ => pointers.push(Pointer { reg, uses: n, writers: direct + imms.len() }),
             }
         }
+        // A register set only by adding a constant to a base (`ad3w R7e,Rfe,ff`: a second window
+        // past the end of a base's reach) is a base too, when every reached write to it gives the
+        // same value. The sandbox may not have reached the write, so its value is not required.
+        {
+            let first: BTreeMap<u8, u16> = bases.iter().map(|b| (b.reg, b.value)).collect();
+            let mut derived: BTreeMap<u8, Vec<Option<u16>>> = BTreeMap::new();
+            for (ins, acc) in instrs.iter().zip(&all_accesses) {
+                let set = match ins.kind {
+                    Kind::Alu3 { op: AluOp::Add, size: Size::Word, a: AOp::Imm(k), b, d } => first.get(&b).map(|&v| (d, v.wrapping_add(k))),
+                    _ => None,
+                };
+                for x in acc.iter().filter(|x| x.write) {
+                    if let Place::Reg(r) = x.loc {
+                        let w = derived.entry(r & !1).or_default();
+                        w.push(set.filter(|&(d, _)| d == r && r % 2 == 0).map(|(_, v)| v));
+                    }
+                }
+            }
+            pointers.retain(|p| {
+                let Some(w) = derived.get(&p.reg) else { return true };
+                let direct = writes_byte[p.reg as usize] + writes_byte.get(p.reg as usize + 1).copied().unwrap_or(0);
+                let v = w.first().copied().flatten();
+                let all_same = !w.is_empty() && w.iter().all(|&x| x.is_some() && x == v);
+                // Each such write counts once per byte in `writes_byte`: no other writer.
+                if p.reg % 2 == 0 && all_same && direct == 2 * w.len() && !ldw_imm.contains_key(&p.reg) {
+                    bases.push(BaseReg { reg: p.reg, value: v.unwrap(), uses: p.uses, writers: w.len() });
+                    false
+                } else {
+                    true
+                }
+            });
+            bases.sort_by_key(|b| b.reg);
+        }
         let base_map: BTreeMap<u8, u16> = bases.iter().map(|b| (b.reg, b.value)).collect();
 
         // Cross-references.
@@ -1733,6 +1766,45 @@ mod tests {
         assert!(p.xrefs_from(0x2008).iter().any(|x| x.kind == XrefKind::Call && x.to == 0x2020));
         assert_eq!(p.ram.iter().find(|v| v.addr == 0x180).map(|v| v.writers.clone()), Some(vec![0x2020]));
         assert_eq!(p.stats.no_context, 0);
+    }
+
+    /// A register set only by `ad3w Rx,Rbase,#k` is a base at the base's value plus k, and the
+    /// calibration read through it resolves (a second window past a base's reach).
+    #[test]
+    fn a_base_plus_a_constant_is_a_base() {
+        let mut x = 1u32;
+        let mut rom: Vec<u8> = (0..0x8000)
+            .map(|_| {
+                x = x.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+                (x >> 16) as u8
+            })
+            .collect();
+        // 2000: ldw R10,#1f0; 2004: ldw R30,#2100; 2008: call 2020; 200b: sjmp 200b
+        // 2020: ad3w R32,R30,#110; 2025: ldb R34,[R32+5]; 2029: ldb R36,[R30+5]; 202d: ret
+        let code: &[(u16, &[u8])] = &[
+            (0x2000, &[0xA1, 0xF0, 0x01, 0x10]),
+            (0x2004, &[0xA1, 0x00, 0x21, 0x30]),
+            (0x2008, &[0xEF, 0x15, 0x00]),
+            (0x200B, &[0x27, 0xFE]),
+            (0x2020, &[0x45, 0x10, 0x01, 0x30, 0x32]),
+            (0x2025, &[0xB3, 0x32, 0x05, 0x34]),
+            (0x2029, &[0xB3, 0x30, 0x05, 0x36]),
+            (0x202D, &[0xF0]),
+        ];
+        for (a, b) in code {
+            let o = (*a - 0x2000) as usize;
+            rom[o..o + b.len()].copy_from_slice(b);
+        }
+        for n in 0..8 {
+            rom[0x10 + 2 * n] = 0x0B;
+            rom[0x11 + 2 * n] = 0x20;
+        }
+        let mut bus = Bus::new();
+        bus.load_rom(&rom).unwrap();
+        let p = Program::build(&bus, &identity::code_map(&bus));
+        assert_eq!(p.bases, vec![BaseReg { reg: 0x30, value: 0x2100, uses: 1, writers: 1 }, BaseReg { reg: 0x32, value: 0x2210, uses: 1, writers: 1 }]);
+        let r: Vec<_> = p.xrefs_to(0x2215, 1).iter().map(|x| (x.from, x.kind, x.via_base)).collect();
+        assert_eq!(r, vec![(0x2025, XrefKind::Read, Some(0x32))]);
     }
 
     #[test]

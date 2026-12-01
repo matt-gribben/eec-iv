@@ -1,0 +1,1098 @@
+# Package p1-system: 1GAA code 0x2000-0x5FFF (reset and initialisation, the KOEO and continuous
+# self-test scripts, the interrupt handlers, HSO/HSI, IDM, STO). Research note:
+# p1-system.notes.md beside this file. Every address is 1GAA's unless it says ANY1 or A9L.
+
+[function.act_wot_load_factor]
+addr       = "0xC33A"
+name       = "Air-temperature factor on the expected full-throttle load"
+group      = "sensor"
+width      = "word"
+x_signed   = true
+y_signed   = false
+x_name     = "ACT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = "1/32768"
+y_unit     = "×"
+y_decimals = 3
+reference  = [[32767, 29020], [127, 29020], [80, 31142], [35, 33683], [10, 35393], [65516, 37837], [32768, 37837]]
+label      = "FACT"
+src        = "inline calls 0x2C83 and 0x691C (call 0x618F, signed X; argument bytes 4E 20 18 00: Rf2 + 0x4E = 0xC33A, input 0x0018 = ldsbw R18,Rac, input ram.act sign-extended); ANY1 0x2C83 and 0x69B6 aligned. 0x691C: inferred barometer at full throttle (taken only with scalar.bp_sensor = 0), 0x0129 = Load x 0x77AE / (Y x [0x0136]), [0x0136] the expected full-throttle load from table 0xC39A; 0x2C83: 0x0498 = Y x [0x0136] x Bp / 119 in the continuous self-test. The pairs follow 1/sqrt(absolute temperature) normalised to 1.0 at 100 °F (560 R) within one count at every point. Run p1-system/act_curve (city-drive): 3328 lookups, input 46 (92 °F)"
+
+[scalar.tp_start_value]
+name         = "Closed-throttle TP start value"
+addr         = "0xC002"
+width        = "word"
+signed       = false
+scale        = "1/64"
+unit         = "A/D counts"
+reference    = 17600
+label        = "FACT"
+src          = "0x20AB-0x20B6 (ANY1 0x20AB, A9L 0x20AB [0x8C02] to TP_Filt): the start value of the filtered TP 0x0100, the closed-throttle TP Rcc and 0x0326; 0x64DB-0x64EA reload Rcc from it and set TP Ra4 = Rcc + [0xCCBE] while Re0.2 is set (ANY1 0x6571). TP words are A/D counts x 64: run p1-system/crank_inj_divider reads 0x011E = Ra4 = 11264 = 176 x 64 with the plant's 176 counts. 275 counts"
+
+[scalar.vss_fitted]
+name         = "Vehicle speed sensor fitted"
+addr         = "0xC2EE"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 1
+label        = "FACT"
+src          = "0x21A9-0x21AF add HSI 5 (the VSS line) to the HSI mask when non-zero (ANY1 0x21A9); the self-test entry tests road speed Ra9 against scalar.stopped_speed only when non-zero (0x239B, 0x23E3), as do the VSS continuous test (0x304C) and the speed limiter (scalar.speed_limits). A9L's Vstype aligns (0 none, 1 sensor, 2 sensor and cruise): the meaning of 2 is INFERENCE"
+
+[scalar.bp_max]
+name         = "Barometric pressure maximum"
+addr         = "0xC2F6"
+width        = "word"
+signed       = false
+scale        = "1/2048"
+unit         = "inHg"
+reference    = 62464
+label        = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src          = "the KAM Bp word 0x070E (its high byte is ram.bp at 0.125 inHg, so the word is 1/2048 inHg) above it at start is reset to scalar.bp_default (0x210C-0x2125, ANY1 0x2110-0x2129); the inferred Bp is clipped to it at 0x69CB-0x69D1 (ANY1 0x6A65). 30.5 inHg"
+
+[scalar.bp_min]
+name         = "Barometric pressure minimum"
+addr         = "0xC2F8"
+width        = "word"
+signed       = false
+scale        = "1/2048"
+unit         = "inHg"
+reference    = 40960
+label        = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src          = "as scalar.bp_max: the lower bound at 0x2110 and 0x69D5-0x69DB (ANY1 0x2110, 0x6A6F). 20.0 inHg"
+
+[scalar.bp_default]
+name         = "Default barometric pressure"
+addr         = "0xCCC2"
+width        = "byte"
+signed       = false
+scale        = 0.125
+unit         = "inHg"
+reference    = 239
+label        = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src          = "written to the KAM Bp byte 0x070F on a KAM fault (0x47A7, ANY1 0x4807), at start when the kept Bp is out of scalar.bp_min..scalar.bp_max (0x211C), and into the inferred-Bp result 0x0129 while Re0.6 is set (0x6948, ANY1 0x69E2). 29.9 inHg; unit ram.bp's (A9L's through ANY1)"
+
+[scalar.knock_fitted]
+name         = "Knock sensor fitted"
+addr         = "0xCEAA"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 0
+label        = "FACT"
+src          = "0x2197-0x219D add HSI 1 (KI) to the HSI mask when non-zero (ANY1 0x2197, A9L 0x210D's knock line); also tested at 0x4014, 0x48B3 and 0xA641. 0 in 1GAA: no knock sensor (GTAS4.md section 2); the knock code (0x5770-0x5795) never runs (run p1-system/spark_paths: 0x5786 not reached)"
+
+[scalar.cid_fitted]
+name         = "Cylinder identification sensor fitted"
+addr         = "0xD6F7"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 0
+label        = "FACT"
+src          = "0x21A0-0x21A6 add HSI 6 (CID) to the HSI mask when non-zero (ANY1 0x21A0; A9L's Hpcid at 0x5333, aligned); the PIP handler tests it at 0x5333, 0x53EE, 0x5539 and 0x55FA. 0 in 1GAA (GTAS4.md section 2)"
+
+[scalar.brake_fitted]
+name         = "Brake switch fitted"
+addr         = "0xCBED"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 1
+label        = "FACT"
+src          = "1 copies port 0x0930 bit 4 into Rea.1 (GTAS4.md section 6, 0x674B-0x6754); it gates the brake continuous test 0x30CF-0x3137 (code 536, inline entry 71), the brake term of the VSS test 0x3095 (code 452), the self-test entry 0x3348 and the self-test brake step 0x40F4 (ANY1 0x33A6)"
+
+[scalar.ps_switch_fitted]
+name         = "Power-steering pressure switch fitted"
+addr         = "0xCBEF"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 0
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "A9L's Pspshp, aligned at 0x410E (A9L 0x8068, the self-test power-steering step); also 0x38D0 (KOEO step on R27.4, A9L's Powsfg) and 0x91C8 (the idle air adder [0xCC6A] while R27.4 is set); ANY1 0x3938, 0x4176, 0x928A. 0 in 1GAA: all three are off"
+
+[scalar.octane_fitted]
+name         = "Octane adjust input enabled"
+addr         = "0xCE72"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 0
+label        = "FACT"
+src          = "non-zero: KOEO 0x38DF-0x38E9 logs a code while port 0x0930 bit 1 (Rc7.3, the octane signal: 0x4BCF shifts the port left 2) is set, and 0x898F-0x8998 takes the spark term [0xCE66] with it (ANY1 0x3947, 0x8A50). 0 in 1GAA, so the octane input is read but used by nothing"
+
+[scalar.pump_monitor_enabled]
+name         = "Fuel-pump monitor tests enabled"
+addr         = "0xD757"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 0
+label        = "FACT"
+src          = "A9L's V_fpmflg, aligned at 0x26F1 (A9L 0x7347): djnz on it at 0x26F5 (running checks of port 0x0930 bit 3, codes 542/543 at 0x270B/0x273E) and at 0x3972 (KOEO 542/543); 0 skips both (GTAS4.md section 6)"
+
+[scalar.pump_monitor_delay]
+name         = "Fuel-pump monitor delay after the pump stops"
+addr         = "0xD759"
+width        = "byte"
+signed       = false
+scale        = 0.125
+unit         = "s"
+reference    = 8
+label        = "FACT"
+src          = "0x272E-0x273B: with the pump off, the timer 0x01D0 (A9L's Vip_fpmtmr; byte, 1/8 s, up: timer list entry 0xA462) at or above it with the monitor input Rc7.5 high fails code 542 (inline entry 72 at 0x273E); ANY1 0x278A. Off in 1GAA by scalar.pump_monitor_enabled. 1.0 s"
+
+[scalar.hego_count]
+name         = "Number of exhaust oxygen sensors"
+addr         = "0xD702"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 2
+label        = "FACT"
+src          = "A9L's No_hegos (aligned at 0x7EFC): 0x2886 (cmpb 2: bank 2's EGO switch test, code 139), bit 1 at 0x2BD1, 0x2C1F and 0x2F19 (the monitors' second bank) and 0x3E04 (self-test). Two HEGOs, EGO1 ad11 and EGO2 ad4 (GTAS4.md section 5)"
+
+[scalar.thermactor_fitted]
+name         = "Thermactor air fitted"
+addr         = "0xD711"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 0
+label        = "FACT"
+src          = "A9L's Thrmhp, aligned at 0x9B74 (cmpb 1 sets the Chkair logic, A9L 0x61EF); djnz on it at 0x2835 (continuous) and on the low byte of the ldw at 0x3D78 (the self-test air step, with scalar.koer_air_step_1). 0 in 1GAA: no thermactor (GTAS4.md section 2)"
+note         = "Read as a word at 0x3D78 (ldw at an odd address); the code uses the low byte only, so the entry is the byte."
+
+[scalar.gearbox_switch_type]
+name         = "Gearbox switch inputs"
+addr         = "0xD6FF"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 4
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "A9L's TRLOAD (A9L 0x9E5C: 4 = automatic with a neutral/drive switch, 5 = automatic with a neutral pressure switch). 3 or more reads neutral/drive Re7.7 into the self-test entry (0x238F, 0x23D7: in drive it reboots instead of testing), the KOEO steps 0x334E and 0x38B9; above 3 runs the VSS test in drive (0x3061-0x30BC, code 452); also 0x9413 (idle, A9L 0x5BDA aligned); GEARBOX.md section 2 (NDS read only with it non-zero). The value meanings are A9L's"
+note         = "0x334E reads it with ldw at an odd address and compares the low byte; the next byte is scalar.trans_type."
+
+[scalar.kickdown_fitted]
+name         = "Kickdown switch fitted"
+addr         = "0xD4B0"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 1
+label        = "FACT"
+src          = "non-zero copies the debounced port 0x0930 bit 3 (Rc7.5) into Re5.2 (0x673B-0x6745) and runs the KOEO switch step 0x3B0B (codes 576/577); GTAS4.md section 6 and GEARBOX.md section 4 (the kickdown switch); ANY1 0x3B73, 0x67D5 (0 there)"
+
+[scalar.rpm_output_enabled]
+name         = "Engine-speed switched output enabled"
+addr         = "0xD4B1"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 0
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "non-zero: 0x9735-0x9748 set Re4.7 at Ra6 >= [0xD4B4] and clear it at or below [0xD4B2], and the HSO interrupt drives HSO 0 from Re4.7 (0x4AC2-0x4ADA, commands 0x10/0x00); 0x4A99 skips the type-2 ignition output in its place. 0 in 1GAA: HSO 0 is not driven. What the output serves is UNKNOWN"
+
+[scalar.stopped_speed]
+name         = "Vehicle-stopped speed limit"
+addr         = "0xCC48"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 4
+label        = "FACT"
+src          = "road speed Ra9 (0.9 per Hz of VSS, GTAS4.md section 11) above it: the self-test request is refused (0x23A4, 0x23EC: reboot or R2A.3 instead of the test), the idle-air logic sets R23.1 (0x8D81) and 0x940A takes the moving branch; ANY1 0x23FC, 0x2444, 0x8E42"
+
+[scalar.inj_fire_mode]
+name         = "Injector firing mode"
+addr         = "0xC4C9"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 2
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "A9L's Outinj (1 sequential, 2 simultaneous), aligned at 0x53A6 and 0x6D24 (A9L 0x2858, 0x3E49): bit 1 keeps Simultaneous R2E.3 at short PIP periods (0x53A6-0x53AD); Piplim 0x03D9 = [0xD430] / 16 x it / [0xD432] (0x6D24); 0x78F1. 2: both banks once a revolution (GTAS4.md section 5, run pw_1500)"
+
+[scalar.crank_inj_pips]
+name         = "PIPs between injections while cranking"
+addr         = "0xC4CD"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = "PIPs"
+reference    = 6
+label        = "FACT"
+src          = "0x5DEA-0x5E05: the PIP divider Rb1 is reloaded from it while cranking (Re2.7) and from 0x0273 running (ANY1 0x5E87). Run p1-system/crank_inj_divider: reload 6 with Re2 = 0xA4 (cranking), 3 once running (0x0273 = 3: once a revolution at 3 PIPs a revolution)"
+
+[scalar.maf_sample_on_pip]
+name         = "MAF sampled on every PIP"
+addr         = "0xC4CE"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 1
+label        = "FACT"
+src          = "0x55F4: the PIP handler calls 0x5BC3 (reads the MAF A/D into 0x0120 and integrates air since the last sample, 0x5BD1-0x5BF9) only when non-zero; when zero the HSO interrupt calls it instead (0x4AE0-0x4AF3); ANY1 0x568A, 0x4B40"
+
+[scalar.air_fast_filter_ratio]
+name         = "Air-charge rise ratio for the fast filter"
+addr         = "0xCBF4"
+width        = "word"
+signed       = false
+scale        = "1/256"
+unit         = ""
+reference    = 256
+label        = "FACT"
+src          = "A9L's Filfrc, aligned at 0x5C4F (A9L 0x2D8C): new over old air charge (0x5C43-0x5C46, x 256) above it takes the fast filter weight 0x03C4, else the slow 0x03C2, for Archfg 0x0340 (0x5C4B-0x5C81). 1.0: any rise"
+
+[scalar.air_idle_filter_fixed]
+name         = "Fixed air-charge filter at idle"
+addr         = "0xCBF7"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 1
+label        = "FACT"
+src          = "0x5C32-0x5C3F: with Iscflg (ram.iscflg) at 1 or more and this at 1 or more, the air-charge filter uses scalar.air_idle_filter_weight instead of the ratio choice of scalar.air_fast_filter_ratio (ANY1 0x5CD1)"
+
+[scalar.air_idle_filter_weight]
+name         = "Air-charge filter weight at idle"
+addr         = "0xCBF8"
+width        = "word"
+signed       = false
+scale        = "1/65536"
+unit         = ""
+reference    = 64881
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "loaded at 0x5C2E as the weight R52 of the Archfg 0x0340 update (0x5C6F-0x5C81: the step towards the new air charge scales with it), in place of the slow and fast weights at idle (ANY1 0x5CC4). 0.990"
+
+[scalar.lambda_max]
+name         = "Desired lambda maximum"
+addr         = "0xC516"
+width        = "word"
+signed       = false
+scale        = "1/32768"
+unit         = "λ"
+reference    = 40960
+label        = "FACT"
+src          = "A9L's Lammax, aligned at 0x7844 (A9L 0x44FE, Clamp_Lamda; ANY1 0x78D8): Lambse is clipped to it; also the top of the lambda window of the adaptive monitor (0x29DA). 1.25"
+
+[scalar.lambda_min]
+name         = "Desired lambda minimum"
+addr         = "0xC518"
+width        = "word"
+signed       = false
+scale        = "1/32768"
+unit         = "λ"
+reference    = 24576
+label        = "FACT"
+src          = "A9L's Lammin, aligned at 0x784E (ANY1 0x78E2); also the floor of the lambda jump at 0x74DA (ANY1 0x756E) and the bottom of the adaptive monitor's window (0x29D4). 0.75"
+
+[scalar.adaptive_cell_min]
+name         = "Adaptive fuel cell minimum"
+addr         = "0xC5A0"
+width        = "byte"
+signed       = false
+scale        = "1/128"
+unit         = "×"
+reference    = 64
+label        = "FACT"
+src          = "A9L's Adp_ctl_min, aligned at 0x7DBC (A9L 0x48CE; ANY1 0x7E56): a cell is not lowered below it; 0x28D5 adds 128 and compares Kamrf 0x0704/0x0706 with it (the correction at its limit) in the adaptive monitor. 0.5"
+
+[scalar.adaptive_cell_max]
+name         = "Adaptive fuel cell maximum"
+addr         = "0xC5A1"
+width        = "byte"
+signed       = false
+scale        = "1/128"
+unit         = "×"
+reference    = 192
+label        = "FACT"
+src          = "A9L's Adp_ctl_max, aligned at 0x7E05 (A9L 0x4919; ANY1 0x7EA8); 0x28DE as scalar.adaptive_cell_min. 1.5"
+
+[scalar.egr_fb_start]
+name         = "EGR pressure feedback start value"
+addr         = "0xD468"
+width        = "word"
+signed       = false
+scale        = "1/64"
+unit         = "A/D counts"
+reference    = 41600
+label        = "FACT"
+src          = "0x20E4-0x2106: written at start to 0x0104, 0x01E0 and the PFE word 0x01E2, and to the kept zero 0x0720 (A9L's KEptzer) when that is outside scalar.egr_fb_zero_min..scalar.egr_fb_zero_max; 0x8589 loads it for the zero filter (ANY1 0x20E4, 0x864A). 650 counts on the ad12 feedback (GTAS4.md section 7)"
+
+[scalar.egr_fb_zero_min]
+name         = "EGR feedback closed-valve window, lower"
+addr         = "0xD876"
+width        = "word"
+signed       = false
+scale        = "1/64"
+unit         = "A/D counts"
+reference    = 37760
+label        = "FACT"
+src          = "A9L's Veptll, aligned at 0x20F8 and 0x85DC (A9L 0x20D9, 0x8574): the kept zero 0x0720 at or below it is replaced at start; the zero is learnt only from readings above it; the KOEO window of the PFE step (code 335, GTAS4.md section 7). 590 counts"
+
+[scalar.egr_fb_zero_max]
+name         = "EGR feedback closed-valve window, upper"
+addr         = "0xD878"
+width        = "word"
+signed       = false
+scale        = "1/64"
+unit         = "A/D counts"
+reference    = 46080
+label        = "FACT"
+src          = "A9L's Vepthl, aligned at 0x20FF and 0x85E3: as scalar.egr_fb_zero_min, the upper bound. 720 counts"
+
+[scalar.evr_period]
+name         = "EGR regulator drive period"
+addr         = "0xD46A"
+width        = "word"
+signed       = false
+scale        = 0.0024
+unit         = "ms"
+reference    = 2083
+label        = "FACT"
+src          = "0x84BE-0x84CE: on time 0x040E = duty Rd2 x it x 2 / 65536; the software-timer interrupt 0x4910 adds it to the next edge time 0x0412 each cycle (0x4962-0x496A) while toggling R46.2, LSO 2, the EVR (GTAS4.md section 4); ANY1 0x49C6, 0x857F. Timer ticks 2.4 us (GTAS4.md section 5): 5.0 ms, 200 Hz"
+
+[scalar.sig_pip_spacing]
+name         = "Signature PIP spacing"
+addr         = "0xD434"
+width        = "word"
+signed       = false
+scale        = "1/32"
+unit         = "PIPs"
+reference    = 192
+label        = "FACT"
+src          = "Synctr Rd1 gains 32 on every PIP (0x53EB); A9L's [0x9AA8] compare aligns at 0x558E (A9L 0x2956): the signature PIP is accepted as cylinder 1 when Rd1 equals it, 0x55C5 resets the count past it, and with a CID sensor 0x53F5 wraps Rd1 above it; 0x570A. 6 PIPs, one engine cycle (ANY1 0x5481, 0x561A, 0x5651)"
+
+[scalar.sig_pip_threshold]
+name         = "Signature PIP high-time threshold"
+addr         = "0xD70A"
+width        = "word"
+signed       = false
+scale        = "1/65536"
+unit         = ""
+reference    = 65529
+label        = "FACT"
+src          = "A9L's MHPFD, aligned at 0x5585 (A9L 0x294D, '20 % of 65536' there): a PIP whose (period - high time) / period exceeds it is the signature PIP (Sigpip Reb.1, 0x558B); read as signed at 0x6D48 its sign sets Mhpfd_neg R25.2 (0x6D53). 65529 (signed -7): no PIP qualifies and R25.2 is set, as the EDIS PIP has no signature vane (GTAS4.md section 10: R2E.6 never set)"
+
+[scalar.cid_type]
+name         = "Cylinder identification sensor type"
+addr         = "0xD6F8"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 1
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x56D5 in the CID handler (HSI 6): below 2 with PIPsC 4 it takes the four-cylinder path (0x56DE-0x5702), 2 and up skip it (ANY1 0x576B). Off in 1GAA (scalar.cid_fitted = 0); the value's meaning beyond that branch is UNKNOWN"
+
+[scalar.ms_enabled]
+name         = "Multi-spark enabled"
+addr         = "0xCE78"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 0
+label        = "FACT"
+src          = "0x5875: non-zero runs the multi-spark test 0x587B-0x589A (Re3.6, 0x800 added to the SAW command); 0 in 1GAA (GTAS4.md section 2; run p1-system/spark_paths: 0x5882 not reached); ANY1 0x590B"
+
+[scalar.ms_rpm_on]
+name         = "Multi-spark entry speed"
+addr         = "0xCE74"
+width        = "word"
+signed       = false
+scale        = 0.25
+unit         = "rpm"
+reference    = 0
+label        = "FACT"
+src          = "0x5889: with Re3.6 clear, Ra6 below it sets Re3.6 (0x5897); ANY1 0x591F. Off by scalar.ms_enabled"
+
+[scalar.ms_rpm_off]
+name         = "Multi-spark exit speed"
+addr         = "0xCE76"
+width        = "word"
+signed       = false
+scale        = 0.25
+unit         = "rpm"
+reference    = 32000
+label        = "FACT"
+src          = "0x5882: with Re3.6 set it stays set while Ra6 is below this (8000 rpm); ANY1 0x5918. Off by scalar.ms_enabled"
+
+[scalar.knock_retard_max]
+name         = "Knock retard limit per cylinder"
+addr         = "0xCE90"
+width        = "byte"
+signed       = true
+scale        = 0.25
+unit         = "°"
+reference    = -32
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x5786-0x5790: a cylinder's cell 0x032A + n less the knock step 0x0328 is clipped to it (ANY1 0x581C); runs only with a knock sensor (scalar.knock_fitted = 0; run p1-system/spark_paths: not reached). -8 deg"
+
+[scalar.tipin_retard]
+name         = "Spark retard step at closed-throttle exit"
+addr         = "0xCE91"
+width        = "byte"
+signed       = true
+scale        = 0.25
+unit         = "°"
+reference    = -28
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x57C3: Rca is loaded with it when R2D.6 is set with Rca 0 and either Ctflg R2D.5 (A9L 0x2A87) or knock with scalar.knock_cylinders = 1; Rca is added to the spark at 0x57F5 (ANY1 0x5859). Run p1-system/spark_paths: not loaded through idle and throttle steps on the dyno (Rca 0). -7 deg"
+
+[scalar.tipin_retard_decay]
+name         = "Spark retard recovery per PIP"
+addr         = "0xCE92"
+width        = "byte"
+signed       = true
+scale        = 0.25
+unit         = "°"
+reference    = 2
+label        = "FACT"
+src          = "0x57D6-0x57DC: added to Rca on each PIP until Rca reaches 0 (ANY1 0x586C). 0.5 deg"
+
+[scalar.knock_cylinders]
+name         = "Knock retard cylinder count"
+addr         = "0xCEA8"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 6
+label        = "FACT"
+src          = "A9L's KNKCYL, aligned at 0x57B7 (A9L 0x2A7E): the per-cylinder index of the knock cells wraps at it (0x5795-0x57A2, 0x57E4-0x57F1); 1 makes knock load the retard step (0x57BB)"
+
+[scalar.dbl_edge_period_on]
+name         = "Double-edge spark PIP period, entry"
+addr         = "0xCE7C"
+width        = "word"
+signed       = false
+scale        = 0.0024
+unit         = "ms"
+reference    = 1307
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "A9L's SPKSWL, aligned at 0x5A0D (A9L 0x2C2B): Double_edge R2D.2 is set when the PIP period Rb4 is above it (0x5A03-0x5A13). The SPOUT timing path 0x592C-0x5A16, taken only below ignition type 4 (0x5836): 1GAA's SAW never runs it (run p1-system/spark_paths: 0x592C not reached). 3.14 ms (6376 rpm at 3 PIPs a revolution)"
+
+[scalar.dbl_edge_period_off]
+name         = "Double-edge spark PIP period, exit"
+addr         = "0xCE7E"
+width        = "word"
+signed       = false
+scale        = 0.0024
+unit         = "ms"
+reference    = 1307
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "aligned with A9L's PIP_Tlow compare at 0x59F8 (A9L 0x2C16): Double_edge is cleared at or below it (0x59EF-0x59FE). Same unused path as scalar.dbl_edge_period_on"
+
+[scalar.spout_beta_step]
+name         = "Spark timing fraction step limit"
+addr         = "0xCEA6"
+width        = "word"
+signed       = false
+scale        = 1
+unit         = "counts"
+reference    = 1966
+label        = "FACT"
+field_labels = { name = "INFERENCE", unit = "INFERENCE" }
+src          = "0x5945-0x5955: the new spark fraction 0x0246 is held at or above the old less this; 0x59D0 and 0x5B73 add it to the PIP high time term. Both in the SPOUT and computed-dwell paths 1GAA's SAW does not run (run p1-system/spark_paths). The fraction's scale is UNKNOWN"
+
+[scalar.dwell_hi_time]
+name         = "Computed dwell: PIP high-time threshold"
+addr         = "0xCE80"
+width        = "word"
+signed       = false
+scale        = 0.0024
+unit         = "ms"
+reference    = 1311
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x5B9E in the computed-dwell routine 0x5B2B (from the PIP handler 0x538C, only with Red.5 and Rea.5 clear): with the high time Rb8 above it and the fraction below scalar.dwell_frac_hi, the dwell is that fraction of the period. Run p1-system/spark_paths: 0x5B3E not reached on the BOA"
+
+[scalar.dwell_frac_hi]
+name         = "Computed dwell: upper fraction of the PIP period"
+addr         = "0xCE82"
+width        = "word"
+signed       = false
+scale        = "1/65536"
+unit         = ""
+reference    = 32768
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x5B98-0x5BA4: the dwell fraction (period - start) / period above it, or the high time below scalar.dwell_hi_time, uses this fraction. 0.5. Unused on the BOA (scalar.dwell_hi_time)"
+
+[scalar.dwell_frac_lo]
+name         = "Computed dwell: lower fraction of the PIP period"
+addr         = "0xCE84"
+width        = "word"
+signed       = false
+scale        = "1/65536"
+unit         = ""
+reference    = 13107
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x5BAA-0x5BB0: a fraction at or below it is replaced by it. 0.2. Unused on the BOA (scalar.dwell_hi_time)"
+
+[scalar.dwell_accel_max]
+name         = "Computed dwell: PIP acceleration term limit"
+addr         = "0xCE86"
+width        = "word"
+signed       = false
+scale        = 0.0024
+unit         = "ms"
+reference    = 4588
+label        = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE" }
+src          = "0x5B60-0x5B66: the acceleration term (scalar.dwell_accel_slope x high time / 16, less 0x045E) is clipped to it. 11.0 ms. Unused on the BOA (scalar.dwell_hi_time)"
+
+[scalar.dwell_accel_slope]
+name         = "Computed dwell: PIP acceleration slope"
+addr         = "0xCE8C"
+width        = "word"
+signed       = false
+scale        = "1/16"
+unit         = "×"
+reference    = 48
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "A9L's Pacslo, aligned at 0x5B49 (A9L 0x2CAA, slope for PIP acceleration): multiplies the high time, then shifted right 4 (0x5B4D-0x5B50). 3.0. Unused on the BOA (scalar.dwell_hi_time)"
+
+[scalar.trans_spark_rpm]
+name         = "Transient spark minimum RPM"
+addr         = "0xD704"
+width        = "word"
+signed       = false
+scale        = 0.25
+unit         = "rpm"
+reference    = 28000
+label        = "FACT"
+src          = "A9L's Trsrpm, aligned at 0x5971 (A9L 0x2BA6): Trsprpml R26.4 is set above it (ANY1 0x5A07). In the SPOUT path the SAW never runs (scalar.dbl_edge_period_on). 7000 rpm"
+
+[scalar.trans_spark_hyst]
+name         = "Transient spark RPM hysteresis"
+addr         = "0xD706"
+width        = "word"
+signed       = false
+scale        = 0.25
+unit         = "rpm"
+reference    = 400
+label        = "FACT"
+src          = "A9L's Trsrph, aligned at 0x597A: R26.4 is cleared below scalar.trans_spark_rpm less this (0x597A-0x5985). 100 rpm. Unused on the BOA"
+
+[scalar.idm_width_tol]
+name         = "IDM pulse-width tolerance"
+addr         = "0xD7B4"
+width        = "word"
+signed       = false
+scale        = 0.0024
+unit         = "ms"
+reference    = 25
+label        = "FACT"
+src          = "0x4686-0x4693: each IDM low time is compared with the width table [Rfe+0xAE] = 0xD7A0 and matches an entry within this (GTAS4.md section 4; ANY1 0x46ED, [0xD7D2] = 53). 60 us"
+
+[scalar.idm_unmatched_count]
+name         = "IDM unmatched-pulse count limit"
+addr         = "0xD7B0"
+width        = "word"
+signed       = false
+scale        = 1
+unit         = "pulses"
+reference    = 65535
+label        = "FACT"
+src          = "0x4515-0x4539: a pulse matching no width counts up 0x046C; at this count the elapsed timer 0x0481 is tested against scalar.idm_unmatched_time and the count restarts (ANY1 0x4581)"
+
+[scalar.idm_unmatched_time]
+name         = "IDM unmatched-pulse time window"
+addr         = "0xD7C3"
+width        = "byte"
+signed       = false
+scale        = 0.125
+unit         = "s"
+reference    = 255
+label        = "FACT"
+src          = "0x4529-0x4534: when scalar.idm_unmatched_count pulses have failed to match within less than this (0x0481: byte, 1/8 s, up, timer list 0xA465; cleared when the count starts at 0x451C) the IDM fault flag R4E.0 is set (ANY1 0x458C). 31.9 s"
+
+[scalar.idm_heartbeat_repeat]
+name         = "IDM heartbeat repeat time"
+addr         = "0xD7C6"
+width        = "byte"
+signed       = false
+scale        = 0.125
+unit         = "s"
+reference    = 8
+label        = "FACT"
+src          = "0x44F7-0x4513: a second heartbeat-width pulse (scalar.koeo_idm_ok) more than this after the first (0x0480: 1/8 s timer, 0xA468) with PIPs arriving (Tslpip within scalar.vpiptm) sets R4E.1 (ANY1 0x455A). 1.0 s"
+
+[scalar.idm_diag0_count]
+name         = "IDM first diagnostic width: cylinder count select"
+addr         = "0xD7C8"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 0
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x457A: for a pulse matching diagnostic width 0, non-zero sends it to the per-cylinder count path 0x4592; 0 takes the cranking and code-entry path 0x4581 (ANY1 0x45D9). What the width stands for is UNKNOWN (ANY1.md section 8.4)"
+
+[scalar.idm_cyl_offset]
+name         = "IDM per-cylinder count: PIP offset"
+addr         = "0xD7C9"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 1
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x45A1-0x45D2: non-zero adds one PIP to the cylinder the counted pulse is filed under (0x047C + n, from Synctr Rd1 and PIPsC) (ANY1 0x4600)"
+
+[scalar.idm_missing_revs]
+name         = "Missing-IDM limit"
+addr         = "0xD7CC"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = "rev"
+reference    = 2
+label        = "FACT"
+src          = "0x54F5-0x5534: the PIP handler counts PIPs since the last IDM pulse (R4E.5, set by the IDM handler at 0x44A8); at this times PIPsC / 2 PIPs it sets R4E.6 (ANY1 0x5585). 2 revolutions"
+
+[scalar.idm_pip_excess]
+name         = "Loss-of-IDM limit: PIPs over IDM pulses"
+addr         = "0xD7C2"
+width        = "byte"
+signed       = true
+scale        = 1
+unit         = "PIPs"
+reference    = 3
+label        = "FACT"
+src          = "0x3440-0x347A: 0x0474 counts PIPs up (0x54E9) and IDM pulses down (0x4499-0x44A4); above this the continuous test fails code 212 (inline entry 37 at 0x3489, 'loss of IDM input') (ANY1 0x34DB)"
+
+[scalar.idm_silence]
+name         = "IDM silence limit"
+addr         = "0xD794"
+width        = "word"
+signed       = false
+scale        = "1/1024"
+unit         = "s"
+reference    = 150
+label        = "FACT"
+src          = "0x5692-0x56A5: Tslidm 0x01CE (word, ms, timer list 0xA3DB) at or below it sets R4E.5, above it R4E.6 or R4E.7 (ANY1 0x572C). 0.146 s"
+
+[scalar.pip_irregular]
+name         = "PIP period irregularity limit"
+addr         = "0xD7B2"
+width        = "word"
+signed       = false
+scale        = "1/64"
+unit         = ""
+reference    = 38
+label        = "FACT"
+src          = "0x54A8-0x54C8: |64 x (this period + the one before last) / the last period - 128| above it sets R4E.3 (ANY1 0x554D). 0.59"
+
+[scalar.pip_period_ratio]
+name         = "PIP period ratio limit for the IDM check"
+addr         = "0xD79A"
+width        = "word"
+signed       = false
+scale        = "1/8"
+unit         = "×"
+reference    = 24
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x5363-0x5383: with R4F.5 set, a PIP period shorter than the last x this / 8 sets R4E.3 (ANY1 0x53F9). 3.0"
+
+[scalar.idm_recheck_pips]
+name         = "IDM recheck length"
+addr         = "0xD79C"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = "PIPs"
+reference    = 10
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x5626-0x5642: while R4F.3 is set 0x021C counts PIPs; at this count R4F.3 and the counters 0x021C/0x021D clear (ANY1 0x56C2)"
+
+[scalar.cycle_count_check]
+name         = "Per-cycle PIP count check enabled"
+addr         = "0xD78B"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 0
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x54CD-0x54E7: non-zero counts PIPs to PIPsC and tests the per-cycle count 0x0477 for 1 (R2B.3 when not) (ANY1 0x5559). 0 in 1GAA. What 0x0477 counts is UNKNOWN"
+
+[scalar.ign_fault_step]
+name         = "Ignition fault counter step"
+addr         = "0xD6E6"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 60
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x352C-0x353E: each failing pass of the per-cylinder ignition check (0x34A1-0x351D: counts 0x0478 + n against the calibration [R7e+...]; codes 241, 243, 234-237) adds this to the counter 0x0262 + n (saturating), each passing pass takes 1 (ANY1 0x35A0)"
+
+[scalar.ect_drop_limit]
+name         = "Thermostat test: ECT fall from its peak"
+addr         = "0xD89E"
+width        = "byte"
+signed       = true
+scale        = 2
+unit         = "°F"
+reference    = 5
+label        = "FACT"
+src          = "0x2FC0-0x2FCF: the warm-up ECT peak 0x04C1 less the later low 0x04C0 above it sets R44.5, which fails code 338 'ECT lower than expected' (inline entry 67 at 0x302F). 10 deg F. The thermostat test runs only with scalar.thermostat_test ([0xD89B]) non-zero: 0 in 1GAA, so this limit is never used"
+
+[scalar.koeo_output_tp_on]
+name         = "Output-state test: throttle opened"
+addr         = "0xD748"
+width        = "word"
+signed       = false
+scale        = "1/64"
+unit         = "A/D counts"
+reference    = 25600
+label        = "FACT"
+src          = "0x3B52-0x3B5C: TP 0x011E above it sets Reqflg Rdb.3 (A9L's Reqflg, aligned at 0x3B4E); ANY1 0x3BBA. 400 counts"
+
+[scalar.koeo_output_tp_off]
+name         = "Output-state test: throttle closed"
+addr         = "0xD74A"
+width        = "word"
+signed       = false
+scale        = "1/64"
+unit         = "A/D counts"
+reference    = 22400
+label        = "FACT"
+src          = "0x3B62-0x3B79: with Reqflg set, TP back below it toggles the outputs (R46 ^= 0xC255); ANY1 0x3BCA. 350 counts"
+
+[scalar.koer_ct_tp_min]
+name         = "Self-test idle step: closed-throttle TP lower limit"
+addr         = "0xD744"
+width        = "word"
+signed       = false
+scale        = "1/64"
+unit         = "A/D counts"
+reference    = 3200
+label        = "FACT"
+src          = "0x4218-0x424B: TP 0x011E inside this and scalar.koer_ct_tp_max takes the RPM window test against RPM_Filt1 0x0108 (ANY1 0x4288). 50 counts"
+
+[scalar.koer_ct_tp_max]
+name         = "Self-test idle step: closed-throttle TP upper limit"
+addr         = "0xD746"
+width        = "word"
+signed       = false
+scale        = "1/64"
+unit         = "A/D counts"
+reference    = 15040
+label        = "FACT"
+src          = "as scalar.koer_ct_tp_min (0x4226; ANY1 0x428E). 235 counts"
+
+[scalar.koer_spark]
+name         = "Self-test fixed spark advance"
+addr         = "0xD72E"
+width        = "word"
+signed       = true
+scale        = 0.25
+unit         = "° BTDC"
+reference    = 60
+label        = "FACT"
+src          = "loaded into Rbc, the base the spark word is built on (0x5801-0x5818), at 0x3C84 (self-test start, with the lambda and outputs), 0x3EB5, 0x3EE3 and 0x40E9 (ANY1 0x3CEC, 0x3F1D, 0x3F4B). 15 deg"
+
+[scalar.koer_start_lambda]
+name         = "Self-test starting lambda"
+addr         = "0xD73C"
+width        = "word"
+signed       = false
+scale        = "1/32768"
+unit         = "λ"
+reference    = 26214
+label        = "FACT"
+src          = "written to Lambse1 and Lambse2 at 0x3C5E (A9L [0x9E86], aligned), 0x3DF6 and 0x40B8 (ANY1 0x3CC6, 0x3E5E, 0x4120). 0.80"
+
+[scalar.koer_ego_rich]
+name         = "Self-test oxygen-sensor test, rich lambda limit"
+addr         = "0xD730"
+width        = "word"
+signed       = false
+scale        = "1/32768"
+unit         = "λ"
+reference    = 24576
+label        = "FACT"
+src          = "the ramp 0x3E2D-0x3E40 (A9L 0x7E04-0x7E18, [0x9E82]) takes Lambse down to it; 0x3D54 holds the step until Lambse1 is at or below it (ANY1 0x3DBC, 0x3E9E). 0.75"
+
+[scalar.koer_ego_lean]
+name         = "Self-test oxygen-sensor test, lean lambda limit"
+addr         = "0xD732"
+width        = "word"
+signed       = false
+scale        = "1/32768"
+unit         = "λ"
+reference    = 42598
+label        = "FACT"
+src          = "the ramp 0x3E42-0x3E4F (A9L [0x9E84]) takes Lambse up to it (ANY1 0x3EB1). 1.30"
+
+[scalar.koer_ego_min_rpm]
+name         = "Self-test oxygen-sensor step minimum RPM"
+addr         = "0xD738"
+width        = "word"
+signed       = false
+scale        = 0.25
+unit         = "rpm"
+reference    = 3600
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x3CEE-0x3CFF: filtered RPM 0x0108 (A9L's RPM_Filt1, Rpmx4 filtered at 0x6CBC) below it repeats step 0x11; at or above it sets the EGO code flags Rda (A9L Code_44_73, Code_67_94) (ANY1 0x3D5A). 900 rpm"
+
+[scalar.koer_air_step_1]
+name         = "Self-test thermactor air step enabled"
+addr         = "0xD770"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 0
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x3D72: non-zero, with scalar.thermactor_fitted 1, runs the step 0x3D7F-0x3D87 that switches both air outputs on (R46 bit 0, AM1 LSO 0; R47 bit 6, AM2) and grades the EGO response (ANY1 0x3DDA). 0 in 1GAA"
+
+[scalar.koer_air_step_2]
+name         = "Self-test second air step enabled"
+addr         = "0xD771"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 0
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x3DD2: non-zero runs the step 0x3DD8-0x3DEA (EGO graded after AM1 off and AM2 on at 0x3DCA-0x3DCD) (ANY1 0x3E3A). 0 in 1GAA"
+
+[scalar.fast_test_window]
+name         = "Fast self-test window after power-up"
+addr         = "0xD760"
+width        = "word"
+signed       = false
+scale        = "1/1024"
+unit         = "s"
+reference    = 282
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x378B-0x37A5 at the KOEO entry: Putmr below it with the STI-grounded time below scalar.fast_test_sti sets R2C.4 (A9L's Sto_hyper, aligned at 0x4A2B) and sends the one-digit 5 (0x2444) (ANY1 0x37F7). 0.275 s"
+
+[scalar.fast_test_sti]
+name         = "Fast self-test: STI grounded time limit"
+addr         = "0xD75E"
+width        = "word"
+signed       = false
+scale        = "1/1024"
+unit         = "s"
+reference    = 184
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x3795-0x379D: the STI-grounded timer 0x01C8 (word, ms, up while Re7.1: timer list 0xA3D0) below it, with scalar.fast_test_window (ANY1 0x3801). 0.180 s"
+
+[scalar.warmup_ect_start]
+name         = "Warm-up cycle: maximum ECT at start"
+addr         = "0xD750"
+width        = "byte"
+signed       = true
+scale        = 2
+unit         = "°F"
+reference    = 60
+label        = "FACT"
+src          = "0x358D-0x35A2: Tcstrt (ram.tcstrt) at or below it, with ECT up to scalar.warmup_ect_reached, sets ram.warm_up; each warm-up cycle ages the stored codes 0x072E + n and clears a code at 80 cycles (0x35A5-0x35E4) (ANY1 0x35FE). 120 deg F"
+
+[scalar.wiggle_fault_limit]
+name         = "Continuous-test fault limit in the wiggle test"
+addr         = "0xD756"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 250
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x3639-0x3640 in the code logger 0x3601: with R2C.3 (A9L's Wigflg, aligned at 0x235D and 0x3581) a test with a non-zero step uses this limit and a step of 255, so one failing pass stores its code and lights STO (Rdb.7, 0x36A9) (ANY1 0x36A4)"
+
+[scalar.adaptive_mon_purge_delay]
+name         = "Adaptive-fuel monitor delay after purge switches"
+addr         = "0xD7DF"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = "s"
+reference    = 10
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x2757 and 0x2A03 ([R7e+0xEE] is the same byte, short index sign-extended): 0x04B1 (byte, seconds, down: timer list 0xA498) is loaded with it when the engine stops and when CanPurgeOK Re9.6 changes (A9L's name, aligned at 0x4B2D); the monitor tests only at 0 (0x2A39) (ANY1 0x27AF). The monitor is off in 1GAA ([0xD7DC] = 0 at 0x28F1; run p1-system/adaptive_monitor_gate)"
+
+[scalar.adaptive_mon_egr_delay]
+name         = "Adaptive-fuel monitor delay after EGR switches"
+addr         = "0xD7D9"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = "s"
+reference    = 10
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x2760 and 0x2A1C ([R7e+0xE8]): 0x04B6 (seconds, down: 0xA49B) loaded with it at stop and when Egren R28.0 changes (A9L's name, aligned at 0x826F) (ANY1 0x27B8). Off as scalar.adaptive_mon_purge_delay"
+
+[scalar.adaptive_limit_test]
+name         = "Adaptive-limit test enabled"
+addr         = "0xD762"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 0
+label        = "FACT"
+src          = "0x2EE0: non-zero tests, for each bank, the correction Kamrf 0x0704/0x0706 at scalar.adaptive_cell_min or _max + 128 with the averaged lambda 0x04B8 (the mean of the last two Lambse peaks, 0x7786-0x77A3) past scalar.adaptive_limit_lean or _rich. 0 in 1GAA"
+
+[scalar.adaptive_limit_lean]
+name         = "Adaptive-limit test: averaged lambda high"
+addr         = "0xD764"
+width        = "word"
+signed       = false
+scale        = "1/32768"
+unit         = "λ"
+reference    = 40960
+label        = "FACT"
+src          = "0x2EF2: with the correction at its minimum, the averaged lambda 0x04B8 at or above it flags the bank (0x2EF8). 1.25. Off (scalar.adaptive_limit_test)"
+
+[scalar.adaptive_limit_rich]
+name         = "Adaptive-limit test: averaged lambda low"
+addr         = "0xD766"
+width        = "word"
+signed       = false
+scale        = "1/32768"
+unit         = "λ"
+reference    = 24576
+label        = "FACT"
+src          = "0x2F02: with the correction at its maximum, the averaged lambda at or below it flags the bank (0x2F08-0x2F0B). 0.75. Off (scalar.adaptive_limit_test)"
+
+[scalar.adaptive_window_load_hi]
+name         = "Adaptive-limit test window: load upper limit"
+addr         = "0xD768"
+width        = "word"
+signed       = false
+scale        = "1/32768"
+unit         = ""
+reference    = 0
+label        = "FACT"
+src          = "0x2EB4-0x2EBC: Load must be below it for the window step (R3A = 1). With scalar.adaptive_window_load_lo 65533 the window is empty: only the Rec.3 path (R3A = 4) can test"
+
+[scalar.adaptive_window_load_lo]
+name         = "Adaptive-limit test window: load lower limit"
+addr         = "0xD76A"
+width        = "word"
+signed       = false
+scale        = "1/32768"
+unit         = ""
+reference    = 65533
+label        = "FACT"
+src          = "0x2EAA-0x2EB2: Load must be above it for the window step"
+
+[scalar.adaptive_window_rpm_hi]
+name         = "Adaptive-limit test window: RPM upper limit"
+addr         = "0xD76C"
+width        = "word"
+signed       = false
+scale        = 0.25
+unit         = "rpm"
+reference    = 0
+label        = "FACT"
+src          = "0x2EC4-0x2EC8: Ra6 must be below it for the window step (0: never)"
+
+[scalar.adaptive_window_rpm_lo]
+name         = "Adaptive-limit test window: RPM lower limit"
+addr         = "0xD76E"
+width        = "word"
+signed       = false
+scale        = 0.25
+unit         = "rpm"
+reference    = 24000
+label        = "FACT"
+src          = "0x2EBE-0x2EC2: Ra6 must be above it (6000 rpm)"
+
+[flag.data_link_enabled]
+name         = "Data link interrupt enabled"
+addr         = "0xCBF2"
+bit          = 1
+reference    = 1
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x217F-0x2191 (ANY1 0x217F): bit 1 sets R49.1; 0x4C47 in the timer-overflow interrupt (vector 0x2012) writes the interrupt mask R8 = 0xB1 with it (0xA1 without), enabling interrupt 4 (vector 0x2018, handler 0x4C6D, which reads the link registers 0x0928 and 0x0903 only with R49.1); ANY1 0x4CB1"
+
+[flag.data_link_setting]
+name         = "Data link register setting select"
+addr         = "0xCBF2"
+bit          = 2
+reference    = 1
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x218E-0x2191: bit 2 clear sets R49.0, which writes 0x9090 to the link register 0x0928 at start instead of 0x9898 (0x2151-0x2158) and takes the other branch of the handler at 0x4C7A. What the two settings select is UNKNOWN"
+
+[scalar.data_link_msg_byte]
+name         = "Data link message fixed byte"
+addr         = "0xCBF3"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 1
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x4D5D-0x4D61: written as the fifth byte of the 9-byte block 0x051C (the rest zero) that 0x4D67-0x4D78 copy to 0x0524, in the data link code (ANY1 0x4DC7). Its meaning is UNKNOWN"
+
+[scalar.speed_ratio_default]
+name         = "Default learnt engine-to-road-speed ratio"
+addr         = "0xCEAD"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = "counts"
+reference    = 18
+label        = "FACT"
+field_labels = { name = "INFERENCE", unit = "INFERENCE" }
+src          = "written to the KAM byte 0x0701 on a KAM fault (0x47B0, ANY1 0x4810; 0x476B-0x4774 count a kept value outside 16..21 as a KAM fault); 0x98B0-0x98CD learn 0x0701 from Ra6 x 0x3E2 / Ra9 (0x042A, 0x98E9-0x990E) clamped to 16..21; 0x9986-0x9995 take R14 = this x 256 / 0x0701, which scales the shift-schedule speeds (0x9AE5). The ratio's unit is UNKNOWN"

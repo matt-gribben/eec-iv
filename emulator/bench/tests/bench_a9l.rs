@@ -1170,5 +1170,5 @@ fn dcl_requests_through_json_and_replay() {
     let out = bench().arg("--ledgers").arg(&research).arg(&a9l).arg("--script").arg(&file).output().unwrap();
     let lines = parse_lines(&String::from_utf8(out.stdout).unwrap());
     let attach = lines.iter().find(|l| l["cmd"] == "dcl_attach").unwrap();
-    assert_eq!(attach["error"], "dcl_attach needs a DCL profile, and this image's strategy is not CBAZA (CBAZA) or b35a6967 (X1L) (verified: A9L (GUFB family))");
+    assert_eq!(attach["error"], "dcl_attach needs a DCL profile, and this image's strategy is not 7af4e252 (BABY), CBAZA (CBAZA), GTAS4 (1GAA) or b35a6967 (X1L) (verified: A9L (GUFB family))");
 }

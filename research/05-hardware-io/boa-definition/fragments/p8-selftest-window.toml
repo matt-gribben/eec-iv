@@ -1,0 +1,1433 @@
+# Package p8-selftest-window: the calibration 1GAA reads through R7E = 0xD7F1 (the self-test and
+# monitor code 0x2600-0x44FF). Research note: p8-selftest-window.notes.md. Addresses are 1GAA's.
+
+[scalar.ego_sw_min_atmr2]
+name         = "Oxygen-sensor switch test: minimum Atmr2"
+addr         = "0xD7D0"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = "s"
+reference    = 240
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x282F-0x2845: with Atmr2 (Rc1, ram.atmr2) at or below it, or the thermactor check (0x2835) or failure flags Re0 & 0xAC set, the pass count R20/R21 is cleared. read through R7E (0xD7F1, set at 0x256E; a short index is sign-extended)"
+
+[scalar.ego_sw_count_pass]
+name         = "Oxygen-sensor switch test: switches that pass"
+addr         = "0xD7CF"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 8
+label        = "FACT"
+src          = "0x2850 (bank 1) and 0x2893 (bank 2): the switch count 0x027B / 0x027C (incremented on each EGO crossing at 0x66BD/0x66E0 through 0x67DD) above it passes the test; at or below it the window test applies (ANY1-aligned code not in A9L)"
+
+[scalar.ego_sw_window]
+name         = "Oxygen-sensor switch test: window"
+addr         = "0xD7D1"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = "s"
+reference    = 30
+label        = "FACT"
+src          = "0x285A, 0x289D: with too few switches, the window timer 0x01D3 / 0x01D4 (byte, seconds, up: timer list 0xA3B0 entries 0xA3DE/0xA3E1) at or below it restarts the pass count; above it the count runs"
+
+[scalar.ego_sw_fail_passes]
+name         = "Oxygen-sensor switch test: failing passes before the code"
+addr         = "0xD7D2"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 10
+label        = "FACT"
+src          = "0x2862, 0x28A5: the pass count above it fails the test: code 144 for EGO1 (inline entry 11 at 0x286B), 139 for EGO2 (entry 10 at 0x28AE; only with scalar.hego_count = 2)"
+
+[scalar.adaptive_mon_enabled]
+name         = "Adaptive-fuel monitor enabled"
+addr         = "0xD7DC"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 0
+label        = "FACT"
+src          = "0x28F1: zero jumps past the whole per-bank monitor 0x28F9-0x2BC6 (the adaptive-limit, half-cycle and lambda-ratio tests, and the read of tables 0xC9C8/0xC9E8 at 0x292A). Run p1-system/adaptive_monitor_gate: 0x28F1 every 22 ms, 0x28FC never. read through R7E (0xD7F1, set at 0x256E; a short index is sign-extended)"
+
+[scalar.adaptive_mon_atmr1]
+name         = "Adaptive-fuel monitor: minimum time since start"
+addr         = "0xD7DA"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = "s"
+reference    = 255
+label        = "FACT"
+src          = "0x2A33: Atmr1 (Rc0, ram.atmr1) below it holds the monitor in reset (0x2A8C). The monitor loop runs only with scalar.adaptive_mon_enabled non-zero; it is 0, so none of this runs in 1GAA (run p1-system/adaptive_monitor_gate)."
+
+[scalar.adaptive_mon_purge_time]
+name         = "Adaptive-fuel monitor: minimum purge time"
+addr         = "0xD7D3"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = "s"
+reference    = 255
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x2A45-0x2A50: with purge enabled (Re9.6), the purge timer 0x0156 (byte, seconds, up while Ref.6: timer list 0xA3B0 entry 0xA447) below it holds the reset. The monitor loop runs only with scalar.adaptive_mon_enabled non-zero; it is 0, so none of this runs in 1GAA (run p1-system/adaptive_monitor_gate)."
+
+[scalar.adaptive_mon_transient]
+name         = "Adaptive-fuel monitor: transient fuel limit"
+addr         = "0xD7F0"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = "counts"
+reference    = 2
+label        = "FACT"
+field_labels = { name = "INFERENCE", unit = "INFERENCE" }
+src          = "0x2A52-0x2A5A: the transient-fuel term 0x0270 (its decaying peak, 0x6F3F-0x6F4B) above it holds the reset. The monitor loop runs only with scalar.adaptive_mon_enabled non-zero; it is 0, so none of this runs in 1GAA (run p1-system/adaptive_monitor_gate)."
+
+[scalar.adaptive_mon_alt_path]
+name         = "Adaptive-fuel monitor: immediate test on the alternative path"
+addr         = "0xD7D5"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 0
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x2A68-0x2A71: with Rec.3 set the window tests are skipped and a non-zero value tests at once, 0 holds the reset. The monitor loop runs only with scalar.adaptive_mon_enabled non-zero; it is 0, so none of this runs in 1GAA (run p1-system/adaptive_monitor_gate)."
+
+[scalar.adaptive_mon_tp_min]
+name         = "Adaptive-fuel monitor: minimum TP above closed"
+addr         = "0xD7EC"
+width        = "word"
+signed       = false
+scale        = "1/64"
+unit         = "A/D counts"
+reference    = 9600
+label        = "FACT"
+src          = "0x2A73-0x2A7A: TP above closed Rce (Ra4 - Rcc, 0x64F0-0x64FB) below it holds the reset. 150 counts. The monitor loop runs only with scalar.adaptive_mon_enabled non-zero; it is 0, so none of this runs in 1GAA (run p1-system/adaptive_monitor_gate)."
+
+[scalar.adaptive_mon_load_max]
+name         = "Adaptive-fuel monitor: load upper limit"
+addr         = "0xD7E8"
+width        = "word"
+signed       = false
+scale        = "1/32768"
+unit         = ""
+reference    = 19661
+label        = "FACT"
+src          = "0x2A7C-0x2A84: Load at or above it holds the reset. 0.60. The monitor loop runs only with scalar.adaptive_mon_enabled non-zero; it is 0, so none of this runs in 1GAA (run p1-system/adaptive_monitor_gate)."
+
+[scalar.adaptive_mon_load_min]
+name         = "Adaptive-fuel monitor: load lower limit"
+addr         = "0xD7EA"
+width        = "word"
+signed       = false
+scale        = "1/32768"
+unit         = ""
+reference    = 9830
+label        = "FACT"
+src          = "0x2A86-0x2A8A: Load above it tests (0x2AAE). 0.30. The monitor loop runs only with scalar.adaptive_mon_enabled non-zero; it is 0, so none of this runs in 1GAA (run p1-system/adaptive_monitor_gate)."
+
+[scalar.adaptive_mon_settle]
+name         = "Adaptive-fuel monitor: settle time"
+addr         = "0xD7D8"
+width        = "byte"
+signed       = false
+scale        = 0.125
+unit         = "s"
+reference    = 24
+label        = "FACT"
+src          = "0x2AE6-0x2AEE: the conditions timer 0x04B0 (byte, 1/8 s, up: timer list 0xA3B0 entry 0xA48F) must pass it before a test. 3.0 s. The monitor loop runs only with scalar.adaptive_mon_enabled non-zero; it is 0, so none of this runs in 1GAA (run p1-system/adaptive_monitor_gate)."
+
+[scalar.adaptive_mon_min_switches]
+name         = "Adaptive-fuel monitor: minimum oxygen-sensor switches"
+addr         = "0xD7D7"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 2
+label        = "FACT"
+src          = "0x2AF6-0x2AFF: the bank's EGO crossing count 0x027D + bank (from 0x67DD) at or above it goes to the ratio tests 0x2B5E. The monitor loop runs only with scalar.adaptive_mon_enabled non-zero; it is 0, so none of this runs in 1GAA (run p1-system/adaptive_monitor_gate)."
+
+[scalar.adaptive_mon_halfcycles]
+name         = "Adaptive-fuel monitor: half-cycle count limit"
+addr         = "0xD7DB"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 60
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x2B41-0x2B4A: the count 0x04A4 + bank at or above it ends the test pass (carry set). The monitor loop runs only with scalar.adaptive_mon_enabled non-zero; it is 0, so none of this runs in 1GAA (run p1-system/adaptive_monitor_gate)."
+
+[scalar.adaptive_mon_rpm1]
+name         = "Adaptive-fuel monitor: RPM for the first ratio test"
+addr         = "0xD7E4"
+width        = "word"
+signed       = false
+scale        = 0.25
+unit         = "rpm"
+reference    = 24000
+label        = "FACT"
+src          = "0x2B5E: Ra6 above it, with Load above scalar.adaptive_mon_load1, runs the first ratio test (0x2B6E-0x2B99). 6000 rpm. The monitor loop runs only with scalar.adaptive_mon_enabled non-zero; it is 0, so none of this runs in 1GAA (run p1-system/adaptive_monitor_gate)."
+
+[scalar.adaptive_mon_load1]
+name         = "Adaptive-fuel monitor: load for the first ratio test"
+addr         = "0xD7E6"
+width        = "word"
+signed       = false
+scale        = "1/32768"
+unit         = ""
+reference    = 65533
+label        = "FACT"
+src          = "0x2B68: Load above it (2.0: never) with scalar.adaptive_mon_rpm1. The monitor loop runs only with scalar.adaptive_mon_enabled non-zero; it is 0, so none of this runs in 1GAA (run p1-system/adaptive_monitor_gate)."
+
+[scalar.adaptive_mon_ratio1]
+name         = "Adaptive-fuel monitor: first ratio limit"
+addr         = "0xD7D6"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = "×"
+reference    = 10
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x2B91-0x2B99 with 0x2BF4: the filtered 0x04AC + bank over 0x048E + bank above it + 1 sets R3C bit 3. The monitor loop runs only with scalar.adaptive_mon_enabled non-zero; it is 0, so none of this runs in 1GAA (run p1-system/adaptive_monitor_gate)."
+
+[scalar.adaptive_mon_rpm2]
+name         = "Adaptive-fuel monitor: RPM for the second ratio test"
+addr         = "0xD7E0"
+width        = "word"
+signed       = false
+scale        = 0.25
+unit         = "rpm"
+reference    = 24000
+label        = "FACT"
+src          = "0x2B9E: Ra6 above it with scalar.adaptive_mon_load2 runs the second ratio test. 6000 rpm. The monitor loop runs only with scalar.adaptive_mon_enabled non-zero; it is 0, so none of this runs in 1GAA (run p1-system/adaptive_monitor_gate)."
+
+[scalar.adaptive_mon_load2]
+name         = "Adaptive-fuel monitor: load for the second ratio test"
+addr         = "0xD7E2"
+width        = "word"
+signed       = false
+scale        = "1/32768"
+unit         = ""
+reference    = 65503
+label        = "FACT"
+src          = "0x2BA8: Load above it (2.0: never). The monitor loop runs only with scalar.adaptive_mon_enabled non-zero; it is 0, so none of this runs in 1GAA (run p1-system/adaptive_monitor_gate)."
+
+[scalar.adaptive_mon_ratio2]
+name         = "Adaptive-fuel monitor: second ratio limit"
+addr         = "0xD7D4"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = "×"
+reference    = 10
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x2BBB-0x2BC3: 0x048E + bank over 0x04AC + bank above it + 1 sets R3C bit 4. The monitor loop runs only with scalar.adaptive_mon_enabled non-zero; it is 0, so none of this runs in 1GAA (run p1-system/adaptive_monitor_gate)."
+
+[scalar.adaptive_mon_filter]
+name         = "Adaptive-fuel monitor: averaging weight"
+addr         = "0xD7EE"
+width        = "word"
+signed       = false
+scale        = "1/65536"
+unit         = ""
+reference    = 16384
+label        = "FACT"
+src          = "0x2988 and 0x29B2: the weight of the first-order filters 0x6205 (fixed weight, signed) that average 0x048A into 0x048E and 0x04A8 into 0x04AC. 0.25. The monitor loop runs only with scalar.adaptive_mon_enabled non-zero; it is 0, so none of this runs in 1GAA (run p1-system/adaptive_monitor_gate)."
+
+[scalar.load_check_filter_tc]
+name         = "Load cross-check filter time constant"
+addr         = "0xD82A"
+width        = "word"
+signed       = false
+scale        = "1/1024"
+unit         = "s"
+reference    = 2048
+label        = "FACT"
+src          = "0x2CAA, 0x2CBD, 0x2CD0: the time constant of the filters 0x6203 (Calc_FFact: weight = dt / (this + dt), dt from 0x0142 = elapsed 2.4 us ticks x 128 / 52083, so 1/1024 s at 0xA2C7-0xA2D7) that smooth the load byte 0x0345 into 0x0492, the expected load 0x0498 (curve 0xC33A) into 0x0497 and the fuel-based load 0x0495 into 0x0494. 2.0 s"
+
+[scalar.ct_check_min_rpm]
+name         = "Closed-throttle TP check: minimum RPM"
+addr         = "0xD838"
+width        = "word"
+signed       = false
+scale        = 0.25
+unit         = "rpm"
+reference    = 24000
+label        = "FACT"
+src          = "0x2CDB: Ra6 above it runs the TP-against-load check 0x2CE1-0x2D2D (code 121, inline entry 4 at 0x2D2D); at or below it both timers reset. 6000 rpm: above the fuel cut (scalar.rev_cut_period), so the check cannot run"
+
+[scalar.ct_check_high_load]
+name         = "Closed-throttle TP check: high load"
+addr         = "0xD826"
+width        = "byte"
+signed       = false
+scale        = "1/128"
+unit         = ""
+reference    = 128
+label        = "FACT"
+src          = "0x2CE9: the load high byte 0x0345 above it with TP below scalar.ct_check_tp_low counts the timer 0x04B5. 1.0"
+
+[scalar.ct_check_tp_low]
+name         = "Closed-throttle TP check: TP closed level"
+addr         = "0xD836"
+width        = "word"
+signed       = false
+scale        = "1/64"
+unit         = "A/D counts"
+reference    = 0
+label        = "FACT"
+src          = "0x2CEF: TP 0x011E below it at high load (never at 0)"
+
+[scalar.ct_check_low_load]
+name         = "Closed-throttle TP check: low load"
+addr         = "0xD825"
+width        = "byte"
+signed       = false
+scale        = "1/128"
+unit         = ""
+reference    = 0
+label        = "FACT"
+src          = "0x2CFB: the load byte below it with TP above scalar.ct_check_tp_high counts the timer 0x04B4 (never at 0)"
+
+[scalar.ct_check_tp_high]
+name         = "Closed-throttle TP check: TP open level"
+addr         = "0xD834"
+width        = "word"
+signed       = false
+scale        = "1/64"
+unit         = "A/D counts"
+reference    = 65472
+label        = "FACT"
+src          = "0x2D01: TP above it at low load. 1023 counts"
+
+[scalar.ct_check_time_open]
+name         = "Closed-throttle TP check: time with TP open at low load"
+addr         = "0xD828"
+width        = "byte"
+signed       = false
+scale        = 0.125
+unit         = "s"
+reference    = 255
+label        = "FACT"
+src          = "0x2D12-0x2D1A: the timer 0x04B4 (byte, 1/8 s, up: timer list 0xA3B0 0xA49E) above it fails code 121. 31.9 s"
+
+[scalar.ct_check_time_closed]
+name         = "Closed-throttle TP check: time with TP closed at high load"
+addr         = "0xD827"
+width        = "byte"
+signed       = false
+scale        = 0.125
+unit         = "s"
+reference    = 80
+label        = "FACT"
+src          = "0x2D1C-0x2D24: the timer 0x04B5 (0xA4A1) above it fails code 121. 10 s"
+
+[scalar.load_cmp_load_hi]
+name         = "Load estimate comparison: load byte upper bound"
+addr         = "0xD820"
+width        = "byte"
+signed       = false
+scale        = "1/128"
+unit         = ""
+reference    = 255
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x2D3D-0x2D47: the comparison 0x2D80-0x2E86 runs (only after the adaptive monitor sets R4B.2, which it never does in 1GAA) with the load byte above it or TP above scalar.load_cmp_tp_hi. 1.99"
+
+[scalar.load_cmp_load_lo]
+name         = "Load estimate comparison: load byte lower bound"
+addr         = "0xD81F"
+width        = "byte"
+signed       = false
+scale        = "1/128"
+unit         = ""
+reference    = 0
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x2D49-0x2D53: and with the load byte below it or TP below scalar.load_cmp_tp_lo"
+
+[scalar.load_cmp_tp_hi]
+name         = "Load estimate comparison: TP upper bound"
+addr         = "0xD832"
+width        = "word"
+signed       = false
+scale        = "1/64"
+unit         = "A/D counts"
+reference    = 65472
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x2D43"
+
+[scalar.load_cmp_tp_lo]
+name         = "Load estimate comparison: TP lower bound"
+addr         = "0xD830"
+width        = "word"
+signed       = false
+scale        = "1/64"
+unit         = "A/D counts"
+reference    = 0
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x2D4F"
+
+[scalar.load_cmp_rpm_lo]
+name         = "Load estimate comparison: RPM lower bound"
+addr         = "0xD82E"
+width        = "word"
+signed       = false
+scale        = 0.25
+unit         = "rpm"
+reference    = 24000
+label        = "FACT"
+src          = "0x2D55-0x2D5D: filtered RPM 0x0108 (Rpmx4 filtered at 0x6CBC) must be above it. 6000 rpm"
+
+[scalar.load_cmp_rpm_hi]
+name         = "Load estimate comparison: RPM upper bound"
+addr         = "0xD82C"
+width        = "word"
+signed       = false
+scale        = 0.25
+unit         = "rpm"
+reference    = 0
+label        = "FACT"
+src          = "0x2D5F-0x2D63: and below it (0: the window is empty)"
+
+[scalar.load_cmp_count]
+name         = "Load estimate comparison: count limit"
+addr         = "0xD821"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 0
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x2D65-0x2D7A: the counts 0x04A6 / 0x04A7 must be below it (0: never)"
+
+[scalar.load_cmp_time]
+name         = "Load estimate comparison: time before comparing"
+addr         = "0xD81E"
+width        = "byte"
+signed       = false
+scale        = 0.125
+unit         = "s"
+reference    = 160
+label        = "FACT"
+src          = "0x2D80-0x2D8A: the timer 0x04B2 (word, 1/8 s, up: timer list 0xA3B0 0xA4A4) must pass it. 20 s"
+
+[scalar.load_cmp_tol_off_load]
+name         = "Load estimate comparison: tolerance offset for the load"
+addr         = "0xD81A"
+width        = "byte"
+signed       = false
+scale        = "1/128"
+unit         = ""
+reference    = 8
+label        = "FACT"
+field_labels = { name = "INFERENCE", unit = "INFERENCE" }
+src          = "0x2DAE-0x2DF2: the tolerance for the load byte 0x0345 is (it x the slope / 256) + this offset, saturating; 0x2DF6-0x2E7F compare the pair sums with the filtered differences 0x0484-0x0488 and set R3C bits for the code table at 0x2C3A"
+
+[scalar.load_cmp_tol_slope_load]
+name         = "Load estimate comparison: tolerance slope for the load"
+addr         = "0xD81B"
+width        = "byte"
+signed       = false
+scale        = "1/256"
+unit         = "×"
+reference    = 13
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x2DAE-0x2DF2: multiplies the load byte 0x0345 (ml2b), the high byte taken"
+
+[scalar.load_cmp_tol_off_expected_load]
+name         = "Load estimate comparison: tolerance offset for the expected load"
+addr         = "0xD822"
+width        = "byte"
+signed       = false
+scale        = "1/128"
+unit         = ""
+reference    = 8
+label        = "FACT"
+field_labels = { name = "INFERENCE", unit = "INFERENCE" }
+src          = "0x2DAE-0x2DF2: the tolerance for the expected load 0x0498 is (it x the slope / 256) + this offset, saturating; 0x2DF6-0x2E7F compare the pair sums with the filtered differences 0x0484-0x0488 and set R3C bits for the code table at 0x2C3A"
+
+[scalar.load_cmp_tol_slope_expected_load]
+name         = "Load estimate comparison: tolerance slope for the expected load"
+addr         = "0xD823"
+width        = "byte"
+signed       = false
+scale        = "1/256"
+unit         = "×"
+reference    = 13
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x2DAE-0x2DF2: multiplies the expected load 0x0498 (ml2b), the high byte taken"
+
+[scalar.load_cmp_tol_off_fuel_based_load]
+name         = "Load estimate comparison: tolerance offset for the fuel-based load"
+addr         = "0xD81C"
+width        = "byte"
+signed       = false
+scale        = "1/128"
+unit         = ""
+reference    = 8
+label        = "FACT"
+field_labels = { name = "INFERENCE", unit = "INFERENCE" }
+src          = "0x2DAE-0x2DF2: the tolerance for the fuel-based load 0x0495 is (it x the slope / 256) + this offset, saturating; 0x2DF6-0x2E7F compare the pair sums with the filtered differences 0x0484-0x0488 and set R3C bits for the code table at 0x2C3A"
+
+[scalar.load_cmp_tol_slope_fuel_based_load]
+name         = "Load estimate comparison: tolerance slope for the fuel-based load"
+addr         = "0xD81D"
+width        = "byte"
+signed       = false
+scale        = "1/256"
+unit         = "×"
+reference    = 13
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x2DAE-0x2DF2: multiplies the fuel-based load 0x0495 (ml2b), the high byte taken"
+
+[scalar.thermostat_test]
+name         = "Thermostat test enabled"
+addr         = "0xD89B"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 0
+label        = "FACT"
+src          = "0x2F69-0x2F7D: zero (or a non-zero 0x017E/0x017F) marks the test done (R44.7) without running it. 0 in 1GAA, so scalar.ect_drop_limit and the codes 338/339 (inline entries 67/68 at 0x3019-0x3034) are never reached"
+
+[scalar.thermostat_warm_ect]
+name         = "Thermostat test: warm ECT"
+addr         = "0xD89D"
+width        = "byte"
+signed       = true
+scale        = 2
+unit         = "°F"
+reference    = 85
+label        = "FACT"
+src          = "0x2F5F (ECT at start above it: R44.2, a warm start), 0x2F96, 0x2FAF, 0x2FF2 (the ECT band's lower edge). The test runs only with scalar.thermostat_test non-zero; it is 0 in 1GAA."
+
+[scalar.thermostat_hot_ect]
+name         = "Thermostat test: hot ECT"
+addr         = "0xD89C"
+width        = "byte"
+signed       = true
+scale        = 2
+unit         = "°F"
+reference    = 110
+label        = "FACT"
+src          = "0x2FD6, 0x2FF9, 0x3023: ECT at or above it ends the band count; above it at the end fails code 339 'ECT higher than expected' (0x3023-0x3034). The test runs only with scalar.thermostat_test non-zero; it is 0 in 1GAA."
+
+[scalar.thermostat_start_time]
+name         = "Thermostat test: start delay"
+addr         = "0xD8A1"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = "s"
+reference    = 30
+label        = "FACT"
+src          = "0x2F82-0x2F90: Atmr1 (Rc0) at or above it starts the test (R44.6), clearing Outtmr 0x01CC and taking the ECT peak 0x04C1. The test runs only with scalar.thermostat_test non-zero; it is 0 in 1GAA."
+
+[scalar.thermostat_band_passes]
+name         = "Thermostat test: passes in the warm band"
+addr         = "0xD89F"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 20
+label        = "FACT"
+src          = "0x2FDD-0x2FEF: the count 0x04C2 of passes with ECT between the warm and hot levels at or above it, with the time 0x04C3 under scalar.thermostat_band_time, marks the thermostat open (R44.4). The test runs only with scalar.thermostat_test non-zero; it is 0 in 1GAA."
+
+[scalar.thermostat_band_time]
+name         = "Thermostat test: warm band time limit"
+addr         = "0xD8A0"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = "s"
+reference    = 240
+label        = "FACT"
+src          = "0x2FE4-0x2FED: 0x04C3 (byte, seconds, up while R44.2: timer list 0xA3B0 0xA3E4) below it. The test runs only with scalar.thermostat_test non-zero; it is 0 in 1GAA."
+
+[scalar.thermostat_max_time]
+name         = "Thermostat test: time to reach warm"
+addr         = "0xD8A2"
+width        = "word"
+signed       = false
+scale        = 1
+unit         = "s"
+reference    = 1200
+label        = "FACT"
+src          = "0x300B-0x3019: Outtmr 0x01CC (word, seconds, up: timer list 0xA3B0 0xA3D5) at or above it with the band not reached fails code 338 'ECT lower than expected' (entry 67 at 0x3019). 20 min. The test runs only with scalar.thermostat_test non-zero; it is 0 in 1GAA."
+
+[scalar.vss_test_enabled]
+name         = "Vehicle speed sensor test enabled"
+addr         = "0xD8B1"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 1
+label        = "FACT"
+src          = "0x3044-0x3052: djnz on it: 1 runs the test, any other value skips to the logger (and scalar.vss_fitted must be non-zero, 0x304C)"
+
+[scalar.vss_test_low_speed]
+name         = "Vehicle speed sensor test: low road speed"
+addr         = "0xD8B0"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 10
+label        = "FACT"
+src          = "0x3054-0x305E: Ra9 (0.9 per Hz of VSS) below it sets R28.4, the speed missing for this test"
+
+[scalar.vss_test_rpm_auto]
+name         = "Vehicle speed sensor test: minimum RPM in drive"
+addr         = "0xD8B4"
+width        = "word"
+signed       = false
+scale        = 0.25
+unit         = "rpm"
+reference    = 12000
+label        = "FACT"
+src          = "0x308E (scalar.gearbox_switch_type above 3): Ra6 at or above it in drive (Re7.7), the brake off and TP above scalar.vss_test_tp. 3000 rpm (GEARBOX.md section 5)"
+
+[scalar.vss_test_tp]
+name         = "Vehicle speed sensor test: minimum TP in drive"
+addr         = "0xD8AE"
+width        = "word"
+signed       = false
+scale        = "1/64"
+unit         = "A/D counts"
+reference    = 25600
+label        = "FACT"
+src          = "0x309E: TP Ra4 at or above it (Ra4 is TP: run p1-system/crank_inj_divider). 400 counts"
+
+[scalar.vss_test_load_manual]
+name         = "Vehicle speed sensor test: minimum load, manual"
+addr         = "0xD8B6"
+width        = "word"
+signed       = false
+scale        = "1/32768"
+unit         = ""
+reference    = 21823
+label        = "FACT"
+src          = "0x306D-0x3076 (scalar.gearbox_switch_type 3 or below): Load at or above it. 0.67"
+
+[scalar.vss_test_rpm_hi_manual]
+name         = "Vehicle speed sensor test: maximum RPM, manual"
+addr         = "0xD8B8"
+width        = "word"
+signed       = false
+scale        = 0.25
+unit         = "rpm"
+reference    = 12000
+label        = "FACT"
+src          = "0x3078: Ra6 at or below it. 3000 rpm"
+
+[scalar.vss_test_rpm_lo_manual]
+name         = "Vehicle speed sensor test: minimum RPM, manual"
+addr         = "0xD8BA"
+width        = "word"
+signed       = false
+scale        = 0.25
+unit         = "rpm"
+reference    = 7200
+label        = "FACT"
+src          = "0x307F: Ra6 at or above it. 1800 rpm"
+
+[scalar.vss_test_time]
+name         = "Vehicle speed sensor test: time without speed"
+addr         = "0xD8B2"
+width        = "byte"
+signed       = false
+scale        = 0.125
+unit         = "s"
+reference    = 24
+label        = "FACT"
+src          = "0x30AE-0x30B9: the timer 0x01D2 (byte, 1/8 s, up: timer list 0xA3B0 0xA45F) above it while the conditions hold and R28.4 is set fails code 452 (inline entry 69 at 0x30BC). 3.0 s"
+
+[scalar.brake_test_enabled]
+name         = "Brake switch test enabled"
+addr         = "0xD789"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 1
+label        = "FACT"
+src          = "0x30D5: zero skips the continuous brake test (also skipped when scalar.brake_fitted is 0)"
+
+[scalar.brake_test_speed]
+name         = "Brake switch test: road speed"
+addr         = "0xD787"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 60
+label        = "FACT"
+src          = "0x30DB-0x30E4: Ra9 below it restarts the at-speed timer 0x01D5"
+
+[scalar.brake_test_time]
+name         = "Brake switch test: time at speed"
+addr         = "0xD788"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = "s"
+reference    = 10
+label        = "FACT"
+src          = "0x3105-0x310D: the at-speed timer 0x01D5 (byte, seconds, up: timer list 0xA3B0 0xA4B3) above it counts a drive without a brake change"
+
+[scalar.brake_test_drives]
+name         = "Brake switch test: drives without a brake change"
+addr         = "0xD78A"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 5
+label        = "FACT"
+src          = "0x311E-0x3130: the count 0x01D6 at or above it fails code 536 (inline entry 71 at 0x3137); a seen brake change (Rea.1 against R44.1) clears it"
+
+[scalar.egr_mon_ct_rpm]
+name         = "EGR monitor: closed-throttle RPM limit"
+addr         = "0xD888"
+width        = "word"
+signed       = false
+scale        = 0.25
+unit         = "rpm"
+reference    = 4000
+label        = "FACT"
+src          = "A9L's Vn, aligned at 0x316B (A9L 0x7572): with the throttle closed (Rd0.7) and the filtered RPM 0x0108 below it the closed-valve feedback test runs (0x3172-0x31AD, 0x3F95 on the PFE word). 1000 rpm"
+
+[scalar.egr_mon_on_duty]
+name         = "EGR monitor: duty for the flow test"
+addr         = "0xD884"
+width        = "byte"
+signed       = false
+scale        = 0.78125
+unit         = "%"
+reference    = 13
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "0x323C: the EGR duty high byte Rd3 (Rd2 = A9L's Egrdc, 0x3C8B) at or above it runs the flow test 0x3243-0x3270. 10 %"
+
+[scalar.egr_mon_high_duty]
+name         = "EGR monitor: high duty"
+addr         = "0xD7F2"
+width        = "byte"
+signed       = false
+scale        = 0.78125
+unit         = "%"
+reference    = 77
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "0x3292: duty Rd3 above it with Load at or below scalar.egr_mon_load starts the high-duty branch 0x32A2. 60 %"
+
+[scalar.egr_mon_load]
+name         = "EGR monitor: load limit for the high-duty branch"
+addr         = "0xD7F6"
+width        = "word"
+signed       = false
+scale        = "1/32768"
+unit         = ""
+reference    = 11469
+label        = "FACT"
+src          = "0x3298-0x32A0. 0.35"
+
+[scalar.egr_mon_settle]
+name         = "EGR monitor: settle time"
+addr         = "0xD7F1"
+width        = "byte"
+signed       = false
+scale        = 0.125
+unit         = "s"
+reference    = 8
+label        = "FACT"
+src          = "0x3272-0x327D: the step timer 0x01DE (byte, 1/8 s, up: timer list 0xA3B0 0xA3C7) below it ends the pass without a verdict. 1.0 s"
+
+[scalar.egr_mon_fail_time]
+name         = "EGR monitor: time before a flow failure counts"
+addr         = "0xD804"
+width        = "byte"
+signed       = false
+scale        = 0.125
+unit         = "s"
+reference    = 16
+label        = "FACT"
+src          = "0x3220-0x322D: with the test failing (R4F.1), 0x01DE below it skips the logger (code 334, inline entry 64 at 0x322F). 2.0 s"
+
+[scalar.egr_mon_timer_a]
+name         = "EGR monitor timer reset limit A"
+addr         = "0xD90A"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = "counts"
+reference    = 254
+label        = "FACT"
+field_labels = { name = "INFERENCE", unit = "INFERENCE" }
+src          = "at 0x3193 (0x01B8) the timer byte is set to 0 on entry to its branch unless it is already above this; what counts these bytes up is not traced"
+
+[scalar.egr_mon_timer_b]
+name         = "EGR monitor timer reset limit B"
+addr         = "0xD90F"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = "counts"
+reference    = 254
+label        = "FACT"
+field_labels = { name = "INFERENCE", unit = "INFERENCE" }
+src          = "at 0x31A2 (0x01BD) the timer byte is set to 0 on entry to its branch unless it is already above this; what counts these bytes up is not traced"
+
+[scalar.egr_mon_timer_c]
+name         = "EGR monitor timer reset limit C"
+addr         = "0xD90E"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = "counts"
+reference    = 254
+label        = "FACT"
+field_labels = { name = "INFERENCE", unit = "INFERENCE" }
+src          = "at 0x320E (0x01BC) the timer byte is set to 0 on entry to its branch unless it is already above this; what counts these bytes up is not traced"
+
+[scalar.egr_mon_timer_d]
+name         = "EGR monitor timer reset limit D"
+addr         = "0xD90D"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = "counts"
+reference    = 254
+label        = "FACT"
+field_labels = { name = "INFERENCE", unit = "INFERENCE" }
+src          = "at 0x328B, 0x32AC (0x01BB) and 0x43CC (the lamp logic) the timer byte is set to 0 on entry to its branch unless it is already above this; what counts these bytes up is not traced"
+
+[scalar.pfe_filter_tc]
+name         = "EGR feedback filter time constant"
+addr         = "0xD88A"
+width        = "word"
+signed       = false
+scale        = "1/1024"
+unit         = "s"
+reference    = 26
+label        = "FACT"
+src          = "0x36EE-0x3700: the time constant of the 0x6203 filter of [0x0114] (ad12) into the PFE word 0x01E2 (GTAS4.md section 7, run pfe_word_writer); 1/1024 s as scalar.load_check_filter_tc. 25 ms"
+
+[scalar.pip_test_period]
+name         = "PIP test: maximum PIP period"
+addr         = "0xD7BA"
+width        = "word"
+signed       = false
+scale        = 0.0024
+unit         = "ms"
+reference    = 8900
+label        = "FACT"
+src          = "0x338F-0x3397: the last PIP period 0x0372 at or above it skips the test (engine too slow). 21.4 ms, 935 rpm at 3 PIPs a revolution"
+
+[scalar.pip_test_silence]
+name         = "PIP test: PIP silence limit"
+addr         = "0xD7B8"
+width        = "word"
+signed       = false
+scale        = "1/1024"
+unit         = "s"
+reference    = 100
+label        = "FACT"
+src          = "0x33A1-0x33AB: Tslpip (ram.tslpip) above it sets R4F.0, the PIP fault (code 211, inline entry 36 at 0x33C7). 98 ms"
+
+[scalar.pip_test_time]
+name         = "PIP test: time limit without the ignition monitor"
+addr         = "0xD7C5"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = "s"
+reference    = 0
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x33B6-0x33BE: below ignition type 4 (R4F.4 clear) the timer 0x0482 (byte, seconds, up: timer list 0xA3B0 0xA46B) below it sets both fault bits (never at 0); 1GAA (type 4) tests the IDM heartbeat bit R2B.0 instead"
+
+[scalar.idm_test_rpm_lo]
+name         = "Ignition monitor tests: minimum RPM"
+addr         = "0xD796"
+width        = "word"
+signed       = false
+scale        = 0.25
+unit         = "rpm"
+reference    = 2000
+label        = "FACT"
+src          = "0x33D1-0x33DB: Ra6 below it clears Tslidm and skips the IDM fault evaluation (codes 241, 212 and the per-cylinder codes at 0x3402-0x3431). 500 rpm"
+
+[scalar.idm_test_rpm_hi]
+name         = "Ignition monitor tests: maximum RPM for the late checks"
+addr         = "0xD792"
+width        = "word"
+signed       = false
+scale        = 0.25
+unit         = "rpm"
+reference    = 10000
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x3417-0x341B: Ra6 above it skips the R4E.5 / R4E.4 checks (0x341D-0x3431). 2500 rpm"
+
+[scalar.idm_fault_clear_time]
+name         = "Ignition monitor: fault clear time"
+addr         = "0xD79D"
+width        = "byte"
+signed       = false
+scale        = 0.25
+unit         = "s"
+reference    = 16
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x33E0-0x33ED: with R4F.0 set, the high byte of Tslidm 0x01CE (word, ms: high byte 0.25 s) above it clears R4F.0 and Tslidm. 4 s"
+
+[scalar.idm_loss_clear_time]
+name         = "Loss-of-IDM test: clear time"
+addr         = "0xD7CB"
+width        = "byte"
+signed       = false
+scale        = 0.25
+unit         = "s"
+reference    = 16
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x3447-0x3457: with R4F.0 set, the Tslidm high byte above it clears R4F.0 and R4E.6. 4 s"
+
+[scalar.idm_pip_deficit]
+name         = "Loss-of-IDM limit: IDM pulses over PIPs"
+addr         = "0xD7C7"
+width        = "byte"
+signed       = true
+scale        = 1
+unit         = "PIPs"
+reference    = -2
+label        = "FACT"
+src          = "0x345D-0x3461: the PIP-minus-IDM count 0x0474 below it (more IDM pulses than PIPs) fails code 212 (entry 37 at 0x3489); the upper limit is scalar.idm_pip_excess"
+
+[scalar.idm_cyl_missing_limit]
+name         = "Missing IDM pulses per cylinder limit"
+addr         = "0xD7C4"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 10
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x34A1-0x34A9 with 0x351F: a per-cylinder missing-pulse count 0x0478 + n (counted in the PIP handler 0x5552-0x555E) above it fails the check, feeding the counter of scalar.ign_fault_step (code 241 at 0x349C without CID)"
+
+[scalar.idm_cyl_diag_limit]
+name         = "IDM diagnostic pulses per cylinder limit"
+addr         = "0xD7CA"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 3
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x34BE and 0x34FD with 0x351F: a per-cylinder count 0x047C + n of diagnostic width 2 (0x45D5-0x45E1) above it fails code 243 (entry 59 at 0x34C4) or, with a CID sensor, 234-237 (entries 52-55 at 0x3503-0x3518)"
+
+[scalar.idm_flags_keep]
+name         = "Ignition fault flags kept through the update"
+addr         = "0xD79E"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 1
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x3567-0x3577: with R4F.5 set and this 0, the high nibble of the fault byte 0x01D9 is cleared before the flag update at 0x357B; non-zero keeps it. What R4F.5 marks is not traced"
+
+[scalar.idm_koeo_heartbeat_test]
+name         = "KOEO ignition monitor heartbeat test enabled"
+addr         = "0xD7CD"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 1
+label        = "FACT"
+src          = "0x38EE-0x38F7: non-zero logs code 226 when the heartbeat bit R2B.0 is clear (GTAS4.md section 4; ANY1 0x3956)"
+
+[scalar.cm_pending_hyst]
+name         = "Continuous-test pending-flag hysteresis"
+addr         = "0xD819"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 5
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x3650-0x3661 in the code logger 0x3601: a passing pass whose counter is below (limit less this) clears the test's pending bit 0x01D8 + n (ANY1 0x36B8)"
+
+[scalar.warmup_ect_reached]
+name         = "Warm-up cycle: ECT reached"
+addr         = "0xD818"
+width        = "byte"
+signed       = true
+scale        = 2
+unit         = "°F"
+reference    = 75
+label        = "FACT"
+src          = "0x359C-0x35A2: with scalar.warmup_ect_start met, ECT Rab at or above it sets ram.warm_up (ANY1 0x3604). 150 deg F"
+
+[scalar.koeo_maf_max]
+name         = "KOEO MAF signal limit, engine off"
+addr         = "0xD858"
+width        = "word"
+signed       = false
+scale        = "1/64"
+unit         = "A/D counts"
+reference    = 2560
+label        = "FACT"
+src          = "0x3830-0x3843: the MAF A/D at or above it at KOEO posts 158 or 159 (GTAS4.md section 8; ANY1 0x389F, where it is 20 counts). 40 counts"
+
+[scalar.koer_skip_fault_check]
+name         = "Self-test: skip the stored-fault check before the running test"
+addr         = "0xD77E"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 0
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x3BDE-0x3BE2: zero checks the failure flags (Re0, 0x01D8, 0x01DA, R23) and posts their codes and ends the running test (step 0x1F) when any is set (0x3BE4-0x3C5A); non-zero goes straight on (0x3C5E)"
+
+[scalar.koer_rpm_target]
+name         = "Self-test RPM target"
+addr         = "0xD77A"
+width        = "word"
+signed       = false
+scale        = 8
+unit         = "rpm"
+reference    = 213
+label        = "FACT"
+src          = "A9L's [0x9E8C] to Rviprpm 0x0214, aligned at 0x3C6A (A9L 0x7C4A); 0x3CA7-0x3CB6 test |it x 32 - RPM_Filt1| (filtered Rpmx4) against the step's limit. Rviprpm is compared x 32 with rpm x 4, so 8 rpm a count: 1704 rpm"
+
+[scalar.koer_egr_rpm_target]
+name         = "Self-test EGR step RPM target"
+addr         = "0xD782"
+width        = "word"
+signed       = false
+scale        = 8
+unit         = "rpm"
+reference    = 150
+label        = "FACT"
+src          = "0x3FDE-0x3FE2 to Rviprpm; 0x3FEF-0x3FFE the same |x 32 - RPM_Filt1| test (ANY1 0x4046). 1200 rpm"
+
+[scalar.koer_idle_rpm_target]
+name         = "Self-test idle step RPM target"
+addr         = "0xD8AA"
+width        = "word"
+signed       = false
+scale        = 0.25
+unit         = "rpm"
+reference    = 4000
+label        = "FACT"
+src          = "0x41DD-0x41E5 (/32 to Rviprpm) and 0x422C: the idle step's target in RPM x 4 (ANY1 0x4245, 0x4294). 1000 rpm"
+
+[scalar.koer_idle_rpm_below]
+name         = "Self-test idle step: RPM allowed below target"
+addr         = "0xD8A8"
+width        = "word"
+signed       = false
+scale        = 0.25
+unit         = "rpm"
+reference    = 120
+label        = "FACT"
+src          = "0x4231-0x423B: RPM_Filt1 below target less this fails (ANY1 0x4299). 30 rpm"
+
+[scalar.koer_idle_rpm_above]
+name         = "Self-test idle step: RPM allowed above target"
+addr         = "0xD8A6"
+width        = "word"
+signed       = false
+scale        = 0.25
+unit         = "rpm"
+reference    = 200
+label        = "FACT"
+src          = "0x423D-0x4246: RPM_Filt1 above target plus this fails (ANY1 0x42A5). 50 rpm"
+
+[scalar.koer_idle_timeout]
+name         = "Self-test idle step: time limit"
+addr         = "0xD8A4"
+width        = "word"
+signed       = false
+scale        = 1
+unit         = "s"
+reference    = 300
+label        = "FACT"
+src          = "0x4205-0x420E: Outtmr 0x01CC (word, seconds) at or above it ends the step (0x425B) (ANY1 0x4271)"
+
+[scalar.koer_end_sti_wait]
+name         = "Self-test end step: STI check"
+addr         = "0xD8AD"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 0
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x419E-0x41BE: zero clears Re9.5 and ends on the step count; non-zero with STI still grounded (Re7.1) also ends, otherwise goes to step 0x1A (ANY1 0x4206)"
+
+[scalar.koer_egr_duty_start]
+name         = "Self-test EGR step: starting duty"
+addr         = "0xD7F4"
+width        = "byte"
+signed       = false
+scale        = 0.78125
+unit         = "%"
+reference    = 32
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "A9L's Vdcmin, aligned at 0x3F4C (A9L 0x7E89): Rd3 (the EGR duty high byte) starts here and ramps from it at 0x3F78-0x3F80 (ANY1 0x3FB4). 25 %"
+
+[scalar.koer_egr_duty_max]
+name         = "Self-test EGR step: maximum duty"
+addr         = "0xD7F5"
+width        = "byte"
+signed       = false
+scale        = 0.78125
+unit         = "%"
+reference    = 96
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "A9L's Vdcmax compare, aligned at 0x3F72 (A9L 0x7EB0): duty at or above it without the feedback change posts code 332 (0x3F86) (ANY1 0x3FDA). 75 %"
+
+[scalar.koer_egr_duty_ramp]
+name         = "Self-test EGR step: duty ramp rate"
+addr         = "0xD7F3"
+width        = "byte"
+signed       = false
+scale        = 0.125
+unit         = ""
+reference    = 6
+label        = "FACT"
+field_labels = { name = "INFERENCE", unit = "INFERENCE" }
+src          = "0x3F78-0x3F80 (A9L 0x7EB6): duty = scalar.koer_egr_duty_start + R18 x this / 8, R18 the step's elapsed count (ANY1 0x3FE0)"
+
+[scalar.koer_egr_evp_rise]
+name         = "Self-test EGR step: valve-position rise that passes"
+addr         = "0xD800"
+width        = "word"
+signed       = false
+scale        = "1/64"
+unit         = "A/D counts"
+reference    = 5120
+label        = "FACT"
+src          = "0x3F52-0x3F61 (A9L 0x7E9A): without PFE (Re6.6 clear), EVP 0x0114 above the saved value 0x0218 by more than it passes (ANY1 0x3FC5). 80 counts; 1GAA runs the PFE branch"
+
+[scalar.koer_egr_pfe_fall]
+name         = "Self-test EGR step: feedback fall that passes"
+addr         = "0xD882"
+width        = "word"
+signed       = false
+scale        = "1/64"
+unit         = "A/D counts"
+reference    = 6400
+label        = "FACT"
+src          = "A9L's Veptdl, aligned at 0x3F6B (A9L 0x7EA9): with PFE, the PFE word 0x01E2 falling more than it below its value at the step's start (0x0218) passes (GTAS4.md section 7; ANY1 0x3FD3). 100 counts"
+
+[scalar.koer_spark_mode]
+name         = "Self-test spark step mode"
+addr         = "0xD894"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 1
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x3E71, 0x3E8B, 0x3E9C: 0 skips the step; 2 ramps the advance (0x3EBB-0x3EDF); other values hold scalar.koer_spark_adv_hi and test the RPM change (0x3EA6-0x3EB5) (ANY1 0x3ED9)"
+
+[scalar.koer_spark_adv_lo]
+name         = "Self-test spark step: base advance"
+addr         = "0xD890"
+width        = "word"
+signed       = true
+scale        = 0.25
+unit         = "° BTDC"
+reference    = 40
+label        = "FACT"
+src          = "0x3E78 and 0x3EC4: loaded into Rbc (the spark base, 0x5801) at the step's start; the ramp starts from it (ANY1 0x3EE0). 10 deg"
+
+[scalar.koer_spark_adv_hi]
+name         = "Self-test spark step: advanced limit"
+addr         = "0xD88E"
+width        = "word"
+signed       = true
+scale        = 0.25
+unit         = "° BTDC"
+reference    = 160
+label        = "FACT"
+src          = "0x3E95 and 0x3ED6: the advance held in the second phase; the ramp failing past it posts the code at 0x3EDF (ANY1 0x3EFD). 40 deg"
+
+[scalar.koer_spark_rpm_rise]
+name         = "Self-test spark step: RPM rise that passes"
+addr         = "0xD892"
+width        = "word"
+signed       = false
+scale        = 0.25
+unit         = "rpm"
+reference    = 600
+label        = "FACT"
+src          = "0x3ECF: RPM_Filt1 risen by at least this from its value at the step's start (0x0210) passes (ANY1 0x3F37). 150 rpm"
+
+[scalar.koer_spark_ramp]
+name         = "Self-test spark step: advance ramp rate"
+addr         = "0xD895"
+width        = "byte"
+signed       = false
+scale        = 0.125
+unit         = ""
+reference    = 10
+label        = "FACT"
+field_labels = { name = "INFERENCE", unit = "INFERENCE" }
+src          = "0x3EBB-0x3EC9 (mode 2): Rbc = base + R18 x this / 8 (ANY1 0x3F23)"
+
+[scalar.koer_goose_enabled]
+name         = "Self-test goose step enabled"
+addr         = "0xD84E"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 1
+label        = "FACT"
+src          = "A9L's Goosw, aligned at 0x4009 (A9L 0x7F7F): zero skips the dynamic-response step (ANY1 0x4071)"
+
+[scalar.koer_goose_spark]
+name         = "Self-test goose step: spark advance"
+addr         = "0xD848"
+width        = "word"
+signed       = true
+scale        = 0.25
+unit         = "° BTDC"
+reference    = 200
+label        = "FACT"
+src          = "A9L's Goospk, aligned at 0x401D: into Rbc during the step, only with a knock sensor (scalar.knock_fitted; 0 in 1GAA). 50 deg"
+
+[scalar.koer_goose_lambda]
+name         = "Self-test goose step: lambda"
+addr         = "0xD84A"
+width        = "word"
+signed       = false
+scale        = "1/32768"
+unit         = "λ"
+reference    = 36045
+label        = "FACT"
+src          = "A9L's Vrlam2, aligned at 0x4021: into Lambse1/2 during the step, only with a knock sensor. 1.10"
+
+[scalar.koer_goose_knock_time]
+name         = "Self-test goose step: knock window"
+addr         = "0xD850"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = "counts"
+reference    = 50
+label        = "FACT"
+field_labels = { name = "INFERENCE", unit = "INFERENCE" }
+src          = "A9L's Vkts, aligned at 0x402D: into 0x0324 (A9L's Htime_delta), only with a knock sensor"
+
+[scalar.koer_goose_rpm_rise]
+name         = "Self-test goose step: RPM rise that passes"
+addr         = "0xD846"
+width        = "word"
+signed       = false
+scale        = 0.25
+unit         = "rpm"
+reference    = 600
+label        = "FACT"
+src          = "A9L's Goosn, aligned at 0x406A (A9L 0x7FDC): Ra6 above the saved 0x0210 by at least it clears the RPM code flag Rd9.4 (code 538 at 0x40C7) (ANY1 0x40D2). 150 rpm"
+
+[scalar.koer_goose_tp_change]
+name         = "Self-test goose step: TP change that passes"
+addr         = "0xD844"
+width        = "word"
+signed       = false
+scale        = "1/64"
+unit         = "A/D counts"
+reference    = 9600
+label        = "FACT"
+src          = "0x4073-0x4082: |Ra4 - the saved 0x0218| at or above it clears Rd9.6 (code 167 at 0x40D9) (ANY1 0x40E4). 150 counts"
+
+[scalar.koer_goose_maf_rise]
+name         = "Self-test goose step: MAF rise that passes"
+addr         = "0xD776"
+width        = "word"
+signed       = false
+scale        = "1/64"
+unit         = "A/D counts"
+reference    = 3200
+label        = "FACT"
+src          = "0x4085-0x4095: the MAF A/D 0x0120 above the saved 0x0216 by at least it clears Rd9.7 (code 129 at 0x40D1) (ANY1 0x40F7). 50 counts"
+
+[scalar.koer_goose_timer_preset]
+name         = "Self-test goose step: timer preset"
+addr         = "0xD84D"
+width        = "byte"
+signed       = false
+scale        = 0.125
+unit         = "s"
+reference    = 120
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x40A1-0x40AD: the step timer 0x01DE (1/8 s) is preset to this less scalar.koer_goose_timer_offset (floor 0) (ANY1 0x4109)"
+
+[scalar.koer_goose_timer_offset]
+name         = "Self-test goose step: timer preset offset"
+addr         = "0xD84C"
+width        = "byte"
+signed       = false
+scale        = 0.125
+unit         = "s"
+reference    = 12
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x40A5: subtracted from scalar.koer_goose_timer_preset (ANY1 0x410D)"
+
+[scalar.koer_brake_step]
+name         = "Self-test brake step enabled"
+addr         = "0xD786"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 1
+label        = "FACT"
+src          = "0x40ED-0x4101: djnz: 1 runs the brake step with scalar.brake_fitted 1; code 536 when the brake was not worked (Red bits) (ANY1 0x4155)"
+
+[scalar.koer_ps_step]
+name         = "Self-test power-steering step enabled"
+addr         = "0xD88C"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 0
+label        = "FACT"
+src          = "A9L's Vpssw, aligned at 0x4106 (A9L 0x8060): djnz: 1 runs the step with scalar.ps_switch_fitted 1 (code 521) (ANY1 0x416E). 0 in 1GAA"
+
+[scalar.ego_filter_tc]
+name         = "Oxygen-sensor average filter time constant"
+addr         = "0xD772"
+width        = "word"
+signed       = false
+scale        = "1/1024"
+unit         = "s"
+reference    = 2529
+label        = "FACT"
+src          = "A9L's Vtcego, aligned at 0x4168 (A9L 0x824A): the 0x6203 filter of EGO1 0x0118 into Egobar1 0x01E4, whose crossing of 0xD5C0 sets Egoste1 R2B.7 for the self-test (ANY1 0x41D0). 2.47 s"
+
+[scalar.mil_on_faults]
+name         = "Malfunction lamp on faults enabled"
+addr         = "0xD86C"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 1
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x43C2-0x43C6: zero turns the lamp logic 0x43C8-0x441D off (lamp off); 2 also waits for Rdb.7 (0x43EC-0x43F5) (ANY1 0x442A)"
+
+[scalar.mil_flash_on]
+name         = "Malfunction lamp flash on time"
+addr         = "0xD866"
+width        = "word"
+signed       = false
+scale        = 0.125
+unit         = "s"
+reference    = 16
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x43FB-0x440B: Miltmr 0x01CA (word, 1/8 s, up: timer list 0xA3B0 0xA3CA) below it lights STO (ANY1 0x4463). 2.0 s"
+
+[scalar.mil_flash_off]
+name         = "Malfunction lamp flash off time"
+addr         = "0xD86A"
+width        = "word"
+signed       = false
+scale        = 0.125
+unit         = "s"
+reference    = 80
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x440E-0x441A: the lamp stays dark from the on time to the on time plus this (ANY1 0x4476). 10 s"
+
+[scalar.mil_while_cranking]
+name         = "Malfunction lamp on while cranking"
+addr         = "0xD868"
+width        = "word"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 1
+label        = "FACT"
+src          = "A9L's Millim, aligned at 0x4426 (A9L 0x8424): non-zero lights STO while cranking (ANY1 0x448E)"
+
+[scalar.clutch_test_rpm_on]
+name         = "Clutch switch test: engine running speed"
+addr         = "0xD78C"
+width        = "word"
+signed       = false
+scale        = 0.25
+unit         = "rpm"
+reference    = 400
+label        = "FACT"
+src          = "0x26C6-0x26CC: Ra6 at or above it latches R2C.1 (ANY1 0x271E). 100 rpm. GEARBOX.md section 5 cites this test's bytes as 0xD88C-0xD890: the reads are short-indexed, so they are 0xD78C-0xD790"
+
+[scalar.clutch_test_rpm_stall]
+name         = "Clutch switch test: stall speed"
+addr         = "0xD78E"
+width        = "word"
+signed       = false
+scale        = 0.25
+unit         = "rpm"
+reference    = 1800
+label        = "FACT"
+src          = "0x26D2-0x26D6: after R2C.1, Ra6 below it with scalar.clutch_test_enabled non-zero and neutral/drive reading drive fails code 528 (inline entry 70 at 0x26E4) (ANY1 0x272A). 450 rpm"
+
+[scalar.clutch_test_enabled]
+name         = "Clutch switch test enabled"
+addr         = "0xD790"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 0
+label        = "FACT"
+src          = "0x26D8: zero skips the code (ANY1 0x2730). 0 in 1GAA, so 528 is never set"

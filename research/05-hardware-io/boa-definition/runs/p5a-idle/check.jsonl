@@ -1,0 +1,7 @@
+# p5a-idle: with the fragment appended, a hot start in P (40 s), then drive with the brake (15 s); the axis tool on both idle-air multiplier tables, lookup_details on them, then the undefined lookups left
+{"cmd":"plant","plant":"engine"}
+{"cmd":"routine","text":"ambient 20\nwarmup 1\nengine-temp 88\nlever P\nstart\nwait 40\nbrake 100\nlever OD\nwait 15\n","max_seconds":120}
+{"cmd":"axis","addr":"0xCDA0"}
+{"cmd":"axis","addr":"0xCDCA"}
+{"cmd":"lookup_details","addr":"0xCDA0"}
+{"cmd":"undefined"}

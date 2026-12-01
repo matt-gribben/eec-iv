@@ -97,7 +97,7 @@ plant reads every LSO and HSO this way).
 | 522 | KOEO with neutral/drive reading drive (512 counts or more) | FACT (GTAS4.md section 8) |
 | 576, 577 | KOEO's kickdown step (section 4) | FACT (code, runs) |
 | 452 | continuous: 0x3088-0x30BC logs it (the inline call 0x30BC, entry 69) after a timer [R72+52] passes [0xD8B2] = 24 while in drive (Re7.7), at Ra6 >= [0xD8B4] = 12000 (3000 rpm), Ra4 >= [0xD8AE] = 25600 and, where the brake is read, the brake off, with R28.4 clear | FACT (code); that R28.4 is a VSS pulse seen and Ra4 a load is INFERENCE; the description "insufficient input from vehicle speed sensor" is the code family's |
-| 528 | continuous: 0x26C3-0x26E4 reaches the logger (the inline call 0x26E4, entry 70) only with Ra6 at or above [0xD88C] = 65280 (16320 rpm) and then below [0xD88E] = 160 (40 rpm), [0xD890] = 40 not 0 and neutral/drive reading drive (Re7.7): as calibrated it never runs (BABY: the same bytes at [0xD9B4]) | FACT (code, bytes); the family's text is the clutch pedal position switch, a manual car's same line (INFERENCE that the test is that switch's) |
+| 528 | continuous: 0x26C3-0x26E4 reaches the logger (the inline call 0x26E4, entry 70) with Ra6 at or above [0xD78C] = 400 (100 rpm) and then below [0xD78E] = 1800 (450 rpm), the neutral/drive line reading drive (Re7.7), and only while [0xD790] is not 0; it is 0, so as calibrated it never runs (BABY: the same bytes at [0xD8B4]-[0xD8B8]). Corrected 2026-12-01: these reads are short-indexed on R7E = 0xD7F1 (`[R7e+9b]`, sign-extended), not 0xD88C-0xD890 (fragments/p8-selftest-window.notes.md) | FACT (code, bytes); the family's text is the clutch pedal position switch, a manual car's same line (INFERENCE that the test is that switch's) |
 
 No continuous test of the solenoid circuits or of the gear ratio stores a code: the code table
 0x22C2 has no 6xx entry (FACT, bytes: 112-243, 326-339, 452, 528, 536, 542, 543, 556) and the
@@ -179,15 +179,43 @@ support the axle and pulse count together. Sources are in the file's `[sources]`
 
 - UNKNOWN: the A4LD's own shift points on this car (the transmission file's hydraulic curves are
   INFERENCE), its converter, and the speed sensor's pulses per mile.
-- UNKNOWN: the open-wire level of the neutral/drive line (a swap that leaves it open), so the
-  condition leaves NDS connected; a session can still open it with a wire fault giving its counts
-  (`fault_add` with `nds counts N`) as a labelled experiment.
-- UNKNOWN: which of the Scorpio's harness connectors carry NDS and VSS; the ledger's connector
-  list holds the two solenoids only (INFERENCE from the A4LD's 3-pin solenoid connector).
+- Traced 2026-12-01 (section 10): the open-wire level of the neutral/drive line reads as drive;
+  the condition now opens NDS with the solenoids.
+- UNKNOWN: which of the Scorpio's harness connectors carry NDS and VSS (the switch's own connector
+  at the case is INFERENCE, section 10).
 - INFERENCE to confirm: the 3-4 solenoid's polarity (energised is 4th) against an A4LD service
   source; the kickdown switch's place (pedal end of travel); the roles of R28.4 and Ra4 in the
   452 test.
 - The 576/577 CONFLICT (section 4).
+
+## 10. The neutral/drive line open (traced 2026-12-01)
+
+- **The module's reading** (FACT, code; the same in BABY at 0x6741-0x674B): 1GAA compares the NDS
+  word 0x0116 (A/D 10) with 0x8000 at 0x6649-0x6653 and sets Re7.7, drive, at or above it (512
+  counts); 0x0116 has no other reader (`xrefs`). The test runs only with [0xD6FF] non-zero
+  (`cmpb R0,[Rfe+d]` at 0x6643; the same byte selects A9L's transmission type at 0x665E-0x6665). KOEO posts 522 with
+  drive seen (runs faults/koeo_nds_0, koeo_nds_1023 and the same on BABY under faults/baby/: none
+  at 0 counts, 522 at 1023); running, no code is set (runs faults/run_nds_*).
+- **The switch** (FACT, Ford's strategy book, `research/10-sources/pdfs/GUFB-strategy-book.txt`
+  line 49525): a non-electronic automatic (the A4LD's 1-2-3 is hydraulic) has a two-state switch
+  on the selector; drive is 5 V and neutral 0 V. So the switch closes the line to signal return in
+  P and N, and in a drive position the line is left to the module's input network, which takes it
+  to the reference.
+- **Open wire** (INFERENCE, strong): an open line is the switch's open state, drive. Ford's
+  1994-95 text for 522 is "not in park or neutral during KOEO, or P/N switch open"
+  (`emulator/definitions/codes/ford-eec-iv-3digit.toml`, code 522), and the strategy book's
+  two-digit 67 is "NDS circuit open - A/C on during self-test" (line 72940). The ledgers' signal
+  `nds` has class `switch` (a generic class added for this, `emulator/src/ledger.rs`
+  `InputClass::Switch`), `open` 1023 (INFERENCE; any count at or above 512 reads the same),
+  `short_ground` 0 (neutral, no code), `short_vref` 1023, and `expect` 522 for the open and the
+  short to the reference.
+- **On the gearbox** (INFERENCE): the switch is the A4LD's, at the selector shaft on the case, on
+  a connector of its own; unplugging the gearbox (as in a swap) leaves the module's NDS line open.
+  So `[plant.transmission] connector` now lists `nds` with the two solenoids, and the condition
+  opens it: KOEO unplugged posts 522 as well as 629, 566 and 576 on the automatic and in the
+  manual car (`emulator/tests/boa_trans.rs`). In the manual car on the dyno in 4th the plant's
+  in-gear level already reads drive, so spark, the drive flag and the loop are unchanged (run
+  gearbox/manual_dyno_nds: Re7 0xA0, R98 0x13 both ways).
 
 ## Sources
 

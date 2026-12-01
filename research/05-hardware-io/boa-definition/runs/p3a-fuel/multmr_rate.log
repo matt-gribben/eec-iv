@@ -1,0 +1,15 @@
+{"ok":true,"cmd":"load","name":"1GAA.bin","size":57344,"rom_start":"0x2000","rom_end":"0xFFFF","image_first":"0x2000","image_last":"0xFFFF","bank_map":[],"hooks":{"table":"0x6267","byte_function":"0x6145","word_function":"0x61BB"},"definition":"GTAS4 (1GAA)","definition_match":{"kind":"verified","definition":"GTAS4 (1GAA)","text":"verified: GTAS4 (1GAA)"},"a9l_features":true,"ledger":"v3-dc30578a665ed111","ledger_source":"/Users/matthew/Development/Personal/eec-iv/.claude/worktrees/agent-a56a0bf72fdf6c99e/research/05-hardware-io/boa-definition/../../../research/09-calibrations/GTAS4/ledger.toml","ledger_state":"beside","capabilities":["definition","cal","labels","key_cycle","self_test","dashboard","bench","engine","phase"],"identity":{"strategy":"v3-dc30578a665ed111","calibration":"3fb25c1a0fc78654","fingerprint":"ck@37e0-reset352571e08b2d8c27","verdict":"ok"},"dcl":null,"plant":"none","time_s":0.0,"states":0,"instructions":0,"pc":"0x2000","edits":0,"pats":{"route":null,"ledger_route":null,"transponder":"valid","patches":[],"held":0},"snapshots":[]}
+{"ok":true,"cmd":"run","instructions":695760,"seconds":1.0,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":1.0,"pc":"0x4B97"}
+{"ok":true,"cmd":"write_ram","addr":"0x0154","written":1}
+{"ok":true,"cmd":"read","addr":"0x0154","bytes":[0]}
+{"ok":true,"cmd":"run","instructions":34876,"seconds":0.0500038,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":1.0500038,"pc":"0x61F1"}
+{"ok":true,"cmd":"read","addr":"0x0154","bytes":[60]}
+{"ok":true,"cmd":"run","instructions":34703,"seconds":0.0499962,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":1.1,"pc":"0x21F1"}
+{"ok":true,"cmd":"read","addr":"0x0154","bytes":[109]}
+{"ok":true,"cmd":"run","instructions":34754,"seconds":0.0500012,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":1.1500012,"pc":"0x61B3"}
+{"ok":true,"cmd":"read","addr":"0x0154","bytes":[158]}
+{"ok":true,"cmd":"run","instructions":34763,"seconds":0.0499996,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":1.2000008,"pc":"0x61C8"}
+{"ok":true,"cmd":"read","addr":"0x0154","bytes":[207]}
+{"ok":true,"cmd":"run","instructions":69649,"seconds":0.1,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":1.3000008,"pc":"0x4825"}
+{"ok":true,"cmd":"read","addr":"0x0154","bytes":[255]}
+{"ok":true,"cmd":"read","addr":"0x0142","bytes":[9,0]}

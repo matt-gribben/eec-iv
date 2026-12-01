@@ -1,9 +1,10 @@
 name KOEO self-test
-about Key on, engine off: key cycle, STI grounded, codes read
+about Key on, engine off: key cycle, STI grounded, any prompt answered, codes read
 stop
 wait 2
 key cycle
 sti ground
+answer prompts
 wait until codes-sent timeout 120
 expect codes pass
 sti open

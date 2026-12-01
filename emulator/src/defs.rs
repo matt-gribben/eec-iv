@@ -2800,6 +2800,12 @@ impl TransmissionDef {
         self.lever.iter().position(|p| p.name == name)
     }
 
+    /// The drive position: the first forward position whose valve body holds no gear and caps
+    /// none, where the box chooses every forward gear itself (D, or OD on an overdrive box).
+    pub fn drive_position(&self) -> Option<usize> {
+        self.lever.iter().position(|p| p.drive == Drive::Forward && p.hold_gear.is_none() && p.max_gear.is_none())
+    }
+
     pub fn solenoid(&self, role: &str) -> Option<&SolenoidDef> {
         self.solenoids.iter().find(|s| s.role == role)
     }

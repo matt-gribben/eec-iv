@@ -1,0 +1,4 @@
+# A warm idle in Park to closed loop (40 s), then A/D 12 (pfe) held at 0 counts for 60 s running (EXPERIMENT: a raw-count wire fault, to find the continuous code), the engine stopped and KOEO read with STI grounded: the continuous codes follow the separator
+{"cmd":"plant","plant":"engine"}
+{"cmd":"routine","text":"ambient 20\nwarmup 1\nengine-temp 88\nlever P\nstart\nwait 40\nfault ad:12 counts 0\nwait 60\nstop\nwait 3\nkey cycle\nsti ground\nwait 45\n","max_seconds":300}
+{"cmd":"codes"}

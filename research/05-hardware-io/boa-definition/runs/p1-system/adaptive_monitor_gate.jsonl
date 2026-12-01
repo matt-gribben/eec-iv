@@ -1,0 +1,14 @@
+# p1-system: does the continuous monitor at 0x28D5 reach the gated table read 0x292A (call 0x786E)? Hot start, idle in P then a 2500 rpm hold; log points trace the branch taken each pass. Result: 0x28F1 every pass, 0x28FC never: the gate is [R7e+0xEB] = 0xD7DC (short index, sign-extended) = 0
+{"cmd":"plant","plant":"engine"}
+{"cmd":"engine","temperature":88,"mode":"crank","rpm":200}
+{"cmd":"run","seconds":40}
+{"cmd":"break","addr":"0x28F1","log":"gate {byte[0xD8DC]}"}
+{"cmd":"break","addr":"0x28FC","log":"bank R22={R22} R27={R27.b} Rda={Rda.b}"}
+{"cmd":"break","addr":"0x2913","log":"skip (Rda bit cleared or overflow)"}
+{"cmd":"break","addr":"0x291A","log":"table read"}
+{"cmd":"break","addr":"0x2963","log":"average R27={R27.b}"}
+{"cmd":"run","seconds":2}
+{"cmd":"debug_log","last":30}
+{"cmd":"engine","hold":true,"rpm":2500,"throttle":20}
+{"cmd":"run","seconds":30}
+{"cmd":"debug_log","last":30}

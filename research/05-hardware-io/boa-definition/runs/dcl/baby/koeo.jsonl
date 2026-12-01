@@ -1,0 +1,12 @@
+# DCL P7: KOEO over DCL (command 25 in every block, engine stopped, bench inputs at power-on values) until the list comes whole; then what the module does once 25 stops (koeo_release restart) and the block until a power-on
+{"cmd":"dcl_attach"}
+{"cmd":"run","seconds":2}
+{"cmd":"dcl_handshake"}
+{"cmd":"dcl_koeo","max_blocks":600}
+{"cmd":"read","addr":"0x0382","len":40}
+{"cmd":"read","addr":"0x002A","len":1}
+{"cmd":"run","seconds":3}
+{"cmd":"info"}
+{"cmd":"dcl_handshake"}
+{"cmd":"read","addr":"0x002A","len":1}
+{"cmd":"dcl_koeo"}

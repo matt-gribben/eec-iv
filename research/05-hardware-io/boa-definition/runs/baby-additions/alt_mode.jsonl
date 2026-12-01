@@ -1,0 +1,149 @@
+# baby-additions: the latched alternate idle mode. Key on, engine stopped (hot, P): the self-test line (HSI 3) worked at 5 Hz for 3 s (grounded 0.1 s, open 0.1 s, as a technician tapping a jumper), then left open 31 s; then a start, 40 s idle in P and 10 s in drive with the brake: the filtered line word 0x01FA, the counters 0x015C/0x015E, Rdd, the KAM pair 0x077A-0x077B, the pump R46, then Dsdrpm 0x0176, RPM, the spark word and the distance word 0x04C6
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nlever P\nwait 2\n", "max_seconds": 30}
+{"cmd": "read", "addr": "0x00E2", "len": 1}
+{"cmd": "read", "addr": "0x01FA", "len": 2}
+{"cmd": "read", "addr": "0x015C", "len": 2}
+{"cmd": "read", "addr": "0x015E", "len": 1}
+{"cmd": "read", "addr": "0x00DD", "len": 1}
+{"cmd": "read", "addr": "0x077A", "len": 1}
+{"cmd": "read", "addr": "0x077B", "len": 1}
+{"cmd": "read", "addr": "0x0046", "len": 1}
+{"cmd": "set_hsi", "pins": "0xF7"}
+{"cmd": "run", "seconds": 0.1}
+{"cmd": "set_hsi", "pins": "0xFF"}
+{"cmd": "run", "seconds": 0.1}
+{"cmd": "set_hsi", "pins": "0xF7"}
+{"cmd": "run", "seconds": 0.1}
+{"cmd": "set_hsi", "pins": "0xFF"}
+{"cmd": "run", "seconds": 0.1}
+{"cmd": "set_hsi", "pins": "0xF7"}
+{"cmd": "run", "seconds": 0.1}
+{"cmd": "set_hsi", "pins": "0xFF"}
+{"cmd": "run", "seconds": 0.1}
+{"cmd": "read", "addr": "0x00E2", "len": 1}
+{"cmd": "read", "addr": "0x01FA", "len": 2}
+{"cmd": "read", "addr": "0x015C", "len": 2}
+{"cmd": "read", "addr": "0x015E", "len": 1}
+{"cmd": "read", "addr": "0x00DD", "len": 1}
+{"cmd": "read", "addr": "0x077A", "len": 1}
+{"cmd": "read", "addr": "0x077B", "len": 1}
+{"cmd": "read", "addr": "0x0046", "len": 1}
+{"cmd": "set_hsi", "pins": "0xF7"}
+{"cmd": "run", "seconds": 0.1}
+{"cmd": "set_hsi", "pins": "0xFF"}
+{"cmd": "run", "seconds": 0.1}
+{"cmd": "set_hsi", "pins": "0xF7"}
+{"cmd": "run", "seconds": 0.1}
+{"cmd": "set_hsi", "pins": "0xFF"}
+{"cmd": "run", "seconds": 0.1}
+{"cmd": "set_hsi", "pins": "0xF7"}
+{"cmd": "run", "seconds": 0.1}
+{"cmd": "set_hsi", "pins": "0xFF"}
+{"cmd": "run", "seconds": 0.1}
+{"cmd": "read", "addr": "0x00E2", "len": 1}
+{"cmd": "read", "addr": "0x01FA", "len": 2}
+{"cmd": "read", "addr": "0x015C", "len": 2}
+{"cmd": "read", "addr": "0x015E", "len": 1}
+{"cmd": "read", "addr": "0x00DD", "len": 1}
+{"cmd": "read", "addr": "0x077A", "len": 1}
+{"cmd": "read", "addr": "0x077B", "len": 1}
+{"cmd": "read", "addr": "0x0046", "len": 1}
+{"cmd": "set_hsi", "pins": "0xF7"}
+{"cmd": "run", "seconds": 0.1}
+{"cmd": "set_hsi", "pins": "0xFF"}
+{"cmd": "run", "seconds": 0.1}
+{"cmd": "set_hsi", "pins": "0xF7"}
+{"cmd": "run", "seconds": 0.1}
+{"cmd": "set_hsi", "pins": "0xFF"}
+{"cmd": "run", "seconds": 0.1}
+{"cmd": "set_hsi", "pins": "0xF7"}
+{"cmd": "run", "seconds": 0.1}
+{"cmd": "set_hsi", "pins": "0xFF"}
+{"cmd": "run", "seconds": 0.1}
+{"cmd": "set_hsi", "pins": "0xF7"}
+{"cmd": "run", "seconds": 0.1}
+{"cmd": "set_hsi", "pins": "0xFF"}
+{"cmd": "run", "seconds": 0.1}
+{"cmd": "read", "addr": "0x00E2", "len": 1}
+{"cmd": "read", "addr": "0x01FA", "len": 2}
+{"cmd": "read", "addr": "0x015C", "len": 2}
+{"cmd": "read", "addr": "0x015E", "len": 1}
+{"cmd": "read", "addr": "0x00DD", "len": 1}
+{"cmd": "read", "addr": "0x077A", "len": 1}
+{"cmd": "read", "addr": "0x077B", "len": 1}
+{"cmd": "read", "addr": "0x0046", "len": 1}
+{"cmd": "set_hsi", "pins": "0xF7"}
+{"cmd": "run", "seconds": 0.1}
+{"cmd": "set_hsi", "pins": "0xFF"}
+{"cmd": "run", "seconds": 0.1}
+{"cmd": "set_hsi", "pins": "0xF7"}
+{"cmd": "run", "seconds": 0.1}
+{"cmd": "set_hsi", "pins": "0xFF"}
+{"cmd": "run", "seconds": 0.1}
+{"cmd": "set_hsi", "pins": "0xF7"}
+{"cmd": "run", "seconds": 0.1}
+{"cmd": "set_hsi", "pins": "0xFF"}
+{"cmd": "run", "seconds": 0.1}
+{"cmd": "set_hsi", "pins": "0xF7"}
+{"cmd": "run", "seconds": 0.1}
+{"cmd": "set_hsi", "pins": "0xFF"}
+{"cmd": "run", "seconds": 0.1}
+{"cmd": "set_hsi", "pins": "0xF7"}
+{"cmd": "run", "seconds": 0.1}
+{"cmd": "set_hsi", "pins": "0xFF"}
+{"cmd": "run", "seconds": 0.1}
+{"cmd": "read", "addr": "0x00E2", "len": 1}
+{"cmd": "read", "addr": "0x01FA", "len": 2}
+{"cmd": "read", "addr": "0x015C", "len": 2}
+{"cmd": "read", "addr": "0x015E", "len": 1}
+{"cmd": "read", "addr": "0x00DD", "len": 1}
+{"cmd": "read", "addr": "0x077A", "len": 1}
+{"cmd": "read", "addr": "0x077B", "len": 1}
+{"cmd": "read", "addr": "0x0046", "len": 1}
+{"cmd": "run", "seconds": 1}
+{"cmd": "read", "addr": "0x00E2", "len": 1}
+{"cmd": "read", "addr": "0x01FA", "len": 2}
+{"cmd": "read", "addr": "0x015C", "len": 2}
+{"cmd": "read", "addr": "0x015E", "len": 1}
+{"cmd": "read", "addr": "0x00DD", "len": 1}
+{"cmd": "read", "addr": "0x077A", "len": 1}
+{"cmd": "read", "addr": "0x077B", "len": 1}
+{"cmd": "read", "addr": "0x0046", "len": 1}
+{"cmd": "run", "seconds": 30}
+{"cmd": "read", "addr": "0x00E2", "len": 1}
+{"cmd": "read", "addr": "0x01FA", "len": 2}
+{"cmd": "read", "addr": "0x015C", "len": 2}
+{"cmd": "read", "addr": "0x015E", "len": 1}
+{"cmd": "read", "addr": "0x00DD", "len": 1}
+{"cmd": "read", "addr": "0x077A", "len": 1}
+{"cmd": "read", "addr": "0x077B", "len": 1}
+{"cmd": "read", "addr": "0x0046", "len": 1}
+{"cmd": "routine", "text": "start\nwait 40\n", "max_seconds": 90}
+{"cmd": "read", "addr": "0x00E2", "len": 1}
+{"cmd": "read", "addr": "0x01FA", "len": 2}
+{"cmd": "read", "addr": "0x015C", "len": 2}
+{"cmd": "read", "addr": "0x015E", "len": 1}
+{"cmd": "read", "addr": "0x00DD", "len": 1}
+{"cmd": "read", "addr": "0x077A", "len": 1}
+{"cmd": "read", "addr": "0x077B", "len": 1}
+{"cmd": "read", "addr": "0x0046", "len": 1}
+{"cmd": "read", "addr": "0x0176", "len": 1}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x00BC", "len": 2}
+{"cmd": "read", "addr": "0x04C6", "len": 2}
+{"cmd": "read", "addr": "0x00C0", "len": 1}
+{"cmd": "routine", "text": "brake 100\nlever OD\nwait 10\n", "max_seconds": 60}
+{"cmd": "read", "addr": "0x00E2", "len": 1}
+{"cmd": "read", "addr": "0x01FA", "len": 2}
+{"cmd": "read", "addr": "0x015C", "len": 2}
+{"cmd": "read", "addr": "0x015E", "len": 1}
+{"cmd": "read", "addr": "0x00DD", "len": 1}
+{"cmd": "read", "addr": "0x077A", "len": 1}
+{"cmd": "read", "addr": "0x077B", "len": 1}
+{"cmd": "read", "addr": "0x0046", "len": 1}
+{"cmd": "read", "addr": "0x0176", "len": 1}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x00BC", "len": 2}
+{"cmd": "read", "addr": "0x04C6", "len": 2}
+{"cmd": "read", "addr": "0x00C0", "len": 1}

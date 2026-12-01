@@ -1,0 +1,60 @@
+# LOOKUPS: addr kind layout returns(call sites) ANY1-site A9L-site axis-normalisers condition-that-read-it
+0xCE18	function	byte	0x8B4C	8b45:8c06	8b45:		city-drive
+0xCED4	function	word xs	0x89EB,0x8CA4	89e4:8aa5 / 8c9d:8d5e	89e4:57c0 SUWordLU(); / 8c9d:57c0 SUWordLU();		city-drive
+0xCEF8	function	word	0x8AAE	8aa7:8b68	8aa7:57c0 SUWordLU();		city-drive
+0xCF0C	function	word xs ys	0x8ADB	8ad4:8b95	8ad4:		city-drive
+0xCF2C	function	byte xs ys	0x8AD1	8aca:8b8b	8aca:		city-drive
+0xCF3A	function	word ys	0x8A0A	8a03:8ac4	8a03:		city-drive
+0xCF4E	function GATED		0x8B1E	8b1e:8bdf	8b1e:		gated
+0xCF7A	function	word	0x8C51	8c4a:8d0b	8c4a:		city-drive
+0xCFB2	function	word ys	0x8B5A	8b53:8c14	8b53:		city-drive
+0xCFEA	function	byte	0x8C3B	8c34:8cf5	8c34:		city-drive
+0xD006	function GATED		0x8B66	8b66:8c27	8b66:		gated
+0xD010	function GATED		0x8B73	8b73:8c34	8b73:		gated
+0xD01E	function GATED		0x8B7F	8b7f:8c40	8b7f:56db SSByteLU();		gated
+0xD046	function	byte xs	0x8B08	8b01:8bc2	8b01:		city-drive
+0xD052	function	word xs ys	0x8A7B	8a74:8b35	8a74:		city-drive
+0xD072	function	byte	0x8A85	8a7e:8b3f	8a7e:		city-drive
+0xD1C0	table	10c 1r	0x8ABF	8abc:8b7d	8abc:57d1 STabLookup();	r:0xC31A? | c:0xC238	city-drive
+0xD1DE	table	7c 7r	0x89FC	89f9:8aba	89f9:57d1 STabLookup();	r:0xC268 | c:0xC73E	city-drive
+0xD216	table	7c 7r	0x8CB5	8cb2:8d73	8cb2:57d1 STabLookup();	r:0xC268 | c:0xC31A?	city-drive
+0xD24E	table GATED		0x8C25	8c25:8ce6	8c25:57a3 UTabLookUp();		gated
+0xD4CA	function GATED		0x8C6A	8c6a:8d2b	8c6a:		gated
+# SCALARS: addr width signed bits value sites ANY1-sites A9L-site A9L-proposal
+0xC016	byte	unsigned		115	8d22 cmpb Rac,[Rf0+16]	ANY1 8de3		
+0xC017	byte	unsigned		10	8d19 cmpb Raa,[Rf0+17]	ANY1 8dda		
+0xC018	word	unsigned		65503	8cfb ldw R42,[Rf0+18]	ANY1 8dbc	8cfb: 41ff R32 = Min_cl_ld;                  # open loop min load(min load for OL control)	A9L 9A9A [Reg 0xFC points here (9a7e)] a4 Min_cl_ld # min load for open loop
+0xC01A	word	unsigned		0	8d0a sb2w R42,[Rf0+1a]	ANY1 8dcb	8d0a: 420e R32 -= Min_ld_cl;                 # min load for closed loop	A9L 9A9C [Reg 0xFC points here (9a7e)] a4 Min_ld_cl # min load for closed loop
+0xC01C	word	unsigned		25600	8cc3 ldw R42,[Rf0+1c]	ANY1 8d84	8cc3: 65aa R30 = Niac;                       # 8E68 - NIAC	A9L 8E68 [RF2 points here (8e5a)] 4e20 Niac
+0xC01E	word	unsigned		25600	8cdf ldw R42,[Rf0+1e]	ANY1 8da0	8cdf: 663d R38 = [9ab6];	A9L 9AB6 [Reg 0xFC points here (9a7e)] d48 # Max RPM for Idle -  max rpm to allow Idle Flag to be set when Closed Throttle flag set.
+0xC020	word	unsigned		0	8cd1 sb2w R42,[Rf0+20]; 8ced ad2w R42,[Rf0+20]	ANY1 8d92,8dae	8cd1: 65b8 R30 -= Niach;                     # 8E6A - NIACH	A9L 8E6A [RF2 points here (8e5a)] 7d0 Niach # RPM IAC Hysterysis - " | A9L 9AB8 [Reg 0xFC points here (9a7e)] 320
+0xC56E	word	unsigned		8	8dd1 cmpw R34,[Rf4+a8]; 8e00 cmpw R34,[Rf4+a8]; 8e63 cmpw R1a,[Rf4+a8]	ANY1 8e92,8ec1,8f24		
+0xC570	byte	unsigned		102	8dd8 cmpb R14,[Rf4+aa]	ANY1 8e99		
+0xC580	word	unsigned		88	8d6f cmpw R30,[Rf4+ba]	ANY1 8e30		
+0xC586	word	unsigned		80	8d96 ldw R3c,[Rf4+c0]	ANY1 8e57		
+0xC58C	word	unsigned		10	8de9 ldw R36,[Rf4+c6]	ANY1 8eaa		
+0xCC58	word	unsigned		91	8d69 sb2w R30,[Rf6+6e]; 90b8 sb2w R40,[Rf6+6e]; 9119 sb2w R30,[Rf6+6e]; 91a4 ad2w R40,[Rf6+6e]	ANY1 8e2a,9179,91da	90b8: 592d R40 -= Nubase;                    # Idle Speed in neutral = 672rpm	A9L 904A [RF4 points here (8fd6)] 54 Nubase # Base Idle Speed (target) in Neutral (672rpm) before additions
+0xCC5A	word	unsigned		91	8d63 sb2w R30,[Rf6+70]; 91aa ad2w R40,[Rf6+70]	ANY1 8e24,926b	91aa: 5a0f R40 += Neu_rpm;	A9L 904C [RF4 points here (8fd6)] 54 Neu_rpm # Base Idle Speed (target) in Drive (672rpm) before additions
+0xCE52	word	unsigned		65535	8949 cmpw R42,[Rf8+4]	ANY1 8a0a	8949: 622d # engine load (VE? )	
+0xCE54	word	unsigned		65535	893e cmpw R42,[Rf8+6]	ANY1 89ff		
+0xCE56	byte	unsigned		0	8931 cmpb R42,[Rf8+8]	ANY1 89f2		
+0xCE57	byte	unsigned		0	8926 cmpb R42,[Rf8+9]	ANY1 89e7		
+0xCE5C	word	unsigned		0	8ade ad2w R42,[Rf8+e]	ANY1 8b9f		
+0xCE5E	word	unsigned		0	8c62 ad3w R42,R3c,[Rf8+10]	ANY1 8d23		
+0xCE60	word	unsigned		3200	8ae6 ldw R38,[Rf8+12]	ANY1 8ba7	8ae6: 563e R38 = [9436];	A9L 9436 [] 
+0xCE62	word	unsigned		400	8af2 sb2w R38,[Rf8+14]	ANY1 8bb3	8af2: 564a R38 -= [9438];	A9L 9438 [] 
+0xCE64	word	unsigned		0	8b8b ad2w R42,[Rf8+16]	ANY1 8c4c	8b8b: 56e3 R42 += Wotspkad;                  # 943A spark adder WOT	A9L 943A [] 
+0xCE66	word	unsigned		0	8998 ldw R30,[Rf8+18]	ANY1 8a59		
+0xCE68	byte	unsigned		128	8c5c ldzbw R38,[Rf8+1a]	ANY1 8d1d		
+0xCE6C	word	unsigned		0	89d9 ldw R36,[Rf8+1e]	ANY1 8a9a		
+0xCE6E	word	unsigned		0	8b2f ad2w R42,[Rf8+20]	ANY1 8bf0		
+0xCE70	byte	unsigned		44	8a98 ml2b R34,[Rf8+22]	ANY1 8b59		
+0xCE71	byte	unsigned		1	8b60 cmpb R0,[Rf8+23]	ANY1 8c21		
+0xCE79	byte	unsigned		0	8b10 ldb R38,[Rf8+2b]	ANY1 8bd1		
+0xD49C	word	unsigned		3200	8a1c ldw R16,[Rfa+6e]	ANY1 8add		
+0xD49E	word	unsigned		640	8a2a ad2w R16,[Rfa+70]	ANY1 8aeb		
+0xD4A0	word	unsigned		1600	8a5e cmpw R18,[Rfa+72]	ANY1 8b1f		
+0xD4A6	byte	unsigned		40	8a38 ldb R16,[Rfa+78]	ANY1 8af9		
+0xD4A7	byte	unsigned		10	8a46 ad2b R16,[Rfa+79]	ANY1 8b07		
+0xD4AA	byte	unsigned		0	8a68 cmpb R16,[Rfa+7c]	ANY1 8b29		
+0xD6E4	word	unsigned		0	89a2 sb2w R30,[Rfc+6]	ANY1 8a63		

@@ -1,0 +1,8 @@
+# BABY (the 1GAA run re-taken on BABY.bin): KOEO on the bench (koeo_bench) with A/D 3 (occ) held at 0 counts from the key cycle (EXPERIMENT: a raw-count wire fault, to find the code the range test sets)
+{"cmd":"plant","plant":"bench"}
+{"cmd":"run","seconds":5}
+{"cmd":"key_cycle"}
+{"cmd":"fault_add","spec":"ad:3 counts 0"}
+{"cmd":"set_hsi","pins":247}
+{"cmd":"run","seconds":30}
+{"cmd":"codes"}

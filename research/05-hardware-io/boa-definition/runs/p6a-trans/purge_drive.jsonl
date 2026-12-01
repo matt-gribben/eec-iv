@@ -1,0 +1,36 @@
+# p6a-trans: canister purge on a long drive. The Scorpio automatic, hot start, lever OD, 15 % throttle cruise for 300 s (the purge waits for Atmr1 to pass the hot-start time in its timer list); log points at the purge-duty store 0x9CD9 (the last line of each 20 s) give the duty Purgdc (R38), AM (R9E), the purge-on seconds 0x0156, the purge-event time 0x0157, ECT and Atmr1; then the purge curves the run read
+{"cmd": "plant_files", "engine": "ford-cosworth-boa-2.9-24v", "vehicle": "ford-scorpio-24v-auto-1991"}
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nlever P\nstart\nwait 8\nlever OD\nwait 2\nthrottle 15\nwait 20\n", "max_seconds": 60}
+{"cmd": "break", "addr": "0x9CD9", "log": "t={t} duty={R38.b} am={word[0x9E]} am8={byte[0x31]} t156={byte[0x156]} t157={byte[0x157]} ect={byte[0xAB]} atmr1={byte[0xC0]} ref={byte[0xEF]} nactmr={byte[0xC4]} ra9={byte[0xA9]}"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "run", "seconds": 20}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "run", "seconds": 20}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "run", "seconds": 20}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "run", "seconds": 20}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "run", "seconds": 20}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "run", "seconds": 20}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "run", "seconds": 20}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "run", "seconds": 20}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "run", "seconds": 20}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "run", "seconds": 20}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "run", "seconds": 20}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "run", "seconds": 20}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "run", "seconds": 20}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "lookup_details", "addr": "0xD6BA"}
+{"cmd": "lookup_details", "addr": "0xD6C6"}
+{"cmd": "lookup_details", "addr": "0xD6D2"}
