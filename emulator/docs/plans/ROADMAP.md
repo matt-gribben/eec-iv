@@ -169,6 +169,11 @@ Everything below is on `main`, except where marked.
    - **NGVC0 and NGVB5 full ledgers** (`ngv-ledgers.md`, written 2026-12-01): the AU2 Falcon XR8
      5.0 modules 22NA (automatic) and 22CA (manual), filed as stubs, traced into full ledgers with
      the forum definitions (`defs/`) as leads only. Neither image passes its own ROM checksum.
+   - **Tool-gap audit** (`tool-gap-audit.md`, written 2026-12-01, owner): agents keep writing their
+     own Rust and Python to drive the emulator and examine ROMs. Audit every such script, rank the
+     missing `eec-bench` tools (sweeps and batch runs, plant-parameter overrides, plant-state
+     probes, scenario checks, cross-image alignment), and tighten `agent-tools.md`. Research
+     first; the owner picks the tools to build.
    - per-OS hashes for `tests/engine_natural.rs` (owner, 2026-11-27): **built 2026-11-27** (a
      Linux and a macOS pin per run, picked by `target_os`). The macOS values were recorded
      2026-11-30. Open: the Linux pins are stale (they predate 5c9a4f05, 4d12320b, a0e1efae and
