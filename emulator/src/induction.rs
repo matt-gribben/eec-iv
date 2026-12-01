@@ -167,7 +167,8 @@ pub fn solve<const N: usize>(mut a: [[f64; N]; N], mut b: [f64; N]) -> [f64; N] 
 }
 
 /// Volumetric efficiency against engine speed (`[induction.volumetric_efficiency_curve]`): up
-/// to [`VeCurve::MAX`] points, rpm ascending, linear between them and held past the ends.
+/// to [`VeCurve::MAX`] points, rpm ascending, linear between them and held past the ends. The
+/// same small fixed curve carries the exhaust's back-pressure against flow ([`EgrPath`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct VeCurve {
     n: usize,
@@ -475,6 +476,154 @@ impl Passthrough {
     pub fn step_explicit(&self, c: &Conditions, p: [f64; 2], dt: f64) -> [f64; 2] {
         let d = self.derivative(c, &p);
         [(p[0] + dt * d[0]).max(P_FLOOR), (p[1] + dt * d[1]).max(P_FLOOR)]
+    }
+
+    /// The flows at `p` with exhaust recirculated into the manifold through `egr`: the intake's
+    /// own ([`Passthrough::flows`]) and the recirculation's, whose exhaust pressure is the
+    /// path's back-pressure at the cylinders' fresh air (their flow less the manifold's burned
+    /// share).
+    pub fn flows_egr(&self, c: &Conditions, p: &[f64; 2], egr: &EgrDrive) -> (PassFlows, EgrFlow) {
+        let f = self.flows(c, p);
+        let e = egr.path.solve(egr.valve_area, egr.path.p_exhaust(c.p_amb, f.cylinders * (1.0 - egr.share)), p[1]);
+        (f, e)
+    }
+
+    /// dp/dt of (p_af, p_im), Pa/s, with the recirculated exhaust entering the manifold. It
+    /// enters at the manifold's temperature (INFERENCE: the charge heated by the hot gas is not
+    /// modelled).
+    pub fn derivative_egr(&self, c: &Conditions, p: &[f64; 2], egr: &EgrDrive) -> [f64; 2] {
+        let (f, e) = self.flows_egr(c, p, egr);
+        // The air past the meter as [`Passthrough::derivative`] takes it, then the exhaust.
+        let inflow = if self.a_unmetered > 0.0 { f.throttle + f.unmetered } else { f.throttle };
+        [gas::R * c.t_amb / self.v_af * (f.filter - f.throttle), gas::R * c.t_amb / self.v_im * (inflow + e.flow - f.cylinders)]
+    }
+
+    /// One linearised-implicit step of `dt` s with exhaust recirculated through `egr`. With the
+    /// valve shut (no flow) it is [`Passthrough::step`] bit for bit.
+    pub fn step_egr(&self, c: &Conditions, p: [f64; 2], dt: f64, egr: &EgrDrive) -> [f64; 2] {
+        LinearImplicit::<2>::step(p, dt, |q| self.derivative_egr(c, q, egr))
+    }
+}
+
+/// Exhaust gas recirculation into a [`Passthrough`]'s manifold (plan bob-plant-models.md piece 2):
+/// from the exhaust at its back-pressure, through a metering orifice into the tube, then through
+/// the vacuum-worked valve into the manifold. Two restrictions in series, solved for the tube's
+/// pressure ([`EgrPath::solve`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct EgrPath {
+    /// The metering orifice's effective area (C_d·A), m².
+    pub orifice_area: f64,
+    /// The recirculated gas's temperature at the orifice and the valve, K.
+    pub t_gas: f64,
+    /// The exhaust's pressure above ambient where the tube leaves it, Pa, against the cylinders'
+    /// fresh air, kg/s (a curve of up to [`VeCurve::MAX`] points, held past its ends).
+    pub back_pressure: VeCurve,
+}
+
+/// What drives the recirculation in one step besides the pressures.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct EgrDrive {
+    pub path: EgrPath,
+    /// The valve's effective area now, m² (0: shut).
+    pub valve_area: f64,
+    /// The burned-gas share of the manifold's gas, 0-1.
+    pub share: f64,
+}
+
+/// The recirculation's flow and pressures at one set of pressures.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct EgrFlow {
+    /// Exhaust into the manifold, kg/s (0 with the valve shut or the manifold at or above the
+    /// exhaust's pressure).
+    pub flow: f64,
+    /// The exhaust's pressure at the tube and the tube's pressure between the orifice and the
+    /// valve, Pa absolute.
+    pub p_exhaust: f64,
+    pub p_tube: f64,
+}
+
+/// The recirculation's moving state besides the manifold's pressure.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct EgrState {
+    /// The regulator's duty as the valve's vacuum follows it, 0-1 (behind the path's response).
+    pub duty: f64,
+    /// The burned-gas share of the manifold's gas, 0-1.
+    pub share: f64,
+    /// The latest step's flow and pressures.
+    pub last: EgrFlow,
+}
+
+impl EgrState {
+    /// The engine stopped: the valve shut, the manifold's gas all air, everything at `p_amb`.
+    pub fn at_rest(p_amb: f64) -> EgrState {
+        EgrState { duty: 0.0, share: 0.0, last: EgrFlow { flow: 0.0, p_exhaust: p_amb, p_tube: p_amb } }
+    }
+}
+
+impl EgrPath {
+    /// Below this pressure drop, Pa, the orifice's flow is linear in it (Lipschitz at no drop).
+    pub const DP_LIN: f64 = 100.0;
+    /// Bisection steps of [`EgrPath::solve`]: fixed work, the bracket narrowed to 2^-48 of the
+    /// drop.
+    pub const SOLVE_STEPS: usize = 48;
+
+    /// The exhaust's absolute pressure at the tube with `fresh_air` kg/s through the cylinders.
+    pub fn p_exhaust(&self, p_amb: f64, fresh_air: f64) -> f64 {
+        p_amb + self.back_pressure.at(fresh_air.max(0.0)).max(0.0)
+    }
+
+    /// Flow through the metering orifice from the exhaust at `p_exh` to the tube at `p_t`, kg/s:
+    /// C_d·A·√(2ρΔp) with the exhaust's density at the gas temperature, linear below
+    /// [`EgrPath::DP_LIN`]; none backwards (the tube is never above the exhaust in
+    /// [`EgrPath::solve`]).
+    pub fn orifice_flow(&self, p_exh: f64, p_t: f64) -> f64 {
+        let dp = p_exh - p_t;
+        if dp <= 0.0 || self.orifice_area <= 0.0 {
+            return 0.0;
+        }
+        let k = self.orifice_area * (2.0 * p_exh / (gas::R_EXH * self.t_gas)).sqrt();
+        if dp >= Self::DP_LIN { k * dp.sqrt() } else { k * dp / Self::DP_LIN.sqrt() }
+    }
+
+    /// Flow through the valve of effective area `a` from the tube at `p_t` into the manifold at
+    /// `p_im`, kg/s: a compressible orifice for exhaust gas, choked at a high vacuum.
+    pub fn valve_flow(&self, a: f64, p_t: f64, p_im: f64) -> f64 {
+        orifice_gas(a, p_t, self.t_gas, p_im, 0.99, gas::R_EXH, gas::GAMMA_EXH).max(0.0)
+    }
+
+    /// The flow with the valve's area `a`, the exhaust at `p_exh` and the manifold at `p_im`: the
+    /// tube pressure where the orifice passes what the valve does, by bisection over
+    /// [`EgrPath::SOLVE_STEPS`] (the orifice's flow falls and the valve's rises with the tube's
+    /// pressure). None with the valve shut, or with the manifold at or above the exhaust (a
+    /// backward flow is not modelled).
+    pub fn solve(&self, a: f64, p_exh: f64, p_im: f64) -> EgrFlow {
+        if a <= 0.0 || p_im >= p_exh || self.orifice_area <= 0.0 {
+            return EgrFlow { flow: 0.0, p_exhaust: p_exh, p_tube: p_exh };
+        }
+        let (mut lo, mut hi) = (p_im, p_exh);
+        for _ in 0..Self::SOLVE_STEPS {
+            let mid = 0.5 * (lo + hi);
+            if self.orifice_flow(p_exh, mid) > self.valve_flow(a, mid, p_im) {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        let p_tube = 0.5 * (lo + hi);
+        EgrFlow { flow: self.orifice_flow(p_exh, p_tube), p_exhaust: p_exh, p_tube }
+    }
+
+    /// The manifold's burned-gas share after `dt` s: first-order mixing of `egr` kg/s of exhaust
+    /// and `air` kg/s through the throttle into `mass` kg of manifold gas, the cylinders drawing
+    /// the mixture (ds/dt = (egr·(1 − s) − air·s) / mass, one backward-Euler step, so it stays
+    /// within 0-1).
+    pub fn mix(share: f64, egr: f64, air: f64, mass: f64, dt: f64) -> f64 {
+        let (egr, air) = (egr.max(0.0), air.max(0.0));
+        if mass <= 0.0 {
+            return share;
+        }
+        let k = dt / mass;
+        ((share + k * egr) / (1.0 + k * (egr + air))).clamp(0.0, 1.0)
     }
 }
 
@@ -1215,6 +1364,72 @@ mod tests {
             let overrun = steady(&m, &cond(3000.0));
             eprintln!("vd {vd}: idle valve {lo:.3e} m2, 800 rpm {:.1} kPa (divider {:.1}); 3000 rpm overrun {:.1} kPa (divider {:.1})", idle / 1e3, want / 1e3, overrun / 1e3, divider(valve, 3000.0) * 101.3);
         }
+    }
+
+    fn egr_path() -> EgrPath {
+        // An orifice and back-pressure of the size a module's calibration describes (test-local
+        // figures: 4.8e-5 m2, 30 kPa at 0.15 kg/s).
+        EgrPath { orifice_area: 4.8e-5, t_gas: 773.15, back_pressure: VeCurve::new(&[(0.0075, 0.0), (0.15, 30e3)]).unwrap() }
+    }
+
+    /// The orifice and the valve in series pass one flow: at the solved tube pressure each carries
+    /// what the other does (within 1e-9 of it), the tube lies between the manifold and the
+    /// exhaust, and the flow rises with the valve's area and falls to none as it shuts.
+    #[test]
+    fn egr_orifice_and_valve_in_series_conserve_flow() {
+        let path = egr_path();
+        let p_exh = path.p_exhaust(101.3e3, 0.06);
+        assert!(p_exh > 101.3e3);
+        let mut last = 0.0;
+        for a in [5e-6, 2e-5, 5e-5, 1.5e-4, 1e-3] {
+            for p_im in [35e3, 60e3, 95e3] {
+                let e = path.solve(a, p_exh, p_im);
+                let (o, v) = (path.orifice_flow(p_exh, e.p_tube), path.valve_flow(a, e.p_tube, p_im));
+                assert!((o - v).abs() <= 1e-9 * o.max(1e-12), "a {a} p_im {p_im}: orifice {o} valve {v}");
+                assert!(e.p_tube > p_im && e.p_tube < p_exh && e.flow > 0.0, "{e:?}");
+            }
+            let e = path.solve(a, p_exh, 60e3);
+            assert!(e.flow > last, "a {a}: {} after {last}", e.flow);
+            last = e.flow;
+        }
+        // A wide-open valve leaves the orifice the whole drop: its own law, C_d A sqrt(2 rho dp).
+        let e = path.solve(1.0, p_exh, 60e3);
+        let rho = p_exh / (gas::R_EXH * path.t_gas);
+        assert!((e.flow / (path.orifice_area * (2.0 * rho * (p_exh - 60e3)).sqrt()) - 1.0).abs() < 1e-3, "{e:?}");
+        assert_eq!(path.solve(0.0, p_exh, 60e3), EgrFlow { flow: 0.0, p_exhaust: p_exh, p_tube: p_exh });
+        assert_eq!(path.solve(1e-4, 100e3, 100e3).flow, 0.0);
+    }
+
+    /// With the valve shut the intake with recirculation steps exactly as the intake alone, bit
+    /// for bit; open, the manifold holds more pressure at the same throttle, and the manifold's
+    /// mass balance holds: in the steady state throttle air plus recirculated gas is what the
+    /// cylinders draw (within 0.1 %).
+    #[test]
+    fn egr_shut_is_bit_identical_and_open_balances_the_manifold() {
+        let m = sample();
+        let c = Conditions { p_amb: 101.3e3, t_amb: 300.0, t_cool: 300.0, throttle: 0.12, idle: 0.2, rpm: 2500.0, runner: 0.0 };
+        let shut = EgrDrive { path: egr_path(), valve_area: 0.0, share: 0.0 };
+        let (mut a, mut b) = ([101.3e3; 2], [101.3e3; 2]);
+        for _ in 0..3000 {
+            a = m.step(&c, a, 1e-3);
+            b = m.step_egr(&c, b, 1e-3, &shut);
+        }
+        assert_eq!(a, b);
+        let open = EgrDrive { valve_area: 6e-5, share: 0.1, ..shut };
+        let mut p = a;
+        for _ in 0..5000 {
+            p = m.step_egr(&c, p, 1e-3, &open);
+        }
+        let (f, e) = m.flows_egr(&c, &p, &open);
+        assert!(p[1] > a[1] && e.flow > 0.0, "{p:?} against {a:?}: {e:?}");
+        assert!(((f.throttle + e.flow) / f.cylinders - 1.0).abs() < 1e-3, "{f:?} {e:?}");
+        // The share settles where the recirculated gas is that share of what the cylinders draw.
+        let mass = p[1] * m.v_im / (gas::R * c.t_amb);
+        let mut s = 0.0;
+        for _ in 0..20_000 {
+            s = EgrPath::mix(s, e.flow, f.throttle, mass, 1e-3);
+        }
+        assert!((s - e.flow / (e.flow + f.throttle)).abs() < 1e-9, "{s}");
     }
 
     /// The Roots blower's ideal isochoric efficiency (model.md 5.10): 0.94, 0.86 and 0.77 at
