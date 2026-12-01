@@ -14775,7 +14775,7 @@ label     = "FACT"
 src       = "trace/p01.md section 4: 8:297F picks one of three time limits from a 5-byte record by the coolant at start 0x0069: at 1:30CF (100 °F) or above the first byte against the time since start Rb1; at this or below bytes 3-4 against Rb1 and Rb2; between, bytes 1-2 (8:2989-8:29A4, signed compare). Callers 8:4646 and 8:A9F9; also read at 8:4B38 and 8:5EED. 60 °F"
 
 [scalar.s_22ac]
-name      = "Loop-end conversion of A/D 14, enable"
+name      = "Intake tuning enable"
 addr      = "1:0x22AC"
 width     = "byte"
 signed    = false
@@ -14783,8 +14783,7 @@ scale     = 1
 unit      = ""
 reference = 1
 label     = "FACT"
-field_labels = { name = "INFERENCE" }
-src       = "trace/p01.md section 4: 8:29A5-8:29C2, called from the end of each background loop (8:2363): when not 0 and [1:3B22] (0xC0, the PIP index top of six cylinders) is 0xC0 or less, it starts a conversion with command 0x0E, or 0x2E when Rda bit 0 is set (8:279E). Also read at 8:6CD7. What bit 5 of the command selects is not traced"
+src       = "trace/r5-vis.md sections 1.1 and 1.5: 0 makes the intake tuning task 8:6CD7 return at once (cmpb R0,[Rf2+24]) and stops its second output: 8:29A5-8:29C2, called from the end of each background loop (8:2363), when this is not 0 and [1:3B22] (0xC0, the PIP index top of six cylinders) is 0xC0 or less, writes HSO command 0x0E, or 0x2E when Rda bit 0 (the task's states 1 and 3) is set, through 8:279E, which loads the HSO time 0x0E and command 0x0D registers: HSO channel 14's level, not an A/D start (the earlier reading in trace/p01.md section 4). 1 here; no band byte is 1 or 3, so HSO14 stays at 0x0E"
 
 # ------------------------------------------------------------------------------- scalars: crank and run flags, throttle mode
 
@@ -18023,7 +18022,7 @@ scale     = 1
 unit      = ""
 reference = 0
 label     = "FACT"
-src       = "8:6DA2-8:6DD6: the state 0x12C8 taken outside R59 bit 3 with Rda bits 6 and 7 (8:6DA2-8:6DAC); 0 off, 1 HSO channel 14 (Rda bit 0), 2 LSO A bit 4 (R61 bit 4), 3 both (8:6DDA-8:6DF6). 0 here. Run d1-drive: state 2 at 3000-3375 rpm with the throttle above the curve. research/05-hardware-io/abar0-definition/trace/p06.md section 5"
+src       = "8:6DA2-8:6DD6: the state 0x12C8 taken outside R59 bit 3 with Rda bits 6 and 7 (8:6DA2-8:6DAC); 0 off, 1 HSO channel 14 (Rda bit 0), 2 LSO A bit 4 (R61 bit 4), 3 both (8:6DDA-8:6DF6). 0 here. State 2 energises the variable intake solenoid, which closes the secondary ducts (INFERENCE, strong: trace/r5-vis.md section 2). Runs r5 v2 and v4 (dyno holds): state 2 at 2000-3400 and 5025-6100 rpm rising, 1950-3350 and 4975-6050 falling, with the throttle above the curve and both temperatures inside their windows. research/05-hardware-io/abar0-definition/trace/p06.md section 5, trace/r5-vis.md section 1"
 
 [scalar.s_22ae]
 name      = "Intake tuning valve state below the first band top"
@@ -18034,7 +18033,7 @@ scale     = 1
 unit      = ""
 reference = 0
 label     = "FACT"
-src       = "8:6DA2-8:6DD6: the state 0x12C8 taken Rda bit 5 (below 1950 rpm); 0 off, 1 HSO channel 14 (Rda bit 0), 2 LSO A bit 4 (R61 bit 4), 3 both (8:6DDA-8:6DF6). 0 here. Run d1-drive: state 2 at 3000-3375 rpm with the throttle above the curve. research/05-hardware-io/abar0-definition/trace/p06.md section 5"
+src       = "8:6DA2-8:6DD6: the state 0x12C8 taken Rda bit 5 (below 1950 rpm); 0 off, 1 HSO channel 14 (Rda bit 0), 2 LSO A bit 4 (R61 bit 4), 3 both (8:6DDA-8:6DF6). 0 here. State 2 energises the variable intake solenoid, which closes the secondary ducts (INFERENCE, strong: trace/r5-vis.md section 2). Runs r5 v2 and v4 (dyno holds): state 2 at 2000-3400 and 5025-6100 rpm rising, 1950-3350 and 4975-6050 falling, with the throttle above the curve and both temperatures inside their windows. research/05-hardware-io/abar0-definition/trace/p06.md section 5, trace/r5-vis.md section 1"
 
 [scalar.s_22af]
 name      = "Intake tuning valve state in the second band"
@@ -18045,7 +18044,7 @@ scale     = 1
 unit      = ""
 reference = 2
 label     = "FACT"
-src       = "8:6DA2-8:6DD6: the state 0x12C8 taken Rda bit 4 (1950-3350 rpm); 0 off, 1 HSO channel 14 (Rda bit 0), 2 LSO A bit 4 (R61 bit 4), 3 both (8:6DDA-8:6DF6). 2 here. Run d1-drive: state 2 at 3000-3375 rpm with the throttle above the curve. research/05-hardware-io/abar0-definition/trace/p06.md section 5"
+src       = "8:6DA2-8:6DD6: the state 0x12C8 taken Rda bit 4 (2000-3400 rpm rising, 1950-3350 falling); 0 off, 1 HSO channel 14 (Rda bit 0), 2 LSO A bit 4 (R61 bit 4), 3 both (8:6DDA-8:6DF6). 2 here. State 2 energises the variable intake solenoid, which closes the secondary ducts (INFERENCE, strong: trace/r5-vis.md section 2). Runs r5 v2 and v4 (dyno holds): state 2 at 2000-3400 and 5025-6100 rpm rising, 1950-3350 and 4975-6050 falling, with the throttle above the curve and both temperatures inside their windows. research/05-hardware-io/abar0-definition/trace/p06.md section 5, trace/r5-vis.md section 1"
 
 [scalar.s_22b0]
 name      = "Intake tuning valve state in the third band"
@@ -18056,7 +18055,7 @@ scale     = 1
 unit      = ""
 reference = 0
 label     = "FACT"
-src       = "8:6DA2-8:6DD6: the state 0x12C8 taken Rda bit 3 (3350-4975 rpm); 0 off, 1 HSO channel 14 (Rda bit 0), 2 LSO A bit 4 (R61 bit 4), 3 both (8:6DDA-8:6DF6). 0 here. Run d1-drive: state 2 at 3000-3375 rpm with the throttle above the curve. research/05-hardware-io/abar0-definition/trace/p06.md section 5"
+src       = "8:6DA2-8:6DD6: the state 0x12C8 taken Rda bit 3 (3400-5025 rpm rising, 3350-4975 falling); 0 off, 1 HSO channel 14 (Rda bit 0), 2 LSO A bit 4 (R61 bit 4), 3 both (8:6DDA-8:6DF6). 0 here. State 2 energises the variable intake solenoid, which closes the secondary ducts (INFERENCE, strong: trace/r5-vis.md section 2). Runs r5 v2 and v4 (dyno holds): state 2 at 2000-3400 and 5025-6100 rpm rising, 1950-3350 and 4975-6050 falling, with the throttle above the curve and both temperatures inside their windows. research/05-hardware-io/abar0-definition/trace/p06.md section 5, trace/r5-vis.md section 1"
 
 [scalar.s_22b1]
 name      = "Intake tuning valve state in the fourth band"
@@ -18067,7 +18066,7 @@ scale     = 1
 unit      = ""
 reference = 2
 label     = "FACT"
-src       = "8:6DA2-8:6DD6: the state 0x12C8 taken Rda bit 2 (4975-6050 rpm); 0 off, 1 HSO channel 14 (Rda bit 0), 2 LSO A bit 4 (R61 bit 4), 3 both (8:6DDA-8:6DF6). 2 here. Run d1-drive: state 2 at 3000-3375 rpm with the throttle above the curve. research/05-hardware-io/abar0-definition/trace/p06.md section 5"
+src       = "8:6DA2-8:6DD6: the state 0x12C8 taken Rda bit 2 (5025-6100 rpm rising, 4975-6050 falling); 0 off, 1 HSO channel 14 (Rda bit 0), 2 LSO A bit 4 (R61 bit 4), 3 both (8:6DDA-8:6DF6). 2 here. State 2 energises the variable intake solenoid, which closes the secondary ducts (INFERENCE, strong: trace/r5-vis.md section 2). Runs r5 v2 and v4 (dyno holds): state 2 at 2000-3400 and 5025-6100 rpm rising, 1950-3350 and 4975-6050 falling, with the throttle above the curve and both temperatures inside their windows. research/05-hardware-io/abar0-definition/trace/p06.md section 5, trace/r5-vis.md section 1"
 
 [scalar.s_22b2]
 name      = "Intake tuning valve state in the fifth band"
@@ -18078,7 +18077,7 @@ scale     = 1
 unit      = ""
 reference = 0
 label     = "FACT"
-src       = "8:6DA2-8:6DD6: the state 0x12C8 taken Rda bit 1 (6050-7000 rpm); 0 off, 1 HSO channel 14 (Rda bit 0), 2 LSO A bit 4 (R61 bit 4), 3 both (8:6DDA-8:6DF6). 0 here. Run d1-drive: state 2 at 3000-3375 rpm with the throttle above the curve. research/05-hardware-io/abar0-definition/trace/p06.md section 5"
+src       = "8:6DA2-8:6DD6: the state 0x12C8 taken Rda bit 1 (6100-7000 rpm rising, 6050-7000 falling); 0 off, 1 HSO channel 14 (Rda bit 0), 2 LSO A bit 4 (R61 bit 4), 3 both (8:6DDA-8:6DF6). 0 here. State 2 energises the variable intake solenoid, which closes the secondary ducts (INFERENCE, strong: trace/r5-vis.md section 2). Runs r5 v2 and v4 (dyno holds): state 2 at 2000-3400 and 5025-6100 rpm rising, 1950-3350 and 4975-6050 falling, with the throttle above the curve and both temperatures inside their windows. research/05-hardware-io/abar0-definition/trace/p06.md section 5, trace/r5-vis.md section 1"
 
 [scalar.s_22b3]
 name      = "Intake tuning valve state above the fifth band"
@@ -18089,7 +18088,7 @@ scale     = 1
 unit      = ""
 reference = 0
 label     = "FACT"
-src       = "8:6DA2-8:6DD6: the state 0x12C8 taken no band bit (above 7000 rpm); 0 off, 1 HSO channel 14 (Rda bit 0), 2 LSO A bit 4 (R61 bit 4), 3 both (8:6DDA-8:6DF6). 0 here. Run d1-drive: state 2 at 3000-3375 rpm with the throttle above the curve. research/05-hardware-io/abar0-definition/trace/p06.md section 5"
+src       = "8:6DA2-8:6DD6: the state 0x12C8 taken no band bit (above 7000 rpm); 0 off, 1 HSO channel 14 (Rda bit 0), 2 LSO A bit 4 (R61 bit 4), 3 both (8:6DDA-8:6DF6). 0 here. State 2 energises the variable intake solenoid, which closes the secondary ducts (INFERENCE, strong: trace/r5-vis.md section 2). Runs r5 v2 and v4 (dyno holds): state 2 at 2000-3400 and 5025-6100 rpm rising, 1950-3350 and 4975-6050 falling, with the throttle above the curve and both temperatures inside their windows. research/05-hardware-io/abar0-definition/trace/p06.md section 5, trace/r5-vis.md section 1"
 
 [scalar.s_31f1]
 name      = "Cylinder cut on an ignition coil fault"
@@ -26813,7 +26812,7 @@ name  = "Throttle above the intake tuning curve"
 addr  = "0x0059"
 bit   = 3
 label = "FACT"
-src   = "8:6CDF-8:6CFB: set while the throttle above closed (0x00A4) is above 1:22D0(rpm), cleared once it is below that less 1:22AA. Run d1-drive: set at 30 % throttle from 3000 rpm, clear at 2400 rpm and at 15 %. research/05-hardware-io/abar0-definition/trace/p06.md section 5"
+src   = "8:6CDF-8:6CFB: set while the throttle above closed (0x00A4) is above 1:22D0(rpm), cleared once it is at or below that less 1:22AA; read only at 8:6DA6. Run d1-drive: set at 30 % throttle from 3000 rpm, clear at 2400 rpm and at 15 %. Run r5 v2 (throttle steps on the dyno): set rising at 45 / 35 / 25 / 60 % and cleared falling at 40 / 25 / 15 / 50 % at 2200 / 2800 / 3000 / 5500 rpm, as the curve and its 30-count hysteresis give. research/05-hardware-io/abar0-definition/trace/p06.md section 5, trace/r5-vis.md section 1.2"
 
 [ram.r_12c8]
 name   = "Intake tuning valve state"
@@ -26823,7 +26822,7 @@ signed = false
 scale  = 1
 unit   = ""
 label  = "FACT"
-src    = "8:6DA2-8:6DF6: one of 1:22AD-1:22B3 by the rpm band; 2 or 3 set R61 bit 4 (LSO A bit 4, 1:6419), 1 or 3 set Rda bit 0 (HSO channel 14 level 0x2E / 0x0E through 8:279E, 8:29B9-8:29C2). Run d1-drive: 2 with R61 = 0x90 from 3000 to 3375 rpm at 30-80 % throttle, 0 from 3495 rpm. research/05-hardware-io/abar0-definition/trace/p06.md section 5"
+src    = "8:6DA2-8:6DF6: one of 1:22AD-1:22B3 by the rpm band; 2 or 3 set R61 bit 4 (LSO A bit 4, 1:6419), 1 or 3 set Rda bit 0 (HSO channel 14 level 0x2E / 0x0E through 8:279E, 8:29B9-8:29C2). Written only at 8:6DD6 and read by no code (xrefs, no address constant in the image, 0 reads in 110 s of run r5 v4): no air, load, spark or fuel term follows it. Runs r5 v2 (dyno holds): 2 at 2000-3400 and 5025-6100 rpm rising with the throttle above 1:22D0, else 0; run d1-drive's 3000-3375 rpm window was its sampling. research/05-hardware-io/abar0-definition/trace/p06.md section 5, trace/r5-vis.md sections 1 and 3"
 
 [ram.r_12c4]
 name   = "Cylinders cut for a coil fault"
@@ -27907,7 +27906,7 @@ purge = { pin = "dco:2", display = "CANP", label = "FACT", src = "research/05-ha
 fan_low = { pin = "dco:4", display = "FAN1", label = "INFERENCE", src = "research/05-hardware-io/abar0-definition/trace/p13.md section 12: 0x0F52 (DCO4's width) written 0 or 0xFFFF with period 0, an on/off output; on above 218 F or with the A/C below 75 mph (1:31D1, 8:E6DB): the low-speed cooling fan (INFERENCE)" }
 fan_high = { pin = "dco:5", display = "FAN2", label = "INFERENCE", src = "research/05-hardware-io/abar0-definition/trace/p13.md section 12: 0x0F56 (DCO5's width), on at 224 F, from the fan switch or under load, 6 s after the low fan (1:31D8)" }
 dco7 = { pin = "dco:7", display = "DCO7", label = "INFERENCE", src = "README section 4: 0x136C = 0x8000 - (0.4 x the throttle word + 0x0CCC) to DCO7 (8:2D93-8:2DB2), a duty falling with throttle; its load is UNKNOWN (blocker)" }
-vis = { pin = "lso_x:A.4", display = "IMRC", label = "INFERENCE", src = "research/05-hardware-io/abar0-definition/trace/p06.md section 3: R61 bit 4 out on LSO A each tick, set from 3000 to 3375 rpm at high throttle (run d1-drive): the intake tuning valve (INFERENCE from its window)" }
+vis = { pin = "lso_x:A.4", display = "VIS", label = "INFERENCE", src = "research/05-hardware-io/abar0-definition/trace/r5-vis.md: R61 bit 4 goes out on LSO A each tick (1:6419), set by the intake tuning task in state 2 (8:6DE9): 2000-3400 and 5025-6100 rpm rising (1950-3350, 4975-6050 falling) with the throttle above 1:22D0 and coolant and air inside their windows, else clear (FACT, code and dyno runs r5 v2, v4). That it drives the variable intake (VIS) vacuum solenoid on PCM pin 44, and that on (energised) means vacuum to the actuator and the secondary ducts closed, off means open, is INFERENCE (strong): fordscorpio.co.uk eecv.htm (vacuum closes the butterflies, the regulator passes vacuum when signalled below 3200 rpm), 24vlooms.htm (valve fed from the pump relay, switched by pin 44), the code's only switch near 3200 rpm going from on to off rising, and an owner's locked-closed rolling-road runs winning in EXIT's two on bands (r5-vis.md section 2). No monitor input and no fault code; no code reads the state" }
 mil = { pin = "lso_x:A.1", display = "MIL", label = "FACT", src = "r-obd.md section 3: R61 bit 1, set at 8:78A4, cleared at 8:78A8 and 8:8E76; this calibration never requests it (1:577A = 0, trace/p07.md)" }
 ad_toggle = { pin = "lso_x:A.0", display = "ADSEL", label = "FACT", src = "r-transmission.md sections 3 and 8: R61 bit 0 toggles each A/D pass (8:2D45-8:2D56) and goes out on LSO A bit 0; A/D 0 and A/D 3 are stored on alternate passes. What it switches is UNKNOWN (blocker)" }
 air_pump = { pin = "lso_x:A.3", display = "AIR", label = "FACT", src = "research/05-hardware-io/abar0-definition/trace/p09.md section 8: R61 bit 3, the secondary air output; its test (1:310C = 0) never runs and nothing sets the bit in this calibration" }

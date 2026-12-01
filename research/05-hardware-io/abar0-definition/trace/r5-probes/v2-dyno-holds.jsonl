@@ -1,0 +1,781 @@
+{"cmd": "load", "path": "../../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 30\n", "max_seconds": 60}
+{"cmd": "break", "addr": "8:0x6DD6", "log": "S rpm {word[0x10C]/4} tp {word[0xA4]} st {R34.b} r59 {byte[0x59]} rda {byte[0xDA]} r61 {byte[0x61]} act {sbyte[0x6B]} ect {sbyte[0x6A]}"}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 3}
+{"cmd": "engine", "hold": true, "rpm": 1500, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 1900, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 1925, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 1950, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 1975, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2000, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2025, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2050, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2500, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3000, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3200, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3300, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3325, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3350, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3375, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3400, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3425, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3450, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3500, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 4000, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 4900, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 4950, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 4975, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 5000, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 5025, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 5050, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 5500, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 6000, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 6025, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 6050, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 6075, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 6100, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 6125, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 6500, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 6500, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 6125, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 6100, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 6075, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 6050, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 6025, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 6000, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 5500, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 5050, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 5025, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 5000, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 4975, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 4950, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 4900, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 4000, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3500, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3425, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3400, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3375, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3350, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3325, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3300, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3000, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2050, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2025, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2000, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 1975, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 1950, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 1925, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 1900, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 1500, "throttle": 100}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 1500, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 1900, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 1925, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 1950, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 1975, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2000, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2025, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2050, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2500, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3000, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3200, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3300, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3325, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3350, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3375, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3400, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3425, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3450, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3500, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 4000, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 4900, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 4950, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 4975, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 5000, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 5025, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 5050, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 5500, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 6000, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 6025, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 6050, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 6075, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 6100, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 6125, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 6500, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 6500, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 6125, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 6100, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 6075, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 6050, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 6025, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 6000, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 5500, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 5050, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 5025, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 5000, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 4975, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 4950, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 4900, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 4000, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3500, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3425, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3400, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3375, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3350, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3325, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3300, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3000, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2050, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2025, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2000, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 1975, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 1950, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 1925, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 1900, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 1500, "throttle": 30}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2200, "throttle": 10}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2200, "throttle": 15}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2200, "throttle": 20}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2200, "throttle": 25}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2200, "throttle": 30}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2200, "throttle": 35}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2200, "throttle": 40}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2200, "throttle": 45}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2200, "throttle": 50}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2200, "throttle": 55}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2200, "throttle": 60}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2200, "throttle": 65}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2200, "throttle": 70}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2200, "throttle": 80}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2200, "throttle": 90}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2200, "throttle": 100}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2200, "throttle": 100}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2200, "throttle": 90}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2200, "throttle": 80}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2200, "throttle": 70}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2200, "throttle": 65}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2200, "throttle": 60}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2200, "throttle": 55}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2200, "throttle": 50}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2200, "throttle": 45}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2200, "throttle": 40}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2200, "throttle": 35}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2200, "throttle": 30}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2200, "throttle": 25}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2200, "throttle": 20}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2200, "throttle": 15}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2200, "throttle": 10}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2800, "throttle": 10}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2800, "throttle": 15}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2800, "throttle": 20}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2800, "throttle": 25}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2800, "throttle": 30}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2800, "throttle": 35}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2800, "throttle": 40}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2800, "throttle": 45}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2800, "throttle": 50}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2800, "throttle": 55}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2800, "throttle": 60}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2800, "throttle": 65}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2800, "throttle": 70}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2800, "throttle": 80}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2800, "throttle": 90}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2800, "throttle": 100}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2800, "throttle": 100}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2800, "throttle": 90}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2800, "throttle": 80}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2800, "throttle": 70}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2800, "throttle": 65}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2800, "throttle": 60}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2800, "throttle": 55}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2800, "throttle": 50}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2800, "throttle": 45}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2800, "throttle": 40}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2800, "throttle": 35}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2800, "throttle": 30}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2800, "throttle": 25}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2800, "throttle": 20}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2800, "throttle": 15}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 2800, "throttle": 10}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3000, "throttle": 10}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3000, "throttle": 15}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3000, "throttle": 20}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3000, "throttle": 25}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3000, "throttle": 30}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3000, "throttle": 35}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3000, "throttle": 40}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3000, "throttle": 45}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3000, "throttle": 50}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3000, "throttle": 55}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3000, "throttle": 60}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3000, "throttle": 65}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3000, "throttle": 70}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3000, "throttle": 80}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3000, "throttle": 90}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3000, "throttle": 100}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3000, "throttle": 100}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3000, "throttle": 90}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3000, "throttle": 80}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3000, "throttle": 70}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3000, "throttle": 65}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3000, "throttle": 60}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3000, "throttle": 55}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3000, "throttle": 50}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3000, "throttle": 45}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3000, "throttle": 40}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3000, "throttle": 35}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3000, "throttle": 30}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3000, "throttle": 25}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3000, "throttle": 20}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3000, "throttle": 15}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 3000, "throttle": 10}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 5500, "throttle": 10}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 5500, "throttle": 15}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 5500, "throttle": 20}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 5500, "throttle": 25}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 5500, "throttle": 30}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 5500, "throttle": 35}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 5500, "throttle": 40}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 5500, "throttle": 45}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 5500, "throttle": 50}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 5500, "throttle": 55}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 5500, "throttle": 60}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 5500, "throttle": 65}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 5500, "throttle": 70}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 5500, "throttle": 80}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 5500, "throttle": 90}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 5500, "throttle": 100}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 5500, "throttle": 100}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 5500, "throttle": 90}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 5500, "throttle": 80}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 5500, "throttle": 70}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 5500, "throttle": 65}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 5500, "throttle": 60}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 5500, "throttle": 55}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 5500, "throttle": 50}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 5500, "throttle": 45}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 5500, "throttle": 40}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 5500, "throttle": 35}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 5500, "throttle": 30}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 5500, "throttle": 25}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 5500, "throttle": 20}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 5500, "throttle": 15}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "engine", "hold": true, "rpm": 5500, "throttle": 10}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "debug_log", "last": 1}
+{"cmd": "unbreak"}
