@@ -348,7 +348,7 @@ Src text for `[plant.fuel_film_tau]`, to replace the sentence that starts "-30 t
 | tau(T) and X(T) measured directly, −30 °C to warm, and against speed | abstract only | S-STS95; Y. C. Teo's Nottingham thesis (not in the repository); S-SHB10 (ASME, HTTP 403) |
 | the split between tau and u | the cold fits fix only tau / (1 − u) | a longer trace than 20 cycles, or S-STS95's tau from perturbation tests |
 | the first-cycle share against temperature and injected mass | S-MA05's first-cycle ratios are flagged by their author; S-LAN04 is an abstract | S-LAN04 and Santoso 2002 (dspace.mit.edu, HTTP 429); Lang and Cheng SAE 2004-01-3057 |
-| v falling with the injected mass | measured (S-MA05 Eq. 2.18, Figs 2.14-2.16) but not in the plant | a generic plant term; γ(T) from S-MA05 Fig. 5.6 is a starting point |
+| v falling with the injected mass | measured (S-MA05 Eq. 2.18, Figs 2.14-2.16); in the plant since build B4 as `[plant.fuel_pulse_saturation]`, with v and tau refitted with it in (`exit-cold-stall.md` section 6) | γ(T) for any engine but Ma's; its scaling with port or cylinder size |
 | hot first-cycle share | bounded below at about 0.7 by INFERENCE from S-MA05 Fig. 3.6 | Cowart SAE 2004-01-1915; the Cheng-group theses |
 | tau below idle speed and at cranking | not found | S-STS95 |
 | a cylinder film | reported by S-TAK09 (not read) | Takahashi et al. 2009, Review of Automotive Engineering 30, 355-361 |

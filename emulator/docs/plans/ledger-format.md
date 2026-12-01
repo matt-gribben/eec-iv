@@ -2690,7 +2690,9 @@ VET1, T4J1 and ANTI do; GUFB links its Mustang and ATAFF its Mondeo.
 and, optional, the starter (`starter_stall_torque`, `starter_free_rpm`: both or neither; without
 them the engine cannot be cranked) and the port fuel film (`[plant.fuel_vapour_share]`,
 `[plant.fuel_film_tau]`, `[plant.fuel_film_unburned]`: all three curves or none; without them
-every gram burns in the charge it was injected for). They are engine and fuel properties, not
+every gram burns in the charge it was injected for) with, optional, the film's pulse-mass
+saturation (`[plant.fuel_pulse_saturation]` and its warm bounds `fuel_pulse_saturation_full` and
+`fuel_pulse_saturation_none`: all three or none, and only with the film). They are engine and fuel properties, not
 the strategy's: the same curves serve every strategy that runs the engine.
 
 **The plant's injectors.** An engine with a compiled row keeps that row's injectors. One without

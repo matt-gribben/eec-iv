@@ -446,15 +446,22 @@ fn fte1_closes_a_crank_pulse_longer_than_a_timer_turn() {
         assert_eq!(r.get("status").and_then(Value::as_str), Some("finished"), "{r:?}");
     };
     run(&mut s, "ambient -30\nwarmup 1\nengine-temp -30\nwait 0.3\nstart\n");
-    let (mut opened, mut closed_after) = (false, false);
+    // Each injector seen open is seen closed later, pin by pin. (Build B4: the check had been
+    // that one 20 ms sample read all eight closed at once. Logged every 2 ms from the key, the
+    // crank pulse opens all eight together at 0.392 s and closes them together on the retry:
+    // at 0.884 s before B4, then 50 ms with all eight closed; at 0.926 s with B4, about 534 ms,
+    // then about 2 ms closed before the run pulses, which overlap. `start` returns once the
+    // engine runs, inside that pulse, so whether a 20 ms sample landed in the all-closed gap
+    // was chance, an instant the module does not decide.)
+    let (mut opened, mut closed) = (0u16, 0u16);
     for _ in 0..100 {
         run(&mut s, "wait 0.02\n");
         let pins = s.cpu().unwrap().bus.periph.hso_pins & 0xFF;
-        opened |= pins != 0;
-        closed_after |= opened && pins == 0;
+        closed |= opened & !pins;
+        opened |= pins;
     }
-    assert!(opened, "an injector opened in 2 s of cranking at -30 C");
-    assert!(closed_after, "the long crank pulse closed (HSO pins read through 0x18)");
+    assert!(opened != 0, "an injector opened in 2 s of cranking at -30 C");
+    assert_eq!(closed, opened, "every injector the long crank pulse opened closed again (HSO pins read through 0x18): opened {opened:08b}, closed {closed:08b}");
 }
 
 /// What one free key start showed.
