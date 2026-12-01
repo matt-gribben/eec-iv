@@ -1,0 +1,29 @@
+{"cmd":"load","path":"../../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd":"plant","plant":"engine"}
+{"cmd":"routine","text":"ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 60\n","max_seconds":120}
+{"cmd":"engine"}
+{"cmd":"break","addr":"8:0x2E2A","log":"U t {t} rpm4 {word[0x10C]} base {R34} corr {sword[0x40]} c294 {word[0x294]} purge {word[0x134A]} act {byte[0x6B]} ect {byte[0x6A]}"}
+{"cmd":"break","addr":"1:0x71D3","log":"F t {t} R4c {R4c} R4e {R4e} f16c {word[0x16C]} c120 {word[0x120]} s170 {word[0x170]} s172 {word[0x172]} o176 {word[0x176]} p110e {word[0x110E]} p1110 {word[0x1110]}"}
+{"cmd":"run","seconds":0.1}
+{"cmd":"debug_log","last":12}
+{"cmd":"unbreak"}
+{"cmd":"read","addr":"0x0280","len":2}
+{"cmd":"read","addr":"0x0268","len":4}
+{"cmd":"read","addr":"0x11AE","len":2}
+{"cmd":"read","addr":"0x114C","len":2}
+{"cmd":"read","addr":"0x0102","len":2}
+{"cmd":"read","addr":"0x0366","len":4}
+{"cmd":"read","addr":"0x110E","len":4}
+{"cmd":"outputs","last":40}
+{"cmd":"probe","change":[{"cmd":"poke_cal","addr":"1:0x24BA","bytes":"3E 02"}],"watch":["sword[0x114]","word[0x120]","word[0x11A]","word[0x114A]","word[0x16C]"],"seconds":3}
+{"cmd":"engine","hold":true,"rpm":2500,"throttle":25}
+{"cmd":"run","seconds":15}
+{"cmd":"engine"}
+{"cmd":"break","addr":"8:0x2E2A","log":"U t {t} rpm4 {word[0x10C]} base {R34} corr {sword[0x40]} c294 {word[0x294]} purge {word[0x134A]}"}
+{"cmd":"break","addr":"1:0x7029","log":"A t {t} maf {word[0x114A]} dt {word[0x1152]} new {word[0x11A]} old {word[0x11C]} um {sword[0x114]} sum {R48}"}
+{"cmd":"break","addr":"1:0x7173","log":"C t {t} c120 {word[0x120]} m112 {word[0x112]} g184 {word[0x184]}"}
+{"cmd":"break","addr":"1:0x71D3","log":"F t {t} R4c {R4c} R4e {R4e} f16c {word[0x16C]} c120 {word[0x120]} p110e {word[0x110E]}"}
+{"cmd":"run","seconds":0.05}
+{"cmd":"debug_log","last":14}
+{"cmd":"unbreak"}
+{"cmd":"outputs","last":24}

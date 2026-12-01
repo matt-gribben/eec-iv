@@ -191,6 +191,10 @@ so `Rd` as a word is 0x010C, `R9b` 0x019A, `Rb7` 0x01B6 and so on.
 
 ## 13. Open items for the owner
 
+- **2026-12-01, `trace/r1-air-charge.md`:** the injector slope below was read on the wrong unit and slope: 1:2514 =
+  3.761 g/s below the breakpoint 1:24B8 (3.47 mg), 1:2512 = 2.557 g/s above it, 2^-21 lb/s. Its effect cancelled
+  EXIT's unmetered air (1:24BA, 0.140 lb/min, 23 % of the charge at warm idle) that the plant does not pass.
+
 - **Done 2026-12-01: the BOB engine files (`ford-cosworth-bob-2.9-24v.toml` and its VIS-switch variant) now
   take EXIT's own idle valve (1.34 lb/min), closed-plate allowance (1:3166 = 1966, 0.48 lb/min, subtracted from
   the desired idle air at 8:A057-8:A063 before the valve air 0x114C) and injector slope (R73 = 48627, 2.629 g/s;

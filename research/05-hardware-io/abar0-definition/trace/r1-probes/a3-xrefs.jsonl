@@ -1,0 +1,8 @@
+{"cmd":"load","path":"../../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd":"xrefs","addr":"0x0268"}
+{"cmd":"xrefs","addr":"0x114C"}
+{"cmd":"xrefs","addr":"0x0015"}
+{"cmd":"xrefs","addr":"0x0003"}
+{"cmd":"xrefs","addr":"0x0021"}
+{"cmd":"xrefs","addr":"0x0294"}
+{"cmd":"xrefs","addr":"1:0x24BA"}

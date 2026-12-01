@@ -1,0 +1,15 @@
+{"cmd":"load","path":"../../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd":"plant","plant":"engine"}
+{"cmd":"routine","text":"ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 90\n","max_seconds":150}
+{"cmd":"engine"}
+{"cmd":"read","addr":"0x0280","len":1}
+{"cmd":"read","addr":"0x1112","len":4}
+{"cmd":"read","addr":"0x082E","len":4}
+{"cmd":"read","addr":"0x0298","len":2}
+{"cmd":"read","addr":"0x016C","len":4}
+{"cmd":"read","addr":"0x0120","len":2}
+{"cmd":"read","addr":"0x0102","len":2}
+{"cmd":"read","addr":"0x026A","len":2}
+{"cmd":"read","addr":"0x0268","len":2}
+{"cmd":"read","addr":"0x11AE","len":2}
+{"cmd":"probe","change":[{"cmd":"poke_cal","addr":"1:0x24BA","bytes":"00 00"}],"watch":["sword[0x114]","word[0x120]","word[0x1112]","word[0x1114]","word[0x16C]","word[0x110E]","word[0x10C]"],"seconds":30}
