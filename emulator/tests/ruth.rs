@@ -620,13 +620,14 @@ fn ruths_engine_running_self_test_wants_the_wheel_and_the_brake() {
     assert_eq!(log[at("self-test codes: none")].get("line").and_then(Value::as_i64), Some(7));
 }
 
-/// L7 `wait until codes-sent` times out and L8 `expect codes pass` fails: RUTH has no STO or STI
+/// L8 `wait until codes-sent` times out and L9 `expect codes pass` fails: RUTH has no STO or STI
 /// pin; its self-test runs on the diagnostic bus (mode 0x31, tests/ruth_obd.rs), which the
 /// routine language's `sti` and `codes` do not reach; a routine runs it with `scan self-test koeo`
-/// (RUTH R10, scan-tool SC7). L7 was a fixed `wait 57` until RUTH R13.
+/// (RUTH R10, scan-tool SC7). L8 was a fixed `wait 57` until RUTH R13; L7 is `answer prompts`
+/// (2026-12-01), which asks nothing of RUTH.
 #[test]
 fn routines_ruth_koeo() {
-    routine_on_ruth("koeo", 0, &[7, 8]);
+    routine_on_ruth("koeo", 0, &[8, 9]);
 }
 
 /// L9 (`wait until phase self-test-koer`; `wait until rpm >= 1350` until RUTH R13) and L22

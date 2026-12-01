@@ -184,7 +184,10 @@ fn catalogue_ledgers_load() {
     let profiled: Vec<&StrategyLedger> = PROFILE_KEYS.iter().map(|(n, k)| &**reg.by_key(k.parse().unwrap()).unwrap_or_else(|| panic!("the {n} ledger"))).collect();
     for (l, (name, _)) in profiled.iter().zip(PROFILE_KEYS) {
         let p = &l.profile;
-        assert!(!p.capabilities.is_empty() && p.capabilities.iter().all(|c| E4_CAPS.contains(c)), "{name} declares {:?}", p.capabilities);
+        // The BOA ledgers, complete to agent-tools.md section 6, add wire faults, stored codes and
+        // their DCL link (research/05-hardware-io/boa-definition/COMPLETE.md).
+        let extra: &[Capability] = if matches!(name, "1GAA" | "BABY") { &[Capability::Faults, Capability::Obd, Capability::Dcl] } else { &[] };
+        assert!(!p.capabilities.is_empty() && p.capabilities.iter().all(|c| E4_CAPS.contains(c) || extra.contains(c)), "{name} declares {:?}", p.capabilities);
         assert!(l.signature.is_some() && l.definition.is_some());
         for (has, c) in [
             (p.labels.is_some(), Capability::Labels),
@@ -249,7 +252,8 @@ fn catalogue_ledgers_load() {
     }
     assert_eq!(reg.list_with(Capability::Definition), "50a1cbf8 (VET1), 58665f2f (ANY1), 7af4e252 (BABY), ABAR0 (EXIT), ATAFF (ATAFF), CZAW0-e708e5b1 (T4J1), GHAJ0 (ANTI), GTAS4 (1GAA) or GUFB (A9L)");
     // Registry order: the folders in name order (upper case first).
-    assert_eq!(reg.list_with(Capability::Dcl), "CBAZA (CBAZA) or b35a6967 (X1L)");
+    // The two BOA ledgers declare their DCL link with their full profile (2026-12-01).
+    assert_eq!(reg.list_with(Capability::Dcl), "7af4e252 (BABY), CBAZA (CBAZA), GTAS4 (1GAA) or b35a6967 (X1L)");
     assert_eq!(common::gufb_only().list_with(Capability::Dcl), "");
     assert_eq!(reg.cal_ledgers().len(), 7, "GUFB, ANY1, VET1, T4J1, ANTI, GTAS4 and 7af4e252");
 
