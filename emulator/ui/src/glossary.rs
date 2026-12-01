@@ -1165,6 +1165,7 @@ pub const TERMS: &[(&str, &str)] = &[
     ("axis.Row", "Row\nThe table row the lookup lands on, after the row normaliser."),
     ("axis.Row index", "Row index\nThe table row number the routine picks."),
     ("axis.Selected constant", "Selected constant\nOne of several calibration constants, picked by a mode or a switch."),
+    ("axis.Stoichiometric ratio", "Stoichiometric ratio\nThe air-fuel ratio by mass at which the fuel burns completely: 14.64 for petrol."),
     ("axis.Spark retard from MBT", "Spark retard from best torque\nHow far the spark is retarded from the advance that gives the most torque."),
     ("axis.Speed byte", "Speed\nA speed held as one byte. Whether engine or road speed is not traced."),
     ("axis.Speed ratio (turbine / engine)", "Turbine to engine speed ratio\nTorque converter turbine speed over engine speed: how much the converter slips."),
