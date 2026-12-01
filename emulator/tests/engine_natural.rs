@@ -100,7 +100,10 @@ fn natural_breathing_is_pinned() {
         // and batch A. Docker `rust:1.91` today gives other values even at b8b73e50 (its base
         // image's libm has moved), so it cannot re-pin them. Re-record them in the Linux
         // environment the pins came from (the cloud sessions).
-        ("GUFB/roms/A9L.bin", 0x8ba0bc79b33a0d64, Some(0x405d_44de_3c53_ff88)),
+        // Named (2026-12-01, v8-friction.md): the 5.0's oil is 5W-30 (one Ford lists for the car), so
+        // its friction below the 88 degC reference is a little lower and the warm-up run moves.
+        // macOS was 0x405d_44de_3c53_ff88; the Linux pin stays stale, as above.
+        ("GUFB/roms/A9L.bin", 0x8ba0bc79b33a0d64, Some(0xa0ec_c267_51f9_1357)),
         // Named (boost B3 follow-up, injector openings): ANY1's bank fire reads its pulses from
         // the pin's own edges since key-on, so the first slow crank cycle counts the key-on prime
         // pulse; 0.03-0.8 % more fuel in the first second, and the closed loop then follows its

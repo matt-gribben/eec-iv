@@ -888,7 +888,8 @@ fn the_plant_reads_friction_and_the_thermal_lump_from_the_engine_file() {
 
 /// The oil (friction-sources.md): every engine file the plant runs gives its `[oil]`, a 10W-30 on
 /// Morgan's Walther constants with Darnton's exponent, so its friction at 20 degC is about 1.6
-/// times the warm figure and at -10 degC about 2.3 times (the note's section 3b), and a start from
+/// times the warm figure and at -10 degC about 2.3 times (the note's section 3b); the 5.0 runs on
+/// 5W-30, one of the two grades Ford lists for it (v8-friction.md), 1.53 and 2.14. A start from
 /// a 20 degC soak adds Burrows' 37 %, fading over 50 s of turning and returning over 50 s of
 /// standing (starter-sources.md section 3). One key alone is refused, naming the others.
 #[test]
@@ -898,7 +899,8 @@ fn the_plant_reads_the_oil_and_scales_friction_with_it() {
         let oil = plant(&read(&format!("engines/{id}.toml")), id).unwrap().oil.unwrap_or_else(|| panic!("{id} has no [oil]"));
         assert!((oil.viscosity_cst(100.0) - 10.3).abs() < 0.1, "{id}: {}", oil.viscosity_cst(100.0));
         let at90 = |t: f64| oil.ratio(t) / oil.ratio(90.0);
-        assert!((at90(20.0) - 1.59).abs() < 0.02 && (at90(-10.0) - 2.32).abs() < 0.03, "{id}: {} {}", at90(20.0), at90(-10.0));
+        let (r20, r10) = if id == "ford-302-ho-1989" { (1.53, 2.14) } else { (1.59, 2.32) };
+        assert!((at90(20.0) - r20).abs() < 0.02 && (at90(-10.0) - r10).abs() < 0.03, "{id}: {} {}", at90(20.0), at90(-10.0));
         assert!((oil.ratio(oil.reference_c) - 1.0).abs() < 1e-12);
         // Burrows' start ratio: 1.37 from a 20 degC soak, none from 45 degC up, held below -30.
         assert!((oil.start_ratio(20.0) - 1.37).abs() < 1e-9 && oil.start_ratio(90.0) == 1.0 && oil.start_ratio(-40.0) == 2.10, "{id}");
