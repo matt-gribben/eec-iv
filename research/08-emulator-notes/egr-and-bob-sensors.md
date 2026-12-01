@@ -230,6 +230,77 @@ count (35.7 Pa), not 0.139. D3's chart (0.45 V to 4.60 V over 4.5 psi = 124.6 in
   behind the modules' orifice curves.
 - BOB TP wide-open volts and the TP part; the throttle bore; the heated-windscreen circuit (above).
 
+## 8. Plant build B2 (2026-12-01): the EGR valve's full-open area, and the loops on the plant
+
+What the plant's EGR model (`emulator/src/induction.rs` `EgrPath`, the engine files' `[egr]`) was
+given, and how the one value with no hardware source was bounded. Runs are deterministic
+`eec-bench` scripts on the engine plant, warm (20 degC ambient, coolant 88 degC), dyno holds of 10 s
+each; they are experiments on the plant (they read RAM, write nothing), and their results are
+INFERENCE about the hardware.
+
+- **Method (the plan's bound).** With a valve larger than needed (70 mm2 on the BOB, 50 mm2 on
+  the BOA) the module's loop closes at every hold of its EGR region (its measured share within a
+  count of its desired one, the regulator under its cap), and the valve's area at that duty is what
+  the hold needs: it does not depend on the oversized valve. The full-open area is the largest of
+  those, so the module's largest desired flow is reached at full lift, under its cap (INFERENCE: a
+  valve sized to the calibration's largest demand; no source excludes a larger one).
+- **EXIT (ABAR0)**, on the BOB file's throttle-area curve (build B3a, merged before this bound):
+  the sweep holds of `abar0-definition/trace/p06-probes/b2-response/` (2000-4000 rpm at 16-50 %
+  throttle, then 3000-3500 rpm at 40-50 %, the valve oversized at 90 mm2): the largest area is
+  **61.9 mm2 at 3250 rpm, 45 % throttle**; every other hold settles below it. On the plant's earlier
+  throttle^1.5 opening law, which passed about three times the air at part throttle, the same method
+  gave 69.2 mm2 at 3150 rpm and 22 % (runs `b2-valve-grid.jsonl`, `b2-valve-grid-fine.jsonl`, kept
+  as the record). DCO1's duty as the plant reads it equals the duty word 0x0164 / 0x8000 at every
+  closed hold (FACT of the runs).
+- **GTAS4 (1GAA)**, runs `boa-definition/runs/egr-units/b2-valve-grid.jsonl` (1500-4000 rpm, 10-35 %)
+  and `b2-valve-grid-fine.jsonl` (2250-4250 rpm, 15-20 %): **36.7 mm2 at 3500 rpm, 18 %**, where
+  GTAS4 asks for 3.95 g/s (the largest in these runs is 4.0 g/s, 3000-4000 rpm); 54 of 54 fine
+  holds closed. The plant then passes about 6 % more than GTAS4 measures: the PFE chart's slope
+  (D5 Fig. 6, 8.36 kPa a volt) is 1.8 % under GTAS4's XFREPT (8.51 kPa a volt), and its rest
+  3.25 V (665 counts) is above GTAS4's start zero of 650 counts (INFERENCE from the runs).
+- **Valve lift against duty** (both): the EVR's nominal line of section 3 (D6) with the valve
+  cracking at 1.6 inHg and fully open at 4.5 inHg gives the crack at 36.4 % duty and full lift from
+  69.3 %, the area linear in the vacuum between (INFERENCE: a linear spring and a poppet area
+  following its lift; the area against lift is UNKNOWN).
+- **Orifices:** least-squares K over the module's pairs (section 1.3 from 1.24 to 19.9 kPa; section
+  2 from 0.25 to 30 kPa): 4.64e-5 (EXIT) and 2.516e-5 (BOA) kg/s per Pa^0.5, as C_d A at 500 degC
+  and 101.17 kPa: 4.876e-5 and 2.644e-5 m2. The plant's flow is then the module's K at the
+  exhaust's pressure whatever gas temperature is assumed.
+- **Back-pressure:** each module's own curve (sections 1.3 and 2) is the exhaust's pressure ahead
+  of the orifice, on the cylinders' fresh air; EXIT's times 0.981 (its value at 29.875 inHg). The
+  engine's pumping still takes `[induction] exhaust_backpressure` (10 kPa at the peak-power air,
+  unsourced), which the BOB curve puts at about 30 kPa: open item for the breathing builds.
+- **The valve's lag, `[egr] response`: a blocker on the current plant (0.14 s kept, labelled
+  PLACEHOLDER).** No source gives it (section 7). Method, as the area's: the fastest response at
+  which both modules' own EGR loops settle at their calibrated points. Labelled experiments, the
+  engine files' `response` alone changed per run (variant files written and removed by
+  `abar0-definition/trace/p06-probes/b2-response/sweep.py`, scored by `settle.py`); a hold settles
+  when the regulator's duty stays off its cap and within 3 % of its mean over 5 s of reads every
+  0.5 s, the loop on at every read. Points: EXIT's warm dyno holds (2000-4500 rpm, 16-60 %
+  throttle) and run d2-egr-drive's 15 % and 12 % cruises; GTAS4's and BABY's (1500-4000 rpm,
+  10-30 %).
+  - On the plant before the unmetered-air breathing (B3b): EXIT unsettled at 46, 24, 16, 13 and 6
+    holds at 0.05, 0.10, 0.11, 0.12 and 0.13 s, none from 0.14 to 0.30 s; the bound was 0.14 s.
+  - On the current plant (B3b's unmetered air, the valve at 61.0 mm2): GTAS4, BABY and EXIT's
+    cruises settle from 0.10 s; EXIT has 18, 13 and 6 holds unsettled at 0.10, 0.12 and 0.13 s and
+    then always one: 3250 rpm 32 % at 0.14 s (duty 15575-20692), 3250 rpm 50 % at 0.15, 0.20 and
+    0.30 s (up to 19321-23501), 2000 rpm 22 % at 0.50 s (15033-16750). 3250 rpm 48-50 % wanders at
+    every response from 0.10 to 1.2 s and with the valve oversized at 90 mm2, so it is not the
+    area. No single response settles every hold: open until that hold is traced.
+- **EXIT's valve area on the current plant:** the same method with the valve at 90 mm2 and
+  responses of 0.2, 0.3 and 0.5 s gives 61.0 mm2 at 3250 rpm and 45 % (61.9 before B3b).
+- **Still open:** the EVR's dependence on the manifold vacuum it draws from; the charge heated by
+  the recirculated gas and the exhaust flow it takes from the pipe (not modelled).
+- **Not exercised: the BOA's KOER EGR step.** In the built-in KOER the BOA never drives its EVR
+  (duty 0x00D2 and LSO 2 off throughout, before and after this build), so the step at 0x3F63-0x3F70
+  is not reached; its duty is untraced (GTAS4.md section 15). On a dyno hold the module's own drop
+  0x0224 rises past the step's 100 PFE counts as its valve opens (tests/boa_egr.rs).
+- **Naming conflict found (not changed here):** the ABAR0 ledger names 0x1167 "Canister purge
+  request" and table 1:3C62 "Canister purge flow share" (from p05.md section 7), while p06.md section
+  2 reads 0x1167 as the desired EGR rate the EGR regulator, its monitor and the spark tables use, and
+  0x1164 (its mass) as the input of the inverse orifice curve 1:3D7C. The runs above show 0x1167
+  is the share EXIT's EGR loop meets. A trace should settle the ledger's names.
+
 ## Sources read
 
 | Id | Source | Notes |

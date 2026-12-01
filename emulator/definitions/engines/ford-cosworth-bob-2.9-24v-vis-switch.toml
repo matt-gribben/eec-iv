@@ -92,6 +92,42 @@ y_unit = "m2"
 x      = [0, 0.0639, 0.1277, 0.2554, 0.3831, 0.5109, 1]
 y      = [0, 8.65e-06, 2.193e-05, 8.612e-05, 1.9177e-04, 2.8107e-04, 0.002261946710584651]
 
+# Exhaust gas recirculation (emulator/docs/plans/bob-plant-models.md piece 2): exhaust at its
+# back-pressure, the metering orifice, the tube, the vacuum-worked valve, the manifold. All of these
+# keys and curves or none. The module's ledger names its feedback and regulator ([plant.inputs] egr).
+[egr]
+feedback     = { v = "dpfe", label = "FACT", src = "research/05-hardware-io/abar0-definition/trace/p06.md section 1 and S-EGR-NOTE section 1.2: A/D 12 is a delta-pressure feedback, the zero near 0.5 V (1:3B6A, 110 counts), Ford's DPFE circuit limits (1:55EC = 10, 1:55EA = 1015 counts are S-FORD-OBD04's 0.0489 and 4.96 V) and Ford's DPFE code set (P1400-P1409)" }
+orifice_area = { v = 4.876e-05, unit = "m2", label = "INFERENCE", src = "EXIT's own flow against the orifice's drop, 1:3D4C (Ford's FN219), in SI (research/08-emulator-notes/egr-and-bob-sensors.md section 1.3, S-EGR-NOTE: units INFERENCE strong): flow / sqrt(drop) is 4.5-4.7e-5 kg/s per Pa^0.5 from 1.24 to 19.9 kPa, a least-squares K of 4.64e-5 over those pairs, at the module's own density basis (1:57E2 is sqrt(BP / 101.17 kPa)). As an effective area C_d A = K / sqrt(2 rho) with rho the exhaust at 101.17 kPa and egr.gas_temp (0.4528 kg/m3): 4.876e-5 m2. The plant's flow at any gas temperature is then the module's K at the exhaust's pressure. Not modelled: the exhaust flow the recirculation takes from the pipe ahead of the back-pressure" }
+response     = { v = 0.14, unit = "s", label = "INFERENCE", src = "PLACEHOLDER, a blocker: no measured figure for the EVR, its hose and the valve (S-EGR-NOTE section 7), and the module-derived bound does not close on the current plant (S-EGR-NOTE section 8, sweeps b2-response). Method: the fastest response at which both modules' own EGR loops settle at their calibrated points (labelled experiments, this key alone changed per run; settled = the regulator's duty off its cap and within 3 % over 5 s). Before the unmetered-air breathing (B3b) every hold settled from 0.14 s to 0.30 s. On the current plant GTAS4, BABY and EXIT's d2 cruises settle from 0.10 s, but one EXIT hold stays unsettled at every response tried: 3250 rpm 32 % at 0.14 s (duty 15575-20692), 3250 rpm 50 % at 0.15-0.30 s (19321-23501), 2000 rpm 22 % at 0.50 s (15033-16750); 3250 rpm 48-50 % also wanders with the valve oversized (90 mm2), so it is not the area. 0.14 s, where all but one hold settle, is kept until that is traced; it is not a bound" }
+gas_temp     = { v = 500, unit = "degC", label = "INFERENCE", src = "INFERENCE: 500 degC, an assumed exhaust temperature at the orifice (S-EGR-NOTE section 3: the density 0.45 kg/m3 at 1 bar is an assumption, not sourced). It sets only the scale of orifice_area and the valve's area, both derived at it, so the flow does not depend on it; the charge heated by the recirculated gas is not modelled" }
+
+[egr.valve_area]
+origin = "model"
+label  = "INFERENCE"
+src    = "INFERENCE, no hardware source for the valve's area against its lift (UNKNOWN, research/08-emulator-notes/egr-and-bob-sensors.md section 7). The duty to vacuum line is the EVR's nominal one (S-PCED99-EGR: 0 % 0.38 inHg, 33 % 1.3, 90 % 6.32 inHg; DOCUMENT), the valve closed at 1.6 inHg or less and fully open at about 4.5 inHg (S-PCED99-EGR; S-TOMCO34 says 1.6 and about 5): so it cracks at 36.4 % duty and is fully open from 69.3 %, the area linear in the vacuum between (INFERENCE: a linear spring and a poppet whose area follows its lift). Not modelled: the EVR's output also depends on the manifold vacuum it draws from, which S-PCED99-EGR does not state. The full-open area is the plan's bound, the module's largest desired flow reachable under its duty cap (1:3B66, 90 %), taken at its least: on steady warm dyno holds over EXIT's EGR region on this file's throttle-area curve and unmetered air (2000-4500 rpm at 16-60 % throttle, the valve oversized at 90 mm2, at responses of 0.2, 0.3 and 0.5 s; S-EGR-NOTE section 8, sweeps b2-response), the valve area at which EXIT's loop settles is largest at 3250 rpm and 45 % throttle, 61.0 mm2 at full lift; every other settled hold settles below it (3250 rpm 50 % does not settle at any area or response tried, S-EGR-NOTE section 8). Earlier plants gave 61.9 mm2 (before the unmetered air) and 69.2 mm2 (on the throttle^1.5 law). INFERENCE: a valve sized to the calibration's largest demand; no source excludes a larger one"
+x_unit = "1"
+y_unit = "mm2"
+x      = [0.0, 0.3641, 0.6933, 1.0]
+y      = [0.0, 0.0, 61.0, 61.0]
+
+[egr.sensor]
+origin = "part"
+label  = "INFERENCE"
+src    = "Ford's DPFE transfer, the 0.5 V offset (aluminium) part: V = Vref (0.683 dP + 10) / 100, dP in inH2O, Vref 5 V (S-FORD-OBD04 p. 43, DOCUMENT), from its 0.0489 V circuit limit to its 4.96 V one, held past them. The 0.5 V offset rather than the 1.0 V one: EXIT's own default zero is 110 counts, 0.538 V (1:3B6A, FACT). Cross-check: EXIT's slope 1:3B8C on its feedback unit is 35.5 Pa an A/D count (S-EGR-NOTE section 1.2), this law 35.65 Pa a count, 0.3 % apart. S-SMP98 (DPFE 0.45 V at rest, 4.60 V at 4.5 psi) differs by 3 %; S-FORD-OBD04 is Ford's own"
+x_unit = "inH2O"
+y_unit = "V"
+x      = [-13.21, 0.0, 130.60]
+y      = [0.0489, 0.5, 4.96]
+
+[egr.back_pressure]
+origin = "model"
+label  = "INFERENCE"
+src    = "EXIT's own exhaust back-pressure against its air charge rate, 1:3D24 (x 239 / 1:3D1A into 0x131E, trace/p06.md section 1), in SI (S-EGR-NOTE section 1.3: x 0x0102 at 1/1024 lb/min, y 1/1744 inHg, INFERENCE strong), times 0.981, the module's figure at 29.875 inHg; held at 0 below 7.56 g/s and at 30.1 kPa above 151.2 g/s. Cross-check: run u1's own 0x131E reads 5.50 kPa at 54.1 g/s, this curve 5.49. Read on the cylinders' fresh air, as the module's air charge rate is. It sets the exhaust's pressure ahead of the orifice only: the plant's pumping keeps [induction] exhaust_backpressure (an open item: that unsourced quadratic and this curve disagree at full flow, 10 against 30 kPa)"
+x_unit = "g/s"
+y_unit = "kPa"
+x      = [7.56, 15.1, 30.2, 45.4, 60.5, 90.7, 121.0, 151.2]
+y      = [0.0, 1.315, 3.002, 4.199, 6.435, 12.92, 19.336, 30.136]
+
 [ratings]
 standard        = { v = "DIN, flywheel (PS)", label = "INFERENCE" }
 peak_power      = { v = 154.5, unit = "kW", rpm = 6000, label = "FACT", src = "S-WSM-BOB, S-FS-ENG24 210 PS DIN (154.5 kW) at 6000 rpm (151.4 kW EEC). CONFLICT: S-ADAC-BOB 152 kW, S-FS24V 206 bhp at 6000 rpm" }
@@ -226,6 +262,12 @@ fuel_vapour_molar_mass  = { v = 100, unit = "g/mol", label = "INFERENCE", src = 
 limiting_oxygen         = { v = 12, unit = "%", label = "INFERENCE", src = "The oxygen mole fraction below which a hydrocarbon vapour does not burn whatever its share, with nitrogen as the diluent: about 12 vol % for gasoline as commonly tabulated after Zabetakis (US Bureau of Mines Bulletin 627, 1965) and NFPA 69; not read in this session (to confirm). Burned gas stands for the nitrogen: a rich charge's burned slug, its oxygen used, does not light" }
 
 [sources]
+S-EGR-NOTE     = "research/08-emulator-notes/egr-and-bob-sensors.md (research R2, 2026-12-01): EXIT's and the BOA's EGR calibration in SI, with Ford's DPFE, PFE, EVR and valve figures"
+S-FORD-OBD04   = "Ford Motor Company, 2004 MY OBD System Operation Summary for Gasoline Engines, pp. 38 and 43 (DPFE transfer and circuit limits): https://cvpi.club/library/2004%20OBD%20System%20Operation%20Summary%20v1.pdf (fetched 2026-12-01)"
+S-PCED99-EGR   = "Ford, 1999 PCED On Board Diagnostics II, EGR systems (EVR duty against output vacuum; the valve closed at 1.6 inHg or less, fully open at about 4.5 inHg): https://www.fordservicecontent.dealerconnection.com/pubs/content/~WVX2/~MUS~LEN/15/VX21024.HTM"
+S-TOMCO34      = "Tomco Inc., Tomco Tech Tips 34 (1997), Fig. 6 (PFE sensor chart) and the valve's opening vacuum: http://tomco-inc.com/Tech_Tips/ttt34.pdf (fetched 2026-12-01)"
+S-SMP98        = "Standard Motor Products, Self Test newsletter AF8380-4Q98 (1998), p. 4, Ford pressure feedback EGR systems (PFE and DPFE charts): research/10-sources/pdfs/self_test_standard_motor_1998.pdf"
+S-DAC88        = "Ford, EEC-IV Calibration Console (DAC) course text, 1988, glossary pp. C-2 to C-13 (FN074, FN219, FN221, DELPR, PFEHP): research/10-sources/EEC-IV_CalibrationConsole_DAC_CourseText_1988.pdf"
 S-FS-MAF       = "fordscorpio.co.uk 'cleanmaf', an owner's OBD graph of the MAF reading (PID $10) at a warm idle: 0.377-0.418 lb/min at 857-872 rpm, vehicle 'All except 12V', a 1995-98 Scorpio by OBD (summarised in research/08-emulator-notes/egr-and-bob-sensors.md section 5)"
 S-FS-24VLOOMS  = "https://fordscorpio.co.uk/24vlooms.htm (Scorpio 24V looms, 11/07/2005: the intake air control valve Y67 fed from the fuel pump relay and controlled by PCM pin 44; quoted in research/05-hardware-io/abar0-definition/trace/r5-vis.md section 2)"
 S-FS-VACPIPES  = "https://fordscorpio.co.uk/vacuumpipesg.htm (Rob, 05/12/2007: 'The VIS and EGR run off one pipe'; quoted in r5-vis.md section 2.1)"

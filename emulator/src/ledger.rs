@@ -1322,6 +1322,11 @@ pub struct PlantInputs {
     /// Inputs that follow one of the module's own outputs (`follows`, `follows_supply`): a
     /// monitor line the module reads to check a driver, or a feedback that rises with a duty.
     pub follows: Vec<Follow>,
+    /// The EGR system's feedback input and the module's regulator output (`egr`): the plant
+    /// recirculates exhaust through the engine's `[egr]` as the output's duty opens the valve, and
+    /// drives the input with its pressure sensor. What the orifice, valve and sensor are is the
+    /// engine's.
+    pub egr: Option<(Pin, Pin)>,
     /// Switch inputs the driver works (`switches`): the input is on while the control is. The
     /// input is a port bit, an expander input bit, or an HSI line (whose level the plant sets
     /// with a timed edge, ahead of a bench rest-low hold on the same line).
@@ -6443,7 +6448,7 @@ impl<'t> Walker<'t> {
             Some(Value::Table(t)) if !t.is_inline() => (t, line_of(plt, "inputs").unwrap_or(plline)),
             _ => (&EMPTY_TABLE, plline),
         };
-        self.keys("plant.inputs", pit, &["tar_counts", "vcal_counts", "vpwr_volts_per_count", "sccs_counts", "nds_neutral_counts", "nds_in_gear_counts", "maf_vcal_ratio", "ego_inverted", "maf_zero_flow_counts", "ego_zero_counts", "ego_counts_per_volt", "ego_word_step", "held", "held_running", "ego_post_tau_s", "follows", "follows_supply", "switches", "states", "runner", "ac_clutch", "ac_cutout", "fans", "monitors"], false);
+        self.keys("plant.inputs", pit, &["tar_counts", "vcal_counts", "vpwr_volts_per_count", "sccs_counts", "nds_neutral_counts", "nds_in_gear_counts", "maf_vcal_ratio", "ego_inverted", "maf_zero_flow_counts", "ego_zero_counts", "ego_counts_per_volt", "ego_word_step", "held", "held_running", "ego_post_tau_s", "follows", "follows_supply", "switches", "states", "runner", "ac_clutch", "ac_cutout", "fans", "monitors", "egr"], false);
         // Rows of `follows` ([input, output, off, on]), `follows_supply` ([input, output, ratio])
         // and `switches` ([input, control]): names first, numbers after, checked when resolved.
         // A row may take one of several shapes (`[names, numbers]` pairs); most take one.
@@ -6476,6 +6481,7 @@ impl<'t> Walker<'t> {
         let i_switches = rows(self, "switches", 2, 0, "[input signal, control]");
         let i_states = rows(self, "states", 2, 2, "[input signal, state, level off, level on]");
         let i_runner = rows_of(self, "runner", &[(2, 1), (1, 0)], "[feedback input signal, output signal, open-line counts] or [output signal]");
+        let i_egr = rows(self, "egr", 2, 0, "[feedback input signal, regulator output signal]");
         let i_ac_clutch = rows(self, "ac_clutch", 1, 1, "[output signal, engaged level 0 or 1]");
         let i_ac_cutout = rows(self, "ac_cutout", 1, 1, "[output signal, level 0 or 1 at which it cuts the compressor]");
         let i_fans = rows(self, "fans", 1, 1, "[output signal, on level 0 or 1]");
@@ -7285,6 +7291,17 @@ impl<'t> Walker<'t> {
                     _ => self.add("plant.inputs.runner", *at, format!("one row: {}, an ad or ext signal named in plant.driven_ad that the plant does not drive already, {}, an output signal, and the open line's whole counts 0-1023", names[0], names[1])),
                 }
             }
+            // The EGR feedback and regulator: one row, the input an analogue one the plant may drive.
+            let mut egr = None;
+            for (names, _, at) in i_egr.iter().flatten() {
+                match (free_input(&names[0], &seen_held), out_pin(&names[1])) {
+                    (Some(input), Some(output)) if egr.is_none() => {
+                        seen_held.push(names[0].clone());
+                        egr = Some((input, output));
+                    }
+                    _ => self.add("plant.inputs.egr", *at, format!("one row: {}, an ad or ext signal named in plant.driven_ad that the plant does not drive already, and {}, an output signal", names[0], names[1])),
+                }
+            }
             let out_levels = |w: &mut Walker, key: &str, list: &Option<Vec<InputRow>>| -> Vec<(Pin, bool)> {
                 let mut out = Vec::new();
                 for (names, nums, at) in list.iter().flatten() {
@@ -7465,6 +7482,7 @@ impl<'t> Walker<'t> {
                         held: held.clone(),
                         held_running: held_running.clone(),
                         follows: follows.clone(),
+                        egr,
                         switches: switches.clone(),
                         states: states.clone(),
                         runner,
