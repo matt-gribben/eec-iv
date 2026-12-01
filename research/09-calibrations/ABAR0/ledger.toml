@@ -32,7 +32,7 @@ S-CAT = "ROM catalogue: research/09-calibrations/roms/public/catalog.tsv"
 S-EV = "EEC-V plan: emulator/docs/plans/eec-v.md"
 S-EVT = "EEC-V targets report: emulator/docs/plans/evidence/eec-v/eec-v-targets-report.md"
 S-ROM = "Image bytes read directly: research/09-calibrations/<strategy folder>/roms/"
-S-OWN30 = "Owner-supplied Scorpio 24V images (2026-11-30): research/09-calibrations/roms/MANIFEST.md"
+S-OWN30 = "Owner-supplied Cosworth 2.9 24V images (the Granada Scorpio's BOA and the 1995-98 Scorpio's BOB) (2026-11-30): research/09-calibrations/roms/MANIFEST.md"
 S-ATP = "ATP Electronics: Ford Scorpio petrol ECU list (Wayback): https://web.archive.org/web/20210417060306/https://www.atpelectronics.co.uk/c/ford-scorpio-petrol-ecu"
 S-ET20345 = "eectuning t=20345: 'Problem reading bin from ECU': https://eectuning.org/forums/viewtopic.php?t=20345 (and &start=30)"
 S-ET20343 = "eectuning t=20343 and t=20334 (Dave2302, 2012): https://eectuning.org/forums/viewtopic.php?t=20343 https://eectuning.org/forums/viewtopic.php?t=20334"
@@ -27987,7 +27987,7 @@ states_per_second = { v = 6000000, label = "INFERENCE", src = "research/05-hardw
 controller = { v = "ebc", label = "INFERENCE", src = "research/05-hardware-io/abar0-definition/README.md section 8: EXIT drives a bus controller through 0x0F00-0x0F01 (helper 1:8A83, transmit builder 1:7DAE) and takes it as present after the probe 1:7AE6 ((register & 0x70) = 0x70 sets Re0 bit 5 and unmasks INT, 1:7B1B-1:7B20), CCAQA's probe; the chip is the 81C66's EBC by INFERENCE, as RUTH's" }
 interrupt  = { v = 17, label = "FACT", src = "research/05-hardware-io/abar0-definition/README.md section 8: the INT vector 8:2032 -> 8:20A5 (jb B5,Re0) -> 1:6E47; the I/O mask 0x06 once Re0 bit 5 is set (8:22EF, 1:7B20)" }
 
-# No mil: the 1995-98 Scorpio has no engine lamp (FACT, research/05-hardware-io/boards/scorpio-24v-lamp-wiring.md section 4.1), and this calibration
+# No mil: the 1995-98 Scorpio (the car that replaced the Granada Scorpio) has no engine lamp (FACT, research/05-hardware-io/boards/scorpio-24v-lamp-wiring.md section 4.1), and this calibration
 # never requests one (1:577A = 0). signal.mil names the module's output for completeness.
 [self_test]
 code_table          = "scalar.code_table"

@@ -1,4 +1,9 @@
-# Scorpio / Granada 2.9 24V: the self-test output, and whether the car has an engine lamp
+# Cosworth 2.9 24V: the self-test output, and whether each car has an engine lamp
+
+Two different cars carry this engine. The BOA module (EEC-IV) was in the 1991-94 Granada
+Scorpio (the Mk3 Granada; "Scorpio" was its top trim, and the name it was sold under in some
+markets). The BOB module (EEC-V) was in the 1995-98 Scorpio, a different car that replaced the
+Granada. "Scorpio" alone in this note means the 1995-98 car.
 
 **Status:** compiled 2026-12-01 to settle `[self_test] mil` for the BOA ledgers (GTAS4 = 1GAA, BABY)
 and the BOB ledger (ABAR0 = EXIT). Labels: FACT (a source states it, cited), INFERENCE (reasons
@@ -70,7 +75,7 @@ are listed there as "not read" and are not used as evidence.
   STO as "a 5V output, that can drive, for example an LED or voltmeter". The board drawing is the
   better source. The EMA-100's own driver is UNKNOWN.
 
-## 3. BOA (1991-94 Granada Mk3 / Scorpio 24V, EEC-IV)
+## 3. BOA (1991-94 Granada Scorpio 24V, EEC-IV)
 
 ### 3.1 Sources read
 
@@ -95,14 +100,14 @@ None of these is evidence. Section 6 lists them.
    "D19 Self Test Input Connector", and pin 60 to "Ground, D19". The 60-pin table's poster says
    this was "From electrical schematics checked against actual vehicle and spare harness". No lamp
    appears in either list.
-5. FACT [FSCO-12V]: on the 1995-on Scorpio 2.9 12V, which keeps an EEC-IV 60-pin module, "Pins 17
+5. FACT [FSCO-12V]: on the 1995-on Scorpio 2.9 12V (the later car, not the Granada Scorpio), which keeps an EEC-IV 60-pin module, "Pins 17
    and 48 of the PCM (A147) lead to the Data Link Connector (DLC) (D20)". [FSCO-STAR] gives that
    DLC's pins as 3 "Start Test Output" and 11 "Start Test Input" for the "2.9 12v" column, marked
    "Non EEC-V", and asks for "pins 3, 5, 11 & 16, these being, STO, Signal Ground, STI & +12V
    Battery Power". That is a Ford Europe EEC-IV harness in the same body family, with 17 and 48
    going to the diagnostic socket and no lamp.
 
-What would make it FACT: a BOA harness page (a Ford EVTM for the 1992-94 Granada/Scorpio 2.9 24V,
+What would make it FACT: a BOA harness page (a Ford EVTM for the 1992-94 Granada Scorpio 2.9 24V,
 or the Haynes Granada/Scorpio 1985-94 wiring diagram) showing J1-17 and J1-48, or a continuity
 check on an EMA-100 from J1-17 to Q-driver to HSO 9.
 
@@ -126,7 +131,7 @@ UNKNOWN from a primary source. INFERENCE: it has none. The reasons:
   but it is ANY1's US code carried over: on a US car the same pin feeds the check engine lamp. It
   shows what the code can do. It says nothing about how the car is wired.
 
-What would settle it: the 1991-94 Granada/Scorpio owner's handbook's warning-lamp page, or the
+What would settle it: the 1991-94 Granada Scorpio owner's handbook's warning-lamp page, or the
 EVTM's instrument cluster pin list. If the cluster has no input from J1-17, there is no lamp.
 
 ### 3.5 What the BOA ledgers (GTAS4, BABY) should declare
@@ -145,7 +150,7 @@ EVTM's instrument cluster pin list. If the cluster has no input from J1-17, ther
 - This closes COMPLETE.md blocker 1 as far as the code and the board decide it. What remains is a
   harness confirmation (sections 3.2 and 3.4), not a code trace.
 
-## 4. BOB (1995-98 Scorpio Cosworth, EEC-V)
+## 4. BOB (1995-98 Scorpio 24V, EEC-V: the car that replaced the Granada)
 
 ### 4.1 Whether the car has a lamp: no
 
@@ -206,7 +211,7 @@ EVTM's instrument cluster pin list. If the cluster has no input from J1-17, ther
 
 ## 5. Side findings
 
-- FACT [FSCO-STAR]: the KOEO procedure for the 12V EEC-IV Scorpio includes "Wait for 1 pulse /
+- FACT [FSCO-STAR]: the KOEO procedure for the 1995-98 Scorpio 12V (EEC-IV, the later car, not the BOA's Granada Scorpio) includes "Wait for 1 pulse /
   Depress fully and release throttle", then the fast codes. That is a single-pulse prompt answered
   at the pedal, the same shape as the BOA's traced KOEO prompt (GTAS4.md section 16.5, the
   kickdown worked for 1.5 s). This is a different strategy, so it corroborates the BOA prompt and
@@ -254,7 +259,7 @@ Downloaded pages and PDFs are kept as data under the session scratchpad (`dl-fsc
 
 ### Would settle the open items
 
-1. A Ford EVTM or a Haynes wiring diagram for the 1992-94 Granada/Scorpio 2.9 24V. It would give
+1. A Ford EVTM or a Haynes wiring diagram for the 1992-94 Granada Scorpio 2.9 24V. It would give
    the J1-17 and J1-48 destinations and the cluster's inputs (sections 3.2, 3.4).
 2. The 1991-94 owner's handbook warning-lamp page (section 3.4).
 3. A photo of an opened EMA-100 showing the companion chip and the J1-17 driver (section 2.2).

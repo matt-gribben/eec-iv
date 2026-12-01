@@ -1,6 +1,6 @@
 schema = "ledger/1"
 
-# Strategy ledger for 7af4e252: the Scorpio/Granada Cosworth 2.9 24V (BOA, EMA-100) image BABY.
+# Strategy ledger for 7af4e252: the Granada Scorpio Cosworth 2.9 24V (1991-94, BOA, EMA-100) image BABY.
 # Added 2026-11-30 from an owner-supplied image (roms/MANIFEST.md); first written by eec-emu's
 # base-ledger writer (ledger-format.md section 14.12), then ported from GTAS4's (1GAA) full ledger
 # by matching code. The research behind every value is
@@ -43,7 +43,7 @@ S-CALR = "Calibrations README: research/09-calibrations/README.md"
 S-G1 = "1GAA notes: research/09-calibrations/1GAA/technical-notes.md"
 S-CMP = "BOA comparison: research/09-calibrations/comparison.md"
 S-XA = "xanthefin 'EEC-IV Lista': https://web.archive.org/web/20260312044215/http://xanthe.cc/?lang=fi&a=09"
-S-OWN30 = "Owner-supplied Scorpio 24V images (2026-11-30): research/09-calibrations/roms/MANIFEST.md"
+S-OWN30 = "Owner-supplied Cosworth 2.9 24V images (the Granada Scorpio's BOA and the 1995-98 Scorpio's BOB) (2026-11-30): research/09-calibrations/roms/MANIFEST.md"
 S-GK = "General knowledge: no fetched source"
 S-BOA = "The BOA trace: research/05-hardware-io/boa-definition/GTAS4.md"
 S-BABYT = "The BABY trace: research/05-hardware-io/boa-definition/BABY.md"
@@ -12314,7 +12314,7 @@ scale     = 1000
 unit      = "VSS pulses"
 reference = 16
 label     = "FACT"
-src       = "0x236E-0x237F: ram.latch_distance above it erases the KAM pair. 16000 pulses (2 miles on the Scorpio's 8000 pulses a mile, GEARBOX.md)"
+src       = "0x236E-0x237F: ram.latch_distance above it erases the KAM pair. 16000 pulses (2 miles on the Granada Scorpio vehicle file's 8000 pulses a mile, GEARBOX.md)"
 
 [scalar.latch_pump_time]
 name      = "Latched mode: fuel pump run time"
@@ -14651,7 +14651,7 @@ saw      = { pin = "hso:5", display = "SAW", aliases = ["spout"], label = "FACT"
 inj1     = { pin = "hso:6", display = "INJ1", label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 5) at BABY's addresses: bank 1 (EGO1), once per revolution (run baby/pw_1500)" }
 inj2     = { pin = "hso:7", display = "INJ2", label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 5) at BABY's addresses: bank 2 (EGO2), once per revolution (run baby/pw_1500)" }
 isc      = { pin = "hso:8", display = "ISC", label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 4) at BABY's addresses: 160 Hz, high time Rb2 x 0x1458 / 65536 at 0x98D9; Rb2 is A9L's Iscdty; run baby/eng_hot_start: 33 % at warm idle" }
-sto      = { connector = { pin = 17, label = "INFERENCE", src = "research/05-hardware-io/boards/scorpio-24v-lamp-wiring.md section 3.2: J1-17 on the EEC-IV 60-pin board and harness tables; to the self-test connector only" }, pin = "hso:9", display = "STO", aliases = ["mil"], label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 8) at BABY's addresses: R47.7 copied to HSO 9 at 0x4B41-0x4B4F; run baby/koeo_sti_only decodes from it", note = "R47.7 also reaches 0x092F bit 5 (signal sto_port), which is not a port line (HWREF 14-4.11, Fig. 14-3), so HSO 9 is the one self-test output. The lamp logic (scalar.mil_*) lights it too, as on a US car; the Scorpio 24V has no engine lamp on it (INFERENCE, research/05-hardware-io/boards/scorpio-24v-lamp-wiring.md sections 3.2 and 3.4: European EEC-IV harnesses take pin 17 to the self-test connector only)." }
+sto      = { connector = { pin = 17, label = "INFERENCE", src = "research/05-hardware-io/boards/scorpio-24v-lamp-wiring.md section 3.2: J1-17 on the EEC-IV 60-pin board and harness tables; to the self-test connector only" }, pin = "hso:9", display = "STO", aliases = ["mil"], label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 8) at BABY's addresses: R47.7 copied to HSO 9 at 0x4B41-0x4B4F; run baby/koeo_sti_only decodes from it", note = "R47.7 also reaches 0x092F bit 5 (signal sto_port), which is not a port line (HWREF 14-4.11, Fig. 14-3), so HSO 9 is the one self-test output. The lamp logic (scalar.mil_*) lights it too, as on a US car; the 1991-94 Granada Scorpio 24V has no engine lamp on it (INFERENCE, research/05-hardware-io/boards/scorpio-24v-lamp-wiring.md sections 3.2 and 3.4: European EEC-IV harnesses take pin 17 to the self-test connector only)." }
 am1      = { pin = "lso:0", display = "AM1", label = "INFERENCE", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 4) at BABY's addresses: A9L's Sbs1 code through ANY1 (aligned 0x9DA4); OCC 564 only when [0xCD57] = 1 (0 in BABY)", note = "AM1 or the fan relay by calibration; no thermactor or fan test in BABY ([0xD839] = 0)" }
 evr      = { pin = "lso:2", display = "EVR", label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 7) at BABY's addresses: EGR duty 0x4A21-0x4A57; OCC 558 (run baby/koeo_sti_only)", note = "Name from code 558. EGR is on in BABY (scalar.egr_type = 1)." }
 ss34     = { pin = "lso:4", display = "SS 3-4", label = "FACT", src = "BABY.md section 2: GTAS4's entry (GTAS4.md section 6) at BABY's addresses: 0x9C89-0x9CE1; OCC 566 with [0xD828] = 2 (run baby/koeo_sti_only)", note = "Name from code 566." }
@@ -14699,7 +14699,7 @@ lugtmr       = "ram.lugtmr"
 
 # ------------------------------------------------------------------------------------ self-test
 
-# No mil: the Scorpio 24V has no engine lamp on it (INFERENCE, research/05-hardware-io/boards/scorpio-24v-lamp-wiring.md sections 3.2 and 3.4: European EEC-IV harnesses take pin 17 to the self-test connector only). Only HSO 9 reaches a pin; 0x092F bit 5 is not a port line
+# No mil: the 1991-94 Granada Scorpio 24V has no engine lamp on it (INFERENCE, research/05-hardware-io/boards/scorpio-24v-lamp-wiring.md sections 3.2 and 3.4: European EEC-IV harnesses take pin 17 to the self-test connector only). Only HSO 9 reaches a pin; 0x092F bit 5 is not a port line
 # (HWREF 14-4.11, Fig. 14-3; research/05-hardware-io/boards/scorpio-24v-lamp-wiring.md section 2.2).
 [self_test]
 sto              = "signal.sto"
