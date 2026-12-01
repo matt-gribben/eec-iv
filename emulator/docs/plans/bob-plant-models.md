@@ -1,0 +1,386 @@
+# Plan: BOB engine file from EXIT's traces, EGR/DPFE model, A/C request, cold-start stall
+
+Written 2026-12-01 as a review and plan (a planning agent, before any build). Decisions for the owner are at the end; record the answers there as they come.
+
+Nothing was run or changed. Every number below is from the code, the trace notes, or my own arithmetic on ROM bytes read with `xxd`; the builders' first steps re-measure them. The headline finding is in piece 1: three errors in the BOB file cancel at warm idle today, so the injector fix cannot land alone.
+
+Paths are under `/Users/matthew/Development/Personal/eec-iv/`. "BOB file" means `emulator/definitions/engines/ford-cosworth-bob-2.9-24v.toml` and its `-vis-switch` twin, which differ only in two runner-feedback keys and must be edited together.
+
+---
+
+## Piece 1. BOB engine file from EXIT's data
+
+### 1a. Injectors
+
+**Diagnosis**
+- `trace/p05.md` §1 (code 8:5512, 1:71D3-1:7207) settles the model:
+  - below the breakpoint mass: pulse = mass / low slope;
+  - above it: pulse = mass / high slope, less a fixed offset.
+- The plant's `EngineConfig::injector_grams` (`emulator/src/engine.rs:432-437`) is the same form, so the existing three keys fit exactly. No new mechanism is needed.
+- Values (ROM FACT; unit INFERENCE strong, 2^-21 lb/s as RUTH's):
+
+| Key | Value | Source |
+|---|---|---|
+| `injector_low_flow` | 3.761 g/s | 1:2514 = 17390 |
+| `injector_flow` | 2.557 g/s | 1:2512 = 11824 |
+| `injector_breakpoint` | 3.47 mg (0.92 ms) | 1:24B8 = 257 x 2^-25 lb |
+
+- The low slope covers the first 3.47 mg of every pulse. The warm idle pulse (6.69 mg) is already above the breakpoint.
+- The file's 2.629 g/s (lines 138-140) read R73 at 2^-23 lb/s. `p05.md` §1 "Finding (conflict)" shows that unit is wrong.
+
+**What the change does**
+- At the idle pulse (2.18 ms) the plant will deliver 6.67 mg where it delivers 5.72 mg now: 17 % more.
+- At a 15 ms full-throttle pulse the change is under 0.1 %.
+- 2.629 "worked" only because it cancels a second error. `p05.md` §1 records EXIT's air charge 0x0120 as 109 mg an intake while its MAF word gives 84 mg: a factor of 1.3, not traced.
+- With the true slopes and nothing else, EXIT's idle lambda command would go from about 1.10 to about 1.28. So 1a must land with the air-charge trace (R1 below).
+
+**Research still needed**
+- **R1:** trace 1:6F59 to 1:704A, the unmetered-air term 0x0114 (`p01.md` §9; 1:24BA = 287, flow unit open, p01 blocker 5) and the manifold filter 0x0184 (`p03.md`). Settle whether EXIT adds air the meter does not see.
+  - My arithmetic says 1/2048 lb/min for 1:24BA would give exactly the 1.3. That is a guess to test, not a finding.
+  - If the trace confirms it, the plant needs a generic unmetered-air path: `[induction] unmetered_air_area`, an orifice into the manifold that bypasses the meter, sourced from the module's figure.
+- Not modelled, to be labelled in `src`: the slope's temperature term 0x112E (0 in every run; writer 8:45E4).
+
+### 1b. Throttle air
+
+**Diagnosis**
+- The plant's opening law is `a_leak + a_idle*valve + a_throttle*throttle^1.5` (`emulator/src/induction.rs:317`), with `a_throttle = pi/4 * bore^2 * Cd` (`engine.rs:1111`) and TP linear in the control (`engine.rs:3514`).
+- I decoded table 1:2374 from the ROM. Rows are TP counts above closed (0, 50, 100, then 100 a row to 800; curve 1:22EC). Columns are 1000 to 5000 rpm in 500s, then 6000 (1:2328). Cells are load x 128.
+- Inverting the choked cells at standard conditions:
+
+| TP above closed | EXIT's total effective area | Plant now |
+|---|---|---|
+| 0 | 1.5-2.0e-5 m2 | 1.52e-5 |
+| 50 | 2.5e-5 | 5.6e-5 |
+| 100 | 3.6e-5 | 1.3e-4 |
+| 200 | 9.7e-5 | 3.4e-4 |
+| 300 | 2.0e-4 | 6.0e-4 |
+| 400 | 2.9e-4 | 9.3e-4 |
+
+- The plant passes about 3 times EXIT's area from 50 to 400 counts. That is the 1.6 times flow at 30 % throttle and the barometric learn running to 31 inHg (`p01.md` §8, run r6-bp).
+- It is not the bore or Cd. The table saturates from about 600 counts, so it says nothing about the wide-open area. The error is the shape `throttle^1.5`.
+
+**Mechanism (generic)**
+- Optional `[induction.throttle_area]` curve: x = throttle travel 0 to 1 (the travel `tp_closed` to `tp_wot` spans), y = the plate's effective area in m2, without the leak.
+- When present it replaces `a_throttle * throttle^1.5`; its last point is the wide-open area. Absent, the code path is bit-identical.
+- Carry it in `Passthrough` as a `Copy` curve, following the `VeCurve` pattern (`defs.rs:1721`, `induction.rs` `VeCurve::MAX`). Refuse it beside `[boost]`, as the VE curve is.
+- Source label: EXIT 1:2374 inverted through the file's own pumping model (INFERENCE, the `isc_flow` precedent of `na-breathing.md` §5). The builder redoes my inversion through `Passthrough` with the file's VE curve.
+
+**Effect on Ford's torque curve**
+- None if the curve ends at today's wide-open area (60 mm x 0.8): the VE fit and `ruth_on_the_bob_makes_fords_curve_with_the_runner_switch` run at 100 % throttle.
+- Part-throttle runs move: every EXIT and RUTH-on-BOB test that sets a throttle percentage.
+
+**Second finding, needs the owner**
+- Row 9 of 1:2374 is EXIT's own wide-open load against rpm, with the same 3500 rpm dip as Ford's curve:
+
+| rpm | 1000 | 1500 | 2000 | 2500 | 3000 | 3500 | 4000 | 4500 | 5000 | 6000 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| EXIT load | 0.74 | 0.74 | 0.74 | 0.78 | 0.86 | 0.82 | 0.91 | 0.95 | 0.89 | 0.84 |
+
+- The file's fitted `volumetric_efficiency_curve` is 5 to 9 % higher from 2000 rpm (peak 1.004).
+- Either the torque model makes too little torque per gram, or the fit is right and EXIT's load unit is off. Decision 1 below.
+
+### 1c. Closed-plate air
+
+**Diagnosis**
+- The leak is not the error. Two independent EXIT figures agree with the file's 1.52e-5 m2: 1:3166 (0.48 lb/min) and row 0 of 1:2374 (0.41-0.62 lb/min).
+- `p09.md` §4-§5 run q1-idle: 0x0268 = 1762 with the integrator held at -860 and the valve air at 0. So EXIT's base demand is 2 x 0x026A = 2622, which is 0.64 lb/min or 17.4 kg/h at 736 rpm.
+- The plant idles at 836 rpm on 12.8 kg/h. Its engine needs at least a quarter less air than EXIT's calibration says the BOB needs.
+- Candidates, in order:
+  1. `[friction] a = 0.50 bar`, labelled "prototype value, not fitted to an idle balance" (file line 83; the Duratec's fitted value is 0.66);
+  2. no unmetered air (R1);
+  3. idle torque per gram of the map at light load.
+- Nothing here is fixed by touching `closed_leak_area`.
+
+**Fix**
+- After R1, give `[friction] a` an idle balance against EXIT's base idle air, the method the Duratec file used. Label it INFERENCE, a fit to the module's figure. Decision 2 below.
+- The VE fit depends on friction (the file says about 1.5 % at 0.66), so the VE curve is re-derived after it.
+
+### 1d. Flood-clear
+
+**Diagnosis**
+- EXIT's own limits bound the sensor (`p02.md` §10, `p01.md` §6):
+  - closed position 110-265 counts (P1124);
+  - default closed 275 (1:2062);
+  - wide open is above closed + 662 (1:3B2A);
+  - P0123 above 980 (1:5682).
+- At key-on with the pedal down the closed value is still 275, so the wide-open reading must lie in 938-980 counts.
+- The file's `tp_wot = 900` (line 144) can never clear a flood. `tp_closed = 176` is inside its window.
+
+**Fix**
+- `tp_wot` in 938-980, INFERENCE bounded by those four ROM values.
+- Research R4 looks for the BOB sensor's own voltage. Failing that, Decision 4.
+- Do this before 1b: the area curve's x axis is this travel.
+
+### Files, proofs, risks for piece 1
+
+**Files**
+- the two BOB engine files;
+- `emulator/src/defs.rs` (`IntakeDef`, new curve reader);
+- `emulator/src/induction.rs` (`Passthrough::inlet_area`);
+- `emulator/src/engine.rs` (`ChargedParts::intake` at 1106; the unmetered path if R1 confirms);
+- `emulator/docs/plans/na-breathing.md` §4 table;
+- `research/05-hardware-io/abar0-definition/README.md` §13-14;
+- `research/09-calibrations/ABAR0/ledger.toml` (`src` texts that quote the plant mismatch).
+
+**Proofs** (each observed after the module's own state settles)
+
+| Test | Asserts |
+|---|---|
+| `tests/exit.rs` `exit_infers_standard_pressure_on_a_drive` | After 100 s warm, then D at 30 % throttle (r6-bp's conditions), 0x0257 stays within 1 inHg of 29.9 and the kept word stays off its limits |
+| `exit_idles_warm_in_closed_loop...` (existing) | Lambda command band tightened to what R1 predicts; the "8 % more fuel" comment removed |
+| `exit_trims_its_idle_air_inside_its_range` | Warm in Park: valve air 0x114C above its floor, Ra3 bit 7 clear, rpm within 50 of desired x 16 |
+| routine `flood-clear` on EXIT | `expect phases clear-flood`, crank pulse 0, engine not running |
+| `tests/defs_files.rs` | The new curve's refusals: units, not ascending, beside `[boost]` |
+| `tests/breathing_natural.rs` | An engine file without the curve is bit-identical |
+
+**Risks**
+- `engine_natural.rs` pins (A9L, ANY1, VET1) must not move: none of their files changes and both mechanisms are opt-in. A moved pin is a regression to explain, not to re-record.
+- `tests/plant_files.rs`: RUTH on the BOB runs about 17 % richer at idle before its trims. Full-throttle lambda (band 0.76-0.82) and torque are near unchanged unless friction or VE change, in which case the bands and the long doc comment are re-derived.
+- `tests/exit_trans.rs` drives use throttle percentages that will pass about a third of the air. Re-derive them as N1 did (`na-breathing.md` §7), not by widening bands.
+- `tests/exit_complete.rs` and `bench/tests/boa_complete.rs` "nothing undefined": new operating points may read lookups no run reached.
+- Shots (`emulator/ui/src/shots.rs`): only if a built-in routine's line numbers change.
+
+---
+
+## Piece 2. EGR and DPFE/PFE model
+
+**Diagnosis**
+- There is no EGR flow anywhere. The plant has three stand-ins:
+  - `evp_counts` (`engine.rs:2692`, A9L's valve position);
+  - `[plant.inputs] follows` rows (`engine.rs:3633-3645`) for GTAS4 and BABY (`["pfe","evr",655,400]`) and ATAFF (`["dpfe","egr",205,900]`), all PLACEHOLDER;
+  - nothing for EXIT: A/D 12 is not in `driven_ad`, so the zero learns 512 counts and the regulator sits at its 90 % cap (`p06.md` §1-2, run d2-egr-drive).
+
+**Physics and sources**
+- Path: exhaust pressure, then the metering orifice, then the tube, then the valve, then the manifold. Two restrictions in series, solved for the tube pressure.
+  - A DPFE reads exhaust minus tube pressure.
+  - A PFE reads tube pressure, gauge.
+- Both modules carry most of the model in their own calibration:
+
+| Item | EXIT | BOA |
+|---|---|---|
+| Back-pressure against air | 1:3D24 | fn 0xD5AE |
+| Orifice flow against drop | 1:3D4C (inverse 1:3D7C) | fn 0xD5D6 (inverse 0xD606) |
+| Density term | 1:57E2 | 0xD96E |
+| Sensor slope | 1:3B8C | XFREPT 0xD492 = 0.167 inH2O a count |
+| Sensor zero | default 110 counts (0.54 V) | KOEO window 590-720 counts |
+| Duty needed against vacuum | 1:2E4F | starts at 30 %, capped 90 % |
+
+- Cross-check I made: EXIT's slope, with 0x131E at 1/1744 inHg a count (p06's INFERENCE), is 0.143 inH2O a count. Ford's metal-case DPFE is about 0.139 (0.45 V at rest to about 4.6 V at 120 inH2O). **That Ford figure is recalled, not fetched.**
+- EXIT's back-pressure of about 5000 counts at 6300 rpm is 9.7 kPa, against the file's unsourced 10 kPa.
+- **Research R2:**
+  - close p06's unit blocker (0x1176, 1:3D4C) through 0x0102;
+  - fetch Ford's DPFE and PFE transfer tables (the PCED manual) and the EVR and valve opening vacuums;
+  - turn BOA's curves (`fragments/p4a-egr-purge.notes.md`) into SI.
+- Valve area against duty has no hardware source. It stays INFERENCE, bounded by "the module's largest desired flow is reachable under its duty cap".
+
+**Charge and burn**
+- EGR enters the manifold volume. The manifold keeps a burned-gas share (first-order mixing), and the cylinders' air is the pumped flow x (1 - share). The air meter sees air only.
+- Burn: the cycle model already has the dilution term `1 - 2.06 x^0.77` in `s_lam` (`cycle.rs:364-370`). Expose it as a burn multiplier and multiply it into the `burn` passed to `TorqueMap` (`engine.rs:3126-3128`; axis `TorqueMap::BURN` 0.85 to 2.0).
+- A file with `[egr]` needs the burn axis even without cold-burn keys (`defs.rs:2237`).
+- Not modelled, to be labelled: the charge heated by EGR, and the exhaust flow lost to it.
+- Module-side checks, printed and not tuned to:
+  - EXIT's 1:23D8 (charge displaced per EGR share);
+  - each module's EGR spark adder against the plant's best-spark shift.
+
+**Keys**
+- Engine file `[egr]`, all or none:
+  - `feedback` = `"dpfe"` or `"pfe"`;
+  - `orifice_area`;
+  - `[egr.valve_area]`: duty to m2;
+  - `response`;
+  - `gas_temp`;
+  - `[egr.sensor]`: Pa to V.
+- Ledger: `[plant.inputs] egr = [[feedback input signal, regulator output signal]]`. The input is on an ad or ext pin named in `driven_ad`; the output is any output pin. This replaces the hard-wired `signal.evr` lookup for this purpose.
+- Ledger edits:
+  - ABAR0: add `dpfe` to `driven_ad` and the row `["dpfe","egr_vr"]`;
+  - GTAS4 and 7af4e252 (BABY): replace the `follows` row with `["pfe","evr"]`;
+  - ATAFF: Decision 8.
+- A9L's `evp` stays as it is (Decision 7).
+
+**Files**
+- `emulator/src/defs.rs` (`EgrDef`, on the `IntakeDef` pattern);
+- `emulator/src/induction.rs` (manifold inflow and burned share; identical when the flow is 0);
+- `emulator/src/engine.rs` (`measure` duty read at 2906, `physics` burn, `drive_inputs` sensor counts);
+- `emulator/src/cycle.rs` (dilution helper);
+- `emulator/src/ledger.rs` (row parser beside 7204-7263);
+- the BOB and BOA engine files, the Duratec's if decided, and the three ledgers;
+- `emulator/docs/plans/faults.md` §2.3 (the wire-fault levels stay the ledger's).
+
+**Proofs**
+
+| Test | Asserts |
+|---|---|
+| Unit, `induction.rs` | Series orifice and valve conserve flow; zero EGR is bit-identical |
+| `tests/exit_egr.rs` `exit_closes_its_egr_loop` | On d2-egr-drive's conditions: duty word 0x0164 leaves 29491 and settles; measured rate 0x1166 within 2 counts of desired 0x1167; idle zero 0x083E near the sensor's rest, not 32768; no EGR record pending |
+| `exit_koer_egr_step_passes` | P1408 not set |
+| `tests/exit_complete.rs` wire faults | DPFE open and short still set P1400 / P1401 |
+| `tests/boa_selftest.rs` | KOEO and KOER pass with no `follows` row: the PFE word falls more than 100 counts when the valve opens |
+| `boa_egr_share_follows_its_table` | On a dyno hold, the module's measured share against its desired share |
+| `tests/cycle_calibrated.rs` | Dilution moves best spark earlier |
+
+**Risks**
+- The pins hold if the 5.0 and 4.0 files get no `[egr]`.
+- `tests/ruth_inputs.rs` `ruth_drive_sets_no_monitor_code` moves if ATAFF is converted.
+- The BOA's completeness sweep now reads EGR lookups under real flow.
+- Catalogue and `ledger_format` tests for the new row.
+
+---
+
+## Piece 3. A/C request
+
+**Diagnosis**
+
+| | Cause | Evidence |
+|---|---|---|
+| BOA: request never arrives | The request is `acc` on `hsi:4`. `switches` accepts only `port_in` and `lsi_x` pins, and `switch_on` handles only those. The bench key `koeo_hsi_low = ["acc"]` holds the line low under the engine plant too | `ledger.rs:7250-7254`; `engine.rs:1894-1911`; `ledger.rs:1181`, `engine.rs:3806`; `COMPLETE.md` §6.5; `p6a-trans.notes.md` blocker 1 |
+| BOA: no clutch | Its output `wac` (LSO 6) is a cut-out relay in series with the request, not a clutch command. `ac_clutch` ignores the driver's request, so it cannot express that | `engine.rs:2965` |
+| EXIT: request arrives, nothing follows | The ledger now has `["ac_demand","ac"]`, but no `ac_clutch` row (HSO 13, engaged low) and no `fans` rows (DCO 4, 5). The pressure switch `fan_switch` (LSI B bit 1) is `held` at 1 because `states` takes only ad or ext pins. Runs p12-ac-load and p13 predate the switch row | `ledger.rs:7204-7216`; `p12.md`, `p13.md` §11 |
+| Both: no compressor | Neither Scorpio automatic vehicle file has `[ac]` or `[steering]`; only the manual-car file does. The compressor and head-pressure model already exists and works for RUTH | `engine.rs:2946-2980`, `3185-3194`; `tests/ruth_inputs.rs:189` |
+
+**Fix (generic)**
+- `switches` rows accept an `hsi` pin: the plant drives its level (`periph.schedule_hsi_edge`), and a switched pin takes precedence over the rest-low hold.
+- `states` rows accept `port_in`, `lsi_x` and `hsi` pins with levels 0 or 1.
+- New `ac_cutout = [[output, level when cut]]`, exclusive with `ac_clutch`. Engaged = driver's request and not cut and engine running.
+- Add `[ac]` and `[steering]` to `emulator/definitions/vehicles/ford-scorpio-24v-auto-1991.toml` and `-1995.toml`, PLACEHOLDER as the manual-car file labels them.
+- Ledger rows:
+  - GTAS4 and BABY: `["acc","ac"]`, `ac_cutout [["wac",1]]`;
+  - ABAR0: `ac_clutch [["ac_clutch",0]]`, `fans`, `states [["fan_switch","ac_high_pressure",1,0]]`, and drop `fan_switch` from `held`.
+- Check first: GTAS4's `wac` note says the bit is also the watchdog toggle. Trace that the plant reads the relay state and not the toggle.
+- An analogue pressure transducer input is specified in the roadmap only. No strategy in the corpus reads one (Decision 9).
+- Fix the stale comment at `engine.rs:750-753` ("The plant has no compressor").
+
+**Heated windscreen**
+- The BOA code counts changes of the A/C line inside a window (`p2-inputs.notes.md`: 0x03C8, [0xC006], [0xC008]).
+- What pulses the line on the car is UNKNOWN. It stays a blocker until research R4 finds the car's circuit (Decision 6).
+
+**Files**
+- `emulator/src/ledger.rs`, `emulator/src/engine.rs`;
+- `emulator/src/routine.rs:1661` (the "no A/C request input" check);
+- the two vehicle files, the three ledgers;
+- `COMPLETE.md` §6.5 and the `src` texts that say "defined from the code".
+
+**Proofs**
+
+| Test | Asserts |
+|---|---|
+| `tests/boa_ac.rs` `the_ac_request_reaches_the_boa_modules` | Ree bit 7 follows `ac on` / `ac off`; KOEO with the request on sends 539 |
+| `the_boa_cut_out_releases_and_re_engages` | Full throttle sets R98 bit 6 and the clutch drops; it returns after the calibrated times |
+| `tests/exit_complete.rs` `exit_engages_its_ac_clutch` | Re8 bit 2, then HSO 13 low, then plant `ac_clutch`; A/C air 0x1184 above 0; idle error within 60 rpm; the fan follows; the pressure switch brings the high fan |
+| Self-test | P1464 with the request held 5 s |
+| `tests/ruth_inputs.rs` A/C and steering tests | Unchanged |
+
+**Risks**
+- The BOA and EXIT completeness sweeps reach the A/C code for the first time: lookups marked "gated" get run evidence.
+- `ledger_format` control and state lists.
+- UI copy lint for any new status text.
+
+---
+
+## Piece 4. The -7 °C stall
+
+**Diagnosis**
+- EXIT commands what its calibration says (`p06.md` §10): 202 ms for the first ten crank PIPs, then 134 ms; ECT, ACT and BP read correctly.
+- The rhythm is one pulse a cylinder a cycle. This is my inference: 531 mg x v 0.13 against 0.49 g of air is lambda 0.485, and the run read 0.48. It answers p06's open question unless the measurement says otherwise.
+- **The injector change is not a cause.** A 134 ms pulse is 352 mg at 2.629 g/s and 344 mg on the two slopes: 2.4 % less.
+- The plant's film law is linear in mass (`engine.rs:1429-1447`, `FuelFilm::at` `defs.rs:1595`). At -7 °C the file gives v 0.13, tau 4.3 s (held in seconds below 1000 rpm) and u about 0.28.
+  - Each 344 mg pulse leaves about 300 mg on the wall, and about 10 % of the film returns each 0.48 s cycle.
+  - My arithmetic gives lambda 0.49, 0.43, 0.35 over the first three cycles. The run read 0.48, 0.35, 0.32.
+  - `mixture_efficiency` (`engine.rs:1490`) is 0.2 at 0.35 and 0 at 0.30.
+- EXIT leaves crank only above 275 rpm for 4 PIPs (1:3C1E flat, `p01.md` §5). The starter's free speed is 255 rpm (file line 152), and the plant "catches" at 255 (`engine.rs:2534-2541`). So EXIT keeps the crank pulse until combustion alone holds 275 rpm for 0.27 s. The run peaked at 311 rpm.
+- FTE1 commands the same 351 mg at -7 °C on the same starter and the same cold film curves and starts. Its run law takes over about a quarter of a second after the crank fuel (`fte1-cold-start-v4r.md` §2.2).
+- So the stall is the film flooding over several crank cycles while the run-up is too slow to end them.
+
+**Physics and sources**
+1. **Pulse-mass saturation (leading candidate).** `film-sources.md` §6.2-6.7 already lists it as measured and not in the plant.
+   - Qi Ma 2005: the burned mass barely moves with the injected mass. At -20 °C, 585 to 882 mg injected gave 27 to 32 mg burned.
+   - His Eq. 2.18: the share used is `1 - (2/pi) atan(m / gamma(T))`, with gamma from 200 mg at 10 °C to 500 mg at -20 °C.
+   - With gamma about 370 mg at -7 °C, my arithmetic gives lambda 1.24, 0.90, 0.70, 0.58 over the first four cycles in place of the flood.
+   - It cannot go in as written: at 88 °C with gamma 200 mg it would take 12 % off a 40 mg full-throttle pulse.
+   - **Research R3b:** read Ma chapters 2 and 5 for the equation's range (tests ran to 45 °C), refit v and tau over his traces with the term in (the §6.3 fits were made without it), and define where it stops acting. The excess goes to a liquid sink that does not burn and does not feed the afterfire model.
+2. **Run-up after first fire.** Ma Fig. 2.9: speed passes 1000 rpm within 3 to 8 firing events. Check the torque map's lowest speed cell, the cold burn multiplier (an extrapolation below 20 °C, `cold-combustion-sources.md` Open 1) and the efficiency of EXIT's crank spark there.
+3. **Film time constant at cranking speed.** Unsourced (`film-sources.md` §6.5; SAE 950067 is the document).
+4. **Battery fall with temperature.** Not modelled (`starter-sources.md` Open); it lowers cranking speed further.
+
+**First step: measurement (R3a)**
+- A labelled experiment: EXIT at -7 °C, logged per intake event (injected mass, vapour, film, charge lambda, spark efficiency, torque per gram, friction, starter, rpm).
+- The same log for FTE1 on the 4.6 as control.
+- It ranks 1 to 3 before anything is built.
+
+**Mechanism and keys**
+- Engine-file curve `[plant.fuel_pulse_saturation]` (x degC, y g), optional. Absent or outside its sourced range it changes nothing.
+- The same figures go in every engine file, as `[oil]` does, since no engine's own is known.
+
+**Files**
+- `emulator/src/defs.rs` (`FuelFilm`), `emulator/src/engine.rs` (`Port::receive`);
+- every engine file;
+- `emulator/docs/plans/evidence/cold-start/film-sources.md`, `emulator/docs/plans/cold-start-fixes.md`.
+
+**Proofs**
+
+| Test | Asserts |
+|---|---|
+| `exit_cold_start_routine_passes` | The built-in `routines/cold-start.routine`, unedited, passes for EXIT |
+| `exit_leaves_crank_within_the_measured_run_up` | Crank flag Rdd bit 7 clears and rpm passes 1000 within 8 firing events of the first (Ma Fig. 2.9) |
+| Unit | A warm pulse is delivered whole; a cold pulse's used share matches Eq. 2.18 |
+| Every other strategy's cold-start routine test | Re-run; each move explained against its ROM |
+
+**Risks**
+- The pins are warm runs (88 °C) and must hold. That is the design constraint on the term's warm end.
+- Cold tests of A9L, VET1, ANY1, T4J1, FTE1 and RUTH move.
+- If the sourced terms do not start EXIT, it is reported as a blocker (Decision 5).
+- Final proof runs after piece 1: the friction and injector changes move the run-up.
+
+---
+
+## Order of work
+
+**Stage 0: research.** All four run in parallel; none touches the plant.
+
+| Task | Content |
+|---|---|
+| R1 | EXIT air-charge chain and unmetered air |
+| R2 | EGR units and the Ford sensor documents |
+| R3 | The cold-start measurement and the Ma refit |
+| R4 | BOB TP sensor volts, throttle body, an idle-air datalog, the heated-windscreen circuit |
+
+**Stage 1: builds.**
+
+| Build | Depends on | Notes |
+|---|---|---|
+| B1: piece 3 (A/C) | Nothing | Starts at once |
+| B3a: throttle-area curve mechanism, `tp_wot`, the area curve | R4 for `tp_wot` only | Mechanism can start at once |
+| B3b: injectors, unmetered air, friction, VE | R1, Decisions 1 and 2 | One change, landed together |
+| B2: piece 2 (EGR) | R2 | Mechanism can be built against unit tests before the file values exist |
+| B4: piece 4 | R3; final proof after B3b | |
+
+- All builds touch `engine.rs`, `defs.rs` and `ledger.rs`. Use separate worktrees and merge in the order B1, B3a, B3b, B2, B4.
+- Each merge asserts the three pins unchanged.
+
+**Hand-offs**
+1. Trace agent, EXIT fuel and air (R1), then B3b's ledger and file texts.
+2. Plant builder, intake (B3a, B3b).
+3. Research agent (R2 and R3b documents, R4).
+4. Plant builder, EGR (B2), with the BOA and EXIT ledger rows.
+5. Wiring builder (B1).
+6. Cold-start builder (R3a, then B4).
+
+---
+
+## Decisions for the owner
+
+1. **Breathing source.** Keep the VE curve fitted to Ford's torque (peak 1.004), or take EXIT's wide-open row (peak 0.95) and record a 5 to 9 % shortfall against the torque model. I recommend EXIT's row: it is the engine's own module and independent of the plant's torque placeholders. The cost is that the RUTH-on-BOB torque test fails until the torque model is looked at.
+2. **Friction.** Is an idle-balance fit of `[friction] a` to EXIT's base idle air acceptable (the Duratec precedent), or does it need an independent source?
+3. **Throttle area.** A module-derived area curve as plant truth (INFERENCE, the `isc_flow` precedent): acceptable?
+4. **`tp_wot`.** If no sensor figure is found, a value inside the ROM-bounded 938-980 window.
+5. **Cold start.** Accept Ma's one-engine equation as the generic term, and accept "blocker, not tuning" if EXIT still stalls with it.
+6. **Heated windscreen.** A new driver control only if the car's circuit is found.
+7. **A9L's EVP.** Fold into `[egr]` now (moves the A9L pin) or later. I left it out.
+8. **RUTH's DPFE.** Convert now with a Duratec `[egr]`, or keep its `follows` row until RUTH's feedback block (R7C bit 4, untraced) is traced.
+9. **Analogue A/C pressure transducer.** Defer until a strategy reads one.
+
+### Critical Files for Implementation
+- /Users/matthew/Development/Personal/eec-iv/emulator/src/engine.rs
+- /Users/matthew/Development/Personal/eec-iv/emulator/src/defs.rs
+- /Users/matthew/Development/Personal/eec-iv/emulator/src/ledger.rs
+- /Users/matthew/Development/Personal/eec-iv/emulator/src/induction.rs
+- /Users/matthew/Development/Personal/eec-iv/emulator/definitions/engines/ford-cosworth-bob-2.9-24v.toml
