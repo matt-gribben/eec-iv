@@ -615,6 +615,8 @@ fn switch_settings(e: &EngineSim, cpu: &Cpu, id: &str, on: bool) -> EngineSettin
         "wastegate-shut" => s.wastegate_shut = Some(on),
         "map-open" => s.map_open = Some(on),
         "gearbox-unplugged" => s.gearbox_unplugged = Some(on),
+        "runner-solenoid-open" => s.runner_solenoid_held_open = Some(on),
+        "runner-hose-off" => s.runner_vacuum_hose_off = Some(on),
         "cam-open" => s.cam_open = Some(on),
         "ac" => s.ac = Some(on),
         "steer" => s.steer = Some(on),

@@ -862,6 +862,11 @@ pub struct EngineState {
     pub starter_overrun: bool,
     /// The intake runners' position, 0 at rest to 1 moved (an engine with switched runners).
     pub runner_position: f64,
+    /// A vacuum runner actuator's chamber and its supply reservoir, Pa of vacuum below ambient
+    /// (0 at ambient; an engine whose runners have a vacuum actuator,
+    /// [`crate::defs::VacuumRunner`]).
+    pub runner_chamber_vac_pa: f64,
+    pub runner_reservoir_vac_pa: f64,
     /// The A/C compressor's clutch is engaged and the engine turns it.
     pub ac_clutch: bool,
     /// A cooling fan the module switches is on.
@@ -912,6 +917,8 @@ struct AirOut<'a> {
     airflow_kgh: &'a mut f64,
     act_c: f64,
     rpm: f64,
+    /// The switched runners' position, 0 rest to 1 moved (0 with fixed runners).
+    runner: f64,
 }
 
 /// A Roots engine's breathing: one step of the blower's four volumes, its bypass (vented while the
@@ -930,7 +937,7 @@ fn breathe_roots(cfg: &EngineConfig, throttle: f64, valve: f64, parts: &crate::i
         *a.airflow_kgh += (0.0 - *a.airflow_kgh) * (dt / 0.015).min(1.0);
         return BoostOut::at_rest(crate::defs::BoostKind::Roots, p_amb / 1e3, a.act_c);
     }
-    let cond = crate::induction::Conditions { p_amb, t_amb, t_cool: ambient_c + 273.15, throttle, idle: valve, rpm: a.rpm };
+    let cond = crate::induction::Conditions { p_amb, t_amb, t_cool: ambient_c + 273.15, throttle, idle: valve, rpm: a.rpm, runner: a.runner };
     let f = parts.step(&cond, st, vented, dt);
     *a.map_ratio = st.p[3] / p_amb;
     *a.cyl_air_kgh = f.cylinders * 3600.0;
@@ -987,7 +994,7 @@ fn breathe_turbo(cfg: &EngineConfig, throttle: f64, valve: f64, parts: &crate::i
     // soak at this flow, not the intake's slow 60 s state: at full flow the duct clears in well
     // under a second), and the intercooler rejects its heat to the ambient air through its core.
     let (inlet_c, ambient_c) = air;
-    let cond = crate::induction::Conditions { p_amb, t_amb: inlet_c + 273.15, t_cool: ambient_c + 273.15, throttle, idle: valve, rpm: a.rpm };
+    let cond = crate::induction::Conditions { p_amb, t_amb: inlet_c + 273.15, t_cool: ambient_c + 273.15, throttle, idle: valve, rpm: a.rpm, runner: a.runner };
     if !running {
         // Stopped (a stall, not a key-off, which rests everything): the pressures at ambient
         // and the valves shut, but the shaft runs down on its friction and the exhaust iron
@@ -1034,7 +1041,7 @@ fn breathe_charged(cfg: &EngineConfig, throttle: f64, valve: f64, parts: &crate:
         return;
     }
     let t_amb = a.act_c + 273.15;
-    let cond = crate::induction::Conditions { p_amb, t_amb, t_cool: t_amb, throttle, idle: valve, rpm: a.rpm };
+    let cond = crate::induction::Conditions { p_amb, t_amb, t_cool: t_amb, throttle, idle: valve, rpm: a.rpm, runner: a.runner };
     let p = parts.step(&cond, [c.p_af, c.p_im], dt);
     c.p_af = p[0];
     c.p_im = p[1];
@@ -1043,6 +1050,43 @@ fn breathe_charged(cfg: &EngineConfig, throttle: f64, valve: f64, parts: &crate:
     *a.cyl_air_kgh = f.cylinders * 3600.0;
     let meter = (f.filter * 3600.0).max(0.0);
     *a.airflow_kgh += (meter - *a.airflow_kgh) * (dt / 0.015).min(1.0);
+}
+
+/// One step of a vacuum runner actuator's chain ([`crate::defs::VacuumRunner`]): the supply
+/// (the manifold's vacuum `manifold_vac` Pa, through the reservoir and its check valve where the
+/// engine has them), the solenoid (`energised` by the module's output; held open, or its hose off,
+/// by the plant's conditions) and the actuator's chamber, in `s`'s two vacuums.
+///
+/// - The reservoir's hose is short (INFERENCE): it takes the manifold's vacuum within the step,
+///   where the check valve lets it (a deeper vacuum only), or both ways without one.
+/// - A solenoid that passes joins the chamber to the reservoir: the two share their air at one
+///   temperature (isothermal mixing by volume), so each stroke from rest spends some vacuum.
+/// - A solenoid that does not pass vents the chamber to the air (INFERENCE: a three-port vacuum
+///   switch; a two-port one would trap the vacuum and the spring could never return the
+///   runners).
+/// - The hose off: the chamber at the air whatever the solenoid; the supply side is taken as
+///   capped (the leak a loose hose would make into the manifold is not modelled).
+fn runner_vacuum(v: &crate::defs::VacuumRunner, faults: &crate::ignition::Faults, energised: bool, manifold_vac: f64, s: &mut EngineState) {
+    let passes = faults.runner_solenoid_held_open || v.passes(energised);
+    match v.reservoir {
+        Some(r) => {
+            let fill = |s: &mut EngineState| {
+                if !r.check_valve || manifold_vac > s.runner_reservoir_vac_pa {
+                    s.runner_reservoir_vac_pa = manifold_vac;
+                }
+            };
+            fill(s);
+            if passes && !faults.runner_vacuum_hose_off {
+                let shared = (s.runner_reservoir_vac_pa * r.volume_m3 + s.runner_chamber_vac_pa * r.actuator_m3) / (r.volume_m3 + r.actuator_m3);
+                s.runner_reservoir_vac_pa = shared;
+                fill(s);
+                s.runner_chamber_vac_pa = s.runner_reservoir_vac_pa;
+            } else {
+                s.runner_chamber_vac_pa = 0.0;
+            }
+        }
+        None => s.runner_chamber_vac_pa = if passes && !faults.runner_vacuum_hose_off { manifold_vac } else { 0.0 },
+    }
 }
 
 /// The breathing state of a charged engine (boost plan D9): its control volumes' pressures and
@@ -1115,16 +1159,22 @@ impl ChargedParts {
             vd: displacement_l * 1e-3,
             ve0: d.volumetric_efficiency,
             ve_curve: d.volumetric_efficiency_curve,
+            ve_moved: d.volumetric_efficiency_curve_moved,
             throttle_area: d.throttle_area,
             rc: d.compression,
             dp_exh_ref: d.exhaust_backpressure_pa,
             m_exh_ref: d.exhaust_reference_flow_kg_s,
             pi_li: 0.99,
+            a_unmetered: d.unmetered_air_area_m2.unwrap_or(0.0),
         };
-        // A curve written as a share of standard air: converted on this intake (its own drop).
-        match (d.volumetric_efficiency_reference, d.volumetric_efficiency_curve) {
-            (crate::defs::VeReference::StandardAir, Some(c)) => crate::induction::Passthrough { ve_curve: parts.from_standard_air(&c).or(Some(c)), ..parts },
-            _ => parts,
+        // Curves written as a share of standard air: converted on this intake (its own drop),
+        // each on its own.
+        match d.volumetric_efficiency_reference {
+            crate::defs::VeReference::StandardAir => {
+                let convert = |c: Option<crate::induction::VeCurve>| c.map(|c| parts.from_standard_air(&c).unwrap_or(c));
+                crate::induction::Passthrough { ve_curve: convert(d.volumetric_efficiency_curve), ve_moved: convert(d.volumetric_efficiency_curve_moved), ..parts }
+            }
+            crate::defs::VeReference::Manifold => parts,
         }
     }
 
@@ -1140,7 +1190,9 @@ impl ChargedParts {
             vd: displacement_l * 1e-3,
             ve0: d.volumetric_efficiency,
             ve_curve: None,
+            ve_moved: None,
             throttle_area: None,
+            a_unmetered: 0.0,
             rc: d.compression,
             dp_exh_ref: d.exhaust_backpressure_pa,
             m_exh_ref: d.exhaust_reference_flow_kg_s,
@@ -1180,7 +1232,9 @@ impl ChargedParts {
             vd: displacement_l * 1e-3,
             ve0: d.volumetric_efficiency,
             ve_curve: None,
+            ve_moved: None,
             throttle_area: None,
+            a_unmetered: 0.0,
             rc: d.compression,
             // The turbine and exhaust system set the exhaust pressure; the pass-through's own
             // exhaust term is not used.
@@ -1241,7 +1295,7 @@ impl ChargedParts {
             ChargedParts::Pass(_) => InductionState::Charged(ChargedState::at_rest(p_amb)),
             ChargedParts::Roots { .. } => InductionState::Roots(crate::induction::RootsState { p: [p_amb; 4], x_bp: 0.0, t_bi: t_amb, t_bo: t_amb }),
             ChargedParts::Turbo { .. } => {
-                let c = crate::induction::Conditions { p_amb, t_amb, t_cool: t_amb, throttle: 0.0, idle: 0.0, rpm: 0.0 };
+                let c = crate::induction::Conditions { p_amb, t_amb, t_cool: t_amb, throttle: 0.0, idle: 0.0, rpm: 0.0, runner: 0.0 };
                 InductionState::Turbo(crate::induction::Turbo::at_rest(&c))
             }
         }
@@ -1984,6 +2038,8 @@ impl EngineSim {
                 stalled: false,
                 starter_overrun: false,
                 runner_position: 0.0,
+                runner_chamber_vac_pa: 0.0,
+                runner_reservoir_vac_pa: 0.0,
                 ac_clutch: false,
                 fan_on: false,
                 ac_head_pa: 0.0,
@@ -2014,7 +2070,8 @@ impl EngineSim {
                     Some(Pin::Hsi(h)) => Some(1u8 << h),
                     _ => None,
                 });
-                // Gate: CONSUMERS[engine] "EngineSim::for_ledger".
+                // Gate: CONSUMERS[engine] "EngineSim::for_ledger": the HSI lines the plant's
+                // switches and states drive.
                 b.release_hsi(speed.fold(0, |m, b| m | b) | cfg.ledger.engine().inputs.hsi_lines());
                 b
             },
@@ -3025,10 +3082,22 @@ impl EngineSim {
         let powered = self.ctl.supply.key.ignition();
         let s = &mut self.state;
         // Runners: toward the output's state at 1 / travel a second; at rest with the key off.
-        if let (Some((_, output, _)), Some(r)) = (inp.runner, &self.cfg.runner) {
-            let want = if powered && on(output) { 1.0 } else { 0.0 };
-            let step = dt / r.travel_s;
-            s.runner_position = if want > s.runner_position { (s.runner_position + step).min(1.0) } else { (s.runner_position - step).max(0.0) };
+        // A vacuum actuator goes where the vacuum its solenoid passes puts it (`runner_vacuum`),
+        // whether or not the module drives the solenoid.
+        if let Some(r) = &self.cfg.runner {
+            let energised = powered && inp.runner.is_some_and(|row| on(row.output));
+            let want = match &r.vacuum {
+                Some(v) => {
+                    let manifold_vac = ((1.0 - s.map_ratio) * self.cfg.baro_kpa * 1e3).max(0.0);
+                    runner_vacuum(v, &self.ctl.faults, energised, manifold_vac, s);
+                    Some(v.position_at(s.runner_chamber_vac_pa))
+                }
+                None => inp.runner.is_some().then_some(if energised { 1.0 } else { 0.0 }),
+            };
+            if let Some(want) = want {
+                let step = dt / r.travel_s;
+                s.runner_position = if want > s.runner_position { (s.runner_position + step).min(want) } else { (s.runner_position - step).max(want) };
+            }
         }
         // The compressor turns with the engine while its clutch is engaged: by the module's
         // clutch output, or by the driver's request through the module's cut-out relay.
@@ -3079,12 +3148,12 @@ impl EngineSim {
         match (&self.charged, &mut s.induction) {
             (Some(ChargedParts::Pass(parts)), InductionState::Charged(c)) => {
                 // The cylinders draw the manifold's air, not the ACT sensor's lagging reading.
-                let a = AirOut { map_ratio: &mut s.map_ratio, cyl_air_kgh: &mut s.cyl_air_kgh, airflow_kgh: &mut s.airflow_kgh, act_c: s.intake_c, rpm: s.rpm };
+                let a = AirOut { map_ratio: &mut s.map_ratio, cyl_air_kgh: &mut s.cyl_air_kgh, airflow_kgh: &mut s.airflow_kgh, act_c: s.intake_c, rpm: s.rpm, runner: s.runner_position };
                 breathe_charged(cfg, ctl.throttle, valve, parts, c, a, dt, running)
             }
             (Some(ChargedParts::Roots { parts, belt_efficiency }), InductionState::Roots(st)) => {
                 let air = (soaked_air_c(ctl.ambient_c, s.ect_c, s.cyl_air_kgh, running), ctl.ambient_c);
-                let a = AirOut { map_ratio: &mut s.map_ratio, cyl_air_kgh: &mut s.cyl_air_kgh, airflow_kgh: &mut s.airflow_kgh, act_c: s.act_c, rpm: s.rpm };
+                let a = AirOut { map_ratio: &mut s.map_ratio, cyl_air_kgh: &mut s.cyl_air_kgh, airflow_kgh: &mut s.airflow_kgh, act_c: s.act_c, rpm: s.rpm, runner: s.runner_position };
                 self.out.boost = Some(breathe_roots(cfg, ctl.throttle, valve, parts, *belt_efficiency, st, vented, air, a, dt, running));
             }
             (Some(ChargedParts::Turbo { parts, .. }), InductionState::Turbo(st)) => {
@@ -3103,7 +3172,7 @@ impl EngineSim {
                 let burn = if firing { (fuel_air * cfg.stoich).min(1.0) } else { 0.0 };
                 let drive = crate::induction::TurboDrive { duty, fuel_air, burn, wastegate_shut: ctl.faults.wastegate_shut };
                 let air = (soaked_air_c(ctl.ambient_c, s.ect_c, s.cyl_air_kgh, running), ctl.ambient_c);
-                let a = AirOut { map_ratio: &mut s.map_ratio, cyl_air_kgh: &mut s.cyl_air_kgh, airflow_kgh: &mut s.airflow_kgh, act_c: s.act_c, rpm: s.rpm };
+                let a = AirOut { map_ratio: &mut s.map_ratio, cyl_air_kgh: &mut s.cyl_air_kgh, airflow_kgh: &mut s.airflow_kgh, act_c: s.act_c, rpm: s.rpm, runner: s.runner_position };
                 self.out.boost = Some(breathe_turbo(cfg, ctl.throttle, valve, parts, st, &drive, air, a, dt, running));
             }
             _ => breathe_natural(cfg, ctl.throttle, valve, s, dt, running),
@@ -3740,7 +3809,7 @@ impl EngineSim {
         }
         // The runners' position feedback: the engine's switch where it has one (its level past
         // half travel), the open line's level where it has none.
-        if let Some((pin, _, open)) = inp.runner {
+        if let Some((pin, open)) = inp.runner.and_then(|row| row.feedback) {
             let counts = match self.cfg.runner.as_ref().and_then(|r| r.feedback_v) {
                 Some((rest, moved)) => ((if s.runner_position > 0.5 { moved } else { rest }) / 5.0 * 1023.0).round().clamp(0.0, 1023.0) as u16,
                 None => open,
@@ -4168,7 +4237,7 @@ mod tests {
     fn charged_state_resets_with_the_key() {
         let parts = crate::induction::Passthrough {
             v_af: 3e-3, v_im: 4e-3, c_af: 3e7, a_throttle: 2.6e-3, a_leak: 2e-5, a_idle: 2e-4,
-            vd: 4.94e-3, ve0: 0.85, ve_curve: None, rc: 9.0, dp_exh_ref: 15e3, m_exh_ref: 0.25, pi_li: 0.99, throttle_area: None,
+            vd: 4.94e-3, ve0: 0.85, ve_curve: None, ve_moved: None, rc: 9.0, dp_exh_ref: 15e3, m_exh_ref: 0.25, pi_li: 0.99, throttle_area: None, a_unmetered: 0.0,
         };
         let gufb = LedgerRef::new(crate::library::tests::gufb().clone()).unwrap();
         let mut e = EngineSim::new(EngineConfig::for_ledger(gufb).unwrap()).with_induction(parts);

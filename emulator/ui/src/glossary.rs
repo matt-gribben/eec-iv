@@ -673,6 +673,8 @@ pub const TERMS: &[(&str, &str)] = &[
     ("switch.Rollers hold", "Rollers hold\nAn automatic on the rollers: the road speed held at the speed set below, the engine free."),
     // emulator/src/trans_connector.rs; docs/plans/automatics.md §6
     ("switch.Gearbox unplugged", "Gearbox unplugged\nThe plug at the gearbox is off: no current in its solenoids, no signal from its sensors."),
+    ("switch.Runner solenoid held open", "Runner solenoid held open\nThe runner solenoid stays open and feeds the actuator vacuum whatever the ECU asks. Swaps do this."),
+    ("switch.Runner vacuum hose off", "Runner vacuum hose off\nThe runner actuator's hose is off. No vacuum reaches it; its spring holds the runners at rest."),
     // 05-hardware-io/engine-sim-a9l.md §2 (narrow signature PIP marks cylinder 1)
     ("switch.Signature PIP", "Signature PIP\nOne narrow PIP pulse per engine cycle marks cylinder 1."),
     // emulator/ui/src/panels/engine.rs

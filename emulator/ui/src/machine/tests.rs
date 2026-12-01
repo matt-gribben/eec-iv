@@ -3081,3 +3081,31 @@ fn ruth_authoring_runs_a_census_copy_and_opens_its_draft() {
     assert_eq!(m.session().draft().map(|d| d.source.clone()), m.ledger.as_ref().map(|l| l.source.clone()));
     m.authoring_command(SessionCommand::DraftDiscard).unwrap();
 }
+
+/// B3b: EXIT's engine, the BOB, runs its intake runners through a vacuum chain, so its switches
+/// carry the two conditions on it after Gearbox unplugged: the solenoid held open and the hose
+/// off. Each goes to the plant through the session's engine command; an engine whose runners
+/// have no vacuum actuator (1GAA's BOA) shows neither.
+#[test]
+fn the_runner_vacuum_conditions_sit_with_the_engine_switches() {
+    use eec_emu::session::EngineSettings;
+    let Some(rom) = member_rom("ABAR0", "EXIT") else { return };
+    let mut m = crate::test_library::machine();
+    m.set_inputs(|i| i.plant = Plant::Engine);
+    m.load(rom).unwrap();
+    let ids = |m: &Machine| -> Vec<(String, String, bool)> { crate::controls::engine_switches(m.engine().unwrap()) };
+    let got = ids(&m);
+    let at = got.iter().position(|(id, _, _)| id == "gearbox-unplugged").expect("EXIT names its gearbox");
+    assert_eq!(&got[at + 1..at + 3], [("runner-solenoid-open".into(), "Runner solenoid held open".into(), false), ("runner-hose-off".into(), "Runner vacuum hose off".into(), false)]);
+    for (label, _) in [("Runner solenoid held open", 0), ("Runner vacuum hose off", 1)] {
+        assert!(crate::glossary::def(&crate::panels::engine::switch_key(label)).is_some(), "{label} has its glossary entry");
+    }
+    m.engine_command(EngineSettings { runner_solenoid_held_open: Some(true), ..EngineSettings::default() }, Origin::Ui).unwrap();
+    m.engine_command(EngineSettings { runner_vacuum_hose_off: Some(true), ..EngineSettings::default() }, Origin::Ui).unwrap();
+    let f = m.engine().unwrap().ctl.faults;
+    assert!(f.runner_solenoid_held_open && f.runner_vacuum_hose_off);
+    assert!(ids(&m).iter().filter(|(id, _, _)| id.starts_with("runner-")).all(|(_, _, on)| *on));
+    let Some(boa) = member_rom("GTAS4", "1GAA") else { return };
+    m.load(boa).unwrap();
+    assert!(!ids(&m).iter().any(|(id, _, _)| id.starts_with("runner-")));
+}

@@ -104,14 +104,14 @@ fn a_file_without_the_throttle_area_breathes_as_before() {
     for i in 0..=20 {
         let throttle = f64::from(i) / 20.0;
         for idle in [0.0, 0.37, 1.0] {
-            let c = Conditions { p_amb: P_AMB, t_amb: 293.15, t_cool: 293.15, throttle, idle, rpm: 2500.0 };
+            let c = Conditions { p_amb: P_AMB, t_amb: 293.15, t_cool: 293.15, throttle, idle, rpm: 2500.0, runner: 0.0 };
             let law = legacy.a_leak + legacy.a_idle * idle + legacy.a_throttle * throttle.powf(1.5);
             assert_eq!(legacy.inlet_area(&c).to_bits(), law.to_bits(), "{throttle} {idle}");
             let curve = with.a_leak + with.a_idle * idle + with.throttle_area.unwrap().at(throttle);
             assert_eq!(with.inlet_area(&c).to_bits(), curve.to_bits(), "{throttle} {idle}");
         }
     }
-    let wot = Conditions { p_amb: P_AMB, t_amb: 303.15, t_cool: 303.15, throttle: 1.0, idle: 0.0, rpm: 4300.0 };
+    let wot = Conditions { p_amb: P_AMB, t_amb: 303.15, t_cool: 303.15, throttle: 1.0, idle: 0.0, rpm: 4300.0, runner: 0.0 };
     assert_eq!(with.steady(&wot), legacy.steady(&wot), "the same wide-open area");
 }
 
@@ -151,7 +151,7 @@ fn wide_open_manifold_pressure_is_near_ambient() {
         let mut rpm = 1000.0;
         while rpm <= max_rpm {
             // A warm engine: intake air at 30 degC.
-            let c = Conditions { p_amb: P_AMB, t_amb: 303.15, t_cool: 303.15, throttle: 1.0, idle: 0.0, rpm };
+            let c = Conditions { p_amb: P_AMB, t_amb: 303.15, t_cool: 303.15, throttle: 1.0, idle: 0.0, rpm, runner: 0.0 };
             let p = settle(&parts, &c);
             let f = parts.flows(&c, &p);
             let (filter, throttle) = (P_AMB - p[0], p[0] - p[1]);
@@ -170,7 +170,7 @@ fn wide_open_manifold_pressure_is_near_ambient() {
             assert!((f.throttle - f.cylinders).abs() < 1e-3 * f.cylinders, "{id} {rpm}: steady");
             let full = parts.vd * rpm / 120.0 * p[1] / (287.0 * c.t_amb);
             let ve = f.cylinders / full;
-            let file_ve = parts.ve(rpm);
+            let file_ve = parts.ve(rpm, 0.0);
             assert!(ve <= file_ve && ve > 0.95 * file_ve, "{id} {rpm}: VE {ve:.3} of {file_ve}");
             rpm += 500.0;
         }
@@ -262,11 +262,11 @@ fn a_standard_air_curve_is_the_modules_own_air_on_the_intake() {
     ] {
         let (parts, _, _) = intake(id);
         for (rpm, share) in points {
-            let c = Conditions { p_amb: 101_325.0, t_amb: 288.15, t_cool: 288.15, throttle: 1.0, idle: 0.0, rpm };
+            let c = Conditions { p_amb: 101_325.0, t_amb: 288.15, t_cool: 288.15, throttle: 1.0, idle: 0.0, rpm, runner: 0.0 };
             let f = parts.flows(&c, &settle(&parts, &c));
             let want = share * 101_325.0 / (287.0 * 288.15) * parts.vd * rpm / 120.0;
             assert!((f.cylinders / want - 1.0).abs() < 0.005, "{id} {rpm}: {:.5} kg/s against the module's {want:.5}", f.cylinders);
-            assert!(parts.ve(rpm) > share, "{id} {rpm}: converted {:.3} against the share {share}", parts.ve(rpm));
+            assert!(parts.ve(rpm, 0.0) > share, "{id} {rpm}: converted {:.3} against the share {share}", parts.ve(rpm, 0.0));
         }
     }
 }
@@ -308,5 +308,44 @@ fn the_duratec_makes_its_published_torque_on_ruth() {
             Some(w) => assert!((t / w - 1.0).abs() < 0.02, "{rpm} rpm: {t:.1} N m against {w}"),
             None => assert!((0.95 * 220.0..=220.0 * 1.02).contains(&t), "{rpm} rpm: {t:.1} N m, outside 5 % of 220"),
         }
+    }
+}
+
+/// B3b: without `unmetered_air_area` and `[induction.volumetric_efficiency_curve_moved]` an
+/// engine file breathes as before bit for bit: the BOB file with both taken out builds the same
+/// intake with no unmetered path and no moved curve (its efficiency curve within 0.2 %, converted on an intake with no unmetered trickle at wide open), and gives the same steady pressures as the
+/// full file with its runners at rest and the unmetered path shut. No other engine file gives
+/// either.
+#[test]
+fn a_file_without_unmetered_air_or_a_moved_curve_breathes_as_before() {
+    for id in ENGINES {
+        let def = IntakeDef::from_doc(&doc(id)).unwrap().unwrap();
+        assert!(def.unmetered_air_area_m2.is_none() && def.volumetric_efficiency_curve_moved.is_none(), "{id}");
+    }
+    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("definitions/engines/ford-cosworth-bob-2.9-24v.toml");
+    let text = std::fs::read_to_string(&path).unwrap();
+    let mut skip = false;
+    let without: String = text
+        .lines()
+        .filter(|l| {
+            if l.starts_with('[') {
+                skip = l.starts_with("[induction.volumetric_efficiency_curve_moved]");
+            }
+            !skip && !l.starts_with("unmetered_air_area ")
+        })
+        .map(|l| format!("{l}\n"))
+        .collect();
+    let with = ChargedParts::intake(&IntakeDef::from_doc(&Doc::parse(&text, "with").unwrap()).unwrap().unwrap(), 2.935);
+    let bare = ChargedParts::intake(&IntakeDef::from_doc(&Doc::parse(&without, "without").unwrap()).unwrap().unwrap(), 2.935);
+    assert!(with.a_unmetered > 0.0 && with.ve_moved.is_some() && bare.a_unmetered == 0.0 && bare.ve_moved.is_none());
+    // The standard-air curve is converted on the intake it is in, so the unmetered path's trickle
+    // at wide open moves it by a hair; everything else is the same.
+    let (a, b) = (with.ve_curve.unwrap(), bare.ve_curve.unwrap());
+    assert!(a.points().zip(b.points()).all(|(p, q)| p.0 == q.0 && (p.1 / q.1 - 1.0).abs() < 2e-3), "{a:?} {b:?}");
+    assert_eq!(Passthrough { a_unmetered: 0.0, ve_moved: None, ve_curve: bare.ve_curve, ..with }, bare, "nothing else moves with them");
+    let shut = Passthrough { a_unmetered: 0.0, ve_curve: bare.ve_curve, ..with };
+    for (throttle, rpm) in [(0.0, 800.0), (0.3, 2500.0), (1.0, 4300.0)] {
+        let c = Conditions { p_amb: P_AMB, t_amb: 293.15, t_cool: 293.15, throttle, idle: 0.2, rpm, runner: 0.0 };
+        assert_eq!(shut.steady(&c).map(f64::to_bits), bare.steady(&c).map(f64::to_bits), "{throttle} {rpm}");
     }
 }

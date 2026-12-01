@@ -1519,11 +1519,13 @@ impl OilFriction {
     }
 }
 
-/// An engine's switched intake runners (`[induction] runner_kind`, `runner_travel`, and the
-/// position switch's two levels where the actuator has one). The plant moves the runners from
-/// the module's runner output over the travel time and, where there is a switch, puts its level
-/// on the module's feedback input; with no switch the input is an open line. The runners' effect
-/// on breathing is not modelled (no sourced volumetric efficiency for either state).
+/// An engine's switched intake runners (`[induction] runner_kind`, `runner_travel`, the
+/// position switch's two levels where the actuator has one, and the vacuum chain where the
+/// actuator is a vacuum one). The plant moves the runners from the module's runner output over
+/// the travel time (directly, or through the vacuum chain: [`VacuumRunner`]) and, where there is a
+/// switch, puts its level on the module's feedback input; with no switch the input is an open
+/// line. Their effect on breathing is the engine's second efficiency curve, where it gives one
+/// ([`IntakeDef::volumetric_efficiency_curve_moved`]).
 #[derive(Clone, Debug, PartialEq)]
 pub struct RunnerDef {
     /// `induction.runner_kind`: what the hardware is called (IMRC, VIS, ...); a name only.
@@ -1534,6 +1536,66 @@ pub struct RunnerDef {
     /// volts at the module's input, with the runners at rest (the output off) and moved (the
     /// output on, travel complete). `None`: the actuator reports no position.
     pub feedback_v: Option<(f64, f64)>,
+    /// `induction.runner_actuator = "vacuum"` and its keys: the chain from the module's output
+    /// to the runners through a vacuum solenoid. `None`: the actuator follows the output
+    /// directly.
+    pub vacuum: Option<VacuumRunner>,
+}
+
+/// A vacuum-operated runner actuator and its supply (`[induction] runner_actuator = "vacuum"`):
+/// the module's output switches a solenoid, which passes vacuum from the supply (the manifold,
+/// through a reservoir where the engine has one) to the actuator, or vents the actuator to the
+/// air; the actuator's diaphragm moves the runners against its spring as the vacuum rises from
+/// where its stroke starts to where it ends.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct VacuumRunner {
+    /// `induction.runner_solenoid`: `normally-closed` (it passes vacuum only energised, the
+    /// module's output on) or `normally-open` (only de-energised).
+    pub solenoid_normally_open: bool,
+    /// `induction.runner_vacuum_position`: the position vacuum pulls the actuator to, `moved`
+    /// (true) or `rest` (false); its spring returns it to the other.
+    pub vacuum_to_moved: bool,
+    /// `induction.runner_vacuum_start` and `runner_vacuum_full`: the vacuum below ambient, Pa,
+    /// where the actuator starts to leave its spring position and where it completes its stroke.
+    pub start_pa: f64,
+    pub full_pa: f64,
+    /// `induction.runner_reservoir_volume`, `runner_check_valve` and `runner_actuator_volume`:
+    /// a vacuum reservoir on the supply, m³, whether a check valve holds its vacuum when the
+    /// manifold's falls, and the actuator's chamber, m³, which the reservoir fills each time the
+    /// solenoid opens to it. `None`: the actuator draws on the manifold itself.
+    pub reservoir: Option<VacuumReservoir>,
+}
+
+/// A vacuum reservoir on a [`VacuumRunner`]'s supply.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct VacuumReservoir {
+    pub volume_m3: f64,
+    pub check_valve: bool,
+    pub actuator_m3: f64,
+}
+
+impl VacuumRunner {
+    /// The keys of the vacuum chain, after `induction.runner_actuator`: the four it needs, then
+    /// the reservoir's three, all or none.
+    pub const KEYS: [&'static str; 4] = ["induction.runner_solenoid", "induction.runner_vacuum_position", "induction.runner_vacuum_start", "induction.runner_vacuum_full"];
+    pub const RESERVOIR_KEYS: [&'static str; 3] = ["induction.runner_reservoir_volume", "induction.runner_check_valve", "induction.runner_actuator_volume"];
+
+    /// The runners' position (0 rest to 1 moved) the actuator settles at with `vacuum_pa` below
+    /// ambient in its chamber: its spring position up to the start of its stroke, the other end
+    /// from its end, linear between (INFERENCE: a diaphragm against a linear spring).
+    pub fn position_at(&self, vacuum_pa: f64) -> f64 {
+        let stroke = ((vacuum_pa - self.start_pa) / (self.full_pa - self.start_pa)).clamp(0.0, 1.0);
+        if self.vacuum_to_moved {
+            stroke
+        } else {
+            1.0 - stroke
+        }
+    }
+
+    /// Whether the solenoid passes vacuum with its coil `energised`.
+    pub fn passes(&self, energised: bool) -> bool {
+        energised != self.solenoid_normally_open
+    }
 }
 
 /// What an engine's coolant sensor has to warm (`[thermal]`): the coolant on the engine's side
@@ -1659,6 +1721,13 @@ pub struct IntakeDef {
     /// span `tp_closed` to `tp_wot`; y an area, without the closed-plate leak), where the file
     /// gives it. It replaces the legacy opening law; its last point is the wide-open area.
     pub throttle_area: Option<crate::induction::ThrottleArea>,
+    /// `induction.unmetered_air_area`: an effective area from ambient into the manifold that
+    /// bypasses the air meter, where the file gives one.
+    pub unmetered_air_area_m2: Option<f64>,
+    /// `[induction.volumetric_efficiency_curve_moved]`: the efficiency with the switched runners
+    /// moved, where the file gives it (beside the curve, which is then the runners' rest
+    /// position's); the plant blends the two by the runners' position.
+    pub volumetric_efficiency_curve_moved: Option<crate::induction::VeCurve>,
 }
 
 /// The reference of an engine file's volumetric efficiency curve ([`IntakeDef`]).
@@ -1697,8 +1766,11 @@ impl IntakeDef {
         n.done(d)
     }
 
-    /// The path of the efficiency curve.
+    /// The path of the efficiency curve, and of the second one for the runners moved.
     pub const VE_CURVE: &'static str = "induction.volumetric_efficiency_curve";
+    pub const VE_CURVE_MOVED: &'static str = "induction.volumetric_efficiency_curve_moved";
+    /// The path of the unmetered air's area.
+    pub const UNMETERED: &'static str = "induction.unmetered_air_area";
     pub const VE_REFERENCE: &'static str = "induction.volumetric_efficiency_reference";
 
     /// `induction.volumetric_efficiency_reference`: `manifold` (the default) or `standard-air`;
@@ -1722,12 +1794,11 @@ impl IntakeDef {
     /// `[induction.volumetric_efficiency_curve]`: refused unless it is x in rpm and y without a
     /// unit, each efficiency above 0 and at most 1.5, x ascending, at most
     /// [`crate::induction::VeCurve::MAX`] points. An UNKNOWN curve is none.
-    fn ve_curve(n: &mut Need) -> Option<crate::induction::VeCurve> {
-        let c = n.doc.curve_def(IntakeDef::VE_CURVE)?;
+    fn ve_curve(n: &mut Need, path: &str) -> Option<crate::induction::VeCurve> {
+        let c = n.doc.curve_def(path)?;
         if c.label == Label::Unknown {
             return None;
         }
-        let path = IntakeDef::VE_CURVE;
         if c.x_unit.as_deref() != Some("rpm") || c.y_unit.as_deref() != Some("1") {
             n.pr.add(path, "x_unit is rpm and y_unit is 1");
             return None;
@@ -1776,12 +1847,28 @@ impl IntakeDef {
         let doc = n.doc;
         let given = |p: &str| doc.field(p).is_some_and(|f| f.v.is_some());
         let area_curve = doc.curve_def(IntakeDef::THROTTLE_AREA).is_some();
+        let moved_curve = doc.curve_def(IntakeDef::VE_CURVE_MOVED).is_some();
+        let unmetered = doc.field(IntakeDef::UNMETERED).is_some();
         if boost && area_curve {
             n.pr.add(IntakeDef::THROTTLE_AREA, "the charged engines' intakes take no throttle-area curve yet");
         }
+        if boost && moved_curve {
+            n.pr.add(IntakeDef::VE_CURVE_MOVED, "the charged engines' intakes take no efficiency curve yet");
+        }
+        if boost && unmetered {
+            n.pr.add(IntakeDef::UNMETERED, "the charged engines' intakes take no unmetered air yet");
+        }
         if !IntakeDef::KEYS.iter().any(|p| given(p)) {
-            if area_curve && !boost {
-                n.pr.add(IntakeDef::THROTTLE_AREA, "a throttle-area curve needs the [induction] intake keys");
+            if !boost {
+                if area_curve {
+                    n.pr.add(IntakeDef::THROTTLE_AREA, "a throttle-area curve needs the [induction] intake keys");
+                }
+                if moved_curve {
+                    n.pr.add(IntakeDef::VE_CURVE_MOVED, "a second efficiency curve needs the [induction] intake keys");
+                }
+                if unmetered {
+                    n.pr.add(IntakeDef::UNMETERED, "unmetered air needs the [induction] intake keys");
+                }
             }
             return None;
         }
@@ -1794,6 +1881,20 @@ impl IntakeDef {
             }
             return None;
         }
+        // The runners' second curve stands beside the first, on an engine with switched runners.
+        let ve_moved = IntakeDef::ve_curve(n, IntakeDef::VE_CURVE_MOVED);
+        if ve_moved.is_some() {
+            if doc.curve_def(IntakeDef::VE_CURVE).is_none_or(|c| c.label == Label::Unknown) {
+                n.pr.add(IntakeDef::VE_CURVE_MOVED, "the runners' moved curve stands beside [induction.volumetric_efficiency_curve], the rest position's");
+            }
+            if doc.field("induction.runner_kind").is_none() {
+                n.pr.add(IntakeDef::VE_CURVE_MOVED, "the runners' moved curve needs switched runners (induction.runner_kind)");
+            }
+        }
+        let unmetered_air_area_m2 = n.opt_num(IntakeDef::UNMETERED, "m2");
+        if unmetered_air_area_m2.is_some_and(|a| a <= 0.0) {
+            n.pr.add(IntakeDef::UNMETERED, "must be positive (leave it out for none)");
+        }
         let d = IntakeDef {
             filter_coefficient: n.positive("induction.filter_coefficient", "1"),
             filter_box_volume_m3: n.positive("induction.filter_box_volume", "m3"),
@@ -1803,12 +1904,14 @@ impl IntakeDef {
             idle_valve_area_m2: n.positive("induction.idle_valve_area", "m2"),
             closed_leak_area_m2: n.num("induction.closed_leak_area", "m2"),
             volumetric_efficiency: n.positive("induction.volumetric_efficiency", "1"),
-            volumetric_efficiency_curve: IntakeDef::ve_curve(n),
+            volumetric_efficiency_curve: IntakeDef::ve_curve(n, IntakeDef::VE_CURVE),
             volumetric_efficiency_reference: IntakeDef::ve_reference(n),
             compression: n.positive("geometry.compression", "1"),
             exhaust_backpressure_pa: n.num("induction.exhaust_backpressure", "Pa"),
             exhaust_reference_flow_kg_s: n.positive("induction.exhaust_reference_flow", "kg/s"),
             throttle_area: IntakeDef::throttle_area(n),
+            unmetered_air_area_m2,
+            volumetric_efficiency_curve_moved: ve_moved,
         };
         if d.throttle_cd > 1.0 {
             n.pr.add("induction.throttle_cd", "a discharge coefficient is at most 1");
@@ -2209,6 +2312,7 @@ impl PlantDef {
         };
         // Switched runners: the kind and the travel together; the switch's two levels both or
         // neither.
+        let vacuum_keys = || std::iter::once("induction.runner_actuator").chain(VacuumRunner::KEYS).chain(VacuumRunner::RESERVOIR_KEYS);
         let runner = if doc.field("induction.runner_kind").is_some() {
             let kind = n.string("induction.runner_kind");
             let travel_s = n.positive("induction.runner_travel", "s");
@@ -2217,8 +2321,52 @@ impl PlantDef {
                 0 => None,
                 _ => Some((n.num(levels[0], "V"), n.num(levels[1], "V"))),
             };
-            Some(RunnerDef { kind, travel_s, feedback_v })
+            let vacuum = match n.opt_string("induction.runner_actuator").as_deref() {
+                None => {
+                    for p in vacuum_keys().skip(1).filter(|p| doc.field(p).is_some()) {
+                        n.pr.add(p, "a key of the vacuum chain, which needs induction.runner_actuator = \"vacuum\"");
+                    }
+                    None
+                }
+                Some("vacuum") => {
+                    let pick = |n: &mut Need, path: &str, a: &str, b: &str| match n.opt_string(path).as_deref() {
+                        Some(v) if v == a => true,
+                        Some(v) if v == b => false,
+                        _ => {
+                            n.pr.add(path, format!("is \"{a}\" or \"{b}\""));
+                            false
+                        }
+                    };
+                    let solenoid_normally_open = pick(&mut n, VacuumRunner::KEYS[0], "normally-open", "normally-closed");
+                    let vacuum_to_moved = pick(&mut n, VacuumRunner::KEYS[1], "moved", "rest");
+                    let start_pa = n.num(VacuumRunner::KEYS[2], "Pa");
+                    let full_pa = n.positive(VacuumRunner::KEYS[3], "Pa");
+                    if start_pa < 0.0 || start_pa >= full_pa {
+                        n.pr.add(VacuumRunner::KEYS[2], "the stroke starts at a vacuum of 0 or more, below where it ends (runner_vacuum_full)");
+                    }
+                    let reservoir = if VacuumRunner::RESERVOIR_KEYS.iter().any(|p| doc.field(p).is_some()) {
+                        let volume_m3 = n.positive(VacuumRunner::RESERVOIR_KEYS[0], "m3");
+                        let check_valve = n.opt_bool(VacuumRunner::RESERVOIR_KEYS[1]).unwrap_or_else(|| {
+                            n.pr.add(VacuumRunner::RESERVOIR_KEYS[1], "the reservoir needs it: true or false");
+                            false
+                        });
+                        let actuator_m3 = n.positive(VacuumRunner::RESERVOIR_KEYS[2], "m3");
+                        Some(VacuumReservoir { volume_m3, check_valve, actuator_m3 })
+                    } else {
+                        None
+                    };
+                    Some(VacuumRunner { solenoid_normally_open, vacuum_to_moved, start_pa, full_pa, reservoir })
+                }
+                Some(other) => {
+                    n.pr.add("induction.runner_actuator", format!("'{other}' is not an actuator the plant models (vacuum)"));
+                    None
+                }
+            };
+            Some(RunnerDef { kind, travel_s, feedback_v, vacuum })
         } else {
+            for p in vacuum_keys().filter(|p| doc.field(p).is_some()) {
+                n.pr.add(p, "a key of the runners, which needs induction.runner_kind");
+            }
             None
         };
         // The thermal lump: all four keys or none.

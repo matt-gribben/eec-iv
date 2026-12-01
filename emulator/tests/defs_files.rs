@@ -990,7 +990,7 @@ fn the_throttle_area_curve_is_read_or_refused() {
     // The last point is the file's wide-open area, unchanged: pi/4 x bore^2 x Cd.
     assert_eq!(area.wide_open(), std::f64::consts::PI / 4.0 * d.throttle_bore_m * d.throttle_bore_m * d.throttle_cd);
     let block_x = "x      = [0, 0.0639, 0.1277, 0.2554, 0.3831, 0.5109, 1]";
-    let block_y = "y      = [0, 1.108e-05, 2.436e-05, 8.855e-05, 1.942e-04, 2.835e-04, 0.002261946710584651]";
+    let block_y = "y      = [0, 8.65e-06, 2.193e-05, 8.612e-05, 1.9177e-04, 2.8107e-04, 0.002261946710584651]";
     assert!(bob.contains(block_x) && bob.contains(block_y));
     let refused = |text: &str, why: &str| {
         let r = PlantDef::from_doc(&Doc::parse(text, "edited").unwrap()).expect_err(why);
@@ -1001,8 +1001,8 @@ fn the_throttle_area_curve_is_read_or_refused() {
     refused(&bob.replace(block_x, "x      = [0, 0.0639, 0.1277, 0.2554, 0.3831, 0.5109, 1.2]"), &ThrottleAreaError::TravelOutside(1.2).to_string());
     refused(&bob.replace(block_x, "x      = [1, 0.5109, 0.3831, 0.2554, 0.1277, 0.0639, 0]"), &ThrottleAreaError::NotAscending.to_string());
     refused(&bob.replace(block_x, "x      = [0, 0.0639, 0.1277, 0.2554, 0.3831, 0.5109, 0.9]"), &ThrottleAreaError::Ends.to_string());
-    refused(&bob.replace(block_y, "y      = [0, 0, 2.436e-05, 8.855e-05, 1.942e-04, 2.835e-04, 0.002261946710584651]"), &ThrottleAreaError::Area(0.0).to_string());
-    refused(&bob.replace(block_y, "y      = [0, 1.108e-05, -2.436e-05, 8.855e-05, 1.942e-04, 2.835e-04, 0.002261946710584651]"), &ThrottleAreaError::Area(-2.436e-5).to_string());
+    refused(&bob.replace(block_y, "y      = [0, 0, 2.193e-05, 8.612e-05, 1.9177e-04, 2.8107e-04, 0.002261946710584651]"), &ThrottleAreaError::Area(0.0).to_string());
+    refused(&bob.replace(block_y, "y      = [0, 8.65e-06, -2.193e-05, 8.612e-05, 1.9177e-04, 2.8107e-04, 0.002261946710584651]"), &ThrottleAreaError::Area(-2.193e-5).to_string());
     // Beside a [boost]: the charged engines take none yet.
     let curve: String = bob.lines().skip_while(|l| !l.starts_with("[induction.throttle_area]")).take_while(|l| !l.is_empty()).map(|l| format!("{l}\n")).collect();
     let sc = read("engines/ford-essex-3.8-sc-1994.toml");
@@ -1013,4 +1013,54 @@ fn the_throttle_area_curve_is_read_or_refused() {
     refused(&bare, "needs the [induction] intake keys");
     // The typed error beside the reader.
     assert_eq!(ThrottleArea::new(&[(0.0, 0.0), (1.0, 2e-3)]).map(|c| c.at(0.5)), Ok(1e-3));
+}
+
+/// B3b (`docs/plans/bob-plant-models.md` owner's answers 7-9): the BOB file's unmetered air, its
+/// runners' vacuum chain and their second efficiency curve read as written, and each is refused,
+/// naming the key with its reason: an area that is not one or not above 0, the chain's choices
+/// misspelt, a stroke that ends before it starts, a reservoir missing a key, a chain key without
+/// `runner_actuator`, a moved curve with no runners or no first curve, and the unmetered air or
+/// the moved curve beside a `[boost]`.
+#[test]
+fn the_unmetered_air_and_the_vacuum_runners_are_read_or_refused() {
+    use eec_emu::defs::{VacuumReservoir, VacuumRunner};
+    let bob = read("engines/ford-cosworth-bob-2.9-24v.toml");
+    let k = PlantDef::from_doc(&Doc::parse(&bob, "bob").unwrap()).unwrap_or_else(|r| panic!("{r}"));
+    let d = k.intake.unwrap();
+    assert_eq!(d.unmetered_air_area_m2, Some(4.43e-6));
+    assert!(d.volumetric_efficiency_curve.is_some() && d.volumetric_efficiency_curve_moved.is_some());
+    let vacuum = k.runner.clone().unwrap().vacuum.expect("the BOB's VIS is vacuum-operated");
+    assert_eq!(vacuum, VacuumRunner { solenoid_normally_open: false, vacuum_to_moved: true, start_pa: 10e3, full_pa: 25e3, reservoir: Some(VacuumReservoir { volume_m3: 0.5e-3, check_valve: true, actuator_m3: 0.1e-3 }) });
+    // The actuator's travel against vacuum, and the solenoid's sense.
+    assert_eq!((vacuum.position_at(5e3), vacuum.position_at(17.5e3), vacuum.position_at(40e3)), (0.0, 0.5, 1.0));
+    assert!(vacuum.passes(true) && !vacuum.passes(false));
+    let refused = |text: &str, path: &str, why: &str| {
+        let r = PlantDef::from_doc(&Doc::parse(text, "edited").unwrap()).expect_err(why);
+        assert!(r.problems.iter().any(|p| p.field == path && p.reason.contains(why)), "{path} {why}: {r}");
+    };
+    let line = |key: &str| bob.lines().find(|l| l.starts_with(&format!("{key} "))).unwrap_or_else(|| panic!("{key}")).to_string();
+    let without = |keys: &[&str]| -> String { bob.lines().filter(|l| !keys.iter().any(|k| l.starts_with(&format!("{k} ")))).map(|l| format!("{l}\n")).collect() };
+    let um = line("unmetered_air_area");
+    refused(&bob.replace(&um, &um.replace("unit = \"m2\"", "unit = \"m3\"")), IntakeDef::UNMETERED, "expected m2");
+    refused(&bob.replace(&um, &um.replace("v = 4.43e-06", "v = 0")), IntakeDef::UNMETERED, "must be positive");
+    let sol = line("runner_solenoid");
+    refused(&bob.replace(&sol, &sol.replace("normally-closed", "shut")), "induction.runner_solenoid", "\"normally-open\" or \"normally-closed\"");
+    let pos = line("runner_vacuum_position");
+    refused(&bob.replace(&pos, &pos.replace("\"moved\"", "\"closed\"")), "induction.runner_vacuum_position", "\"moved\" or \"rest\"");
+    let start = line("runner_vacuum_start");
+    refused(&bob.replace(&start, &start.replace("v = 10,", "v = 30,")), "induction.runner_vacuum_start", "below where it ends");
+    let act = line("runner_actuator");
+    refused(&bob.replace(&act, &act.replace("\"vacuum\"", "\"electric\"")), "induction.runner_actuator", "not an actuator the plant models");
+    refused(&without(&["runner_check_valve"]), "induction.runner_check_valve", "the reservoir needs it");
+    refused(&without(&["runner_actuator"]), "induction.runner_solenoid", "needs induction.runner_actuator");
+    refused(&without(&["runner_kind"]), "induction.runner_actuator", "needs induction.runner_kind");
+    refused(&without(&["runner_kind"]), IntakeDef::VE_CURVE_MOVED, "needs switched runners");
+    // The moved curve stands beside the first.
+    let first: String = bob.lines().skip_while(|l| !l.starts_with("[induction.volumetric_efficiency_curve]")).take_while(|l| !l.is_empty()).map(|l| format!("{l}\n")).collect();
+    refused(&bob.replace(&first, ""), IntakeDef::VE_CURVE_MOVED, "stands beside");
+    // Beside a [boost]: the charged engines take neither yet.
+    let moved: String = bob.lines().skip_while(|l| !l.starts_with("[induction.volumetric_efficiency_curve_moved]")).take_while(|l| !l.is_empty()).map(|l| if l.starts_with("src") { "src    = \"its sources are the BOB file's\"\n".to_string() } else { format!("{l}\n") }).collect();
+    let sc = read("engines/ford-essex-3.8-sc-1994.toml");
+    refused(&format!("{sc}\n{moved}"), IntakeDef::VE_CURVE_MOVED, "no efficiency curve yet");
+    refused(&sc.replacen("[induction]\n", &format!("[induction]\n{um}\n"), 1), IntakeDef::UNMETERED, "no unmetered air yet");
 }

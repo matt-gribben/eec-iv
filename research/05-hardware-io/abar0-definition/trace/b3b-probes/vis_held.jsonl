@@ -1,0 +1,97 @@
+{"cmd": "load", "path": "../../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 30\n", "max_seconds": 60}
+{"cmd": "engine", "runner_solenoid_held_open": true}
+{"cmd": "engine", "hold": true, "rpm": 1500, "throttle": 100}
+{"cmd": "run", "seconds": 2}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 1750, "throttle": 100}
+{"cmd": "run", "seconds": 2}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 2000, "throttle": 100}
+{"cmd": "run", "seconds": 2}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 2250, "throttle": 100}
+{"cmd": "run", "seconds": 2}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 2500, "throttle": 100}
+{"cmd": "run", "seconds": 2}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 2750, "throttle": 100}
+{"cmd": "run", "seconds": 2}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 3000, "throttle": 100}
+{"cmd": "run", "seconds": 2}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 3250, "throttle": 100}
+{"cmd": "run", "seconds": 2}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 3500, "throttle": 100}
+{"cmd": "run", "seconds": 2}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 3750, "throttle": 100}
+{"cmd": "run", "seconds": 2}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 4000, "throttle": 100}
+{"cmd": "run", "seconds": 2}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 4250, "throttle": 100}
+{"cmd": "run", "seconds": 2}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 4500, "throttle": 100}
+{"cmd": "run", "seconds": 2}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 4750, "throttle": 100}
+{"cmd": "run", "seconds": 2}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 5000, "throttle": 100}
+{"cmd": "run", "seconds": 2}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 5250, "throttle": 100}
+{"cmd": "run", "seconds": 2}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 5500, "throttle": 100}
+{"cmd": "run", "seconds": 2}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 5750, "throttle": 100}
+{"cmd": "run", "seconds": 2}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 6000, "throttle": 100}
+{"cmd": "run", "seconds": 2}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 6250, "throttle": 100}
+{"cmd": "run", "seconds": 2}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 6500, "throttle": 100}
+{"cmd": "run", "seconds": 2}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 6250, "throttle": 100}
+{"cmd": "run", "seconds": 2}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 5750, "throttle": 100}
+{"cmd": "run", "seconds": 2}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 5250, "throttle": 100}
+{"cmd": "run", "seconds": 2}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 4750, "throttle": 100}
+{"cmd": "run", "seconds": 2}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 4250, "throttle": 100}
+{"cmd": "run", "seconds": 2}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 3750, "throttle": 100}
+{"cmd": "run", "seconds": 2}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 3250, "throttle": 100}
+{"cmd": "run", "seconds": 2}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 2750, "throttle": 100}
+{"cmd": "run", "seconds": 2}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 2250, "throttle": 100}
+{"cmd": "run", "seconds": 2}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 1750, "throttle": 100}
+{"cmd": "run", "seconds": 2}
+{"cmd": "engine"}
