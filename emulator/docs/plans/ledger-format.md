@@ -1025,7 +1025,7 @@ but `fuel_in_sync`, `lugtmr` (RUTH R4), `map`, `boost_duty` and `idle_rpm` (RUTH
 | `pips_per_rev` | field, integer | 4 | FACT (PIPsC 8 per cycle) |
 | `boost_solenoid` (optional; F1, boost plan B2) | field, `v` = a signal id on an `lso`, `hso` or `dco` pin | absent (no solenoid) | T4J1: `"sbs"` (LSO 4, the supercharger bypass), ANTI: `"boost"` (HSO 6, WGCV), FACT |
 | `map_input` (optional; F2, boost plan B4) | field, `v` = a signal id on an `hsi` pin named in `driven_hsi` | absent (the bench's fixed BP wave) | ANTI: `"bp"` (HSI2), FACT |
-| `vss_pulse_us` (optional; EXIT gearbox) | field, `v` = a pulse width 1-10000 µs | absent (a 50 % square wave) | EXIT: 1, INFERENCE/PLACEHOLDER (below) |
+| `vss_pulse_us` (optional) | field, `v` = a pulse width 1-10000 µs | absent (a 50 % square wave) | none since 2026-12-01 (EXIT's 1 µs PLACEHOLDER removed, below) |
 
 - The injector count is the number of `inj1`…`injN` signals, numbered from 1 with no gaps.
 - `injector_cylinders` gives the cylinders each injector signal feeds, in `inj1`…`injN` order
@@ -1132,9 +1132,13 @@ with no function in that role (RUTH) the plant takes none.
 - **`vss_pulse_us`** (EXIT gearbox): the road speed sensor reaches its HSI pin as a pulse this long
   once a cycle, resting low, in place of a square wave; the plant retunes the train without
   restarting it as the speed changes (`Periph::retune_hsi_pulse_wave`) and holds the line low
-  while the car stands. For a handler that counts every HSI capture taken while the pin is high
-  (EXIT 1:616E-1:61A2), which needs one such capture per sensor cycle: the shorter the pulse, the
-  rarer an edge of another pin inside it. The bench's `koeo_hsi_low` no longer holds low a speed
+  while the car stands. For a sensor whose conditioned signal is such a pulse. EXIT used it (1 µs,
+  a PLACEHOLDER) while the emulator's 8065 HSI stored the pin levels in every capture, so its
+  handler (1:616E-1:61A2, which counts captures with HSI5's bit set) counted other pins' edges
+  inside a long high time; the 8065 stores a rising-edge channel's 1 only in the capture of its
+  own rise (HWREF 6-5.8.2, Table 6-9), modelled since 2026-12-01, and EXIT's road speed is the
+  square wave again. A pulse shorter than 32 states is not seen by a real 8065 (HWREF 6-5.8.7).
+  The bench's `koeo_hsi_low` no longer holds low a speed
   sensor line (`vss`, `tss`, `oss` on an `hsi` pin) the engine plant drives itself.
 
 **`[plant.transmission]`** (automatics T4, optional): the module's networks under an automatic's

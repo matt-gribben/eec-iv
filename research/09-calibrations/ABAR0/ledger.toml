@@ -1180,10 +1180,10 @@ unit         = ""
 decimals     = 3
 rows         = "t_23d8_rows"
 cols         = "t_23d8_cols"
-used_when    = "Every background pass; it takes effect in proportion to the EGR share, all of it at forty percent"
+used_when    = "Every background pass; it takes effect in proportion to the EGR share, all of it at a 10 % EGR share (40 counts of the measured rate)"
 label        = "FACT"
 field_labels = { name = "INFERENCE" }
-src          = "trace/p01.md section 7: 8:2A9D-8:2AB4 reads it at the same position as 1:2374 (8:2918, 10 columns), multiplies by the byte 0x1166 and divides by 40 (clamped at 255); 8:2AC7 subtracts the result from 1:2374's cell, floor 0. 0x1166 is filtered 100 x [0x1172] / ([0x1172] / 32 + air charge) (8:6283-8:62BD), the EGR share (INFERENCE); it read 0 in every run, so the table has not acted on the plant. Same units as 1:2374 (FACT: subtracted from it)"
+src          = "trace/p01.md section 7: 8:2A9D-8:2AB4 reads it at the same position as 1:2374 (8:2918, 10 columns), multiplies by the byte 0x1166 and divides by 40 (clamped at 255); 8:2AC7 subtracts the result from 1:2374's cell, floor 0. 0x1166 is filtered 100 x [0x1172] / ([0x1172] / 32 + air charge) (8:6283-8:62BD), 0x1166 is the measured EGR rate, 400 x the EGR share, 0.25 % a count (ram.r_1166, from the code 8:6283-8:62BD); it read 0 in every run before build B2. Same units as 1:2374 (FACT: subtracted from it)"
 
 [table.t_243c]
 addr         = "1:0x243C"
@@ -1777,30 +1777,30 @@ src          = "Rf8 + 0x4F6 passed by 1:A3D3 to 1:A429 (signed 8:2901): columns 
 
 [table.t_3c62]
 addr         = "1:0x3C62"
-name         = "Canister purge flow share"
-group        = "fuel"
+name         = "Desired EGR rate"
+group        = "air"
 signed       = false
 scale        = 0.25
 unit         = "%"
 decimals     = 2
 rows         = "t_3c62_rows"
 cols         = "t_3c62_cols"
-used_when    = "Purge enabled: the purge request by load and RPM, weighted by the first barometric pressure curve (1.0 at every pressure in this calibration)"
+used_when    = "EGR enabled: the desired EGR rate by load and RPM, weighted by the first barometric pressure curve (1.0 at every pressure in this calibration)"
 label        = "FACT"
 field_labels = { scale = "INFERENCE", unit = "INFERENCE", name = "INFERENCE" }
-src          = "8:5F29-8:5F4F: byte x 0x1146 (= 1:3C36(BP), written 8:2FB9-8:2FC0) via 8:6CCF (signed x, >> 7); + 1:3CB2 x 1:3C4C(BP) >> 7; x 1:3C40(ECT) x 1:3C58(ACT) >> 14; ramped in over 1:3B5B; capped by 1:3D02; x 1:3B5E + 1:3B5C into the purge byte 0x1167 (8:5F42-8:5FD6). 0x1164 = 0x0102 (air charge rate) x byte / (400 - byte) (8:5FDA-8:5FEE): read as the purge share of the total flow in 1/400 (INFERENCE: byte / (400 - byte) is purge over metered air when byte / 400 is purge over the total). Cells 0 to 40 (10 %). research/05-hardware-io/abar0-definition/trace/p05.md section 7"
+src          = "8:5F29-8:5F4F: byte x 0x1146 (= 1:3C36(BP), written 8:2FB9-8:2FC0) via 8:6CCF (signed x, >> 7); + 1:3CB2 x 1:3C4C(BP) >> 7; x 1:3C40(ECT) x 1:3C58(ACT) >> 14; ramped in over 1:3B5B; capped by 1:3D02; x 1:3B5E + 1:3B5C into the desired EGR rate 0x1167 (8:5F42-8:5FD6). The desired EGR mass 0x1164 = 0x0102 (air charge rate) x byte / (400 - byte) (8:5FDA-8:5FEE), so byte / 400 is EGR over the total flow (air + EGR), the scale of the measured EGR rate 0x1166 (8:6283-8:62BD); 0x1164 sets the EGR regulator's wanted feedback reading (8:61CE-8:6228; trace/p06.md sections 1 and 2). Run d1-drive: D = 35 with 0x1164 = 18073 at 0x0102 = 5890. Named canister purge flow share before 2026-12-01 (trace/p05.md). Cells 0 to 40 (10 %). research/05-hardware-io/abar0-definition/trace/p05.md section 7"
 
 [table.t_3cb2]
 addr         = "1:0x3CB2"
-name         = "Canister purge flow share, second pressure table"
-group        = "fuel"
+name         = "Desired EGR rate, second pressure table"
+group        = "air"
 signed       = false
 scale        = 0.25
 unit         = "%"
 decimals     = 2
 rows         = "t_3cb2_rows"
 cols         = "t_3cb2_cols"
-used_when    = "Purge enabled: the second purge request by load and RPM, weighted by the second barometric pressure curve (0 at every pressure in this calibration)"
+used_when    = "EGR enabled: the second desired EGR rate by load and RPM, weighted by the second barometric pressure curve (0 at every pressure in this calibration)"
 label        = "FACT"
 field_labels = { scale = "INFERENCE", unit = "INFERENCE", name = "INFERENCE" }
 src          = "8:5F52-8:5F71: byte x 1:3C4C(BP) >> 7 (8:6CCF), added to the 1:3C62 term; as t_3c62. 1:3C4C is 0 at every pressure, so this table adds nothing in this calibration. research/05-hardware-io/abar0-definition/trace/p05.md section 7"
@@ -2264,8 +2264,8 @@ src          = "research/05-hardware-io/abar0-definition/trace/p03.md section 4:
 
 [function.f_21fa]
 addr          = "1:0x21FA"
-name          = "Load to purge row"
-group         = "fuel"
+name          = "Load to EGR rate row"
+group         = "air"
 width         = "word"
 x_signed      = false
 y_signed      = false
@@ -3743,7 +3743,7 @@ width = "byte"
 x_signed = false
 y_signed = false
 x_name = "EGR share of the charge"
-x_scale = 1
+x_scale = 0.25
 x_unit = "%"
 y_scale = "1/128"
 y_unit = "×"
@@ -3751,7 +3751,7 @@ y_decimals = 3
 reference = [[255, 124], [80, 124], [20, 125], [0, 128]]
 label = "FACT"
 field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_unit = "INFERENCE" }
-src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 9: 8:4CB1 (stub 8:27BE, input 0x1166) x the exhaust temperature (8:4CB8-8:4CC5). 0x1166 is filtered (8:62B2-8:62BD) from 100 x 0x1172 / (0x1172 / 32 + air charge rate) (8:6283-8:62AB); 0x1172 comes from curve 1:3D4C at 8:61B8; 0 in every run (INFERENCE: the EGR share in percent)"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 9: 8:4CB1 (stub 8:27BE, input 0x1166) x the exhaust temperature (8:4CB8-8:4CC5). 0x1166 is filtered (8:62B2-8:62BD) from 100 x 0x1172 / (0x1172 / 32 + air charge rate) (8:6283-8:62AB); 0x1172 comes from curve 1:3D4C at 8:61B8; 0 in every run before build B2. 0x1166 is the measured EGR rate, 400 x the EGR share, 0.25 % a count (ram.r_1166, from the code 8:6283-8:62BD)"
 
 [function.f_328c]
 addr = "1:0x328C"
@@ -4314,13 +4314,13 @@ y_signed     = false
 x_name       = "Corrected load"
 x_scale      = "1/128"
 x_unit       = ""
-y_scale      = "1/128"
+y_scale      = "1/32"
 y_unit       = "° per %"
 y_decimals   = 3
 reference    = [[255, 0], [0, 0]]
 label        = "FACT"
 field_labels = { y_unit = "INFERENCE", x_scale = "INFERENCE" }
-src          = "Rf8 + 0x10E, inline after 8:27BE at 1:A143 (input 0x01A9, the high byte of the corrected load 0x01A8): its byte times the byte 0x1166 is added to the borderline sum (1:A14C-1:A153, 1/128 degree a count). 0x1166 is 100 x one word over another (8:6283-8:62BD) and scales the air charge at 8:4424: INFERENCE the EGR percent. Flat 0 (trace/p15.md section 9)"
+src          = "Rf8 + 0x10E, inline after 8:27BE at 1:A143 (input 0x01A9, the high byte of the corrected load 0x01A8): its byte times the byte 0x1166 is added to the borderline sum (1:A14C-1:A153, 1/128 degree a count). 0x1166 is 100 x one word over another (8:6283-8:62BD) and scales the air charge at 8:4424: 0x1166 is the measured EGR rate, 400 x the EGR share, 0.25 % a count (ram.r_1166, from the code 8:6283-8:62BD), so a cell is 1/128 degree a count of it, 1/32 degree a percent. Flat 0 (trace/p15.md section 9)"
 
 [function.f_36d4]
 addr       = "1:0x36D4"
@@ -4349,13 +4349,13 @@ y_signed     = false
 x_name       = "Corrected load"
 x_scale      = "1/128"
 x_unit       = ""
-y_scale      = "1/128"
+y_scale      = "1/32"
 y_unit       = "° per %"
 y_decimals   = 3
 reference    = [[255, 26], [0, 26]]
 label        = "FACT"
 field_labels = { y_unit = "INFERENCE", x_scale = "INFERENCE" }
-src          = "Rf8 + 0x242, inline after 8:27BE at 1:A1AF (input 0x01A9): its byte times the byte 0x1166 is added to the base spark sum (1:A1B8-1:A1BF, 1/128 degree); flat 26, 0.2 degree per percent. 0x1166 as 1:36CA (EGR percent, INFERENCE); 0 on the plant (run m8-spark) (trace/p15.md section 9)"
+src          = "Rf8 + 0x242, inline after 8:27BE at 1:A1AF (input 0x01A9): its byte times the byte 0x1166 is added to the base spark sum (1:A1B8-1:A1BF, 1/128 degree); flat 26, 0.8 degree per percent of EGR. 0x1166 is the measured EGR rate, 400 x the EGR share, 0.25 % a count (ram.r_1166, from the code 8:6283-8:62BD); 0 on the plant before build B2 (run m8-spark) (trace/p15.md section 9)"
 
 [function.f_380a]
 addr       = "1:0x380A"
@@ -4693,8 +4693,8 @@ src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 5: re
 
 [function.f_3c40]
 addr          = "1:0x3C40"
-name          = "Purge multiplier against coolant"
-group         = "fuel"
+name          = "EGR rate multiplier against coolant"
+group         = "air"
 width         = "byte"
 x_signed      = true
 y_signed      = false
@@ -4707,12 +4707,12 @@ y_decimals    = 2
 reference     = [[127, 0], [125, 0], [110, 127], [60, 127], [45, 0], [128, 0]]
 label         = "FACT"
 field_labels  = { x_scale = "INFERENCE", y_scale = "INFERENCE" }
-src           = "8:5F74-8:5F88: input 0x006A; x 1:3C58(ACT) x the purge request >> 14 (8:5F85-8:5F95). 127 (1.0) from 120 to 220 °F, 0 at 90 °F and below and at 250 °F and above. research/05-hardware-io/abar0-definition/trace/p05.md section 7"
+src           = "8:5F74-8:5F88: input 0x006A; x 1:3C58(ACT) x the desired EGR rate >> 14 (8:5F85-8:5F95). 127 (1.0) from 120 to 220 °F, 0 at 90 °F and below and at 250 °F and above. research/05-hardware-io/abar0-definition/trace/p05.md section 7"
 
 [function.f_3c4c]
 addr          = "1:0x3C4C"
-name          = "Second purge table weight against barometric pressure"
-group         = "fuel"
+name          = "Second EGR rate table weight against barometric pressure"
+group         = "air"
 width         = "byte"
 x_signed      = false
 y_signed      = false
@@ -4729,8 +4729,8 @@ src           = "8:5F67-8:5F71: input 0x0837; x the 1:3CB2 byte >> 7 (8:6CCF). 0
 
 [function.f_3c58]
 addr          = "1:0x3C58"
-name          = "Purge multiplier against air temperature"
-group         = "fuel"
+name          = "EGR rate multiplier against air temperature"
+group         = "air"
 width         = "byte"
 x_signed      = true
 y_signed      = false
@@ -4747,8 +4747,8 @@ src           = "8:5F7E-8:5F88: input 0x006B; as 1:3C40. 128 (1.0) from 60 to 14
 
 [function.f_3d02]
 addr          = "1:0x3D02"
-name          = "Purge limit against calculated load"
-group         = "fuel"
+name          = "EGR rate limit against calculated load"
+group         = "air"
 width         = "word"
 x_signed      = false
 y_signed      = false
@@ -4761,7 +4761,7 @@ y_decimals    = 2
 reference     = [[65535, 40], [0, 40]]
 label         = "FACT"
 field_labels  = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", x_name = "INFERENCE" }
-src           = "8:5FAF-8:5FBB: input 0x0250; the purge byte is limited to this (8:5FB6-8:5FBB). 0x0250 = (difference << 15) / term (8:2B4C-8:2B5F), 0x8000 = 100 %; 8:917F-8:918F scales it x 510 >> 16 into the J1979 byte 0x0430 (INFERENCE: PID 04, calculated load). Flat 40 (10 %). research/05-hardware-io/abar0-definition/trace/p05.md section 7"
+src           = "8:5FAF-8:5FBB: input 0x0250; the desired EGR rate is limited to this (8:5FB6-8:5FBB). 0x0250 = (difference << 15) / term (8:2B4C-8:2B5F), 0x8000 = 100 %; 8:917F-8:918F scales it x 510 >> 16 into the J1979 byte 0x0430 (INFERENCE: PID 04, calculated load). Flat 40 (10 %). research/05-hardware-io/abar0-definition/trace/p05.md section 7"
 
 [function.f_3d1a]
 addr         = "1:0x3D1A"
@@ -4837,8 +4837,8 @@ src          = "8:61D3 (inline 5E A2 64 11 after 8:2821): input the desired EGR 
 
 [function.f_3dac]
 addr          = "1:0x3DAC"
-name          = "Purge delay after start against start temperature"
-group         = "fuel"
+name          = "EGR delay after start against start temperature"
+group         = "air"
 width         = "byte"
 x_signed      = true
 y_signed      = false
@@ -4851,7 +4851,7 @@ y_decimals    = 0
 reference     = [[127, 25], [100, 8], [75, 8], [45, 10], [30, 10], [0, 25], [231, 63], [128, 255]]
 label         = "FACT"
 field_labels  = { x_scale = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
-src           = "8:5E66-8:5E7B: input R42 = 0x0069 (coolant at start) blended towards 0x113C (air at start) by 1:3104 (8:28B6; 1:3104 = 0, so the coolant at start); into 0x12CA. 8:5ED4-8:5EDF: purge is allowed once the seconds since start 0x16B6 pass 0x12CA x 8. Run q5-coldrun: 0x0069 held at 34 (68 °F) while the coolant rose from 39 to 64, and 0x12CA = 10 (80 s). research/05-hardware-io/abar0-definition/trace/p05.md section 7"
+src           = "8:5E66-8:5E7B: input R42 = 0x0069 (coolant at start) blended towards 0x113C (air at start) by 1:3104 (8:28B6; 1:3104 = 0, so the coolant at start); into 0x12CA. 8:5ED4-8:5EDF: EGR is allowed once the seconds since start 0x16B6 pass 0x12CA x 8. Run q5-coldrun: 0x0069 held at 34 (68 °F) while the coolant rose from 39 to 64, and 0x12CA = 10 (80 s). research/05-hardware-io/abar0-definition/trace/p05.md section 7"
 
 [function.f_3dbc]
 addr         = "1:0x3DBC"
@@ -8494,7 +8494,7 @@ field_labels = { name = "INFERENCE" }
 src          = "trace/p11.md section 5 and trace/p17.md section 3: the step-time list 1:404C-1:4053 read at 8:BCD5 (`ldw R2a,[R2e+dc]`, R2e = Rfc + the gear code less 4 on a downshift step, as is on an upshift): 1:4050 into 2nd and 1:4052 into 3rd after an upshift step, into the timer 0x163C (1/1024 s; run w2-timers: 0x163C = 1536 after the 2-3); 8:BCDE compares the time chosen with it and on a match starts 0x163E from 1:5702. Replaces p16's blocker entry for 1:4050 and p11's single word at 1:4052"
 
 [scalar.s_3d0a]
-name      = "Cells read past the second purge pressure table"
+name      = "Cells read past the second EGR rate pressure table"
 addr      = "1:0x3D0A"
 width     = "byte"
 signed    = false
@@ -14309,7 +14309,7 @@ field_labels = { scale = "INFERENCE", unit = "INFERENCE", name = "INFERENCE" }
 src          = "8:5E1F-8:5E5E: with 1:228C not 0 and the fuel-used sum 0x020C:0x020E (fuel mass of each pulse in 2^-25 lb, added at 1:7713-1:772C from pulse x slope 0x0170) past 65535, the sum is divided by 2^25 / (83 x this >> 9) and twice the quotient added to the word 0x0106, which the software timer 1:6378-1:638E counts down by toggling an output (HSO command 0x2A / 0x0A, channel 10, INFERENCE from 1:6391-1:6397). 83 / 512 = 1 / 6.17: with 6.17 lb a US gallon of petrol, 47300 x 83 / 512 = 7668 pulses a pound = 47300 a gallon (INFERENCE). A fuel flow signal for a trip computer (INFERENCE). research/05-hardware-io/abar0-definition/trace/p05.md section 10"
 
 [scalar.s_3104]
-name      = "Purge delay: air temperature weight"
+name      = "EGR delay: air temperature weight"
 addr      = "1:0x3104"
 width     = "word"
 signed    = false
@@ -14317,7 +14317,7 @@ scale     = "1/65536"
 unit      = "ratio"
 reference = 0
 label     = "FACT"
-src       = "Canister purge 8:5E5F-8:5FF2: purge on is 0x0059 bit 6 (8:5EE6), the purge byte 0x1167. The start temperature for the purge delay curve 1:3DAC is the coolant at start 0x0069 moved towards the air at start 0x113C by this (8:5E66-8:5E71, 8:28B6). 0: coolant only. research/05-hardware-io/abar0-definition/trace/p05.md section 7"
+src       = "EGR rate task 8:5E5F-8:5FF2 (named canister purge before 2026-12-01; trace/p06.md: its output 0x1167 is the desired EGR rate): EGR on is 0x0059 bit 6 (8:5EE6), the desired EGR rate 0x1167. The start temperature for the EGR delay curve 1:3DAC is the coolant at start 0x0069 moved towards the air at start 0x113C by this (8:5E66-8:5E71, 8:28B6). 0: coolant only. research/05-hardware-io/abar0-definition/trace/p05.md section 7"
 
 [scalar.s_3102]
 name         = "Wide-open throttle hysteresis"
@@ -14329,10 +14329,10 @@ unit         = "counts"
 reference    = 1280
 label        = "FACT"
 field_labels = { scale = "INFERENCE" }
-src          = "Canister purge 8:5E5F-8:5FF2: purge on is 0x0059 bit 6 (8:5EE6), the purge byte 0x1167. Added to 1:31FA(RPM) to set the wide-open bit 0x1566 bit 1 (8:5E86-8:5E99): 1280 = 20 A/D counts. research/05-hardware-io/abar0-definition/trace/p05.md section 7"
+src          = "EGR rate task 8:5E5F-8:5FF2 (named canister purge before 2026-12-01; trace/p06.md: its output 0x1167 is the desired EGR rate): EGR on is 0x0059 bit 6 (8:5EE6), the desired EGR rate 0x1167. Added to 1:31FA(RPM) to set the wide-open bit 0x1566 bit 1 (8:5E86-8:5E99): 1280 = 20 A/D counts. research/05-hardware-io/abar0-definition/trace/p05.md section 7"
 
 [scalar.s_3b5d]
-name         = "Purge mode"
+name         = "EGR mode"
 addr         = "1:0x3B5D"
 width        = "byte"
 signed       = false
@@ -14341,10 +14341,10 @@ unit         = ""
 reference    = 1
 label        = "FACT"
 field_labels = { name = "INFERENCE" }
-src          = "Canister purge 8:5E5F-8:5FF2: purge on is 0x0059 bit 6 (8:5EE6), the purge byte 0x1167. Purge is off when this is 2 (8:5EB2-8:5EB9). 1. research/05-hardware-io/abar0-definition/trace/p05.md section 7"
+src          = "EGR rate task 8:5E5F-8:5FF2 (named canister purge before 2026-12-01; trace/p06.md: its output 0x1167 is the desired EGR rate): EGR on is 0x0059 bit 6 (8:5EE6), the desired EGR rate 0x1167. EGR is off when this is 2 (8:5EB2-8:5EB9). 1. research/05-hardware-io/abar0-definition/trace/p05.md section 7"
 
 [scalar.s_3b5b]
-name      = "Purge ramp-in time"
+name      = "EGR ramp-in time"
 addr      = "1:0x3B5B"
 width     = "byte"
 signed    = false
@@ -14352,10 +14352,10 @@ scale     = 1
 unit      = "s"
 reference = 5
 label     = "FACT"
-src       = "Canister purge 8:5E5F-8:5FF2: purge on is 0x0059 bit 6 (8:5EE6), the purge byte 0x1167. After a start with the coolant at start 0x0069 at or below 1:30D0 the timer 0x16F1 (1 s, counting while 0x0054 bit 7 = purge on) is capped at this (8:5EE9-8:5F06) and the request scaled by 0x16F1 / this (8:5F9B-8:5FAC); started warmer, 0x16F1 is set to it (no ramp). 5 s. Run q5-coldrun: 0x16F1 = 5. research/05-hardware-io/abar0-definition/trace/p05.md section 7"
+src       = "EGR rate task 8:5E5F-8:5FF2 (named canister purge before 2026-12-01; trace/p06.md: its output 0x1167 is the desired EGR rate): EGR on is 0x0059 bit 6 (8:5EE6), the desired EGR rate 0x1167. After a start with the coolant at start 0x0069 at or below 1:30D0 the timer 0x16F1 (1 s, counting while 0x0054 bit 7 = EGR on) is capped at this (8:5EE9-8:5F06) and the request scaled by 0x16F1 / this (8:5F9B-8:5FAC); started warmer, 0x16F1 is set to it (no ramp). 5 s. Run q5-coldrun: 0x16F1 = 5. research/05-hardware-io/abar0-definition/trace/p05.md section 7"
 
 [scalar.s_2538]
-name         = "Purge request when forced"
+name         = "Desired EGR rate when forced"
 addr         = "1:0x2538"
 width        = "byte"
 signed       = false
@@ -14364,10 +14364,10 @@ unit         = "%"
 reference    = 80
 label        = "FACT"
 field_labels = { scale = "INFERENCE", unit = "INFERENCE", name = "INFERENCE" }
-src          = "Canister purge 8:5E5F-8:5FF2: purge on is 0x0059 bit 6 (8:5EE6), the purge byte 0x1167. With 0x00CC bit 6 set (8:68A4, beside 0x00C0 bit 5, from a byte 0x156B compared with 1:55F1) the purge byte is this and purge is on regardless of the other conditions (8:5EBB, 8:5F17-8:5F27). 80. Unit as 1:3C62. research/05-hardware-io/abar0-definition/trace/p05.md section 7"
+src          = "EGR rate task 8:5E5F-8:5FF2 (named canister purge before 2026-12-01; trace/p06.md: its output 0x1167 is the desired EGR rate): EGR on is 0x0059 bit 6 (8:5EE6), the desired EGR rate 0x1167. With 0x00CC bit 6 set (8:68A4, beside 0x00C0 bit 5, from a byte 0x156B compared with 1:55F1) the desired EGR rate is this and EGR is on regardless of the other conditions (8:5EBB, 8:5F17-8:5F27). 80. Unit as 1:3C62. research/05-hardware-io/abar0-definition/trace/p05.md section 7"
 
 [scalar.s_2530]
-name         = "Purge request with the downstream sensors selected"
+name         = "Desired EGR rate with the downstream sensors selected"
 addr         = "1:0x2530"
 width        = "byte"
 signed       = false
@@ -14376,10 +14376,10 @@ unit         = "%"
 reference    = 0
 label        = "FACT"
 field_labels = { scale = "INFERENCE", unit = "INFERENCE", name = "INFERENCE" }
-src          = "Canister purge 8:5E5F-8:5FF2: purge on is 0x0059 bit 6 (8:5EE6), the purge byte 0x1167. With 0x0057 bit 7 set (cleared at 8:4E46; the bit that switches the oxygen sensor readings to A/D 14 and 15, README section 7) the purge byte is this (8:5F1F-8:5F27). 0. research/05-hardware-io/abar0-definition/trace/p05.md section 7"
+src          = "EGR rate task 8:5E5F-8:5FF2 (named canister purge before 2026-12-01; trace/p06.md: its output 0x1167 is the desired EGR rate): EGR on is 0x0059 bit 6 (8:5EE6), the desired EGR rate 0x1167. With 0x0057 bit 7 set (cleared at 8:4E46; the bit that switches the oxygen sensor readings to A/D 14 and 15, README section 7) the desired EGR rate is this (8:5F1F-8:5F27). 0. research/05-hardware-io/abar0-definition/trace/p05.md section 7"
 
 [scalar.s_3b5e]
-name      = "Purge request gain"
+name      = "EGR rate gain"
 addr      = "1:0x3B5E"
 width     = "byte"
 signed    = false
@@ -14387,10 +14387,10 @@ scale     = "1/128"
 unit      = "ratio"
 reference = 128
 label     = "FACT"
-src       = "Canister purge 8:5E5F-8:5FF2: purge on is 0x0059 bit 6 (8:5EE6), the purge byte 0x1167. The limited request x this x 2 >> 8 (8:5FBE-8:5FC7): 128 = 1.0. research/05-hardware-io/abar0-definition/trace/p05.md section 7"
+src       = "EGR rate task 8:5E5F-8:5FF2 (named canister purge before 2026-12-01; trace/p06.md: its output 0x1167 is the desired EGR rate): EGR on is 0x0059 bit 6 (8:5EE6), the desired EGR rate 0x1167. The limited request x this x 2 >> 8 (8:5FBE-8:5FC7): 128 = 1.0. research/05-hardware-io/abar0-definition/trace/p05.md section 7"
 
 [scalar.s_3b5c]
-name         = "Purge request offset"
+name         = "EGR rate offset"
 addr         = "1:0x3B5C"
 width        = "byte"
 signed       = false
@@ -14399,7 +14399,7 @@ unit         = "%"
 reference    = 0
 label        = "FACT"
 field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
-src          = "Canister purge 8:5E5F-8:5FF2: purge on is 0x0059 bit 6 (8:5EE6), the purge byte 0x1167. Added after the gain, limit 255 (8:5FCA-8:5FD3). 0. research/05-hardware-io/abar0-definition/trace/p05.md section 7"
+src          = "EGR rate task 8:5E5F-8:5FF2 (named canister purge before 2026-12-01; trace/p06.md: its output 0x1167 is the desired EGR rate): EGR on is 0x0059 bit 6 (8:5EE6), the desired EGR rate 0x1167. Added after the gain, limit 255 (8:5FCA-8:5FD3). 0. research/05-hardware-io/abar0-definition/trace/p05.md section 7"
 
 [scalar.s_417a]
 name      = "Gearbox slip word, default below second gear"
@@ -24834,15 +24834,15 @@ label  = "FACT"
 src    = "a 1/8 s timer of the table 1:5FE3, up while Reb bit 7 and down while Reb bit 6 (section 2); held at 1:35C0 by 1:8C36; the inline input of 1:3812. Run m8-spark: 2 (trace/p15.md)"
 
 [ram.r_1166]
-name         = "EGR percent"
+name         = "Measured EGR rate"
 addr         = "0x1166"
 width        = "byte"
 signed       = false
-scale        = 1
+scale        = 0.25
 unit         = "%"
 label        = "FACT"
-field_labels = { name = "INFERENCE", unit = "INFERENCE" }
-src          = "written at 8:62BD: a filter of 100 x one word over another (8:6283-8:62B6); multiplies 1:37FE and 1:36CA in the spark sums and scales the air charge at 8:4424. The EGR reading is INFERENCE; 0 on the plant (run m8-spark) (trace/p15.md)"
+field_labels = { unit = "INFERENCE" }
+src          = "8:6283-8:62BD (trace/p06.md section 2): 0x1162 = the measured EGR flow 0x1172 >> 5 plus the air charge rate (saturating), then 0x1172 x 100 (R36 = 0x64, 8:5C1A) / 0x1162 with R3d = 11 (8:5C49: x 32), + 0x80, the high byte (ldzbw R38,R35): 100 x 32 x 32 x EGR / (air + EGR) / 256 = 400 x the EGR share, so 0.25 % a count, the scale of the desired rate 0x1167 it is filtered toward (1:3B6C, 8:28A8) and the regulator compares it with (FACT, code). Build B2 runs on the plant's EGR model: 38-39 counts where the plant's manifold burned-gas share is 10.1-10.4 % (S-EGR-NOTE section 8). Multiplies 1:37FE and 1:36CA in the spark sums and scales the air charge at 8:4424 (trace/p15.md); 0 with EGR off"
 
 [ram.r_01e2]
 name         = "MBT spark"
@@ -26090,15 +26090,15 @@ field_labels = { unit = "INFERENCE" }
 src          = "1:793E-1:795A: (film target - film) x 256 / the time constant 0x0124, signed, written per event. Run q3-drive: 0 steady, -7 in the cut. research/05-hardware-io/abar0-definition/trace/p05.md section 4"
 
 [ram.r_1167]
-name         = "Canister purge request"
+name         = "Desired EGR rate"
 addr         = "0x1167"
 width        = "byte"
 signed       = false
 scale        = 0.25
 unit         = "%"
 label        = "FACT"
-field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
-src          = "8:5F0D, 8:5FD6: the purge byte (0 when purge is off); read at 8:62B2, 8:2AA7, 8:6A78 and 1:A14C. Unit as 1:3C62 (INFERENCE). research/05-hardware-io/abar0-definition/trace/p05.md section 7"
+field_labels = { name = "INFERENCE" }
+src          = "Written at 8:5F0D (0 while EGR is off, 0x0059 bit 6 clear) and 8:5FD6 (the rate from 1:3C62, limited and scaled) in the EGR rate task 8:5E5F; it has no other writer and no reader by address (xrefs 0x1167). The byte, still in R36, makes the desired EGR mass 0x1164 = air charge rate 0x0102 x D / (400 - D) (8:5FDA-8:5FEE), which sets the EGR regulator's wanted feedback reading (8:61CE-8:6228) and the EGR flow measured bit (8:6132-8:6141): D / 400 is EGR over the total flow (air + EGR), the scale of the measured EGR rate 0x1166 = 400 x EGR / (air + EGR) (8:6283-8:62BD). Run d1-drive: D = 35 (8.75 %) with 0x1164 = 18073 at 0x0102 = 5890. Name INFERENCE (strong): the regulator it feeds drives DCO1 and is checked by Ford's DPFE codes (P0400-P1409). Named canister purge request before 2026-12-01 (trace/p05.md section 7), whose readers 8:62B2, 8:2AA7, 8:6A78 and 1:A14C read 0x1166. research/05-hardware-io/abar0-definition/trace/p06.md sections 1 and 2"
 
 [ram.r_010a]
 name   = "Closed throttle reading"
@@ -27973,16 +27973,15 @@ closed_loop  = "ram.cl_on"
 load         = "ram.load"
 
 [bench]
-koeo_hsi_low   = { v = ["vss"], label = "INFERENCE", src = "a car standing still on the bench (the engine plant drives the line itself since 2026-12-01: a pulse resting low, plant.vss_pulse_us). research/05-hardware-io/abar0-definition/README.md section 12: the HSI handler counts a road-speed pulse for every capture taken while HSI5 reads high, whatever pin moved (1:616E-1:61A2), so the conditioned speed signal rests low and pulses high; a pin left high reads the PIP rate as road speed, and above 150 (1:3B3C) EXIT cuts the fuel (8:450F-8:456B, Re1 bit 6 into Rec bit 2 at 1:6891-1:68A0). Held low: the car standing still (the plant has no road speed for EXIT: no vehicle file)" }
+koeo_hsi_low   = { v = ["vss"], label = "INFERENCE", src = "a car standing still on the bench (the engine plant drives the line itself: the sensor's square wave). research/05-hardware-io/abar0-definition/README.md section 12: the HSI handler counts a road-speed pulse for every capture whose data byte has bit 5 set (1:616E-1:61A2); HSI5 is in rising-edge mode (0x1A = 0x20, 8:22E9), so the 8065 sets that bit only in the capture of HSI5's own rise (FACT: HWREF 6-5.8.2, Table 6-9) and a line at rest, high or low, counts nothing. Held low: the car standing still. Before 2026-12-01 the emulator stored the pin levels in every capture, so a line left high read the PIP rate as road speed and above 150 (1:3B3C) EXIT cut the fuel (8:450F-8:456B, Re1 bit 6 into Rec bit 2 at 1:6891-1:68A0): the hold was needed then and is a plain bench condition now" }
 koeo_ad_counts = { v = [["tp", 176], ["ect", 623], ["act", 623], ["vcal", 512], ["vpwr", 453]], label = "INFERENCE", src = "TP 176 counts, closed (as the EEC-IV profiles and RUTH); ECT and ACT at 68 F through function.thermistor (word 39887 / 64 = 623 counts); VCAL 512 (A9L's, FACT there); VPWR at a battery at rest, 12.4 V / 0.02737" }
 
 [plant]
 injector_banks = { v = [0, 0, 0, 1, 1, 1], label = "INFERENCE", src = "research/05-hardware-io/abar0-definition/README.md section 3: bank bytes 1:2E3F = 00 00 00 02 02 02 (FACT bytes, FTE1's layout just before the firing table 1:2E47); one fuel bank per group is INFERENCE" }
 isc_flow       = { v = [[0.1992, 0.0], [0.3906, 0.0224], [0.4492, 0.1044], [0.5117, 0.2762], [0.6406, 0.5522], [0.6992, 0.7388], [0.7383, 0.8431], [0.8086, 0.888], [0.9102, 1.0], [0.9883, 1.0]], label = "INFERENCE", src = "ROM bytes (FACT): table 1:3550 row 0 (duty x 256: the byte x 256 x 1:263A = 0x8000 >> 16 plus 1:263C = 0 into the duty word 0x0104, 0x8000 = 100 %, 8:A092-8:A0C8) at the valve air of its columns, function 1:341E = 0, 123, 573, 1516, 3031, 4055, 4628, 4874, 5489, then 65535 for the last column (a cap, not a valve air: taken as the full flow of column 8). INFERENCE: the valve passes what the module takes it to pass, so the flow share at each duty is the column air over column 8's (RUTH's method)" }
-driven_hsi     = { v = ["pip", "cid", "idm", "vss", "tss"], label = "INFERENCE", src = "HSI mask 0xFD (8:22E6): the plant drives PIP, the cam signal, IDM, the road speed on HSI5 (a pulse resting low, vss_pulse_us) and the turbine speed on HSI3 from the gearbox" }
+driven_hsi     = { v = ["pip", "cid", "idm", "vss", "tss"], label = "INFERENCE", src = "HSI mask 0xFD (8:22E6): the plant drives PIP, the cam signal, IDM, the road speed on HSI5 (the sensor's square wave, counted on its rising edges: 0x1A = 0x20 at 8:22E9) and the turbine speed on HSI3 from the gearbox" }
 driven_ad      = { v = ["vcal", "vpwr", "tp", "maf", "ect", "act", "ego1", "ego2", "ego3", "ego4", "range", "tft", "epc_monitor", "dpfe"], label = "INFERENCE", src = "the inputs above; the rear oxygen sensors from the plant's downstream lambda (plant.inputs ego_post_tau_s); the range sensor, oil temperature and EPC monitor from the gearbox ([plant.transmission]); A/D 12, the EGR feedback (signal.dpfe), from the engine's EGR model and its DPFE ([egr] of the engine file, plant.inputs egr)" }
 pips_per_rev   = { v = 3, label = "INFERENCE", src = "one PIP per cylinder event (scalar.pipsc): 6 per cycle" }
-vss_pulse_us   = { v = 1, label = "INFERENCE", src = "research/05-hardware-io/abar0-definition/r-transmission.md section 4: EXIT counts a road-speed pulse for every HSI capture taken while HSI5 reads high, whichever pin moved (1:616E-1:61A2), and makes its speed from that count over the time between the first and last of them (8:3CF2-8:3E4A), so it needs one capture with HSI5 high per sensor cycle: a pulse shorter than the gap to the next capture of another pin (FACT for the need). What gives it on the board (a one-shot after the sensor, or the HSI unit flagging the pin that moved) is UNKNOWN; PLACEHOLDER: 1 us is a stand-in for a pulse no other capture shares: with about 1000 captures a second from the other pins at 2500 rpm a PIP or IDM edge falls inside about one pulse in 1000 and adds a count to the raw speed 0x130E for one task pass (at 10 us and 5 us spikes of up to 20 % came every second or two of a pull, run t11-vss); the filtered speed 0x1312 that EXIT uses (its high byte 0x1313 the road speed byte) follows the plant within 3 % (tests/exit_trans.rs)" }
 
 [plant.inputs]
 vcal_counts          = { v = 512, label = "INFERENCE", src = "A9L's VCAL (FACT there); EXIT divides its MAF by the same 0x2800 / VCAL and its HEGO threshold 0x01CD reads 0.45 V with VCAL at 512 (README section 7)" }

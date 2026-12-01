@@ -71,8 +71,11 @@ into the ledger 2026-12-01 with the gearbox (sections 8-10), which also gives th
   and 0x1300, 0x130C. So the module needs exactly one capture with HSI5 high per sensor cycle: HSI5 high for
   less than the gap to any other pin's next capture. With a 50 % wave every PIP, IDM and TSS capture in the
   high half counted (the t2-vss result above).
-- INFERENCE: what gives that on the board (a one-shot after the VR interface, or the HSI unit marking the pin
-  that moved for a rising-only pin) is UNKNOWN. The plant now drives HSI5 as a short pulse resting low
+- FACT (settled 2026-12-01, README section 12.1): the HSI unit gives it. In rising-edge mode (HSI5, 0x1A = 0x20)
+  the 8065 stores 1 for the pin only in the capture of its own rise (HWREF 6-5.8.2, Table 6-9), so EXIT counts one
+  pulse a rise whatever the waveform. The emulator stored the pin levels until then; the rest of this bullet is the
+  history. Superseded INFERENCE: what gives that on the board (a one-shot after the VR interface, or the HSI unit
+  marking the pin that moved for a rising-only pin) is UNKNOWN. The plant now drives HSI5 as a short pulse resting low
   (`[plant] vss_pulse_us = 1`, a PLACEHOLDER stand-in): at 10 and 5 us a PIP or IDM edge inside the pulse
   added a count every second or two of a pull (spikes of up to 20 % in 0x130E, run t11-vss); at 1 us about one
   pulse in 1000 shares a capture. With it 0x130E reads mph x 256 exactly at 10, 30 and 60 mph on the rollers

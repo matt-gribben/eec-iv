@@ -880,10 +880,56 @@ fn lone_0x0d_read_pops() {
     cpu.bus.write65(0x0C, 0x01, Space::Data);
     hsi_edge(&mut cpu, 0xFE);
     hsi_edge(&mut cpu, 0xFF);
-    assert_eq!(cpu.bus.read65(0x0D, Space::Data), 0xFE);
+    // Only HSI0 is enabled: the masked channels store 0 (HWREF 6-5.8.2).
+    assert_eq!(cpu.bus.read65(0x0D, Space::Data), 0x00);
     assert_eq!(cpu.bus.peek65(8, 0x0A) & 0x04, 0x04, "the second capture moved up");
-    assert_eq!(cpu.bus.read65(0x0D, Space::Data), 0xFF);
+    assert_eq!(cpu.bus.read65(0x0D, Space::Data), 0x01);
     assert_eq!(cpu.bus.peek65(8, 0x0A) & 0x04, 0);
+}
+
+/// Pops every capture waiting: its data bytes, oldest first.
+fn hsi_drain_data(cpu: &mut Cpu) -> Vec<u8> {
+    let mut out = Vec::new();
+    while cpu.bus.peek65(8, 0x0A) & 0x04 != 0 {
+        let _ = cpu.bus.read65w(0x0E, Space::Data);
+        out.push(cpu.bus.read65(0x0D, Space::Data));
+    }
+    out
+}
+
+/// The data byte a capture stores (FACT: HWREF 6-5.8.2, PDF 161, Table 6-9): a masked channel 0,
+/// an either-edge channel its level, a rising-edge channel 1 only in the capture of its own rise.
+/// A rising-edge pin held high reads 0 in the captures other pins make, and its fall makes no
+/// capture: a strategy that counts captures with that bit set counts one per rise.
+#[test]
+fn a_rising_edge_channel_reads_1_only_in_its_own_capture() {
+    let mut cpu = irq_machine(&[NOP], &[NOP]);
+    cpu.bus.write65(0x0C, 0x23, Space::Data); // HSI0, HSI1 and HSI5 enabled
+    cpu.bus.write65(0x1A, 0x20, Space::Data); // HSI5 rising-edge (C23's reading of 0x1A)
+    // The pins rest high: HSI5 falls (no capture), rises, stays high while HSI0 moves, falls.
+    for pins in [0xDF, 0xFF, 0xFE, 0xFF, 0xDF, 0xDE] {
+        hsi_edge(&mut cpu, pins);
+    }
+    // HSI1 (enabled, either edge) reads its level 1; HSI7 (masked, high) reads 0.
+    assert_eq!(hsi_drain_data(&mut cpu), [0x23, 0x02, 0x03, 0x02], "the rise, HSI0 down, HSI0 up, HSI0 down");
+}
+
+/// Two edges in one clock on different lines (the road speed's rise and another pin's edge at
+/// the same machine state): the rising-edge channel's 1 goes to one capture only, in time order.
+#[test]
+fn coincident_edges_count_a_rising_edge_channel_once() {
+    let mut cpu = irq_machine(&[NOP], &[NOP]);
+    cpu.bus.write65(0x0C, 0x29, Space::Data); // HSI0, HSI3 and HSI5
+    cpu.bus.write65(0x1A, 0x20, Space::Data);
+    hsi_edge(&mut cpu, 0xDF); // HSI5 rests low
+    let at = cpu.bus.periph.states + 10;
+    for (pin, level) in [(3, false), (5, true), (0, false)] {
+        cpu.bus.periph.schedule_hsi_edge(at, pin, level);
+    }
+    cpu.tick_halted(32);
+    let data = hsi_drain_data(&mut cpu);
+    assert_eq!(data, [0x01, 0x21, 0x00], "HSI3 down, HSI5 up, HSI0 down");
+    assert_eq!(data.iter().filter(|d| *d & 0x20 != 0).count(), 1);
 }
 
 /// A capture's time tag is the master timer (32-state counts) at its edge.
