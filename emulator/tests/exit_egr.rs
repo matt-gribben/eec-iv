@@ -132,9 +132,9 @@ fn exit_closes_its_egr_loop() {
 
 /// Run d2-egr-drive's own conditions (trace/p06-probes/d2-egr-drive.jsonl): D at 30 % for 34 s,
 /// then a 15 % cruise. EXIT asks for EGR, its regulator settles off its cap and its measured rate
-/// meets the desired one; back at rest no EGR code is reported. The valve's lag (`[egr]
-/// response`, 0.14 s) is the module-derived bound of S-EGR-NOTE section 8: the fastest at which
-/// EXIT's and the BOA modules' own loops settle, this cruise among the points it was taken on.
+/// meets the desired one; back at rest no EGR code is reported. The cruise settles at every valve
+/// lag from 0.10 s (S-EGR-NOTE section 8); the file's 0.14 s is not yet a bound there, one EXIT
+/// dyno hold settling at no lag tried (a blocker named in the engine file).
 #[test]
 fn exit_egr_loop_settles_on_the_d2_cruise() {
     let Some(mut s) = warm_idle() else { return };

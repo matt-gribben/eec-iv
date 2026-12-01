@@ -66,7 +66,7 @@ def evaluate(out):
     bad, n, amax, far = [], 0, (0.0, None), []
     for i, v in enumerate(rows):
         trip = [v[k:k + 3] for k in range(0, len(v), 3)]
-        if not trip or any(d[1] == 0 for d in trip) or all(d[0] == 0 for d in trip):
+        if not trip or any(d[1] == 0 for d in trip) or any(d[0] == 0 for d in trip):
             continue  # EGR not asked for at every read: not a hold this check covers
         n += 1
         duties = [d[0] for d in trip]

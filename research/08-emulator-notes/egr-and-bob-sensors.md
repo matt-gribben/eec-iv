@@ -270,21 +270,25 @@ INFERENCE about the hardware.
   of the orifice, on the cylinders' fresh air; EXIT's times 0.981 (its value at 29.875 inHg). The
   engine's pumping still takes `[induction] exhaust_backpressure` (10 kPa at the peak-power air,
   unsourced), which the BOB curve puts at about 30 kPa: open item for the breathing builds.
-- **The valve's lag, `[egr] response` = 0.14 s (INFERENCE, a module-derived bound; to be replaced
-  by a measured figure for the EVR, its hose and the valve if one turns up).** No source gives it
-  (section 7). It is bounded as the full-open area was: the fastest response at which both modules'
-  own EGR loops settle at their calibrated points. Method: labelled experiments, the engine files'
-  `response` alone changed per run (variant files written and removed by
+- **The valve's lag, `[egr] response`: a blocker on the current plant (0.14 s kept, labelled
+  PLACEHOLDER).** No source gives it (section 7). Method, as the area's: the fastest response at
+  which both modules' own EGR loops settle at their calibrated points. Labelled experiments, the
+  engine files' `response` alone changed per run (variant files written and removed by
   `abar0-definition/trace/p06-probes/b2-response/sweep.py`, scored by `settle.py`); a hold settles
   when the regulator's duty stays off its cap and within 3 % of its mean over 5 s of reads every
-  0.5 s. Points: EXIT's warm dyno holds over its EGR region (2000-4000 rpm, 16-50 % throttle, 47
-  holds in its loop) and run d2-egr-drive's 15 % and 12 % cruises in D; GTAS4's and BABY's (1500-4000
-  rpm, 10-30 %, 34 holds each). Results: EXIT has 47, 46, 24, 16, 13 and 6 holds unsettled at 0.02,
-  0.05, 0.10, 0.11, 0.12 and 0.13 s (bang-bang or limit cycles to the cap), none from 0.14 to 0.30 s,
-  one drifting (2000 rpm, 22 %) at 0.40 s; its cruises settle from 0.10 s; the BOA modules settle
-  everywhere from 0.05 s. Settling begins at 0.14 s, which is the bound. (On the earlier throttle law
-  the d2 cruise limit-cycled at 0.2 s; it was the throttle law that put that cruise high in the EGR
-  map, and that test is no longer ignored.)
+  0.5 s, the loop on at every read. Points: EXIT's warm dyno holds (2000-4500 rpm, 16-60 %
+  throttle) and run d2-egr-drive's 15 % and 12 % cruises; GTAS4's and BABY's (1500-4000 rpm,
+  10-30 %).
+  - On the plant before the unmetered-air breathing (B3b): EXIT unsettled at 46, 24, 16, 13 and 6
+    holds at 0.05, 0.10, 0.11, 0.12 and 0.13 s, none from 0.14 to 0.30 s; the bound was 0.14 s.
+  - On the current plant (B3b's unmetered air, the valve at 61.0 mm2): GTAS4, BABY and EXIT's
+    cruises settle from 0.10 s; EXIT has 18, 13 and 6 holds unsettled at 0.10, 0.12 and 0.13 s and
+    then always one: 3250 rpm 32 % at 0.14 s (duty 15575-20692), 3250 rpm 50 % at 0.15, 0.20 and
+    0.30 s (up to 19321-23501), 2000 rpm 22 % at 0.50 s (15033-16750). 3250 rpm 48-50 % wanders at
+    every response from 0.10 to 1.2 s and with the valve oversized at 90 mm2, so it is not the
+    area. No single response settles every hold: open until that hold is traced.
+- **EXIT's valve area on the current plant:** the same method with the valve at 90 mm2 and
+  responses of 0.2, 0.3 and 0.5 s gives 61.0 mm2 at 3250 rpm and 45 % (61.9 before B3b).
 - **Still open:** the EVR's dependence on the manifold vacuum it draws from; the charge heated by
   the recirculated gas and the exhaust flow it takes from the pipe (not modelled).
 - **Not exercised: the BOA's KOER EGR step.** In the built-in KOER the BOA never drives its EVR

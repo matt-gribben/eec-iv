@@ -28,7 +28,7 @@ fn the_bob_and_boa_files_give_their_egr() {
     assert!((bob.orifice_area_m2 - 4.876e-5).abs() < 1e-9);
     assert!((bob.gas_temp_k - 773.15).abs() < 1e-9);
     assert_eq!(bob.valve_area_at(0.0), 0.0);
-    assert!((bob.valve_area_at(1.0) - 61.9e-6).abs() < 1e-12);
+    assert!((bob.valve_area_at(1.0) - 61.0e-6).abs() < 1e-12);
     assert!((bob.sensor.eval(0.0) - 0.5).abs() < 1e-12, "DPFE rest");
     assert_eq!(bob.back_pressure.at(0.005), 0.0);
     let twin = EgrDef::from_doc(&parse(&text("ford-cosworth-bob-2.9-24v-vis-switch"))).unwrap();
@@ -53,7 +53,7 @@ fn egr_is_all_or_none_and_typed() {
     let r = PlantDef::from_doc(&parse(&bad)).unwrap_err();
     assert_eq!(r.fields(), vec!["egr.feedback"], "{r}");
     // A valve area that falls with the duty.
-    let falling = t.replace("y      = [0.0, 0.0, 61.9, 61.9]", "y      = [0.0, 0.0, 61.9, 10.0]");
+    let falling = t.replace("y      = [0.0, 0.0, 61.0, 61.0]", "y      = [0.0, 0.0, 61.0, 10.0]");
     let r = PlantDef::from_doc(&parse(&falling)).unwrap_err();
     assert_eq!(r.fields(), vec!["egr.valve_area"], "{r}");
     // A curve missing: refused naming it.
