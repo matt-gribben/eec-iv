@@ -475,16 +475,23 @@ fn phase_follows_a9l_flags_through_a_hot_start() {
     assert_eq!(s.warm_up_gate.unwrap().band, TempBand::Hot);
 }
 
-/// T11: a cold start (−7 °C, warm-up 10× faster): after-start, then warm-up in the cold band
-/// (Atmr2 ≥ 3 once ECT passes 136 °F), then closed loop (probe `coldm7w.txt`: Atmr1 ≈ 68).
+/// T11: a cold start (−7 °C, the thermal model at real time): after-start, then warm-up in the
+/// cold band (Atmr2 ≥ 3 once ECT passes 136 °F), then closed loop. The crank (about 127 rpm, a
+/// cold crank under Ford's warm 140-220 rpm) shows Crank throughout, with no KeyOn between PIPs.
+/// Named (phase-no-pip.md §3): at warm-up 10× the plant's ECT passed 136 °F at Atmr1 ≈ 35, inside
+/// A9L's 45 s after-start, so the module closed the loop straight from after-start and no warm-up
+/// phase showed; the after-start timer is not scaled with the thermal model, so a scaled warm-up
+/// cannot show the real order. At 1× ECT passes 136 °F about 470 s after the start.
 #[test]
 fn phase_follows_a9l_flags_through_a_cold_start() {
     let Some(rom) = common::required(A9L) else { return };
-    let s = start_and_watch(&rom, -7.0, 10.0, 150.0);
+    let s = start_and_watch(&rom, -7.0, 1.0, 900.0);
     eprintln!("{:?}; after-start ended at Atmr1 {:?}, closed loop at Atmr1 {:?}, warm-up gate {:?}", s.phases, s.after_start_end, s.closed_at, s.warm_up_gate);
     use StartPhase::*;
     let phases: Vec<StartPhase> = s.phases.iter().map(|c| c.1).collect();
     assert!(in_order(&phases, &[Crank, AfterStart, WarmUp, ClosedLoop]), "{:?}", s.phases);
+    let crank = phases.iter().position(|&p| p == Crank).expect("Crank");
+    assert!(!phases[crank..].contains(&KeyOn), "no KeyOn once cranking: {:?}", s.phases);
     let gate = s.warm_up_gate.expect("a warm-up reading");
     assert_eq!((gate.band, gate.atmr2_need), (TempBand::Cold, Some(3.0)));
     assert!(s.closed_at.is_some(), "closed loop");
@@ -526,9 +533,13 @@ fn clear_flood_at_wot_cranking() {
     let pulses = e.out.inj_pulses;
     g.turn(&mut e, KeyPosition::Start, Release::Held);
     g.run(&mut e, 1.5);
-    eprintln!("at WOT: {:?}", g.changes(t0));
+    let at_wot = g.changes(t0);
+    eprintln!("at WOT: {at_wot:?}");
     assert_eq!(g.read(Some(&e)).phase, StartPhase::ClearFlood);
-    assert!(g.changes(t0).iter().any(|c| c.1 == StartPhase::ClearFlood));
+    // Held through the whole WOT crank: once the module has seen the engine turn (First_pip and
+    // a speed), ClearFlood is the last change, with no return to KeyOn between PIPs.
+    let entered = at_wot.iter().position(|c| c.1 == StartPhase::ClearFlood).expect("ClearFlood at WOT");
+    assert_eq!(entered, at_wot.len() - 1, "ClearFlood held through the crank: {at_wot:?}");
     assert_eq!(g.cpu.bus.peek16(fpw1), 0, "no fuel at WOT while cranking");
     assert_eq!(e.out.inj_pulses, pulses, "no injector pulse");
     assert_eq!(e.mode(), EngineMode::Crank, "cranking, not fired");

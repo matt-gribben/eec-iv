@@ -3956,6 +3956,13 @@ bit   = 7
 label = "FACT"
 src   = "engine-sim-a9l.md:98 (Ra1.7); ignition-switch.md:80,340"
 
+[ram.first_pip]
+name  = "First_pip"
+addr  = "0x002D"
+bit   = 4
+label = "FACT"
+src   = "A9L listing: R2D.4, set by the PIP rising-edge handler on the first edge it accepts (27e5-27e8, which also seeds the 2c5 injector table), cleared by Update_rpm's stall rule with Rpmx4 when Tslpip >= Tstall 0x333 (3dac-3db8, 3e16); the KOEO no-start test reads it as 'the engine has turned' (8421); the PIP falling-edge filter is gated on it (291a). Runs (eec-bench, GUFB/roms/A9L.bin, 2026-12-01): R2D = 0x20 (bit 4 clear) 0.1 s after power-up; on a WOT crank at 163 rpm (20 C) and a crank at 127 rpm (-7 C) it stays set at every Update_rpm pass with Tslpip 91-116 (> Vpiptm), after the second PIP (the first PIP's set is undone by the stall rule before Tslpip is zeroed). emulator/docs/plans/evidence/cold-start/phase-no-pip.md"
+
 [ram.underspeed]
 name  = "Undsp"
 addr  = "0x00A1"
@@ -4793,13 +4800,16 @@ warm_up       = "ram.warm_up"
 kam_error     = "ram.kam_error"
 ectcnt        = "ram.ectcnt"
 # What the phase reader asks of RAM (EEC-V V4b; ledger-format.md §4.17): self-test from the VIP
-# bits, no PIP yet (rpmx4 0, or no PIP within the PIP timeout), stalling (no PIP within the
-# timeout while running), and the throttle region from Apt's sign (below 0 closed, above 0 WOT).
+# bits, no PIP yet (no engine speed, or First_pip clear: the module's own "not turned since
+# power-up or the stall"), stalling (no PIP within the timeout while running), and the throttle
+# region from Apt's sign (below 0 closed, above 0 WOT). Not Tslpip > Vpiptm for no PIP: Vpiptm
+# (90 ms) is the code-14 erratic-PIP limit, tested only at Rpmx4 >= 500 rpm (7635-7651), and a V8
+# cranking under 171 rpm passes it between every PIP while First_pip stays set.
 predicates = [
   { test = "koeo",            need = "ram.vip_no_start" },
   { test = "koer",            need = "ram.vip_self_test" },
-  { test = "no_pip",          a = "ram.rpmx4", cmp = "eq", b = 0 },
-  { test = "no_pip",          a = "ram.tslpip", cmp = "gt", b = "scalar.vpiptm" },
+  { test = "no_pip",          a = "ram.rpmx4", cmp = "eq", b = 0 },                          # 3db6, 3e16: the stall rule zeroes Rpmx4
+  { test = "no_pip",          clear = "ram.first_pip" },                                     # 27e8 sets, 3db8 clears; 8421 reads it
   { test = "stalling",        a = "ram.tslpip", cmp = "gt", b = "scalar.vpiptm" },
   { test = "closed_throttle", a = "ram.apt", cmp = "lt", b = 0 },
   { test = "wide_open",       a = "ram.apt", cmp = "gt", b = 0 },

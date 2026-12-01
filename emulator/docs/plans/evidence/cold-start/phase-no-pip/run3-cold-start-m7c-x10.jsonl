@@ -1,0 +1,82 @@
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "key", "position": "off"}
+{"cmd": "engine", "temperature": -7, "ambient": -7, "warmup_rate": 10}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "key", "position": "on"}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "key", "position": "start", "until": "running"}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "phase"}
+{"cmd": "engine"}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "phase"}
+{"cmd": "engine"}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "phase"}
+{"cmd": "engine"}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "phase"}
+{"cmd": "engine"}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "phase"}
+{"cmd": "engine"}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "phase"}
+{"cmd": "engine"}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "phase"}
+{"cmd": "engine"}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "phase"}
+{"cmd": "engine"}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "phase"}
+{"cmd": "engine"}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "phase"}
+{"cmd": "engine"}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "phase"}
+{"cmd": "engine"}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "phase"}
+{"cmd": "engine"}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "phase"}
+{"cmd": "engine"}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "phase"}
+{"cmd": "engine"}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "phase"}
+{"cmd": "engine"}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "phase"}
+{"cmd": "engine"}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "phase"}
+{"cmd": "engine"}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "phase"}
+{"cmd": "engine"}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "phase"}
+{"cmd": "engine"}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "phase"}
+{"cmd": "engine"}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "phase"}
+{"cmd": "engine"}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "phase"}
+{"cmd": "engine"}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "phase"}
+{"cmd": "engine"}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "phase"}
+{"cmd": "engine"}
+{"cmd": "run", "seconds": 2.0}
+{"cmd": "phase"}
+{"cmd": "engine"}
