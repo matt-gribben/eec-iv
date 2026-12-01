@@ -286,7 +286,10 @@ INFERENCE about the hardware.
     then always one: 3250 rpm 32 % at 0.14 s (duty 15575-20692), 3250 rpm 50 % at 0.15, 0.20 and
     0.30 s (up to 19321-23501), 2000 rpm 22 % at 0.50 s (15033-16750). 3250 rpm 48-50 % wanders at
     every response from 0.10 to 1.2 s and with the valve oversized at 90 mm2, so it is not the
-    area. No single response settles every hold: open until that hold is traced.
+    area. No single response settles every hold: open until that hold is traced. **Traced in
+    section 9:** the holds unsettled from 0.14 s up are EXIT's own regulator answering its desired
+    rate dithering by a count, and the loop's first engagement inside the scored window; below
+    0.14 s the loop's two-pass mode is unstable. A criterion change is proposed to the owner there.
 - **EXIT's valve area on the current plant:** the same method with the valve at 90 mm2 and
   responses of 0.2, 0.3 and 0.5 s gives 61.0 mm2 at 3250 rpm and 45 % (61.9 before B3b).
 - **Still open:** the EVR's dependence on the manifold vacuum it draws from; the charge heated by
@@ -300,6 +303,186 @@ INFERENCE about the hardware.
   2 reads 0x1167 as the desired EGR rate the EGR regulator, its monitor and the spark tables use, and
   0x1164 (its mass) as the input of the inverse orifice curve 1:3D7C. The runs above show 0x1167
   is the share EXIT's EGR loop meets. A trace should settle the ledger's names.
+
+## 9. Why EXIT's regulator wanders at the high-flow holds (2026-12-01)
+
+The blocker of section 8: from 0.14 s up one EXIT hold stays unsettled at every response, a
+different one at different lags. Traced with runs in
+`research/05-hardware-io/abar0-definition/trace/p06-probes/b2-wander/` (scripts `gen.py`, `flips.py`,
+`loop.py`; their `out/` is not kept). Every run reads RAM and the plant; nothing is written to the
+module. Each response change is a labelled experiment (variant engine files with `[egr] response`
+alone changed, written and removed by `flips.py`, as section 8's `sweep.py`).
+
+**Runs.**
+- **g3250-48:** settle.py's grid (rpm 2000, 2500, 3000, 3250, 3500, 4000, 4500 by throttle 16, 22, 28, 32, 36, 40, 45, 48, 50, 55, 60 %, 15 s a hold; `gen.py ... 3250 48 0 30 <out> <vehicle> grid:<rpms>:<throttles>:40`) up to 3250 rpm 45 %, then
+  3250 rpm 48 % for 30 s at the file's 0.14 s. It is section 8's failing hold, reached the way the
+  sweep reaches it. Logged: the plant every 10 ms (duty word 0x0164, A/D 12 word 0x01BE, the `egr`
+  block, MAP, MAF); every regulator pass by a log point at 8:63D5 (new output u in R34, Y in R3c,
+  0x1168/0x116A, errors 0x116C-0x1170, reading 0x117A, wanted 0x1174, 0x1176, 0x1172, 0x1167,
+  0x1166, 0x1164, 0x0102, 0x1322/0x1323, 0x131E, zero 0x083E, loop time 0x025C); every pass of
+  the desired-rate task by a log point at 8:5FD6 (the byte in R36, load 0x01A4, row 0x0168, charge
+  0x0120, RPM word 0x010C, MAF word 0x114A).
+- **w3250-50:** 3250 rpm 50 % straight from warm idle, the same logs.
+- **flips-τ:** the same grid at responses of 0.10, 0.11, 0.12, 0.13, 0.14, 0.15, 0.20, 0.30, 0.50 and
+  1.2 s. It is scored by settle.py's unchanged criterion, and adds per hold the changes of 0x1167
+  in the scored 5 s, the wanted reading's step for one count of it, and the spread of the duty's
+  two-pass mean.
+
+### 9.1 The regulator (FACT, code 8:62DF-8:63F2; calibration 1:3B60-1:3B6C)
+
+- u(k) = a·u(k-1) + (1-a)·u(k-2) + K·(e(k) − c·e(k-1) + b·e(k-2)), with a = 1:3B60 / 1024 = 190 / 1024,
+  c = 1:3B62 / 1024 = 1485 / 1024, b = 1:3B64 / 1024 = 540 / 1024 and K = 1:3B68 / 128 = −1049 / 128 = −8.20 duty
+  counts per error count. The output is clamped to [−Y·256, 1:3B66 − Y·256], with 1:3B66 = 29491
+  (90 %). Y is the feed-forward 1:2E4F(0x1323), and the duty is u + Y·256. The error is
+  e = (reading 0x117A − wanted 0x1174) / 8 (8:622C-8:623E). The reading's filter is 1:3B84 = 11
+  (1/1024 s) and the wanted value's is 1:3B82 = 11, against a pass of 0x025C = 54-61 (about 56 ms,
+  FACT run). There is no deadband, no gain schedule and no adaptive term. The only operating-point
+  term is Y, an open-loop offset against the valve's drop 0x1323; it is not a gain.
+- Arithmetic: the output recursion has poles at z = 1 (the integrator) and **z = −(1 − a) = −0.8145**,
+  a mode that alternates sign every pass. The error polynomial's zeros are 0.725 ± 0.04j. At z = −1
+  the regulator's gain is K·(1 + c + b)/(2·a) = 8.0·|K| = 66 duty counts per error count. A step in
+  the error alone (no plant) gives u = +1229, −1555, +1361, −1014, +920 … for e = −150 (`loop.py`):
+  an alternation of about ±4 % duty that decays by 0.81 a pass (time constant 0.27 s). **FACT
+  (arithmetic on ROM values): any step in the error rings the duty at the 2-pass period, about
+  9 Hz, whatever the plant.**
+
+### 9.2 What the failing hold does (FACT, run g3250-48)
+
+- **The desired rate dithers.** 0x1167 steps from 34 to 35 for one pass and back about every 0.4 s
+  (124 changes in 30 s). At each step the load 0x01A4 dips from 20100 to 20077-20088, crossing the
+  row position 0x0168 from 1553 to 1552 (1/256 of a row of 1:3C62). The dip comes with the
+  charge 0x0120 moving 3399 → 3395 and the RPM word reading 13009 in place of 12998: the module's
+  own speed measurement at 3250 rpm, 0.085 %. The MAF word 0x114A stays at 1482 and the air rate
+  0x0102 at 8089 ± 10 throughout. So the dither is the module's own speed and charge quantisation
+  at a rounding boundary of the table's interpolated output. The recirculated gas does not feed it:
+  the burned-gas share's path to the load (share → MAP → throttle air → MAF) does not move the MAF
+  word.
+- **Each count is a large step at this hold.** The desired mass 0x1164 = air × D / (400 − D) moves
+  24045 → 24821 (+3.2 %). The wanted reading, the inverse orifice curve's drop, moves about twice
+  that: 0x1174 32600 → 33900, about 20 A/D counts (0.7 kPa), so e moves about −150 to −205 for one
+  pass. The kick is in proportion to the wanted drop, so it is largest at the largest EGR flow of
+  the grid: 3250 rpm at 40-50 % (about 190-220 error counts a count of D, against 6 at 4000 rpm 32 %
+  and 35 at 2000 rpm 22 %; `flips.py`).
+- **The duty rings.** After each step u alternates (9509, 5877, 9964, 6437, 9431, 6777, 9134 …).
+  The alternation's amplitude falls by a median 0.888 a pass (260 passes), against the regulator's
+  own 0.8145. It is re-excited before it dies, so the duty word runs 58-76 % while its two-pass mean
+  runs 64-73 %. Between steps it settles: at 642.9-643.5 s, with no step for 1.2 s, u is
+  7748-8319.
+- **The plant follows smoothly.** The valve's lagged duty runs 66.7-68.5 % (the 9 Hz command is
+  cut to about 1/7 by the 0.14 s lag), its area 56-59 mm2 and the DPFE drop 14.2-15.0 kPa. The A/D
+  word follows the sensor law to the count. The module converts A/D 12 about 0.6 of a pass after
+  writing the duty (A/D word updates at 643.550, 643.600, 643.660 … against passes at 643.567,
+  643.622 …), so it sees part of each half-swing.
+- **Shape:** a decaying limit-cycle-like ring at the 2-pass period, about 0.11 s, kicked by
+  one-pass steps of the setpoint every 0.4-0.8 s. It is not a drift and not plant noise.
+- In run w3250-50, reached from warm idle, 3250 rpm 50 % settles to u = 7250-7720 (±0.7 %). Its
+  desired rate holds at 32 because its load is not at a rounding boundary.
+
+### 9.3 Across the grid and the responses (FACT, runs flips-τ)
+
+| response, s | holds in loop | unsettled | of them with 0x1167 steady in the window | what those are |
+|---|---|---|---|---|
+| 0.10 | 48 | 21 | 13 | duty spread over 100 % (from clamp to clamp), two-pass mean within 2-4 %: the two-pass mode unstable |
+| 0.11 | 53 | 14 | 14 | the same, 2500-3500 rpm at 28-50 % |
+| 0.12 | 53 | 11 | 9 | the same |
+| 0.13 | 54 | 6 | 5 | the same (3250/32, 3250/36, 3500/36, 3500/40, 3500/45) |
+| 0.14 | 53 | 1 | 0 | only 3250/48, 18 steps of D in 5 s |
+| 0.15 | 53 | 0 | 0 | (3250/48's load landed off the boundary at this lag) |
+| 0.20 | 53 | 1 | 0 | 3250/48, 22 steps |
+| 0.30 | 54 | 1 | 0 | 3250/48, 12 steps |
+| 0.50 | 52 | 2 | 1 | 3250/48 (19 steps); 2000/22, see below |
+| 1.2 | 51 | 2 | 1 | 3250/48 (20 steps); 2000/22 |
+
+- 2000 rpm 22 % is the first hold of the grid that has EGR. The regulator's first pass is at 65.04 s
+  in every run, which places the loop's first engagement inside that hold's scored window (65-70 s). EGR is
+  enabled once the time since start passes 1:3DAC(start temperature) × 8 s (p05.md section 7; about
+  64 s here, INFERENCE from the runs). From the engagement at 36 % duty the integrator walks to
+  about 62 % and back over 3 s, then the loop settles. With a slow valve (0.5 s, 1.2 s) that walk
+  outlasts the window. The next hold, 2000 rpm 25 %, settles at every response. So this is the
+  check reading a loop that has just started.
+- Holds with as large a kick but a steady D settle from 0.14 s (3250 rpm 45 % and 50 %, 3000 rpm 45 %).
+  Holds where D steps often but the kick is small also settle: 4000 rpm 32 % steps 23-27 times in
+  5 s with a kick of 6 and stays within 1 %.
+- Consistency check (`loop.py`, arithmetic, INFERENCE): the regulator above is closed on a
+  first-order valve, the plant's measured gain at 3250 rpm 48 % and the A/D taken 0.6 of a pass
+  after the write. That gain is d(DPFE)/d(area) about 260 Pa/mm2 at 57 mm2 (run g3250-48), with
+  61 mm2 over 32.9 % duty: about 0.3 error counts per duty count. The two-pass pole is then 1.07
+  at 0.10 s, 1.00 at 0.12 s, 0.98 at 0.13 s and 0.96 at 0.14 s. It crosses the unit circle where the
+  runs stop holding with a steady setpoint.
+
+### 9.4 The plant in that region (the checks asked for)
+
+- **Series orifice and valve, low drop.** At this hold's pressures (exhaust +6.4 kPa, manifold
+  −17.4 kPa), the solved flow and orifice drop rise smoothly and monotonically with the valve's
+  area from 0 to 75 mm2: 5.41 g/s and 12.8 kPa at 60 mm2, d(drop)/d(area) 204 Pa/mm2 there and
+  falling slowly. They rise the same way at (+3, −5) kPa and at (+6.4, −50) kPa (FACT, the plant's
+  `EgrPath::solve`, a scratch test not kept). Nothing saturates and nothing turns back.
+- **Compressible law.** The valve's pressure ratio at the failing hold is about 0.84 (tube 93 kPa,
+  manifold 78 kPa). That is far from choke (0.54 at γ 1.33) and below the linear region (0.99).
+  `psi0` is flat at its maximum at the choke ratio, so the flow is smooth through choke at the
+  high-vacuum holds.
+- **The valve-area curve.** The lagged duty sits 1-2 % under the full-lift corner at 69.3 %, and
+  the commanded duty swings across it. The corner is not the cause: 3250 rpm 45 %, whose need sets
+  the 61.0 mm2 full-lift area, settles at the same corner. INFERENCE: a real poppet's area flattens
+  gradually towards full lift. The plant's slope up to the corner (61 mm2 over 32.9 % duty) is the
+  plant gain that sets where the two-pass mode goes unstable (9.3). It rests on the EVR's nominal
+  line and a linear area against vacuum, both unsourced in shape (section 8). The EVR's dependence
+  on its source vacuum is not modelled. At 17 kPa of manifold vacuum a real EVR is likely to give
+  less vacuum a duty count (INFERENCE: its output cannot pass its source; EXIT's feed-forward 1:2E4F
+  asks 52 % at no drop and 30 % at 61 kPa, the shape that compensation needs). So the 0.14 s bound
+  is conditional on those curves.
+- **DPFE low end.** At 14 kPa (2.5 V) the sensor is mid-range. Side finding: EXIT's idle zero 0x083E
+  stays at its KAM default 7040 (110 counts, 0.538 V) in every run, against the sensor's 0.50 V
+  rest (102 counts). The module under-reads the drop by about 7.7 counts (275 Pa), so it passes
+  slightly more than it wants. The zero is learned only after the idle conditions' time since start
+  (p06.md section 1), which the routine's 40 s idle does not reach (INFERENCE). It is not the wander.
+- **Second loop (share → MAP → air → D).** The MAF word, the air rate and the share stay steady to
+  0.1 % while D dithers, and the D steps track the RPM word. No second loop oscillates (FACT,
+  g3250-48).
+
+### 9.5 Conclusion
+
+**The module's real behaviour, not a plant modelling error (INFERENCE, strong).** Three things act
+here, two of them the module's own:
+1. EXIT's regulator has a lightly damped alternating mode, its own pole at −0.81 (FACT, 9.1).
+2. EXIT's desired rate is a byte. Where the load sits on a rounding boundary of 1:3C62, any input
+   jitter makes it step a count and back (FACT, 9.2). Each count steps the wanted DPFE reading in
+   proportion to the flow, so the steps are largest at the highest flow.
+3. The plant's gain sets how near the alternating mode is to instability, and the valve's response
+   sets how much of it the plant feeds back. Below 0.14 s the mode is unstable with a steady
+   setpoint (9.3). That is the bound the method looks for.
+
+From 0.14 s up no response can settle a hold whose setpoint dithers: a slower valve leaves the
+regulator's own 0.81 a pass, and the dither re-excites it every 0.4-0.8 s. That is why section 8
+saw "one hold at every lag", a different hold at different lags. A hold's load lands on a
+boundary or misses it with the small shifts a different response makes (3250/48 misses it at
+0.15 s).
+
+Would a real BOB hunt there? The ringing of the duty command is the code's own response to a step
+of its own setpoint. A real engine's speed and air reading vary far more than the dyno plant's
+0.085 % (cycle-to-cycle speed and MAF pulsation), so on a real car D would dither at more operating
+points, not fewer (INFERENCE). The valve itself would barely move: the EVR, hose and diaphragm
+filter a 9 Hz command (on the plant the valve moves ±0.9 % for ±9 % of duty). A datalog of the duty
+on a real car would show the alternation. Confirming evidence would be a scope on the EVR line of
+a running 1995-98 Scorpio 24V at a steady high-flow cruise. None was found.
+
+**Proposed for the owner (the criterion is not changed here):**
+- (a) Score a hold only over 5 s in which the desired rate 0x1167 does not change, read at every
+  pass (a log point at 8:5FD6). The criterion tests whether the loop settles on a setpoint; with a
+  moving setpoint it does not test that. A hold whose setpoint never holds for 5 s within, say,
+  30 s is listed as "setpoint dithering" and not counted as unsettled.
+- (b) Start the scored window only after the loop has been closed (0x0059 bit 5 set) for at least
+  5 s, so the first engagement is not scored. This is the simulation rule's "wait for the state
+  they mean to test".
+- (c) An alternative to (a): score the duty's two-pass mean, logged at every pass, which removes the
+  regulator's own alternation. It hides the unstable two-pass mode only when the duty does not
+  reach its clamps, and those holds (9.3) do reach them.
+
+With (a) and (b) on runs flips-τ: unsettled holds with a steady setpoint and an engaged loop number
+13, 14, 9 and 5 at 0.10-0.13 s, and **0 at 0.14, 0.15, 0.20, 0.30, 0.50 and 1.2 s**. The bound would be
+0.14 s, the value the files carry now. It is conditional on the valve-area slope and on the EVR's
+missing source-vacuum dependence (9.4). Until the owner adopts a criterion the files keep 0.14 s
+labelled PLACEHOLDER.
 
 ## Sources read
 
