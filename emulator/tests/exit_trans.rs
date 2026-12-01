@@ -25,6 +25,8 @@ const TSS_PERIOD: u16 = 0x129A;
 /// Road speed, mph x 256, filtered (0x1312, from the raw 0x130E through [Rfa+E2], 8:3D91-8:3DA7; its
 /// high byte 0x1313 the speed byte EXIT tests): r-transmission.md section 4.
 const VSS_WORD: u16 = 0x1312;
+/// Shift solenoid C (SS3) on the expander's LSO A: bit 7 (the ledger's `lso_x:A.7`).
+const SS3_BIT: u8 = 0x80;
 /// The oil temperature, 1/8 degF.
 const TOT: u16 = 0x1434;
 
@@ -97,8 +99,6 @@ fn exit_starts_in_park_and_reads_every_lever_position() {
 struct Sample {
     gear: u8,
     range: String,
-    /// The plant's range read again 50 ms after `range` (the gear check's second read).
-    range_again: String,
     rpm: f64,
     mph: f64,
     turbine: f64,
@@ -115,7 +115,7 @@ fn sample(s: &mut Session) -> Sample {
     let (gear, vss, duty) = (byte(s, GEAR), f64::from(word(s, VSS_WORD)) / 256.0, word(s, TCC_DUTY));
     let e = s.engine().unwrap();
     let gb = e.gearbox.as_ref().unwrap();
-    Sample { gear, range: gb.range.name(), range_again: String::new(), rpm: e.state.rpm, mph: e.state.mph, turbine: gb.turbine_rpm, tss, vss, duty, lock: gb.lock, slip: e.state.rpm - gb.turbine_rpm }
+    Sample { gear, range: gb.range.name(), rpm: e.state.rpm, mph: e.state.mph, turbine: gb.turbine_rpm, tss, vss, duty, lock: gb.lock, slip: e.state.rpm - gb.turbine_rpm }
 }
 
 /// EXIT drives its car from rest: idling in P, D on the brake, then 30 % throttle to 50 mph and
@@ -140,23 +140,15 @@ fn exit_drives_through_its_gears_and_locks_its_converter() {
             cruising = true;
         }
         s.execute(Command::Run(RunLength::Seconds(1.0))).unwrap();
-        let mut x = sample(&mut s);
-        s.execute(Command::Run(RunLength::Seconds(0.05))).unwrap();
-        x.range_again = s.engine().unwrap().gearbox.as_ref().unwrap().range.name();
-        seen.push(x);
+        seen.push(sample(&mut s));
     }
     let mut gears: Vec<u8> = seen.iter().map(|x| x.gear).collect();
     gears.dedup();
     assert_eq!(gears, [0x02, 0x04, 0x06, 0x08], "commanded gears");
-    // The plant is in the commanded gear once a second has passed since the command, confirmed
-    // on a second read 50 ms later, as a datalogger confirms a state: in 4th the shift solenoid
-    // SS3's line drops for 1-2 ms two or three times a second (seen at 1 ms on this drive with and
-    // without EGR flowing; whether the module or the expander's loopback drops it is not traced),
-    // and the plant's box follows a solenoid at once, so one read can land in such a dropout.
+    // The plant is in the commanded gear once a second has passed since the command.
     for w in seen.windows(2) {
         if w[0].gear == w[1].gear {
-            let want = (w[1].gear / 2).to_string();
-            assert!(w[1].range == want || w[1].range_again == want, "the plant follows the solenoids at {} mph: {} and {} 50 ms later, against {want}", w[1].mph, w[1].range, w[1].range_again);
+            assert_eq!(w[1].range, (w[1].gear / 2).to_string(), "the plant follows the solenoids at {} mph", w[1].mph);
         }
     }
     // EXIT's own turbine and road speed readings give the box's ratio steps: in each gear held
@@ -194,6 +186,22 @@ fn exit_drives_through_its_gears_and_locks_its_converter() {
     assert_eq!(last.gear, 0x08);
     assert!(last.duty >= 0x6000 && last.lock > 0.9, "duty 0x{:04X}, lock {:.2}", last.duty, last.lock);
     assert!(last.slip.abs() < 10.0, "slip {} rpm", last.slip);
+    // Three seconds more of the cruise read every 1 ms. EXIT drops its LSO A solenoid bits for
+    // about 1 ms a few times a second: its solenoid output routine clears them under DI at
+    // 8:BFBB, calls 8:DC89, which enables interrupts at 8:DCB0, and the 1 ms interrupt 1:61B2
+    // writes the cleared shadow R61 to LSO A at 1:6423 (r-transmission.md section 12). The
+    // gear byte stays 4th, and so does the box: its solenoid valve does not follow a 1 ms
+    // dropout (the A4LDE file's solenoid `response`).
+    let mut drops = 0;
+    for ms in 0..3000 {
+        s.execute(Command::Run(RunLength::Seconds(0.001))).unwrap();
+        let lso_a = s.cpu().unwrap().bus.x65.as_ref().unwrap().lso_exp[0];
+        drops += usize::from(lso_a & SS3_BIT == 0);
+        assert_eq!(byte(&s, GEAR), 0x08, "commanded 4th at {ms} ms");
+        let range = s.engine().unwrap().gearbox.as_ref().unwrap().range.name();
+        assert_eq!(range, "4", "the box in 4th at {ms} ms (LSO A 0x{lso_a:02X})");
+    }
+    assert!(drops > 0, "the module drops SS3's line in 3 s of 4th");
     no_gearbox_code(&s);
 }
 

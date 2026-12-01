@@ -19,7 +19,8 @@ Loaded by `TransmissionDef::find` beside `VehicleDef::find` (`src/defs.rs`). Val
   (`none`, `reverse`, `forward`), `park`, optional `hold_gear`, `max_gear`, `min_gear` (the
   hydraulic limits, applied after the truth table).
 - `[solenoids.<role>]`: `kind` (`on_off`, `pwm`, `vfs`), `resistance`; the TCC's `apply_duty`,
-  `release_duty`.
+  `release_duty`; an on/off solenoid's optional `response` (s: its shift valve 90 % of the way
+  after a change of drive, first order, on at half way; absent, it follows the drive at once).
 - `[[shift_table]]`: `lever = [..]`, `pattern = { ss1 = .., ss2 = .. }`, `gear`. An all-off row is
   required (the failsafe); `unknown_pattern = "hold"`.
 - `[[hydraulic_shift]]`: `from`, `to`, `up` and `down` curves of output rpm against throttle,

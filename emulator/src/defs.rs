@@ -3016,6 +3016,11 @@ pub struct SolenoidDef {
     /// and at and below which it releases.
     pub apply_duty: Option<f64>,
     pub release_duty: Option<f64>,
+    /// An on/off solenoid and the shift valve it signals (`response`, s): the time from a change
+    /// of the solenoid's drive until the valve's signal pressure is 90 % of the way to its new
+    /// level, the valve taken as first order ([`crate::gearbox::solenoid_step`]). None: the
+    /// valve follows the drive at once.
+    pub response_s: Option<f64>,
 }
 
 /// One row of the shift table: the gear a pattern of solenoid states selects.
@@ -3269,7 +3274,11 @@ impl TransmissionDef {
                     n.pr.add(at("release_duty"), "must be below apply_duty");
                 }
             }
-            solenoids.push(SolenoidDef { role, kind, resistance_ohm, apply_duty, release_duty });
+            let response_s = n.opt_positive(&at("response"), "s");
+            if response_s.is_some() && kind != SolenoidKind::OnOff {
+                n.pr.add(at("response"), "only an on_off solenoid has a response");
+            }
+            solenoids.push(SolenoidDef { role, kind, resistance_ohm, apply_duty, release_duty, response_s });
         }
 
         // The shift table.
@@ -3450,7 +3459,7 @@ impl TransmissionDef {
                 (false, ["gears", "forward" | "reverse" | "shift_time"]) => true,
                 (false, ["lever", "positions" | "default"]) => true,
                 (false, ["lever", name, "drive" | "park" | "hold_gear" | "min_gear" | "max_gear"]) => pos(name),
-                (false, ["solenoids", _, "kind" | "resistance" | "apply_duty" | "release_duty"]) => true,
+                (false, ["solenoids", _, "kind" | "resistance" | "apply_duty" | "release_duty" | "response"]) => true,
                 (false, ["shift", "solenoids" | "table" | "unknown_pattern"]) => true,
                 (false, ["hydraulic", _, "from" | "to" | "gate" | "gate_on"]) => true,
                 (true, ["hydraulic", _, "up" | "down"]) => true,
