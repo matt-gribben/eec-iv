@@ -1221,6 +1221,7 @@ pub const TERMS: &[(&str, &str)] = &[
     ("axis.Line pressure demand", "Line pressure demand\nThe line pressure the gearbox control asks for at the present gear and load."),
     ("axis.Lowest air temperature since power-up", "Lowest intake air temperature\nThe coldest intake air temperature the ECU has read since it was switched on."),
     ("axis.Modulation phase", "Modulation phase\nWhere a test modulation of the mixture is within its half cycle, 0 to 180 degrees."),
+    ("axis.Output shaft speed", "Output shaft speed\nThe automatic gearbox's output shaft speed, which road speed gives through the final drive."),
     ("axis.Purge time", "Purge time\nTime the canister purge has been on, counted only while it is on."),
     ("axis.Road acceleration, filtered", "Road acceleration\nHow fast the road speed is rising or falling, smoothed; negative while the car slows."),
     ("axis.Selector range code", "Selector range code\nThe selector position as a code: 2 for 1, 4 for 2, 8 for D, 10 for N, 12 for R, 14 for P."),

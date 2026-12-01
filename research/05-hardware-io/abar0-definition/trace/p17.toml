@@ -90,17 +90,23 @@ reference = [0, 0]
 label     = "FACT"
 src       = "trace/p17.md section 2: table.t_3a54 has 5 rows of 6 (trace/p16.md section 4); at its top row the table routine reads row 5 (0x3A54 + 30, columns 4 and 5 here) with zero weight"
 
-[scalar.s_3ad0]
-addr      = "1:0x3AD0"
-name      = "Row read past the spark term table by load and engine speed"
-width     = "byte"
-signed    = false
-count     = 3
-scale     = 1
-unit      = ""
-reference = [255, 255, 0]
-label     = "FACT"
-src       = "trace/p17.md section 2: table.t_3ab2 has 5 rows of 6 (trace/p15.md section 9); at its top row the table routine reads row 5 (0x3AB2 + 30) with zero weight"
+[function.f_3ad0]
+addr         = "1:0x3AD0"
+name         = "Spark term by output shaft speed above the road speed limit"
+group        = "spark"
+width        = "word"
+x_signed     = false
+y_signed     = true
+x_name       = "Output shaft speed"
+x_scale      = 0.25
+x_unit       = "rpm"
+y_scale      = "1/128"
+y_unit       = "° BTDC"
+y_decimals   = 2
+reference    = [[65535, 0], [0, 0]]
+label        = "FACT"
+field_labels = { name = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "trace/p17.md section 2: a gated lookup the census lists (call site 1:A6AD): `rombank 8; call 281C` (word curve, Y signed) with the inline curve word 0x8514 (Rf8 + 0x514 = 1:3AD0) on the word 0x1214 (the output shaft speed, rpm x 4), read in the spark task only while Re5 bit 2 (the road speed above 160 mph) is set (1:A6AA). Flat 0 in this calibration (pairs read from the image to the X-minimum pair). Its Y joins the spark sum in the same task as 1:3AB2's terms, so 1/128 degree by INFERENCE; the census's neighbour read of table 1:3AB2's row 5 lands on its first bytes"
 
 [scalar.s_4050]
 name         = "Time in gear after an upshift step"

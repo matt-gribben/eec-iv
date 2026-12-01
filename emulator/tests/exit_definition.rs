@@ -37,7 +37,7 @@ fn exit_opens_with_its_definition() {
     let def = eec_emu::tables::definition_for(registry(), &cpu.bus).expect("EXIT's definition");
     // 57 tables and 252 curves from the first census; the traced definition of 2026-12-01
     // (research/05-hardware-io/abar0-definition/trace/) adds the gated and caller-addressed ones.
-    assert_eq!((def.tables.len(), def.functions.len()), (65, 343));
+    assert_eq!((def.tables.len(), def.functions.len()), (65, 344));
     // No placeholder: every table, curve and axis carries a traced role (agent-tools.md section
     // 6.1.4), and the gearbox's entries are in their own group.
     let names = def.tables.iter().flat_map(|t| [t.name.as_str(), t.rows.name.as_str(), t.cols.name.as_str()]).chain(def.functions.iter().flat_map(|f| [f.name.as_str(), f.x_name.as_str()]));
