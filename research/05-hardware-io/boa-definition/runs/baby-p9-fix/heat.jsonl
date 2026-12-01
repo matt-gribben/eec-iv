@@ -1,0 +1,9 @@
+# baby-p9-fix: BABY read heat byte by byte (KOEO, KOER, then city-drive with the lever) over the code area and above 0xDFFF, with the entries that cover each run
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "track_reads", "on": true}
+{"cmd": "routine", "builtin": "koeo", "max_seconds": 300}
+{"cmd": "routine", "builtin": "koer", "max_seconds": 300}
+{"cmd": "routine", "text": "name City drive\nabout Three stop-start cycles through first, second and third; starts warm\nambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 5\nrepeat 3\n  lever OD\n  throttle 25 over 1\n  wait until mph >= 12 timeout 15\n  throttle 30\n  wait until mph >= 25 timeout 15\n  throttle 15\n  wait 8\n  expect not stalled\n  throttle 0\n  lever N\n  brake 50\n  wait until mph < 1 timeout 30\n  brake 0\n  wait 8\n  expect not stalled\n  expect idle-error -150..200\nend\n", "max_seconds": 900}
+{"cmd": "read_heat", "lo": "0x2000", "hi": "0xBFFF", "limit": 5000}
+{"cmd": "read_heat", "lo": "0xC4C0", "hi": "0xC4E0", "limit": 500}
+{"cmd": "read_heat", "lo": "0xE000", "hi": "0xFFFF", "limit": 500}

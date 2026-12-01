@@ -1,0 +1,10 @@
+# p9-read-heat: read heat no entry covers with the p9 fragment appended (check_fragment.sh -s): KOEO, then KOER, then a hot start with a 2500 rpm dyno hold
+{"cmd":"plant","plant":"engine"}
+{"cmd":"track_reads","on":true}
+{"cmd":"routine","builtin":"koeo","max_seconds":300}
+{"cmd":"routine","builtin":"koer","max_seconds":300}
+{"cmd":"engine","temperature":88,"mode":"crank","rpm":200}
+{"cmd":"run","seconds":30}
+{"cmd":"engine","hold":true,"rpm":2500,"throttle":20}
+{"cmd":"run","seconds":30}
+{"cmd":"read_heat","lo":"0x2000","hi":"0xFFFF","undefined":true,"limit":2000}

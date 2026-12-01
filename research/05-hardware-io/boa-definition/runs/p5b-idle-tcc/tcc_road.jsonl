@@ -1,0 +1,110 @@
+# p5b-idle-tcc: a warm road run on the automatic in OD to 50 mph at 20 % then a 14 % cruise (the converter clutch locks), then a tip-in to 45 %, back to 14 %, the throttle closed, 14 % again, the brake at 20 % and off: the clutch's release events (logging breakpoints at 0x9844 and 0x9849: the hold time loaded into 0x0424 and which event), Rcb, Re5, R46, the filtered TP 0x041C/0x041E and the gearbox RAM 0x0420-0x042C and KAM 0x0701 read after each step
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nlever P\nstart\nwait 8\nbrake 100\nlever OD\nwait 2\nbrake 0\nthrottle 20 over 1\nwait until mph >= 50 timeout 90\nthrottle 14\nwait 10\n", "max_seconds": 200}
+{"cmd": "read", "addr": "0x00A4", "len": 2}
+{"cmd": "read", "addr": "0x00A6", "len": 4}
+{"cmd": "read", "addr": "0x00CB", "len": 1}
+{"cmd": "read", "addr": "0x00E5", "len": 1}
+{"cmd": "read", "addr": "0x0046", "len": 1}
+{"cmd": "read", "addr": "0x041C", "len": 4}
+{"cmd": "read", "addr": "0x0420", "len": 13}
+{"cmd": "read", "addr": "0x0701", "len": 1}
+{"cmd": "break", "addr": "0x9844", "log": "release event (clear Re5.4) hold {R17} TP {Ra4} TPfilt {word[0x041C]} rel {Rce} Re5 {byte[0x00E5]} Re7 {byte[0x00E7]} rpm4 {Ra6}"}
+{"cmd": "break", "addr": "0x9849", "log": "release event (set Re5.4) hold {R17} rel {Rce} brake {byte[0x00EA]} speed {byte[0x00A9]}"}
+{"cmd": "run", "seconds": 2}
+{"cmd": "read", "addr": "0x00A4", "len": 2}
+{"cmd": "read", "addr": "0x00A6", "len": 4}
+{"cmd": "read", "addr": "0x00CB", "len": 1}
+{"cmd": "read", "addr": "0x00E5", "len": 1}
+{"cmd": "read", "addr": "0x0046", "len": 1}
+{"cmd": "read", "addr": "0x041C", "len": 4}
+{"cmd": "read", "addr": "0x0420", "len": 13}
+{"cmd": "read", "addr": "0x0701", "len": 1}
+{"cmd": "routine", "text": "throttle 45\n", "max_seconds": 5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "read", "addr": "0x00A4", "len": 2}
+{"cmd": "read", "addr": "0x00A6", "len": 4}
+{"cmd": "read", "addr": "0x00CB", "len": 1}
+{"cmd": "read", "addr": "0x00E5", "len": 1}
+{"cmd": "read", "addr": "0x0046", "len": 1}
+{"cmd": "read", "addr": "0x041C", "len": 4}
+{"cmd": "read", "addr": "0x0420", "len": 13}
+{"cmd": "read", "addr": "0x0701", "len": 1}
+{"cmd": "run", "seconds": 4}
+{"cmd": "read", "addr": "0x00A4", "len": 2}
+{"cmd": "read", "addr": "0x00A6", "len": 4}
+{"cmd": "read", "addr": "0x00CB", "len": 1}
+{"cmd": "read", "addr": "0x00E5", "len": 1}
+{"cmd": "read", "addr": "0x0046", "len": 1}
+{"cmd": "read", "addr": "0x041C", "len": 4}
+{"cmd": "read", "addr": "0x0420", "len": 13}
+{"cmd": "read", "addr": "0x0701", "len": 1}
+{"cmd": "routine", "text": "throttle 14\n", "max_seconds": 5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "read", "addr": "0x00A4", "len": 2}
+{"cmd": "read", "addr": "0x00A6", "len": 4}
+{"cmd": "read", "addr": "0x00CB", "len": 1}
+{"cmd": "read", "addr": "0x00E5", "len": 1}
+{"cmd": "read", "addr": "0x0046", "len": 1}
+{"cmd": "read", "addr": "0x041C", "len": 4}
+{"cmd": "read", "addr": "0x0420", "len": 13}
+{"cmd": "read", "addr": "0x0701", "len": 1}
+{"cmd": "run", "seconds": 8}
+{"cmd": "read", "addr": "0x00A4", "len": 2}
+{"cmd": "read", "addr": "0x00A6", "len": 4}
+{"cmd": "read", "addr": "0x00CB", "len": 1}
+{"cmd": "read", "addr": "0x00E5", "len": 1}
+{"cmd": "read", "addr": "0x0046", "len": 1}
+{"cmd": "read", "addr": "0x041C", "len": 4}
+{"cmd": "read", "addr": "0x0420", "len": 13}
+{"cmd": "read", "addr": "0x0701", "len": 1}
+{"cmd": "routine", "text": "throttle 0\n", "max_seconds": 5}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "read", "addr": "0x00A4", "len": 2}
+{"cmd": "read", "addr": "0x00A6", "len": 4}
+{"cmd": "read", "addr": "0x00CB", "len": 1}
+{"cmd": "read", "addr": "0x00E5", "len": 1}
+{"cmd": "read", "addr": "0x0046", "len": 1}
+{"cmd": "read", "addr": "0x041C", "len": 4}
+{"cmd": "read", "addr": "0x0420", "len": 13}
+{"cmd": "read", "addr": "0x0701", "len": 1}
+{"cmd": "run", "seconds": 3}
+{"cmd": "read", "addr": "0x00A4", "len": 2}
+{"cmd": "read", "addr": "0x00A6", "len": 4}
+{"cmd": "read", "addr": "0x00CB", "len": 1}
+{"cmd": "read", "addr": "0x00E5", "len": 1}
+{"cmd": "read", "addr": "0x0046", "len": 1}
+{"cmd": "read", "addr": "0x041C", "len": 4}
+{"cmd": "read", "addr": "0x0420", "len": 13}
+{"cmd": "read", "addr": "0x0701", "len": 1}
+{"cmd": "routine", "text": "throttle 14\n", "max_seconds": 5}
+{"cmd": "run", "seconds": 8}
+{"cmd": "read", "addr": "0x00A4", "len": 2}
+{"cmd": "read", "addr": "0x00A6", "len": 4}
+{"cmd": "read", "addr": "0x00CB", "len": 1}
+{"cmd": "read", "addr": "0x00E5", "len": 1}
+{"cmd": "read", "addr": "0x0046", "len": 1}
+{"cmd": "read", "addr": "0x041C", "len": 4}
+{"cmd": "read", "addr": "0x0420", "len": 13}
+{"cmd": "read", "addr": "0x0701", "len": 1}
+{"cmd": "routine", "text": "brake 20\n", "max_seconds": 5}
+{"cmd": "run", "seconds": 1}
+{"cmd": "read", "addr": "0x00A4", "len": 2}
+{"cmd": "read", "addr": "0x00A6", "len": 4}
+{"cmd": "read", "addr": "0x00CB", "len": 1}
+{"cmd": "read", "addr": "0x00E5", "len": 1}
+{"cmd": "read", "addr": "0x0046", "len": 1}
+{"cmd": "read", "addr": "0x041C", "len": 4}
+{"cmd": "read", "addr": "0x0420", "len": 13}
+{"cmd": "read", "addr": "0x0701", "len": 1}
+{"cmd": "routine", "text": "brake 0\nthrottle 14\n", "max_seconds": 5}
+{"cmd": "run", "seconds": 6}
+{"cmd": "read", "addr": "0x00A4", "len": 2}
+{"cmd": "read", "addr": "0x00A6", "len": 4}
+{"cmd": "read", "addr": "0x00CB", "len": 1}
+{"cmd": "read", "addr": "0x00E5", "len": 1}
+{"cmd": "read", "addr": "0x0046", "len": 1}
+{"cmd": "read", "addr": "0x041C", "len": 4}
+{"cmd": "read", "addr": "0x0420", "len": 13}
+{"cmd": "read", "addr": "0x0701", "len": 1}
+{"cmd": "debug_log", "last": 200}

@@ -1,0 +1,619 @@
+# p3a-fuel: the scale of the TP rate word 0x025C (written at 0x6A97 in 0x69E4; the accel-fuel column input, fn 0xC0AC at 0x6EEA). Bench, PIP at 800 rpm so the engine is not cranking, then TP (ad7) opened at a steady 1000 A/D counts per second (1 count every 1 ms for 300 ms); 0x025C read every 20 ms. Expect 1000 / 4.844 = 206 from the code (21 x 4096 x 2.4 us per count per second)
+{"cmd": "set_ad", "channel": 7, "counts": 200}
+{"cmd": "set_pip_rpm", "rpm": 800}
+{"cmd": "run", "seconds": 3}
+{"cmd": "set_ad", "channel": 7, "counts": 201}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 202}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 203}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 204}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 205}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 206}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 207}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 208}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 209}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 210}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 211}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 212}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 213}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 214}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 215}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 216}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 217}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 218}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 219}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 220}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "read", "addr": "0x025C", "len": 2}
+{"cmd": "set_ad", "channel": 7, "counts": 221}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 222}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 223}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 224}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 225}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 226}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 227}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 228}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 229}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 230}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 231}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 232}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 233}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 234}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 235}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 236}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 237}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 238}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 239}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 240}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "read", "addr": "0x025C", "len": 2}
+{"cmd": "set_ad", "channel": 7, "counts": 241}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 242}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 243}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 244}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 245}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 246}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 247}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 248}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 249}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 250}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 251}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 252}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 253}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 254}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 255}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 256}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 257}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 258}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 259}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 260}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "read", "addr": "0x025C", "len": 2}
+{"cmd": "set_ad", "channel": 7, "counts": 261}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 262}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 263}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 264}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 265}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 266}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 267}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 268}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 269}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 270}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 271}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 272}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 273}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 274}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 275}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 276}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 277}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 278}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 279}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 280}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "read", "addr": "0x025C", "len": 2}
+{"cmd": "set_ad", "channel": 7, "counts": 281}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 282}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 283}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 284}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 285}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 286}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 287}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 288}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 289}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 290}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 291}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 292}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 293}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 294}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 295}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 296}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 297}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 298}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 299}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 300}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "read", "addr": "0x025C", "len": 2}
+{"cmd": "set_ad", "channel": 7, "counts": 301}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 302}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 303}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 304}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 305}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 306}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 307}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 308}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 309}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 310}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 311}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 312}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 313}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 314}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 315}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 316}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 317}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 318}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 319}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 320}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "read", "addr": "0x025C", "len": 2}
+{"cmd": "set_ad", "channel": 7, "counts": 321}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 322}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 323}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 324}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 325}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 326}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 327}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 328}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 329}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 330}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 331}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 332}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 333}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 334}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 335}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 336}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 337}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 338}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 339}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 340}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "read", "addr": "0x025C", "len": 2}
+{"cmd": "set_ad", "channel": 7, "counts": 341}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 342}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 343}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 344}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 345}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 346}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 347}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 348}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 349}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 350}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 351}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 352}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 353}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 354}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 355}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 356}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 357}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 358}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 359}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 360}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "read", "addr": "0x025C", "len": 2}
+{"cmd": "set_ad", "channel": 7, "counts": 361}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 362}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 363}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 364}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 365}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 366}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 367}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 368}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 369}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 370}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 371}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 372}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 373}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 374}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 375}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 376}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 377}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 378}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 379}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 380}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "read", "addr": "0x025C", "len": 2}
+{"cmd": "set_ad", "channel": 7, "counts": 381}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 382}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 383}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 384}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 385}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 386}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 387}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 388}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 389}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 390}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 391}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 392}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 393}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 394}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 395}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 396}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 397}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 398}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 399}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 400}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "read", "addr": "0x025C", "len": 2}
+{"cmd": "set_ad", "channel": 7, "counts": 401}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 402}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 403}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 404}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 405}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 406}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 407}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 408}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 409}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 410}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 411}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 412}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 413}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 414}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 415}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 416}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 417}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 418}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 419}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 420}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "read", "addr": "0x025C", "len": 2}
+{"cmd": "set_ad", "channel": 7, "counts": 421}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 422}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 423}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 424}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 425}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 426}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 427}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 428}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 429}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 430}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 431}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 432}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 433}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 434}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 435}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 436}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 437}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 438}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 439}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 440}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "read", "addr": "0x025C", "len": 2}
+{"cmd": "set_ad", "channel": 7, "counts": 441}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 442}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 443}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 444}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 445}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 446}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 447}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 448}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 449}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 450}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 451}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 452}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 453}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 454}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 455}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 456}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 457}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 458}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 459}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 460}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "read", "addr": "0x025C", "len": 2}
+{"cmd": "set_ad", "channel": 7, "counts": 461}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 462}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 463}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 464}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 465}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 466}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 467}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 468}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 469}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 470}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 471}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 472}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 473}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 474}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 475}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 476}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 477}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 478}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 479}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 480}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "read", "addr": "0x025C", "len": 2}
+{"cmd": "set_ad", "channel": 7, "counts": 481}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 482}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 483}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 484}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 485}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 486}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 487}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 488}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 489}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 490}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 491}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 492}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 493}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 494}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 495}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 496}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 497}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 498}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 499}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "set_ad", "channel": 7, "counts": 500}
+{"cmd": "run", "seconds": 0.001}
+{"cmd": "read", "addr": "0x025C", "len": 2}

@@ -271,3 +271,24 @@ fn the_unplugged_connector_as_the_modules_answer_it() {
         }
     }
 }
+
+/// KOEO on the car as a technician runs it (the engine stopped, the A4LD car): the self-test
+/// prompts with one slow pulse about 5 s after the key cycle and waits for the kickdown switch;
+/// the pedal floored then closes it and the test passes (111, 111) (run
+/// gearbox/koeo_engine_kickdown). The built-in `koeo` routine answers the prompt the ledgers
+/// declare (`[self_test] prompt`) the same way and passes; the same steps without the answer,
+/// nobody at the pedal, read 576.
+#[test]
+fn koeo_on_the_car_passes_with_the_kickdown_worked_at_the_prompt() {
+    for (name, key) in MODULES {
+        let Some(mut s) = session(key, AUTO) else { return };
+        routine(&mut s, "stop\nwait 2\nkey cycle\nsti ground\nwait 6\nthrottle 100\nwait 1.5\nthrottle 0\nwait until codes-sent timeout 120\nexpect codes pass\nsti open\n");
+        let Some(mut s) = session(key, AUTO) else { return };
+        let run = s.execute(Command::Routine { source: RoutineSource::Builtin("koeo".into()), max_seconds: Some(200.0) }).unwrap();
+        assert_eq!((run.get("passed").and_then(Value::as_f64), run.get("failed").and_then(Value::as_f64)), (Some(1.0), Some(0.0)), "{name}: {run:?}");
+        let Some(mut s) = session(key, AUTO) else { return };
+        let run = s.execute(Command::Routine { source: RoutineSource::Text("stop\nwait 2\nkey cycle\nsti ground\nwait until codes-sent timeout 120\nexpect codes pass\nsti open\n".into()), max_seconds: Some(200.0) }).unwrap();
+        assert_eq!(run.get("failed").and_then(Value::as_f64), Some(1.0), "{name}: {run:?}");
+        assert!(format!("{run:?}").contains("got 576 10 111"), "{name}: {run:?}");
+    }
+}

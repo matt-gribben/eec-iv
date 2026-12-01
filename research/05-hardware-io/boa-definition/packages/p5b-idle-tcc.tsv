@@ -1,0 +1,62 @@
+# LOOKUPS: addr kind layout returns(call sites) ANY1-site A9L-site axis-normalisers condition-that-read-it
+0xC0EC	function	word	0x9968	9961:9a24	9961:		city-drive
+0xCD2A	function	byte	0x961E	9617:96da	9617:		city-drive
+0xCD98	function	byte	0x95D0	95c9:968c	95c9:		city-drive
+0xD6E7	function	byte	0x97CD	97c6:9889	97c6:		city-drive
+# SCALARS: addr width signed bits value sites ANY1-sites A9L-site A9L-proposal
+0xC022	word	unsigned		640	9943 cmpw R42,[Rf0+22]	ANY1 9a06		
+0xC58E	word	unsigned		32768	9629 ldw R38,[Rf4+c8]	ANY1 96ec		
+0xC590	word	unsigned		0	9636 ad2w R3a,[Rf4+ca]	ANY1 96f9		
+0xCC38	word	unsigned		1024	94b7 ldw R18,[Rf6+4e]; 958d cmpw R3c,[Rf6+4e]; 96af cmpw R38,[Rf6+4e]	ANY1 957a,9650,9772	96af: 5ea3 # 902A - PSIBR M	A9L 902A [RF4 points here (8fd6)] 666 Psibrm # and gain modulator, used as input in IPSIBR calculation.
+0xCC3A	word	unsigned		64512	94bb ldw R1a,[Rf6+50]; 9593 cmpw R3c,[Rf6+50]; 96a1 cmpw R38,[Rf6+50]	ANY1 957e,9656,9764	96a1: 5e8f # 902C - PSIBRN	A9L 902C [RF4 points here (8fd6)] f99a Psibrn # and gain modulator, used as input in IPSIBR calculation.
+0xCC3C	word	unsigned		1434	95de sb3w R30,R20,[Rf6+52]	ANY1 96a1		
+0xCC3E	word	unsigned		0	94ea cmpw R36,[Rf6+54]; 95f7 cmpw R30,[Rf6+54]; 95fd ldw R30,[Rf6+54]	ANY1 95ad,96ba,96c0		
+0xCC44	word	unsigned		480	942a ad3w R38,R40,[Rf6+5a]	ANY1 94ed		
+0xCC46	word	unsigned		4000	945b cmpw R38,[Rf6+5c]	ANY1 951e	945b: 5c1a	A9L 903A [RF4 points here (8fd6)] ff0 Ndif # ISC RPM Deviation Allowed Over ISC Time
+0xCC4A	word	unsigned		200	965a cmpw R14,[Rf6+60]	ANY1 971d		
+0xCC50	byte	unsigned		4	944c cmpb R38,[Rf6+66]	ANY1 950f	944c: 5c0b	A9L 9043 [RF4 points here (8fd6)] 4 Isctm # ISC Time Interval The Change In RPM Is Evaluated
+0xCC51	byte	unsigned		82	9476 ldzbw R38,[Rf6+67]	ANY1 9539	9476: 5c46 R38 = (uns)Lowlod;	A9L 9044 [RF4 points here (8fd6)] 0 Lowlod
+0xCC52	byte	unsigned		13	947d ad2b R38,[Rf6+68]	ANY1 9540	947d: 5c4d R38 += Aclod;	A9L 9045 [RF4 points here (8fd6)] 0 Aclod # A/C Load Adder
+0xCC53	byte	unsigned		1	9668 cmpb R38,[Rf6+69]	ANY1 972b	9668: 5e57	A9L 9046 [RF4 points here (8fd6)] 1 Updisc
+0xCC54	byte	unsigned		5	9681 ldzbw R3a,[Rf6+6a]	ANY1 9744		
+0xCC78	byte	unsigned		8	94a9 cmpb R30,[Rf6+8e]	ANY1 956c		
+0xCC80	byte	unsigned		4	941f ldb R30,[Rf6+96]	ANY1 94e2	941f: 5be6 R30 = Minmph;	A9L 903C [RF4 points here (8fd6)] 8 Minmph # ISC Min Speed To Enter C/L RPM Control
+0xCC88	word	unsigned		307	94b2 ldw R22,[Rf6+9e]	ANY1 9575		
+0xCC8A	word	unsigned		282	94f8 ldw R22,[Rf6+a0]	ANY1 95bb		
+0xCEAB	byte	unsigned		70	97d5 cmpb Rab,[Rf8+5d]	ANY1 9898		
+0xCEAC	byte	unsigned		120	97db cmpb Rab,[Rf8+5e]	ANY1 989e		
+0xCEAE	byte	unsigned		16	9863 cmpb R16,[Rf8+60]	ANY1 9926		
+0xCEAF	byte	unsigned		8	98d7 cmpb R32,[Rf8+61]	ANY1 999a		
+0xCEB0	byte	unsigned		64	988b cmpb R30,[Rf8+62]	ANY1 994e		
+0xCEB1	byte	unsigned		128	9871 cmpb R30,[Rf8+63]	ANY1 9934		
+0xCEB2	byte	unsigned		94	9877 cmpb R30,[Rf8+64]	ANY1 993a		
+0xCEB4	word	unsigned		3200	9802 cmpw R3a,[Rf8+66]	ANY1 98c5		
+0xCEB6	word	unsigned		576	9810 cmpw R3a,[Rf8+68]	ANY1 98d3		
+0xCEB8	word	unsigned		62976	9808 cmpw R3a,[Rf8+6a]	ANY1 98cb		
+0xCEBA	word	unsigned		64896	9816 cmpw R3a,[Rf8+6c]	ANY1 98d9		
+0xCEBC	byte	unsigned		40	97f5 ldb R17,[Rf8+6e]	ANY1 98b8		
+0xCEBD	byte	unsigned		24	981c ldb R17,[Rf8+6f]	ANY1 98df		
+0xCEBF	byte	unsigned		160	977d ldb R3a,[Rf8+71]	ANY1 9840		
+0xCEC0	byte	unsigned		8	978a ad2b R3a,[Rf8+72]	ANY1 984d	978a: 3f36 R38 += [9e7a];	A9L 9E7A [Signature PIP duty cycle, 8 cyls/<35% = .20, 6 cyls/< 30% = .24, 4 cyls/30% =  .] 13
+0xCEC2	word	unsigned		9600	97fc cmpw R3e,[Rf8+74]	ANY1 98bf		
+0xCEC4	word	unsigned		960	97ba ldw R34,[Rf8+76]	ANY1 987d		
+0xCEC8	byte	unsigned		0	99ff cmpb R0,[Rf8+7a]	ANY1 9ac2		
+0xCEC9	byte	unsigned		6	98f9 ldzbw R34,[Rf8+7b]	ANY1 99bc		
+0xCECA	word	unsigned		65472	9760 ldw R38,[Rf8+7c]	ANY1 9823		
+0xCECC	word	unsigned		2688	9764 ad3w R3a,R38,[Rf8+7e]	ANY1 9827		
+0xCECF	byte	unsigned		46	9856 cmpb R1c,[Rf8+81]	ANY1 9919		
+0xCED1	byte	unsigned		16	97ac ldb R17,[Rf8+83]	ANY1 986f		
+0xCED2	word	unsigned		26	97a0 ldw R36,[Rf8+84]	ANY1 9863		
+0xD4B2	word	unsigned		28000	9741 cmpw Ra6,[Rfa+84]	ANY1 9804		
+0xD4B4	word	unsigned		28000	9735 cmpw Ra6,[Rfa+86]	ANY1 97f8		
+0xD714	word	unsigned		192	94c2 ldw R22,[Rfe+22]	ANY1 9585		
+0xD716	word	unsigned		160	9500 ldw R22,[Rfe+24]	ANY1 95c3		
+0xD718	word	unsigned		8000	982e cmpw Ra6,[Rfe+26]; 9a48 cmpw Ra6,[Rfe+26]	ANY1 98f1,9b0b		
+0xD71C	word	unsigned		16800	9828 cmpw Ra6,[Rfe+2a]; 9a80 cmpw Ra6,[Rfe+2a]	ANY1 98eb,9b43		
+0xD722	byte	unsigned		8	9834 ldb R17,[Rfe+30]	ANY1 98f7		
+0xD723	byte	unsigned		0	9840 ldb R17,[Rfe+31]	ANY1 9903		
+0xD72B	byte	unsigned		1	99c3 cmpb R0,[Rfe+39]	ANY1 9a86		
+0xD83A	word	unsigned		2458	94c6 ldw R18,[Rfe+148]	ANY1 9589		
+0xD83C	word	unsigned		63078	94cb ldw R1a,[Rfe+14a]	ANY1 958e		
+0xD83E	byte	unsigned		128	960f ldb R38,[Rfe+14c]	ANY1 96d2		
+0xD842	byte	unsigned		32	9441 cmpb R38,[Rfe+150]	ANY1 9504		

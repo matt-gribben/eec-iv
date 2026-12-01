@@ -1,0 +1,854 @@
+# Package p5b-idle-tcc: 1GAA code 0x93E5-0x99FF (the idle-speed mode choice 0x93E5, the idle-air
+# trim integrator and the desired air 0x949C, the BP correction, bypass air and valve duty 0x95C9,
+# the idle learning in KAM 0x964B, the engine-speed switched output 0x972E, then the gearbox
+# routine 0x974B up to 0x99FF: the converter clutch's release events and hold-off timer, the
+# altitude and throttle lockouts, the gear-ratio check, the learned engine speed per road speed
+# and the schedule blend). Research note: p5b-idle-tcc.notes.md beside this file. Every address
+# is 1GAA's unless it says ANY1 or A9L. Inline lookup calls carry four argument bytes after the
+# call (function word: base register R(0xF0 + 2 x bits 15-12) plus bits 11-0; then the input
+# address); each src gives the decoded pair. Runs are runs/p5b-idle-tcc/NAME.jsonl with logs.
+
+# ----------------------------------------------------------------------------------------- ram
+
+[ram.idle_rpm_error]
+name   = "Idle RPM error"
+addr   = "0x0160"
+width  = "word"
+signed = true
+scale  = 0.25
+unit   = "rpm"
+label  = "FACT"
+src    = "0x92CD-0x9301: desired RPM x 4 (Dsdrpm x 64) less Rpmx4 (0x015E), followed through the filter 0x620A with time constant [0xCC82] while Iscflg is below 0, else the raw difference; read at 0x94D4 by the idle-air trim (made absolute, its sign picks the time constant). Run p5b-idle-tcc/warm_idle: 0 at a settled warm idle in P (720 rpm, Dsdrpm 45), 4 in drive"
+
+[ram.desired_idle_air]
+name   = "Desired idle air"
+addr   = "0x0164"
+width  = "word"
+signed = false
+scale  = "1/4096"
+unit   = "lb/min"
+label  = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src    = "0x9580-0x95C4: the base idle air of 0x90AC-0x92CC (R20, clipped at 0x3FEB) plus half the dashpot air 0x0168, half ram.idle_air_trim and half the learned KAM cell of the idle state (0x0712 + 2 x Isflag 0x0174), doubled; then 0x95C9-0x95DA take function.idle_air_bp_reduction x 16 off it, floor 0. ram.bypass_air is this less scalar.idle_closed_throttle_air, scaled by 239 / Bp, so it is in the bypass air's units (function.isc_flow's X, 1/4096 lb/min, A9L's through ANY1: INFERENCE). Run p5b-idle-tcc/warm_idle: 1872 in P and 0x034A = 438 = (1872 - 1434) x 239 / 239; 3144 in drive and 0x034A = 1710"
+
+[ram.bypass_air]
+name   = "Desired bypass air"
+addr   = "0x034A"
+width  = "word"
+signed = false
+scale  = "1/4096"
+unit   = "lb/min"
+label  = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src    = "written at 0x9601: (ram.desired_idle_air - scalar.idle_closed_throttle_air, floor 0) x 0xEF / Bp (0x070F), held at or above scalar.bypass_air_min (0x95DE-0x9601); the input of function.isc_flow (inline call 0x9605, argument bytes 10 61 4A 03: Rf6 + 0x110 = 0xCCFA, input 0x034A; ANY1 0x96C8), whose X unit it shares (INFERENCE, A9L's through ANY1). 0xEF = 239 is the KAM default Bp [0xCCC2], so the factor is sea-level over present pressure. Run p5b-idle-tcc/warm_idle: 438 in P, duty Rb2 11563 = function.isc_flow(438) x 1.0 x 1.0 + 0"
+
+[ram.idle_air_trim]
+name   = "Idle air trim"
+addr   = "0x03DC"
+width  = "word"
+signed = true
+scale  = "1/4096"
+unit   = "lb/min"
+label  = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src    = "high word of the 32-bit integrator 0x03DA-0x03DD (A9L's Ipsibr in role): 0x9504-0x9558 add each pass (RPM error / desired RPM / 4) x (pass time 0x0142 / time constant) x base idle air, signed by the error, while Iscflg is above 0 and ram.idle_trim_start_time has reached scalar.idle_trim_start_delay; clipped to scalar.idle_air_trim_max and scalar.idle_air_trim_min (KOER: scalar.koer_idle_trim_max/min); when the idle state 0x0174 differs from last pass's 0x0175 or Re9.7 is set, the learning count 0x016A is cleared and a negative trim is cleared (0x9560-0x957C); the learning 0x9671-0x96C0 moves it one count at a time into the KAM cell. Half of it is added to the doubled sum at 0x95B7, so a count is one count of ram.desired_idle_air. Run p5b-idle-tcc/warm_idle: 0 in P (KAM cell 3 holds -271), 626 after 20 s in drive with KAM cell 0 at 150"
+
+[ram.idle_closed_throttle_time]
+name   = "Time at closed throttle"
+addr   = "0x013D"
+width  = "byte"
+signed = false
+scale  = 0.125
+unit   = "s"
+label  = "FACT"
+src    = "timer list 0xA391: byte, up, 1/8 s, unconditional (flags 0x40); cleared at 0x93F4 while the throttle is not closed (Rd0.7 clear) and at 0x9404 while the dashpot air (R1c, 0x0168) is above [0xCC70]; read at 0x9424 against scalar.idle_closed_throttle_delay and at 0x943D against scalar.koer_idle_trim_delay. Run p5b-idle-tcc/koer_idle: counts 1, 2, ... 6 in the first 0.6 s after the throttle closes (8 a second), 255 (held) at a settled idle in run warm_idle. A9L's code at the aligned place compares a filtered vehicle speed; 1GAA's byte has no other writer (xrefs)"
+
+[ram.isctmr]
+name   = "Isctmr"
+addr   = "0x0153"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "s"
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "timer list 0xA391: byte, up, 1 s, unconditional (flags 0x80); cleared at 0x93F0 (throttle not closed), 0x9465 (the RPM moved more than scalar.idle_steady_rpm_band), 0x9660 (RPM error above scalar.idle_learn_error_max); read at 0x9448 against scalar.idle_steady_time and at 0x9664 against scalar.idle_learn_delay. Run p5b-idle-tcc/warm_idle: 50, 51, 52, 53 at one-second reads. Name A9L's Isctmr (1GAA 0x9448 aligned with A9L 0x5C07)"
+
+[ram.idle_trim_start_time]
+name   = "Time since the idle target was reached"
+addr   = "0x044C"
+width  = "byte"
+signed = false
+scale  = 0.125
+unit   = "s"
+label  = "FACT"
+src    = "timer list 0xA391: byte, up, 1/8 s, while R25.3 is set (flags 0x41, mask 0x08 of R25); cleared at 0x633B as cranking begins. R25.3 is set at 0x931A once Ectcnt has reached 8 and Rpmx4 is above the desired RPM less 500 rpm ([0xCC7E] = -2000, 0x9305-0x931A), and at 0x905E on the failure-mode exit; cleared at 0x6338 with cranking. Read at 0x94A5 against scalar.idle_trim_start_delay. Run p5b-idle-tcc/warm_idle: 255 (held) at a settled idle"
+
+[ram.koer_idle]
+name   = "KOER idle phase"
+addr   = "0x00E4"
+bit    = 3
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "Re4.3: set at 0x3C5B by the KOER script step 0x3BD3 when none of the sensor-failure bits of Re0 is set, with the self-test idle target Rviprpm 0x0214 = [0xD7F1 + 0x89] and the start lambda [0xD73C] (A9L 0x7C3C-0x7C4E aligned); cleared at 0x26AC. With it set the idle code takes the KOER words (0x90B4, 0x9345, 0x943A, 0x94BF, 0x94FD, 0x9614). Run p5b-idle-tcc/koer_idle: set as the self-test phase reads KOER (31.6 s), the trim then loads [0xD714] = 192 and [0xD716] = 160 and the limits 2458 / -2458 with the desired RPM at 1696, and clear 0.2 s later"
+
+[ram.load_hi]
+name   = "Load, high byte"
+addr   = "0x0345"
+width  = "byte"
+signed = false
+scale  = "1/128"
+unit   = ""
+label  = "FACT"
+field_labels = { scale = "INFERENCE" }
+src    = "high byte of ram.load (0x0344, 1/32768: the scale is ram.load's, INFERENCE there); the input of function.isc_duty_load_mult (inline call 0x9617, argument bytes 40 61 45 03: Rf6 + 0x140 = 0xCD2A, input 0x0345). Run p5b-idle-tcc/city_lookups: last input 19 at idle (Load 0x0344 about 5000)"
+
+[ram.road_speed]
+name   = "Vehicle speed"
+addr   = "0x00A9"
+width  = "byte"
+signed = false
+scale  = "10/9"
+unit   = "Hz"
+label  = "FACT"
+src    = "Ra9: 0x6BD9-0x6BE1 divide 96,000,000 by the 2.4 us ticks of a VSS (HSI 5) period, so the word Ra8 is 230.4 per Hz and its high byte Ra9 0.9 per Hz (ANY1.md section 11, the same code; GTAS4 ledger scalar.speed_limits). Loaded into R1c at 0x9755 for the gearbox routine: the input of function.tcc_close_hold (inline call 0x97C6, argument bytes 09 C0 1C 00: Rfc + 0x009 = 0xD6E7, input R1c = Ra9). Run gearbox/road_auto_plugged (GEARBOX.md section 2): Ra9 83 at 41.9 mph with the car's 8000 pulses per mile, 2.0 per mph"
+note   = "With a sensor of 8000 pulses per mile, Ford's usual count, one count is 0.5 mph."
+
+[ram.tp_filtered_slow]
+name   = "TP, slow filtered"
+addr   = "0x041E"
+width  = "word"
+signed = false
+scale  = "1/64"
+unit   = "A/D counts"
+label  = "FACT"
+src    = "written at 0x6E74: ram.tp (Ra4) through the filter 0x6203 with time constant [0xD726] = 410 (1/1024 s: 0.40 s; the filters' unit as p2-inputs.notes.md traces it). Read at 0x993A: the gearbox routine's throttle rise Ra4 - 0x041E (floor 0) is the input of function.gear_schedule_blend (inline call 0x9961, argument bytes EC 00 42 00: Rf0 + 0x0EC = 0xC0EC, input R42) and is compared with scalar.gear_schedule_blend_min. Run p5b-idle-tcc/tcc_road: 22039 half a second after the throttle went from 45 % (TP 32128) to 14 % (17728), 17728 at a steady 14 %"
+
+[ram.tp_filtered_tcc]
+name   = "TP, filtered for the converter clutch"
+addr   = "0x041C"
+width  = "word"
+signed = false
+scale  = "1/64"
+unit   = "A/D counts"
+label  = "FACT"
+src    = "written at 0x97A8: ram.tp (Ra4) through the filter 0x6203 with time constant scalar.tcc_tp_filter_tc (0x9799-0x97A8); the converter clutch's tip-in and tip-out tests use (Ra4 - 0x041C) / 2 (0x97E9-0x97F2). Run p5b-idle-tcc/tcc_road: 27658 half a second after the throttle went from 14 % (TP 17728) to 45 % (32128), then 32128; the release event at 36.10 s saw TP 32128 against 25194"
+
+[ram.tcc_hold_timer]
+name   = "Converter clutch hold-off timer"
+addr   = "0x0424"
+width  = "byte"
+signed = false
+scale  = 0.125
+unit   = "s"
+label  = "FACT"
+src    = "timer list 0xA391: byte, down, 1/8 s, while Rcb.4 is clear (flags 0x4D, mask 0x10 of Rcb); loaded at 0x984C on each release event with that event's hold time (0x97AC-0x9849: scalar.tcc_hold_inhibit, function.tcc_close_hold, scalar.tcc_hold_tip_in, scalar.tcc_hold_tip_out, scalar.tcc_hold_kickdown, scalar.tcc_hold_upshift); Re5.4 is set with it for the brake and closed-throttle events (0x9849) and cleared for the others (0x9844). The clutch logic applies the clutch above the lock-up speed only once it is 0 (0x9A12-0x9A19), and with the kickdown switch releases it while it is not 0 (0x9A30). Run p5b-idle-tcc/tcc_road: 40 loaded on the tip-in at 36.10 s, 36 half a second later, 4 at 40.56 s; 24 on the tip-out; 16 on closing the throttle and on the brake"
+
+# ----------------------------------------------------------------------------------- functions
+
+[function.isc_duty_load_mult]
+addr       = "0xCD2A"
+name       = "Idle-air duty multiplier vs load"
+group      = "air"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Load"
+x_scale    = "1/128"
+x_unit     = ""
+y_scale    = "1/128"
+y_unit     = "×"
+y_decimals = 2
+reference  = [[255, 128], [0, 128]]
+label        = "FACT"
+field_labels = { x_scale = "INFERENCE" }
+src          = "inline call 0x9617 (call 0x6124 byte, argument bytes 40 61 45 03: Rf6 + 0x140 = 0xCD2A, input 0x0345 = ram.load_hi; ANY1 0x96DA), taken only while ram.koer_idle is clear (0x9614; with it scalar.koer_idle_duty_mult instead); 0x961E-0x9627: Y x 256 x function.isc_flow's duty x 2 / 65536, so Y / 128 multiplies the duty before scalar.isc_duty_gain and scalar.isc_duty_offset (0x9629-0x9647) give Rb2. 128 everywhere in 1GAA: x 1.0. Run p5b-idle-tcc/city_lookups (3293 reads, last input 19). X scale is ram.load's, INFERENCE there"
+
+[function.idle_air_bp_reduction]
+addr       = "0xCD98"
+name       = "Desired idle air reduction vs BP"
+group      = "air"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Barometric pressure"
+x_scale    = 0.125
+x_unit     = "inHg"
+y_scale    = "1/256"
+y_unit     = "lb/min"
+y_decimals = 3
+reference  = [[255, 0], [128, 26], [0, 26]]
+label        = "FACT"
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "inline call 0x95C9 (call 0x6124 byte, argument bytes AE 61 0F 07: Rf6 + 0x1AE = 0xCD98, input 0x070F = ram.bp; ANY1 0x968C), the first instruction of 0x95C9 (called from the idle routine at 0x90A6); 0x95D0-0x95DA: Y x 16 is taken off the desired air R20 (floor 0) and stored as ram.desired_idle_air, whose count is 1/4096 lb/min, so a Y count is 16/4096 = 1/256 lb/min (the unit is the bypass air's, A9L's through ANY1: INFERENCE; BP's 0.125 inHg is ram.bp's, INFERENCE there). At Bp 239 (29.9 inHg) Y is 3: 48 counts off. Run p5b-idle-tcc/city_lookups (3293 reads, last input 244)"
+
+[function.gear_schedule_blend]
+addr       = "0xC0EC"
+name       = "Gearbox schedule blend weight vs throttle rise"
+group      = "sensor"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Throttle rise above its filtered value"
+x_scale    = "1/64"
+x_unit     = "A/D counts"
+y_scale    = "1/128"
+y_unit     = ""
+y_decimals = 2
+reference  = [[65535, 128], [23040, 128], [6400, 0], [0, 0]]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "inline call 0x9961 (call 0x619A word, argument bytes EC 00 42 00: Rf0 + 0x0EC = 0xC0EC, input R42; ANY1 0x9A24). R42 = ram.tp (Ra4) - ram.tp_filtered_slow, floor 0 (0x993A-0x9941). Only when R42 is above scalar.gear_schedule_blend_min (0x9943-0x9947); then 0x9968-0x9982 blend the bytes the table lookups 0x9953 (Rf0 + 0x146 = 0xC146) and 0x995A (0xC1AA) gave with those of 0x992C (0xC114) and 0x9933 (0xC178): result = (second x Y + first x (128 - Y)) / 128 (0x9B04), stored to 0x0421 and 0x0420; below the threshold the first pair is stored as it is (0x9949-0x994D). 0x0421 is the converter clutch's release speed read in 4th (0x99B8) and 0x0420 the speed the 4-3 downshift is read against (0x9A6E), both scaled by the learned engine speed per road speed (0x998C-0x9995): roles from the code that reads them, the name INFERENCE (the tables are package p6a-trans's). Run p5b-idle-tcc/city_lookups (371 reads, last input 662, stores 72 and 62)"
+
+[function.tcc_close_hold]
+addr       = "0xD6E7"
+name       = "Converter clutch hold-off after the throttle closes vs road speed"
+group      = "sensor"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Vehicle speed"
+x_scale    = "10/9"
+x_unit     = "Hz"
+y_scale    = 0.125
+y_unit     = "s"
+y_decimals = 2
+reference  = [[255, 0], [150, 0], [150, 16], [0, 16]]
+label        = "FACT"
+src          = "inline call 0x97C6 (call 0x6124 byte, argument bytes 09 C0 1C 00: Rfc + 0x009 = 0xD6E7, input R1c = Ra9 = ram.road_speed loaded at 0x9755; ANY1 0x9889). Read when the brake is off (Rea.1, 0x97B7), scalar.tcc_closed_tp is below 0x8000 and above Rce (the throttle closed, 0x97BA-0x97C4); the result goes to R17 and through 0x9849 into ram.tcc_hold_timer with Re5.4 set (the closed-throttle release event). The timer counts 1/8 s, so Y is in 1/8 s: 2 s below 150 counts (167 Hz), none above. Run p5b-idle-tcc/city_lookups (1436 reads); run p5b-idle-tcc/tcc_road: closing the throttle at Ra9 147 loads 16 (log at 0x9849)"
+note         = "With 8000 pulses per mile the step is at 75 mph."
+
+# ------------------------------------------------------------------- scalars: idle speed and air
+
+[scalar.idle_air_trim_max]
+name      = "Idle air trim and learned trim maximum"
+addr      = "0xCC38"
+width     = "word"
+signed    = true
+scale     = "1/4096"
+unit      = "lb/min"
+reference = 1024
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "loaded at 0x94B7 as the upper clip of ram.idle_air_trim (0x9540-0x9545, signed); 0x958D: a learned KAM cell above it is thrown away (call 0xA957, cell taken as 0); 0x96AF: the learning stops raising a cell at it (ANY1 0x957A, 0x9650, 0x9772). Compared signed (jgt, jge), so signed although the bytes read 1024 either way. A9L's Psibrm (1GAA 0x96AF aligned with A9L 0x5EA3, the KAM limit); unit the trim's, INFERENCE"
+
+[scalar.idle_air_trim_min]
+name      = "Idle air trim and learned trim minimum"
+addr      = "0xCC3A"
+width     = "word"
+signed    = true
+scale     = "1/4096"
+unit      = "lb/min"
+reference = 64512
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "loaded at 0x94BB as the lower clip of ram.idle_air_trim (0x954A-0x954F, signed: -1024); 0x9593: a learned cell below it is thrown away; 0x96A1: the learning stops lowering a cell at it (ANY1 0x957E, 0x9656, 0x9764). A9L's Psibrn (1GAA 0x96A1 aligned with A9L 0x5E8F); unit the trim's, INFERENCE"
+
+[scalar.idle_closed_throttle_air]
+name      = "Idle air taken as passing the closed throttle"
+addr      = "0xCC3C"
+width     = "word"
+signed    = false
+scale     = "1/4096"
+unit      = "lb/min"
+reference = 1434
+label     = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE" }
+src       = "0x95DE: subtracted from ram.desired_idle_air (floor 0) before the BP factor and function.isc_flow, so the valve is asked for the rest (ANY1 0x96A1). Run p5b-idle-tcc/warm_idle: 1872 - 1434 = 438 = ram.bypass_air at Bp 239. The role, air the throttle plate passes at idle, is A9L's Ithbma (A9L 0x5CE1 subtracts Ithbma from the desired air at the same point of its sum): INFERENCE; 0.35 lb/min in the bypass air's unit"
+
+[scalar.bypass_air_min]
+name      = "Desired bypass air minimum"
+addr      = "0xCC3E"
+width     = "word"
+signed    = false
+scale     = "1/4096"
+unit      = "lb/min"
+reference = 0
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "0x95F7-0x95FD: ram.bypass_air is raised to it; 0x94EA: with the RPM above the target (the trim falling), the trim stops while ram.bypass_air is at or below it (ANY1 0x96BA, 0x96C0, 0x95AD). 0 in 1GAA"
+
+[scalar.idle_rpm_control_band]
+name      = "Idle speed control band above the desired RPM"
+addr      = "0xCC44"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 480
+label     = "FACT"
+src       = "0x942A-0x9432: Rpmx4 at or below desired RPM x 4 + it gives Iscflg 1 (the trim works on the RPM error); above it Iscflg is 2 if it was above 0 last pass (0x9434-0x9438: the trim keeps working), else the routine goes on to the KOER, steady and load tests (ANY1 0x94ED). 120 rpm. A9L's Rpmctl does the same at A9L 0x5BF5 (the shape aligns; name INFERENCE, not used). Run p5b-idle-tcc/koer_idle: Iscflg 1 at Rpmx4 3372 against desired 3264 (27 rpm over), 255 at 5296 against 4096"
+
+[scalar.idle_steady_rpm_band]
+name      = "Idle RPM change allowed over the steady time"
+addr      = "0xCC46"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 4000
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0x9452-0x9465: with the RPM above the control band, when ram.isctmr has reached scalar.idle_steady_time, |Rpmx4 - the RPM kept at 0x016C| above it restarts the wait (0x016C = Rpmx4, Isctmr = 0, Iscflg -1); at or below it the load test follows (ANY1 0x951E). 1000 rpm. A9L's Ndif (1GAA 0x945B aligned with A9L 0x5C1A, 'ISC RPM Deviation Allowed Over ISC Time')"
+
+[scalar.idle_learn_error_max]
+name      = "Idle RPM error that restarts the learning wait"
+addr      = "0xCC4A"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 200
+label     = "FACT"
+src       = "0x965A-0x9660, with Iscflg 1: R14, the absolute ram.idle_rpm_error the trim used (0x94D4-0x94E4), above it clears ram.isctmr, so the learning (which waits for scalar.idle_learn_delay) does not step (ANY1 0x971D). 50 rpm"
+
+[scalar.idle_steady_time]
+name      = "Idle steady time"
+addr      = "0xCC50"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 4
+label     = "FACT"
+src       = "0x9448-0x9450: with the RPM above the control band, ram.isctmr (1 s timer) below it gives Iscflg -1 (no trim); at or above it the RPM change test follows (ANY1 0x950F). A9L's Isctm (1GAA 0x944C aligned with A9L 0x5C0B, 'ISC Time Interval The Change In RPM Is Evaluated')"
+
+[scalar.idle_low_load]
+name      = "Idle load threshold in drive above the control band"
+addr      = "0xCC51"
+width     = "byte"
+signed    = false
+scale     = "1/512"
+unit      = ""
+reference = 82
+label     = "FACT"
+field_labels = { scale = "INFERENCE" }
+src       = "0x9476-0x948D, reached with the RPM above the control band and steady, and with the lever in drive (R26.6, A9L's Dndsup) since [0xD6FF] = 4: it (plus scalar.idle_low_load_ac_add with the A/C flag Rea.3) x 64 against ram.load: Load above it gives Iscflg 2 (the trim keeps working to bring the RPM down), at or below it Iscflg -1 (the trim holds) (ANY1 0x9539). x 64 / 32768 = 1/512 of ram.load's unit (INFERENCE there): 0.16. In neutral the routine gives 2 without this test (0x9473). A9L's Lowlod (1GAA 0x9476 aligned with A9L 0x5C46)"
+
+[scalar.idle_low_load_ac_add]
+name      = "A/C addition to the idle load threshold"
+addr      = "0xCC52"
+width     = "byte"
+signed    = false
+scale     = "1/512"
+unit      = ""
+reference = 13
+label     = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE" }
+src       = "0x947A-0x9483: added to scalar.idle_low_load while Rea.3 is set, saturating at 255 (ANY1 0x9540). Rea.3 is A9L's Accflg (1GAA 0x947A aligned with A9L 0x5C4A 'if (Accflg = 1)', and 0x947D with A9L 0x5C4D 'R38 += Aclod', 'A/C Load Adder'): the A/C role is INFERENCE. 0.025 of Load"
+
+[scalar.idle_learn_delay]
+name      = "Steady time before idle learning"
+addr      = "0xCC53"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 1
+label     = "FACT"
+src       = "0x9664-0x966C: with Iscflg 1, ram.isctmr below it skips the learning step (ANY1 0x972B). A9L's Updisc (1GAA 0x9668 aligned with A9L 0x5E57)"
+
+[scalar.idle_learn_interval]
+name      = "Passes between idle learning steps"
+addr      = "0xCC54"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "passes"
+reference = 5
+label     = "FACT"
+src       = "0x9681-0x9688: the count 0x016A (one more each pass at 0x964B-0x9653, saturating; cleared when a step is taken at 0x968A, and at 0x956D and 0x91EA) must have reached it before the learning moves one count of ram.idle_air_trim into the idle state's KAM cell 0x0712 + 2 x Isflag (0x968C-0x96C4, the KAM checksum 0x071E kept) (ANY1 0x9744). Run p5b-idle-tcc/warm_idle: in drive the cell went 0 to 150 in about 18 s at about 21 ms a pass (0x0142 = 21-23): about one step in 5 passes. A9L's Updatm does this at A9L 0x5E78 (the shape aligns)"
+
+[scalar.idle_trim_start_delay]
+name      = "Delay before the idle air trim starts"
+addr      = "0xCC78"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 8
+label     = "FACT"
+src       = "0x94A5-0x94AE: with Iscflg above 0, ram.idle_trim_start_time below it skips the integration (ANY1 0x956C): the trim starts 1 s after the engine first comes within 500 rpm of its desired idle after a start"
+
+[scalar.idle_closed_throttle_delay]
+name      = "Closed-throttle time before idle speed control"
+addr      = "0xCC80"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 4
+label     = "FACT"
+src       = "0x941F-0x9428: ram.idle_closed_throttle_time at or below it gives Iscflg -1 (no trim) (ANY1 0x94E2). A9L aligns its Minmph here (A9L 0x5BE6, 'ISC Min Speed To Enter C/L RPM Control') but 1GAA compares the closed-throttle timer, the other way about: a time, not a speed. Run p5b-idle-tcc/koer_idle (log at 0x9497): Iscflg 255 while the timer read 1 to 3 (under 0.5 s) though Rpmx4 (2976 to 4480) was inside the band of the desired 4480"
+
+[scalar.idle_trim_tc_above]
+name      = "Idle air trim time constant, RPM above target"
+addr      = "0xCC88"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 307
+label     = "FACT"
+src       = "loaded at 0x94B2 (ANY1 0x9575) and kept when ram.idle_rpm_error is negative (0x94DD); 0x9511-0x951F: pass time 0x0142 x 65536 / it (0x0142 in 1/1024 s, p2-inputs.notes.md) scales the step of ram.idle_air_trim. 0.30 s. Run p5b-idle-tcc/koer_idle: R22 = 307 at 0x9504 with the RPM above target"
+
+[scalar.idle_trim_tc_below]
+name      = "Idle air trim time constant, RPM below target"
+addr      = "0xCC8A"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 282
+label     = "FACT"
+src       = "loaded at 0x94F8 when ram.idle_rpm_error is positive and the duty Rb2 is below 0x7D70 (ANY1 0x95BB); used as scalar.idle_trim_tc_above. 0.28 s. Run p5b-idle-tcc/koer_idle: R22 = 282 at 0x9504 with the RPM below target"
+
+[scalar.koer_idle_trim_tc_above]
+name      = "KOER idle air trim time constant, RPM above target"
+addr      = "0xD714"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 192
+label     = "FACT"
+src       = "0x94C2 (ANY1 0x9585): replaces scalar.idle_trim_tc_above while ram.koer_idle is set. Run p5b-idle-tcc/koer_idle: R22 = 192 at 0x94C6 as the KOER phase began"
+
+[scalar.koer_idle_trim_tc_below]
+name      = "KOER idle air trim time constant, RPM below target"
+addr      = "0xD716"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 160
+label     = "FACT"
+src       = "0x9500 (ANY1 0x95C3): replaces scalar.idle_trim_tc_below while ram.koer_idle is set. Run p5b-idle-tcc/koer_idle: R22 = 160 at 0x9504 with the RPM below the KOER target (1696 rpm)"
+
+[scalar.koer_idle_trim_max]
+name      = "KOER idle air trim maximum"
+addr      = "0xD83A"
+width     = "word"
+signed    = true
+scale     = "1/4096"
+unit      = "lb/min"
+reference = 2458
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "0x94C6 (ANY1 0x9589): replaces scalar.idle_air_trim_max as the trim's upper clip while ram.koer_idle is set (the learning keeps the normal limits). Run p5b-idle-tcc/koer_idle: R18 = 2458 at 0x9504. A9L's self-test limits [0x9E96] do the same (A9L 0x5DC4)"
+
+[scalar.koer_idle_trim_min]
+name      = "KOER idle air trim minimum"
+addr      = "0xD83C"
+width     = "word"
+signed    = true
+scale     = "1/4096"
+unit      = "lb/min"
+reference = 63078
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "0x94CB (ANY1 0x958E): replaces scalar.idle_air_trim_min (signed: -2458) while ram.koer_idle is set. Run p5b-idle-tcc/koer_idle: R1a = 63078 at 0x9504. A9L's [0x9E98] (A9L 0x5DC8)"
+
+[scalar.koer_idle_duty_mult]
+name      = "KOER idle-air duty multiplier"
+addr      = "0xD83E"
+width     = "byte"
+signed    = false
+scale     = "1/128"
+unit      = "×"
+reference = 128
+label     = "FACT"
+src       = "loaded at 0x960F (ANY1 0x96D2) and used in place of function.isc_duty_load_mult while ram.koer_idle is set (0x9614 jumps over the lookup): Y x 256 x duty x 2 / 65536 (0x961E-0x9627). 128: x 1.0"
+
+[scalar.koer_idle_trim_delay]
+name      = "KOER closed-throttle time for the trim above the band"
+addr      = "0xD842"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 32
+label     = "FACT"
+src       = "0x943A-0x9446 (ANY1 0x9504): while ram.koer_idle is set, with the RPM above the control band and last pass's Iscflg at 0 or below (above 0 gives 2 at once, 0x9434-0x9438), ram.idle_closed_throttle_time above it gives Iscflg 2 (the trim works to bring the RPM down) without the steady and load tests. 4 s. Not reached in run p5b-idle-tcc/koer_idle (the engine stayed below the KOER target while the bit was set): the gate is FACT from the code"
+
+[scalar.isc_duty_gain]
+name      = "Idle-air duty gain"
+addr      = "0xC58E"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = "×"
+reference = 32768
+label     = "FACT"
+src       = "0x9629-0x9634 (ANY1 0x96EC): the duty from function.isc_flow and the load multiplier times it x 2 / 65536 (overflow gives 100 %), then scalar.isc_duty_offset, clipped at 0x8000, into Rb2 (ram.isc_duty) at 0x9647. 32768: x 1.0. Run p5b-idle-tcc/warm_idle: Rb2 11563 = function.isc_flow(438)"
+
+[scalar.isc_duty_offset]
+name      = "Idle-air duty offset"
+addr      = "0xC590"
+width     = "word"
+signed    = false
+scale     = "100/32768"
+unit      = "% duty"
+reference = 0
+label     = "FACT"
+src       = "0x9636 (ANY1 0x96F9): added to the duty after scalar.isc_duty_gain (carry gives 100 %), in Rb2's unit (0x8000 = 100 %, ram.isc_duty). 0 in 1GAA"
+
+# ------------------------------------------------------------------- scalars: engine-speed output
+
+[scalar.rpm_output_off]
+name      = "Engine-speed switched output: off RPM"
+addr      = "0xD4B2"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 28000
+label     = "FACT"
+src       = "0x9741-0x9748 (ANY1 0x9804): Re4.7 is cleared with Rpmx4 at or below it; set at or above scalar.rpm_output_on (0x9735-0x973C). Both only when [0xD4B1] is not 0 (0x972E-0x9733); Re4.7 drives HSO 0 (0x4AC2-0x4ADA: command 0x10, set, with Re4.7, else 0x00, clear, again only with [0xD4B1] not 0). [0xD4B1] = 0 in 1GAA, so the output is off and neither word is read on this image: defined statically from the code. 7000 rpm. What HSO 0 drives on the car is UNKNOWN (no [signals] entry)"
+
+[scalar.rpm_output_on]
+name      = "Engine-speed switched output: on RPM"
+addr      = "0xD4B4"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 28000
+label     = "FACT"
+src       = "0x9735-0x973C (ANY1 0x97F8): Re4.7 set with Rpmx4 at or above it, the HSO 0 output on (see scalar.rpm_output_off). Gated off by [0xD4B1] = 0 in 1GAA: static from the code. 7000 rpm"
+
+# ------------------------------------------------------------------- scalars: converter clutch
+
+[scalar.gear_schedule_blend_min]
+name      = "Throttle rise for the gearbox schedule blend"
+addr      = "0xC022"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 640
+label     = "FACT"
+src       = "0x9943-0x9947 (ANY1 0x9A06): the throttle rise R42 = ram.tp - ram.tp_filtered_slow (floor 0, 0x993A-0x9941) at or below it stores the bytes of the tables 0xC114 and 0xC178 to 0x0421 and 0x0420 as they are; above it the tables 0xC146 and 0xC1AA are looked up as well and blended in by function.gear_schedule_blend. 10 counts. Run p5b-idle-tcc/city_lookups: the blend curve read 371 times on a city drive"
+
+[scalar.tcc_ect_min]
+name      = "Converter clutch minimum ECT"
+addr      = "0xCEAB"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 70
+label     = "FACT"
+src       = "0x97D5-0x97D9 (ANY1 0x9898): with the throttle open, ECT (Rab, ram.ect) below it (signed) is a release event with scalar.tcc_hold_inhibit (0x97E7 to 0x9844). 140 °F"
+
+[scalar.tcc_ect_max]
+name      = "Converter clutch maximum ECT"
+addr      = "0xCEAC"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 120
+label     = "FACT"
+src       = "0x97DB-0x97DF (ANY1 0x989E): ECT above it (signed) is a release event with scalar.tcc_hold_inhibit. 240 °F"
+
+[scalar.ratio_check_lock_time]
+name      = "Clutch-applied time before the gear-ratio check"
+addr      = "0xCEAE"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 16
+label     = "FACT"
+src       = "0x9863-0x9867 (ANY1 0x9926): the byte 0x0426 (loaded into R16 at 0x9758; timer list 0xA391: up, 1/8 s, while Rcb.3, the clutch command, is set; cleared at 0x9A53 when the clutch is released) below it skips the gear-ratio check. 2 s"
+
+[scalar.nv_learn_interval]
+name      = "Interval of the engine speed per road speed learning"
+addr      = "0xCEAF"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 8
+label     = "FACT"
+src       = "0x98D3-0x98E5 (ANY1 0x999A): when the ratio check has put the box in its 3rd or 4th band (Rcb.1 clear) and fewer than 3 equal samples are counted (0x042B), the 1/8 s timer 0x0425 (timer list 0xA391) at or above it takes a sample: 0x0425 = 0, the last sample 0x042A to 0x0429, a new one into 0x042A (see scalar.nv_learn_scale); 0x042B counts equal samples, and from 3 the sample, held to 16..21, is stored to KAM 0x0701 (0x98B0-0x98CD). 1 s. Run p5b-idle-tcc/tcc_road: 0x042A 19, 0x042B 3, 0x0701 19 at a 60 mph cruise in 4th"
+
+[scalar.ratio_band_4th_min]
+name      = "Gear-ratio check: lowest quotient read as 4th"
+addr      = "0xCEB0"
+width     = "byte"
+signed    = false
+scale     = 0.225
+unit      = "rpm/Hz"
+reference = 64
+label     = "FACT"
+src       = "0x988B-0x988F (ANY1 0x994E): the quotient Rpmx4 / Ra9 (divb at 0x986C; Rpmx4 is rpm x 4, Ra9 0.9 per Hz of VSS, so a count is 0.225 rpm per Hz) from it up to scalar.ratio_band_3rd_min clears Rcb.2 and Rcb.1 and stores 0x60 to 0x0422 (the learning divides by it; 0x60 / 0x80 = 0.75, the A4LD's 4th-gear ratio against 3rd's 1.00: INFERENCE); below it no band. GEARBOX.md section 3 (run gearbox/road_auto_plugged): 4th reads about 77"
+
+[scalar.ratio_band_low_gear]
+name      = "Gear-ratio check: quotient from which a low gear is read"
+addr      = "0xCEB1"
+width     = "byte"
+signed    = false
+scale     = 0.225
+unit      = "rpm/Hz"
+reference = 128
+label     = "FACT"
+src       = "0x9871-0x9875 (ANY1 0x9934): a quotient at or above it (or a divide overflow) leaves the flags and 0x0422 as they are: 1st or 2nd gear, no check (GEARBOX.md section 3)"
+
+[scalar.ratio_band_3rd_min]
+name      = "Gear-ratio check: lowest quotient read as 3rd"
+addr      = "0xCEB2"
+width     = "byte"
+signed    = false
+scale     = 0.225
+unit      = "rpm/Hz"
+reference = 94
+label     = "FACT"
+src       = "0x9877-0x9889 (ANY1 0x993A): a quotient from it to below scalar.ratio_band_low_gear clears Rcb.1 and Rcb.2 and, with the 3-4 solenoid on (R46.4), sets Rcb.2 (3rd-gear ratio with 4th asked for); 0x0422 keeps 0x80 (factor 1.0). GEARBOX.md section 3: 3rd reads about 102; run gearbox/road_auto_unplugged sets Rcb.2"
+
+[scalar.tcc_tip_in_open]
+name      = "Converter clutch release on throttle rise, open throttle"
+addr      = "0xCEB4"
+width     = "word"
+signed    = true
+scale     = "1/32"
+unit      = "A/D counts"
+reference = 3200
+label     = "FACT"
+src       = "0x9802-0x9806 (ANY1 0x98C5): with Rce above scalar.tcc_open_tp, (TP - ram.tp_filtered_tcc) / 2 (0x97E9-0x97F2, counts x 32) above it (signed) is a release event with scalar.tcc_hold_tip_in. 100 counts. Run p5b-idle-tcc/tcc_road: 14 % to 45 % at 36.10 s: TP 32128 against 25194, (32128 - 25194) / 2 = 3467, hold 40 (log at 0x9844)"
+
+[scalar.tcc_tip_in_light]
+name      = "Converter clutch release on throttle rise, light throttle"
+addr      = "0xCEB6"
+width     = "word"
+signed    = true
+scale     = "1/32"
+unit      = "A/D counts"
+reference = 576
+label     = "FACT"
+src       = "0x9810-0x9814 (ANY1 0x98D3): with Rce at or below scalar.tcc_open_tp, the throttle rise above it is a release event with scalar.tcc_hold_tip_in. 18 counts. Run p5b-idle-tcc/tcc_road: closed to 14 % at 52.59 s, TP 17728 against 14366: 1681, hold 40"
+
+[scalar.tcc_tip_out_open]
+name      = "Converter clutch release on throttle fall, open throttle"
+addr      = "0xCEB8"
+width     = "word"
+signed    = true
+scale     = "1/32"
+unit      = "A/D counts"
+reference = 62976
+label     = "FACT"
+src       = "0x9808-0x980C (ANY1 0x98CB): with Rce above scalar.tcc_open_tp, a throttle change below it (signed: -2560, -80 counts) is a release event with scalar.tcc_hold_tip_out (0x981C)"
+
+[scalar.tcc_tip_out_light]
+name      = "Converter clutch release on throttle fall, light throttle"
+addr      = "0xCEBA"
+width     = "word"
+signed    = true
+scale     = "1/32"
+unit      = "A/D counts"
+reference = 64896
+label     = "FACT"
+src       = "0x9816-0x981A (ANY1 0x98D9): with Rce at or below scalar.tcc_open_tp, a throttle change below it (signed: -640, -20 counts) is a release event with scalar.tcc_hold_tip_out. Run p5b-idle-tcc/tcc_road: 45 % to 14 % at 40.58 s, TP 17728 against 24536 with Rce 6464: -3404, hold 24"
+
+[scalar.tcc_hold_tip_in]
+name      = "Converter clutch hold-off after a throttle rise"
+addr      = "0xCEBC"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 40
+label     = "FACT"
+src       = "0x97F5 (ANY1 0x98B8): loaded into R17 before the throttle-change tests, stored to ram.tcc_hold_timer by a throttle-rise event. 5 s. Run p5b-idle-tcc/tcc_road: 40 loaded at 36.10 s, 36 half a second later"
+
+[scalar.tcc_hold_tip_out]
+name      = "Converter clutch hold-off after a throttle fall"
+addr      = "0xCEBD"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 24
+label     = "FACT"
+src       = "0x981C (ANY1 0x98DF): the hold time of a throttle-fall event. 3 s. Run p5b-idle-tcc/tcc_road: 24 loaded at 40.58 s"
+
+[scalar.tcc_altitude_bp]
+name      = "Converter clutch altitude lockout BP"
+addr      = "0xCEBF"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "inHg"
+reference = 160
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "0x977D-0x9787 (ANY1 0x9840): Bp (0x070F, ram.bp) below it sets Re7.4; Bp above it plus scalar.tcc_altitude_bp_hyst clears it (0x978A-0x9796). With Re7.4 set and the throttle open, 0x97D2 makes a release event with scalar.tcc_hold_inhibit each pass. 20 inHg in ram.bp's unit (INFERENCE there). A9L's alignment of 0x978A with A9L 0x3F36 (its adaptive-fuel Refflg code) is a shape match only, not used"
+
+[scalar.tcc_altitude_bp_hyst]
+name      = "Converter clutch altitude lockout BP hysteresis"
+addr      = "0xCEC0"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "inHg"
+reference = 8
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "0x978A-0x9796 (ANY1 0x984D): added to scalar.tcc_altitude_bp; Bp above the sum clears Re7.4. 1 inHg. The package list's A9L proposal (a PIP duty-cycle byte) is a shape match only"
+
+[scalar.tcc_open_tp]
+name      = "Converter clutch open-throttle limit"
+addr      = "0xCEC2"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 9600
+label     = "FACT"
+src       = "0x97F9-0x9800 (ANY1 0x98BF): Rce (ram.tp_rel, TP above closed) above it selects the open-throttle release limits scalar.tcc_tip_in_open and scalar.tcc_tip_out_open, at or below it the light-throttle ones. 150 counts"
+
+[scalar.tcc_closed_tp]
+name      = "Converter clutch closed-throttle limit"
+addr      = "0xCEC4"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 960
+label     = "FACT"
+src       = "0x97BA-0x97CD (ANY1 0x987D): with the brake off, Rce (ram.tp_rel) below it (the word below 0x8000) is the closed-throttle release event: Re5.4 set and function.tcc_close_hold of road speed into ram.tcc_hold_timer. 15 counts. Run p5b-idle-tcc/tcc_road: throttle closed at 49.08 s, Rce 0, hold 16"
+
+[scalar.tcc_force_on]
+name      = "Converter clutch always applied"
+addr      = "0xCEC8"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "0x99FF-0x9A03 (ANY1 0x9AC2): not 0 jumps to 0x9A59, which sets Rcb.3 (the clutch command, HSO 1 at 0x4AF6) and clears 0x0427 every pass, past every release test. 0 in 1GAA, so the normal logic runs"
+
+[scalar.nv_learn_scale]
+name      = "Scale of the learned engine speed per road speed"
+addr      = "0xCEC9"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "×"
+reference = 6
+label     = "FACT"
+src       = "0x98F9-0x990E (ANY1 0x99BC): the sample is (Rpmx4 x 994 / (0x0422 x Ra9)) x it, rounded (+128) to its high byte, into 0x042A (0xFF on overflow). Run p5b-idle-tcc/tcc_road at 36 s: Rpmx4 9456, Ra9 123, 0x0422 96: 9456 x 994 / 11808 = 796, x 6 = 4776, (4776 + 128) / 256 = 19 = 0x042A. The KAM byte 0x0701 it fills (default [0xCEAD] = 18) divides [0xCEAD] x 256 at 0x9986-0x9995 to scale the gearbox's road-speed schedules"
+
+[scalar.tcc_wide_tp_release]
+name      = "Converter clutch throttle lockout: release limit"
+addr      = "0xCECA"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 65472
+label     = "FACT"
+src       = "0x9760-0x977A (ANY1 0x9823): Rcb.6 is set when Rce (ram.tp_rel) is above it plus scalar.tcc_wide_tp_hyst (no carry) and cleared when Rce is at or below it; with Rcb.6 set and the kickdown switch (Re5.2) off, 0x97E1-0x97E7 make a release event with scalar.tcc_hold_inhibit. 65472 (1023 counts): the sum overflows, so Rcb.6 is never set in 1GAA and the lockout is off"
+
+[scalar.tcc_wide_tp_hyst]
+name      = "Converter clutch throttle lockout: hysteresis"
+addr      = "0xCECC"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 2688
+label     = "FACT"
+src       = "0x9764 (ANY1 0x9827): added to scalar.tcc_wide_tp_release for the set limit of Rcb.6. 42 counts"
+
+[scalar.ratio_check_speed_min]
+name      = "Gear-ratio check minimum road speed"
+addr      = "0xCECF"
+width     = "byte"
+signed    = false
+scale     = "10/9"
+unit      = "Hz"
+reference = 46
+label     = "FACT"
+src       = "0x9856-0x985B (ANY1 0x9919): Ra9 (R1c, ram.road_speed) at or below it skips the ratio check and stores 0x80 (factor 1.0) to 0x0422; GEARBOX.md section 3. 51 Hz (23 mph with 8000 pulses per mile)"
+
+[scalar.tcc_hold_inhibit]
+name      = "Converter clutch hold-off after the brake or an inhibit"
+addr      = "0xCED1"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 16
+label     = "FACT"
+src       = "0x97AC (ANY1 0x986F): loaded into R17 first; stored to ram.tcc_hold_timer by the brake event (Rea.1, 0x97B7 to 0x9849, Re5.4 set) and by the inhibits that go to 0x97E7 (a sensor-failure bit of Re0 under mask 0xEC, the altitude lockout Re7.4, ECT outside scalar.tcc_ect_min..max, the throttle lockout Rcb.6). 2 s. Run p5b-idle-tcc/tcc_road: brake at 60.59 s, hold 16 (log at 0x9849)"
+
+[scalar.tcc_tp_filter_tc]
+name      = "Converter clutch TP filter time constant"
+addr      = "0xCED2"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 26
+label     = "FACT"
+src       = "0x97A0-0x97A8 (ANY1 0x9863): the time constant of the filter 0x6203 that gives ram.tp_filtered_tcc (factor pass time x 65536 / (it + pass time), both in 1/1024 s: p2-inputs.notes.md). 25 ms. Run p5b-idle-tcc/tcc_road: 0x041C 27658 half a second after a step from 17728 to 32128"
+
+[scalar.kickdown_tcc_rpm_min]
+name      = "Kickdown: converter clutch low RPM limit"
+addr      = "0xD718"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 8000
+label     = "FACT"
+src       = "0x982E-0x9832 (ANY1 0x98F1): the kickdown switch's first pass (Re5.2 set, Re5.3, last pass's copy, clear) with Rpmx4 from it to scalar.kickdown_rpm_max is a release event with scalar.tcc_hold_kickdown; 0x9A48 (ANY1 0x9B0B): with the kickdown switch on, Rpmx4 at or below it releases the clutch (0x9A4E). 2000 rpm. GEARBOX.md section 4; Re5.2 is the kickdown switch (signal trans_sw, 0x673B-0x6745)"
+
+[scalar.kickdown_rpm_max]
+name      = "Kickdown: 4-3 shift and clutch release RPM limit"
+addr      = "0xD71C"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 16800
+label     = "FACT"
+src       = "0x9828-0x982C (ANY1 0x98EB): the kickdown release event only at or below it; 0x9A80-0x9A84 (ANY1 0x9B43): with the kickdown switch on, the 3-4 solenoid is dropped (4-3 shift) at or below it. 4200 rpm. GEARBOX.md sections 3 and 4 (run gearbox/kickdown_auto)"
+
+[scalar.tcc_hold_kickdown]
+name      = "Converter clutch hold-off after a kickdown"
+addr      = "0xD722"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 8
+label     = "FACT"
+src       = "0x9834 (ANY1 0x98F7): the hold time of the kickdown release event (scalar.kickdown_tcc_rpm_min). 1 s"
+
+[scalar.tcc_hold_upshift]
+name      = "Converter clutch hold-off at the 3-4 upshift"
+addr      = "0xD723"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0x983A-0x9840 (ANY1 0x9903): Re5.0 set with Re5.1 clear (Re5.0 is set at 0x99E4-0x99F3 when, in the 3rd band with Rcb.2 clear, road speed reaches the table lookup of Rf8 + 0x596 = 0xD3E4, the same lookup that energises the 3-4 solenoid at 0x9AA1; Re5.1 is its copy from the pass before, 0x99D8-0x99E1) is a release event with this hold time. 0 in 1GAA. That the edge is the 3-4 upshift point is INFERENCE from the shared table"
+
+[scalar.tcc_band_hold_after_close]
+name      = "Converter clutch hold-off keeps running between the lock-up speeds"
+addr      = "0xD72B"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0x99C0-0x99C9 (ANY1 0x9A86): with road speed between the lock-up speed (Rcb.5 set at or above it, 0x99A8-0x99D0) and the release speed (Rcb.5 cleared at or below it, 0x99CB), Rcb.4 is set, which stops ram.tcc_hold_timer counting down (timer list: it runs while Rcb.4 is clear); when the last release event was the brake or a closed throttle (Re5.4 set) and this byte is not 0, Rcb.4 is left clear so the hold-off still runs out. 1 in 1GAA"

@@ -219,7 +219,7 @@ for kind, eid, lines in gt:
         elif re.match(r'^(src|note|used_when|conflict)\s*=', l) or 'src = "' in l:
             l = re.sub(r'"((?:[^"\\]|\\.)*)"', lambda mm: '"' + xl_text(mm.group(1)) + '"' if len(mm.group(1)) > 20 else mm.group(0), l)
             if re.match(r'^src\s*=', l):
-                l = re.sub(r'^(src\s*=\s*)"', r'\1"Ported from GTAS4 (1GAA) by matching code (research/05-hardware-io/boa-definition/BABY.md section 5; tools/port_new.py): the aligned BABY code reads this address; addresses below are BABY\'s, runs cited are 1GAA\'s unless under baby/. ', l, count=1)
+                l = re.sub(r'^(src\s*=\s*)"', r'\1"Ported from GTAS4 (1GAA) by matching code (research/05-hardware-io/boa-definition/BABY.md section 5; tools/port_new.py): the aligned BABY code reads this address; addresses below are BABY’s, runs cited are 1GAA’s unless under baby/. ', l, count=1)
         res.append(l)
         i += 1
     if kind == 'axis':

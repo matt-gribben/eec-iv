@@ -1,0 +1,12 @@
+# p1-system: the PIP divider Rb1 reloaded at 0x5E05 (from [0xC4CD] while cranking, else from 0x0273): log the reload with the cranking flag and RPM through a hot start, then the running value at idle; and the TP words Ra4 / 0x011E against the KOEO bench's 176 counts
+{"cmd":"plant","plant":"engine"}
+{"cmd":"break","addr":"0x5E05","log":"reload Rb1={R50.b} cranking={byte[0xE2]} rpm={word[0xA6]} run={byte[0x273]}"}
+{"cmd":"engine","temperature":88,"mode":"crank","rpm":200}
+{"cmd":"run","seconds":1.5}
+{"cmd":"debug_log","last":20}
+{"cmd":"run","seconds":10}
+{"cmd":"debug_log","last":6}
+{"cmd":"unbreak"}
+{"cmd":"eval","expr":"word[0x11E]"}
+{"cmd":"eval","expr":"word[0xA4]"}
+{"cmd":"eval","expr":"word[0xCC]"}

@@ -1,0 +1,7 @@
+# BABY (the 1GAA run re-taken on BABY.bin): p2-ego-monitor: the built-in KOER (warm idle, STI grounded, brake, goose) with the ego2 wire short to vref at the ledger signal's wire-fault level, 5 s before the test starts (a real wiring fault on a running car). KOER EGO step 0x3CEE-0x3D70 posts 173/137 (never lean) and 172/136 (never rich) directly; the continuous codes 171-178 are calibrated off
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "name KOER self-test\nabout Key on, engine running: warm idle in neutral, STI grounded, codes read\nambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 30\nfault ego2 short-vref keep\nwait 5\nsti ground\nwait until phase self-test-koer timeout 30\nlog the test running\nwait 10\nlog brake on/off: the pedal pressed and released, as the test asks\nbrake 50\nwait 2\nbrake 0\nwait 52\nlog dynamic response: a brief wide throttle\nthrottle 100  # Ford's goose: \"momentarily place throttle in wide open position, then quickly allow throttle to return to idle position\" (1990 Mustang 5.0 Quick Test, KOER); the test wants over 3/4 throttle and over 2000 rpm (Pinpoint M)\nwait 0.3\nthrottle 0\nwait 35\nexpect codes pass\nexpect not stalled\nsti open\n", "max_seconds": 400}
+{"cmd": "codes"}
+{"cmd": "eval", "expr": "word[0x0118]"}
+{"cmd": "eval", "expr": "word[0x011A]"}
+{"cmd": "stored_codes"}

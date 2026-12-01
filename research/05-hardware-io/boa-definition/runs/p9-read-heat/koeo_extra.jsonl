@@ -1,0 +1,18 @@
+# p9-read-heat: KOEO readers, other than the ROM checksum (pc 0x37CD skipped), of 0xCB3C-0xCB45, 0xD805-0xD807 and 0xD72C-0xD72D (engine off, STI grounded)
+{"cmd":"plant","plant":"engine"}
+{"cmd":"set_hsi","pins":"0xF7"}
+{"cmd":"watch","addr":"0xCB3C","len":10,"on":"read","condition":"pc != 0x37CD"}
+{"cmd":"run","seconds":40}
+{"cmd":"stack"}
+{"cmd":"eval","expr":"R38"}
+{"cmd":"unwatch"}
+{"cmd":"key_cycle"}
+{"cmd":"set_hsi","pins":"0xF7"}
+{"cmd":"watch","addr":"0xD805","len":3,"on":"read","condition":"pc != 0x37CD"}
+{"cmd":"run","seconds":40}
+{"cmd":"unwatch"}
+{"cmd":"key_cycle"}
+{"cmd":"set_hsi","pins":"0xF7"}
+{"cmd":"watch","addr":"0xD72C","len":2,"on":"read","condition":"pc != 0x37CD"}
+{"cmd":"run","seconds":40}
+{"cmd":"unwatch"}

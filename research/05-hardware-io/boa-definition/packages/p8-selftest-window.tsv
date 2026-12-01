@@ -1,0 +1,128 @@
+# LOOKUPS: none
+# SCALARS: addr width signed bits value sites ANY1-sites A9L-site A9L-proposal (the reads through R7E = Rfe + 0xFF = 0xD7F1, set at 0x256E: short offsets sign-extended)
+0xD772	word	unsigned		2529	4168 ldw R36,[R7e+81]	ANY1 41d0	4168: 824a R36 = Vtcego;                     # filter factor	
+0xD776	word	unsigned		3200	408f cmpw R1c,[R7e+85]	ANY1 40f7		
+0xD77A	word	unsigned		213	3c6a ldw R3e,[R7e+89]; 3ca7 ldw R32,[R7e+89]	ANY1 3cd2,3d0f	3c6a: 7c4a R3e = [9e8c];	
+0xD77E	byte	unsigned		0	3bde cmpb R0,[R7e+8d]	ANY1 3c46		
+0xD782	word	unsigned		150	3fde ldw R3e,[R7e+91]; 3fef ldw R32,[R7e+91]	ANY1 4046,4057		
+0xD786	byte	unsigned		1	40ed ldb R42,[R7e+95]	ANY1 4155		
+0xD787	byte	unsigned		60	30de cmpb R42,[R7e+96]			
+0xD788	byte	unsigned		10	3109 cmpb R42,[R7e+97]			
+0xD789	byte	unsigned		1	30d5 cmpb R0,[R7e+98]			
+0xD78A	byte	unsigned		5	3122 cmpb R42,[R7e+99]			
+0xD78C	word	unsigned		400	26c6 cmpw Ra6,[R7e+9b]	ANY1 271e		
+0xD78E	word	unsigned		1800	26d2 cmpw Ra6,[R7e+9d]	ANY1 272a		
+0xD790	byte	unsigned		0	26d8 cmpb R0,[R7e+9f]	ANY1 2730		
+0xD792	word	unsigned		10000	3417 cmpw Ra6,[R7e+a1]	ANY1 3479		
+0xD796	word	unsigned		2000	33d1 cmpw Ra6,[R7e+a5]	ANY1 342f		
+0xD79D	byte	unsigned		16	33e4 cmpb R43,[R7e+ac]	ANY1 3442		
+0xD79E	byte	unsigned		1	356a cmpb R0,[R7e+ad]	ANY1 35d2		
+0xD7B8	word	unsigned		100	33a5 cmpw R42,[R7e+c7]	ANY1 3403		
+0xD7BA	word	unsigned		8900	3393 cmpw R42,[R7e+c9]	ANY1 33f1		
+0xD7C4	byte	unsigned		10	34a5 ldb R36,[R7e+d3]	ANY1 350d		
+0xD7C5	byte	unsigned		0	33ba cmpb R42,[R7e+d4]	ANY1 3418		
+0xD7C7	byte	unsigned		254	345d cmpb R1e,[R7e+d6]	ANY1 34c5		
+0xD7CA	byte	unsigned		3	34be ldb R36,[R7e+d9]; 34fd ldb R36,[R7e+d9]	ANY1 3526,3565		
+0xD7CB	byte	unsigned		16	344b cmpb R21,[R7e+da]	ANY1 34b3		
+0xD7CD	byte	unsigned		1	38ee cmpb R0,[R7e+dc]	ANY1 3956		
+0xD7CF	byte	unsigned		8	2850 cmpb R30,[R7e+de]; 2893 cmpb R30,[R7e+de]		2850: 83f2	
+0xD7D0	byte	unsigned		240	282f cmpb Rc1,[R7e+df]			
+0xD7D1	byte	unsigned		30	285a cmpb R34,[R7e+e0]; 289d cmpb R34,[R7e+e0]		285a: 83fc	
+0xD7D2	byte	unsigned		10	2862 cmpb R20,[R7e+e1]; 28a5 cmpb R21,[R7e+e1]			
+0xD7D3	byte	unsigned		255	2a4c cmpb R30,[R7e+e2]			
+0xD7D4	byte	unsigned		10	2bbb ldzbw R42,[R7e+e3]			
+0xD7D5	byte	unsigned		0	2a6b cmpb R0,[R7e+e4]			
+0xD7D6	byte	unsigned		10	2b91 ldzbw R42,[R7e+e5]			
+0xD7D7	byte	unsigned		2	2afb cmpb R42,[R7e+e6]			
+0xD7D8	byte	unsigned		24	2aea cmpb R42,[R7e+e7]			
+0xD7DA	byte	unsigned		255	2a33 cmpb Rc0,[R7e+e9]			
+0xD7DB	byte	unsigned		60	2b46 cmpb R42,[R7e+ea]			
+0xD7DC	byte	unsigned		0	28f1 cmpb R0,[R7e+eb]			
+0xD7E0	word	unsigned		24000	2b9e cmpw Ra6,[R7e+ef]			
+0xD7E2	word	unsigned		65503	2ba8 cmpw R42,[R7e+f1]			
+0xD7E4	word	unsigned		24000	2b5e cmpw Ra6,[R7e+f3]			
+0xD7E6	word	unsigned		65533	2b68 cmpw R42,[R7e+f5]			
+0xD7E8	word	unsigned		19661	2a80 cmpw R3e,[R7e+f7]			
+0xD7EA	word	unsigned		9830	2a86 cmpw R3e,[R7e+f9]			
+0xD7EC	word	unsigned		9600	2a76 cmpw R3e,[R7e+fb]			
+0xD7EE	word	unsigned		16384	2988 ldw R36,[R7e+fd]; 29b2 ldw R36,[R7e+fd]			
+0xD7F0	byte	unsigned		2	2a56 cmpb R3e,[R7e+ff]			
+0xD7F1	byte	unsigned		8	3276 cmpb R18,[R7e+0]	ANY1 32d4		
+0xD7F2	byte	unsigned		77	3292 cmpb Rd3,[R7e+1]	ANY1 32f0		
+0xD7F3	byte	unsigned		6	3f78 ml3b R42,R18,[R7e+2]	ANY1 3fe0	3f78: 7eb6	
+0xD7F4	byte	unsigned		32	3f4c ldb Rd3,[R7e+3]; 3f80 ad3b Rd3,R42,[R7e+3]	ANY1 3fb4,3fe8	3f4c: 7e89 Rd3 = Vdcmin;	
+0xD7F5	byte	unsigned		96	3f72 cmpb Rd3,[R7e+4]	ANY1 3fda	3f72: 7eb0	
+0xD7F6	word	unsigned		11469	329c cmpw R42,[R7e+5]	ANY1 32fa		
+0xD800	word	unsigned		5120	3f5d cmpw R42,[R7e+f]	ANY1 3fc5	3f5d: 7e9a	
+0xD804	byte	unsigned		16	3227 cmpb R18,[R7e+13]	ANY1 3285		
+0xD818	byte	unsigned		75	359c cmpb Rab,[R7e+27]	ANY1 3604		
+0xD819	byte	unsigned		5	3650 sb3b R33,R32,[R7e+28]	ANY1 36b8		
+0xD81A	byte	unsigned		8	2db6 ad2b R31,[R7e+29]			
+0xD81B	byte	unsigned		13	2db2 ml2b R30,[R7e+2a]			
+0xD81C	byte	unsigned		8	2de6 ad2b R35,[R7e+2b]			
+0xD81D	byte	unsigned		13	2de2 ml2b R34,[R7e+2c]			
+0xD81E	byte	unsigned		160	2d80 ldzbw R42,[R7e+2d]			
+0xD81F	byte	unsigned		0	2d49 cmpb R30,[R7e+2e]			
+0xD820	byte	unsigned		255	2d3d cmpb R30,[R7e+2f]			
+0xD821	byte	unsigned		0	2d6c cmpb R42,[R7e+30]; 2d76 cmpb R42,[R7e+30]			
+0xD822	byte	unsigned		8	2dce ad2b R33,[R7e+31]			
+0xD823	byte	unsigned		13	2dca ml2b R32,[R7e+32]			
+0xD825	byte	unsigned		0	2cfb cmpb R30,[R7e+34]			
+0xD826	byte	unsigned		128	2ce9 cmpb R30,[R7e+35]			
+0xD827	byte	unsigned		80	2d20 cmpb R32,[R7e+36]			
+0xD828	byte	unsigned		255	2d16 cmpb R32,[R7e+37]			
+0xD82A	word	unsigned		2048	2caa ldw R36,[R7e+39]; 2cbd ldw R36,[R7e+39]; 2cd0 ldw R36,[R7e+39]			
+0xD82C	word	unsigned		0	2d5f cmpw R42,[R7e+3b]			
+0xD82E	word	unsigned		24000	2d59 cmpw R42,[R7e+3d]			
+0xD830	word	unsigned		0	2d4f cmpw R42,[R7e+3f]			
+0xD832	word	unsigned		65472	2d43 cmpw R42,[R7e+41]			
+0xD834	word	unsigned		65472	2d01 cmpw R42,[R7e+43]			
+0xD836	word	unsigned		0	2cef cmpw R42,[R7e+45]			
+0xD838	word	unsigned		24000	2cdb cmpw Ra6,[R7e+47]			
+0xD844	word	unsigned		9600	407c cmpw R42,[R7e+53]	ANY1 40e4		
+0xD846	word	unsigned		600	406a cmpw R1c,[R7e+55]	ANY1 40d2	406a: 7fdc	
+0xD848	word	unsigned		200	401d ldw Rbc,[R7e+57]	ANY1 4085	401d: 7f93 Saf = Goospk;	
+0xD84A	word	unsigned		36045	4021 ldw R42,[R7e+59]	ANY1 4089	4021: 7f97 R42 = Vrlam2;	
+0xD84C	byte	unsigned		12	40a5 sb2b R1a,[R7e+5b]	ANY1 410d		
+0xD84D	byte	unsigned		120	40a1 ldb R1a,[R7e+5c]	ANY1 4109		
+0xD84E	byte	unsigned		1	4009 cmpb R0,[R7e+5d]	ANY1 4071	4009: 7f7f	
+0xD850	byte	unsigned		50	402d ldzbw R1a,[R7e+5f]	ANY1 4095	402d: 7fa6 R1a = (uns)Vkts;	
+0xD858	word	unsigned		2560	3837 cmpw R42,[R7e+67]	ANY1 389f		
+0xD866	word	unsigned		16	43fb ldw R40,[R7e+75]; 4401 ldw R40,[R7e+75]	ANY1 4463,4469		
+0xD868	word	unsigned		1	4426 cmpw R0,[R7e+77]	ANY1 448e	4426: 8424	
+0xD86A	word	unsigned		80	440e ad2w R40,[R7e+79]	ANY1 4476		
+0xD86C	byte	unsigned		1	43c2 ad2b R0,[R7e+7b]; 43ec ldb R42,[R7e+7b]	ANY1 442a,4454		
+0xD882	word	unsigned		6400	3f6b cmpw R42,[R7e+91]	ANY1 3fd3	3f6b: 7ea9	
+0xD884	byte	unsigned		13	323c cmpb Rd3,[R7e+93]	ANY1 329a		
+0xD888	word	unsigned		4000	316b cmpw R42,[R7e+97]	ANY1 31c9	316b: 7572	
+0xD88A	word	unsigned		26	36f8 ldw R36,[R7e+99]	ANY1 3760		
+0xD88C	byte	unsigned		0	4106 ldb R42,[R7e+9b]	ANY1 416e	4106: 8060 R42 = Vpssw;	
+0xD88E	word	unsigned		160	3e95 ldw Rbc,[R7e+9d]; 3ed6 cmpw Rbc,[R7e+9d]	ANY1 3efd,3f3e		
+0xD890	word	unsigned		40	3e78 ldw Rbc,[R7e+9f]; 3ec4 ldw R42,[R7e+9f]	ANY1 3ee0,3f2c		
+0xD892	word	unsigned		600	3ecf cmpw R22,[R7e+a1]	ANY1 3f37		
+0xD894	byte	unsigned		1	3e71 cmpb R0,[R7e+a3]; 3e8b ldb R42,[R7e+a3]; 3e9c ldb R42,[R7e+a3]	ANY1 3ed9,3ef3,3f04		
+0xD895	byte	unsigned		10	3ebb ml3b R1c,R18,[R7e+a4]	ANY1 3f23		
+0xD89B	byte	unsigned		0	2f69 cmpb R0,[R7e+aa]			
+0xD89C	byte	unsigned		110	2fd6 cmpb Rab,[R7e+ab]; 2ff9 cmpb Rab,[R7e+ab]; 3023 cmpb Rab,[R7e+ab]			
+0xD89D	byte	unsigned		85	2f5f cmpb Rab,[R7e+ac]; 2f96 cmpb Rab,[R7e+ac]; 2faf cmpb Rab,[R7e+ac]; 2ff2 cmpb Rab,[R7e+ac]			
+0xD89F	byte	unsigned		20	2fdd cmpb R42,[R7e+ae]			
+0xD8A0	byte	unsigned		240	2fe8 cmpb R30,[R7e+af]			
+0xD8A1	byte	unsigned		30	2f82 cmpb Rc0,[R7e+b0]			
+0xD8A2	word	unsigned		1200	300f cmpw R42,[R7e+b1]			
+0xD8A4	word	unsigned		300	4209 cmpw R1a,[R7e+b3]	ANY1 4271		
+0xD8A6	word	unsigned		200	423d ad2w R20,[R7e+b5]	ANY1 42a5		
+0xD8A8	word	unsigned		120	4231 sb3w R22,R20,[R7e+b7]	ANY1 4299		
+0xD8AA	word	unsigned		4000	41dd ldw R42,[R7e+b9]; 422c ldw R20,[R7e+b9]	ANY1 4245,4294		
+0xD8AD	byte	unsigned		0	419e cmpb R0,[R7e+bc]	ANY1 4206		
+0xD8AE	word	unsigned		25600	309e cmpw Ra4,[R7e+bd]			
+0xD8B0	byte	unsigned		10	3057 cmpb R42,[R7e+bf]			
+0xD8B1	byte	unsigned		1	3044 ldb R42,[R7e+c0]			
+0xD8B2	byte	unsigned		24	30b2 cmpb R42,[R7e+c1]			
+0xD8B4	word	unsigned		12000	308e cmpw Ra6,[R7e+c3]			
+0xD8B6	word	unsigned		21823	3071 cmpw R42,[R7e+c5]			
+0xD8B8	word	unsigned		12000	3078 cmpw Ra6,[R7e+c7]			
+0xD8BA	word	unsigned		7200	307f cmpw Ra6,[R7e+c9]			
+0xD90A	byte	unsigned		254	3193 cmpb R3a,[R7e+119]	ANY1 31f1		
+0xD90D	byte	unsigned		254	328b cmpb R3a,[R7e+11c]; 32ac cmpb R3a,[R7e+11c]; 43cc cmpb R42,[R7e+11c]	ANY1 32e9,330a,4434		
+0xD90E	byte	unsigned		254	320e cmpb R3a,[R7e+11d]	ANY1 326c		
+0xD90F	byte	unsigned		254	31a2 cmpb R3a,[R7e+11e]	ANY1 3200		

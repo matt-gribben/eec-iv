@@ -1,0 +1,21 @@
+# p1-system: which spark-side paths of the PIP handler run on the BOA (EDIS SAW, ignition type 4): log points on the computed-dwell routine 0x5B3E, the TFI timing path 0x592C, the retard-step load 0x57C3, the multi-spark test 0x5882 and the knock cell update 0x5786. Hot start, idle in P, then throttle steps from closed (tip-ins) on a 2500 rpm dyno hold
+{"cmd":"plant","plant":"engine"}
+{"cmd":"engine","temperature":88,"mode":"crank","rpm":200}
+{"cmd":"run","seconds":30}
+{"cmd":"break","addr":"0x5B3E","log":"dwell routine Red={Red.b} Rea={Rea.b}"}
+{"cmd":"break","addr":"0x592C","log":"tfi path"}
+{"cmd":"break","addr":"0x57C3","log":"tip-in load Rca={Rca.b} R2d={R2d.b} Ra4={Ra4}"}
+{"cmd":"break","addr":"0x5882","log":"multi-spark test"}
+{"cmd":"break","addr":"0x5786","log":"knock cell"}
+{"cmd":"run","seconds":5}
+{"cmd":"debug_log","last":8}
+{"cmd":"engine","hold":true,"rpm":2500,"throttle":0}
+{"cmd":"run","seconds":5}
+{"cmd":"engine","throttle":40}
+{"cmd":"run","seconds":2}
+{"cmd":"engine","throttle":0}
+{"cmd":"run","seconds":3}
+{"cmd":"engine","throttle":60}
+{"cmd":"run","seconds":2}
+{"cmd":"debug_log","last":40}
+{"cmd":"breakpoints"}

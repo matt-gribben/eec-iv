@@ -1,0 +1,22 @@
+# p9-read-heat: read heat byte by byte over the code-area runs (hot start, 30 s idle, 30 s at a 2500 rpm dyno hold), to see which bytes of each run are data reads and how often
+{"cmd":"plant","plant":"engine"}
+{"cmd":"track_reads","on":true}
+{"cmd":"engine","temperature":88,"mode":"crank","rpm":200}
+{"cmd":"run","seconds":30}
+{"cmd":"engine","hold":true,"rpm":2500,"throttle":20}
+{"cmd":"run","seconds":30}
+{"cmd":"read_heat","lo":"0x2018","hi":"0x2040","limit":2000}
+{"cmd":"read_heat","lo":"0x2770","hi":"0x2830","limit":2000}
+{"cmd":"read_heat","lo":"0x2BD0","hi":"0x2C00","limit":2000}
+{"cmd":"read_heat","lo":"0x2F30","hi":"0x2F60","limit":2000}
+{"cmd":"read_heat","lo":"0x3260","hi":"0x3270","limit":2000}
+{"cmd":"read_heat","lo":"0x46C0","hi":"0x4760","limit":2000}
+{"cmd":"read_heat","lo":"0x50A0","hi":"0x5290","limit":2000}
+{"cmd":"read_heat","lo":"0x5740","hi":"0x5760","limit":2000}
+{"cmd":"read_heat","lo":"0x6BA0","hi":"0x6BC0","limit":2000}
+{"cmd":"read_heat","lo":"0xA380","hi":"0xA4C0","limit":2000}
+{"cmd":"read_heat","lo":"0xA960","hi":"0xAA00","limit":2000}
+{"cmd":"read_heat","lo":"0xC4C0","hi":"0xC530","limit":2000}
+{"cmd":"read_heat","lo":"0xD7C0","hi":"0xD7D0","limit":2000}
+{"cmd":"read_heat","lo":"0xD840","hi":"0xD8C0","limit":2000}
+{"cmd":"read_heat","lo":"0xD8BC","hi":"0xD970","limit":2000}

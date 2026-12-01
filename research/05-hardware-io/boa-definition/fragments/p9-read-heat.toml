@@ -1,0 +1,901 @@
+# Package p9-read-heat: the read heat no entry covered after the merge (indexed reads: code-area
+# lists and inline arguments, the code logger, the self-test step tables). Research note:
+# p9-read-heat.notes.md. Addresses are 1GAA's.
+
+[scalar.base_pointer_list]
+name         = "Calibration base pointers"
+addr         = "0x2022"
+width        = "word"
+signed       = false
+count        = 8
+scale        = 1
+unit         = ""
+reference    = [49152, 49900, 50374, 52202, 52814, 54318, 55006, 55026]
+label        = "FACT"
+src          = "0xA889-0xA88F copy scalar.base_pointer_count words from here to Rf0-Rfe at start (A9L 0x84FE, aligned; ANY1 0xA9C5): 0xC000, 0xC2EC, 0xC4C6, 0xCBEA, 0xCE4E, 0xD42E, 0xD6DE, 0xD6F2 (GTAS4.md section 1). Run first_readers: read at 0xA889. Data in the code area"
+
+[scalar.args_ect_range_low]
+name         = "ECT range test arguments, low"
+addr         = "0x277A"
+region       = "code"
+width        = "byte"
+signed       = false
+count        = 6
+scale        = 1
+unit         = ""
+reference    = [104, 240, 16, 1, 2, 5]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Inline arguments after the call (data the walk skips): call 0x3911 at 0x2777: ECT A/D 0x0110 below [0xD75A] fails code 117 (logger entry 2, flag 0x05). The words are pointers: bit 15 set is a base register (bits 12-14) plus an offset (0x394D-0x396E), else a RAM address; then the code-table entry and its flag byte for the logger 0x3601 (code table 0x22C2). Read at 0x3914-0x391D. runs p9-read-heat/first_readers, heat_detail, heat_routines, more_readers, other_readers"
+
+[scalar.args_ect_range_high]
+name         = "ECT range test arguments, high"
+addr         = "0x2783"
+region       = "code"
+width        = "byte"
+signed       = false
+count        = 6
+scale        = 1
+unit         = ""
+reference    = [16, 1, 106, 240, 3, 4]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Inline arguments after the call (data the walk skips): call 0x3911 at 0x2780: 0x0110 above [0xD75C] fails code 118 (entry 3, flag 0x04). The words are pointers: bit 15 set is a base register (bits 12-14) plus an offset (0x394D-0x396E), else a RAM address; then the code-table entry and its flag byte for the logger 0x3601 (code table 0x22C2). Read at 0x3914-0x391D. runs p9-read-heat/first_readers, heat_detail, heat_routines, more_readers, other_readers"
+
+[scalar.args_act_range_low]
+name         = "ACT range test arguments, low"
+addr         = "0x278C"
+region       = "code"
+width        = "byte"
+signed       = false
+count        = 6
+scale        = 1
+unit         = ""
+reference    = [90, 240, 18, 1, 0, 7]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Inline arguments after the call (data the walk skips): call 0x3911 at 0x2789: ACT A/D 0x0112 below [0xD74C] fails code 112 (entry 0). The words are pointers: bit 15 set is a base register (bits 12-14) plus an offset (0x394D-0x396E), else a RAM address; then the code-table entry and its flag byte for the logger 0x3601 (code table 0x22C2). Read at 0x3914-0x391D. runs p9-read-heat/first_readers, heat_detail, heat_routines, more_readers, other_readers"
+
+[scalar.args_act_range_high]
+name         = "ACT range test arguments, high"
+addr         = "0x2795"
+region       = "code"
+width        = "byte"
+signed       = false
+count        = 6
+scale        = 1
+unit         = ""
+reference    = [18, 1, 92, 240, 1, 6]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Inline arguments after the call (data the walk skips): call 0x3911 at 0x2792: 0x0112 above [0xD74E] fails code 113 (entry 1). The words are pointers: bit 15 set is a base register (bits 12-14) plus an offset (0x394D-0x396E), else a RAM address; then the code-table entry and its flag byte for the logger 0x3601 (code table 0x22C2). Read at 0x3914-0x391D. runs p9-read-heat/first_readers, heat_detail, heat_routines, more_readers, other_readers"
+
+[scalar.args_maf_high]
+name         = "MAF high test arguments"
+addr         = "0x27CF"
+region       = "code"
+width        = "byte"
+signed       = false
+count        = 4
+scale        = 1
+unit         = ""
+reference    = [32, 1, 108, 241]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Inline arguments after the call (data the walk skips): call 0x390E at 0x27CC: MAF A/D 0x0120 against [0xD85E] (4 bytes; the logger call 0x27D3 follows). The words are pointers: bit 15 set is a base register (bits 12-14) plus an offset (0x394D-0x396E), else a RAM address; then the code-table entry and its flag byte for the logger 0x3601 (code table 0x22C2). Read at 0x3914-0x391D. runs p9-read-heat/first_readers, heat_detail, heat_routines, more_readers, other_readers"
+
+[scalar.args_maf_low]
+name         = "MAF low test arguments"
+addr         = "0x27E8"
+region       = "code"
+width        = "byte"
+signed       = false
+count        = 4
+scale        = 1
+unit         = ""
+reference    = [110, 241, 32, 1]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Inline arguments after the call (data the walk skips): call 0x390E at 0x27E5: [0xD860] against MAF A/D 0x0120 (the logger call 0x27EC follows). The words are pointers: bit 15 set is a base register (bits 12-14) plus an offset (0x394D-0x396E), else a RAM address; then the code-table entry and its flag byte for the logger 0x3601 (code table 0x22C2). Read at 0x3914-0x391D. runs p9-read-heat/first_readers, heat_detail, heat_routines, more_readers, other_readers"
+
+[scalar.args_tp_range_low]
+name         = "TP range test arguments, low"
+addr         = "0x27F4"
+region       = "code"
+width        = "byte"
+signed       = false
+count        = 6
+scale        = 1
+unit         = ""
+reference    = [98, 240, 30, 1, 5, 1]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Inline arguments after the call (data the walk skips): call 0x3911 at 0x27F1: TP A/D 0x011E below [0xD754] fails code 122 (entry 5). The words are pointers: bit 15 set is a base register (bits 12-14) plus an offset (0x394D-0x396E), else a RAM address; then the code-table entry and its flag byte for the logger 0x3601 (code table 0x22C2). Read at 0x3914-0x391D. runs p9-read-heat/first_readers, heat_detail, heat_routines, more_readers, other_readers"
+
+[scalar.args_tp_range_high]
+name         = "TP range test arguments, high"
+addr         = "0x27FD"
+region       = "code"
+width        = "byte"
+signed       = false
+count        = 6
+scale        = 1
+unit         = ""
+reference    = [30, 1, 96, 240, 6, 0]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Inline arguments after the call (data the walk skips): call 0x3911 at 0x27FA: 0x011E above [0xD752] fails code 123 (entry 6). The words are pointers: bit 15 set is a base register (bits 12-14) plus an offset (0x394D-0x396E), else a RAM address; then the code-table entry and its flag byte for the logger 0x3601 (code table 0x22C2). Read at 0x3914-0x391D. runs p9-read-heat/first_readers, heat_detail, heat_routines, more_readers, other_readers"
+
+[scalar.args_egr_feedback_low]
+name         = "EGR feedback low test arguments"
+addr         = "0x3265"
+region       = "code"
+width        = "byte"
+signed       = false
+count        = 6
+scale        = 1
+unit         = ""
+reference    = [128, 241, 224, 1, 61, 3]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Inline arguments after the call (data the walk skips): call 0x3911 at 0x3262: [0xD872] against the PFE word 0x01E0 fails code 327 (entry 61). The words are pointers: bit 15 set is a base register (bits 12-14) plus an offset (0x394D-0x396E), else a RAM address; then the code-table entry and its flag byte for the logger 0x3601 (code table 0x22C2). Read at 0x3914-0x391D. runs p9-read-heat/first_readers, heat_detail, heat_routines, more_readers, other_readers"
+
+[scalar.args_bp_sensor_test_logger_entry]
+name         = "BP sensor test logger entry"
+addr         = "0x27C4"
+region       = "code"
+width        = "byte"
+signed       = false
+count        = 2
+scale        = 1
+unit         = ""
+reference    = [9, 11]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Inline arguments after call 0x3601 at 0x27C1, the BP signal test 0x279B-0x27BF run only with scalar.bp_sensor non-zero: entry 9 (code 126), flag 0x0B; read at 0x3603-0x3606. runs p9-read-heat/first_readers, heat_detail, heat_routines, more_readers, other_readers"
+
+[scalar.args_maf_high_test_logger_entry]
+name         = "MAF high test logger entry"
+addr         = "0x27D6"
+region       = "code"
+width        = "byte"
+signed       = false
+count        = 2
+scale        = 1
+unit         = ""
+reference    = [13, 16]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Inline arguments after call 0x3601 at 0x27D3: entry 13 (code 158), flag 0x10; read at 0x3603-0x3606. runs p9-read-heat/first_readers, heat_detail, heat_routines, more_readers, other_readers"
+
+[scalar.args_maf_low_test_logger_entry]
+name         = "MAF low test logger entry"
+addr         = "0x27EF"
+region       = "code"
+width        = "byte"
+signed       = false
+count        = 2
+scale        = 1
+unit         = ""
+reference    = [12, 17]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "Inline arguments after call 0x3601 at 0x27EC: entry 12 (code 157), flag 0x11; read at 0x3603-0x3606. runs p9-read-heat/first_readers, heat_detail, heat_routines, more_readers, other_readers"
+
+[scalar.adaptive_code_list_ptrs]
+name         = "Adaptive-fuel monitor code list pointers"
+addr         = "0x2BDA"
+width        = "word"
+signed       = false
+count        = 2
+scale        = 1
+unit         = ""
+reference    = [11241, 11230]
+label        = "FACT"
+src          = "0x2BC6: ldw R36,[R22+0x2BDA], one pointer per bank (0x2BE9 bank 1, 0x2BDE bank 2), given to 0x3729, which logs one code-table entry for each set bit of R3C. Read every pass, the monitor's results are clear with the monitor off (run p1-system/adaptive_monitor_gate)"
+
+[scalar.adaptive_code_list_bank2]
+name         = "Adaptive-fuel monitor code list, bank 2"
+addr         = "0x2BDE"
+width        = "byte"
+signed       = false
+count        = 11
+scale        = 1
+unit         = ""
+reference    = [5, 18, 32, 19, 33, 20, 34, 21, 35, 35, 36]
+label        = "FACT"
+src          = "count 5, then entry and flag pairs for R3C bits 0-4: entries 18-21 and 35, codes 175, 176, 177, 178, 195 (0x3729-0x3743)"
+
+[scalar.adaptive_code_list_bank1]
+name         = "Adaptive-fuel monitor code list, bank 1"
+addr         = "0x2BE9"
+width        = "byte"
+signed       = false
+count        = 11
+scale        = 1
+unit         = ""
+reference    = [5, 14, 24, 15, 25, 16, 26, 17, 27, 34, 28]
+label        = "FACT"
+src          = "count 5, then pairs: entries 14-17 and 34, codes 171, 172, 173, 174, 194"
+
+[scalar.adaptive_limit_code_ptrs]
+name         = "Adaptive-limit test code list pointers"
+addr         = "0x2F38"
+width        = "word"
+signed       = false
+count        = 2
+scale        = 1
+unit         = ""
+reference    = [12101, 12092]
+label        = "FACT"
+src          = "0x2F0E: ldw R36,[R22+0x2F38], one pointer per bank (0x2F45, 0x2F3C) for 0x3729"
+
+[scalar.adaptive_limit_codes_bank2]
+name         = "Adaptive-limit test code list, bank 2"
+addr         = "0x2F3C"
+width        = "byte"
+signed       = false
+count        = 9
+scale        = 1
+unit         = ""
+reference    = [4, 30, 44, 31, 45, 32, 46, 33, 47]
+label        = "FACT"
+src          = "count 4, then pairs: entries 30-33, codes 188, 189, 191, 192"
+
+[scalar.adaptive_limit_codes_bank1]
+name         = "Adaptive-limit test code list, bank 1"
+addr         = "0x2F45"
+width        = "byte"
+signed       = false
+count        = 9
+scale        = 1
+unit         = ""
+reference    = [4, 22, 40, 23, 41, 24, 42, 25, 43]
+label        = "FACT"
+src          = "count 4, then pairs: entries 22-25, codes 179, 181, 182, 183"
+
+[scalar.adaptive_limit_reset_list1]
+name         = "Adaptive-limit test counter reset list, first"
+addr         = "0x2F4E"
+width        = "byte"
+signed       = false
+count        = 5
+scale        = 1
+unit         = ""
+reference    = [4, 24, 25, 32, 33]
+label        = "FACT"
+src          = "0x2EA3 ldw R30,0x2F4E then 0x3747: count 4, entries 24, 25, 32, 33 (codes 182, 183, 191, 192) whose logger counters below their limit are cleared"
+
+[scalar.adaptive_limit_reset_list2]
+name         = "Adaptive-limit test counter reset list, second"
+addr         = "0x2F53"
+width        = "byte"
+signed       = false
+count        = 5
+scale        = 1
+unit         = ""
+reference    = [4, 22, 23, 30, 31]
+label        = "FACT"
+src          = "0x2ED2 ldw R30,0x2F53 then 0x3747: count 4, entries 22, 23, 30, 31 (codes 179, 181, 188, 189). Run first_readers: read at 0x3747"
+
+[scalar.ad_scan_table]
+name         = "A/D conversion sequence"
+addr         = "0x46C5"
+width        = "byte"
+signed       = false
+count        = 31
+scale        = 1
+unit         = ""
+reference    = [1, 14, 1, 2, 10, 1, 3, 12, 1, 4, 26, 1, 7, 30, 1, 8, 16, 1, 9, 18, 1, 10, 22, 1, 11, 24, 1, 12, 20, 1, 255]
+label        = "FACT"
+src          = "0x4694-0x46BF: ten entries of channel and destination RAM address (low, high), ended by 0xFF at 0x46E3: ad1 0x010E, ad2 0x010A, ad3 0x010C, ad4 0x011A, ad7 0x011E, ad8 0x0110, ad9 0x0112, ad10 0x0116, ad11 0x0118, ad12 0x0114 (ANY1's 0x4724 bytes, GTAS4.md section 4). Run first_readers"
+
+[scalar.event_record_ptrs]
+name         = "Timed output event list"
+addr         = "0x46E4"
+width        = "word"
+signed       = false
+count        = 6
+scale        = 1
+unit         = ""
+reference    = [662, 674, 686, 726, 752, 716]
+label        = "FACT"
+src          = "0x4B63-0x4B7C: the HSO interrupt walks these RAM event records (0x0296, 0x02A2, 0x02AE, 0x02D6, 0x02F0, 0x02CC) up to 0x46F0, scheduling each whose command byte is non-zero. Run first_readers: read at 0x4B7C"
+
+[scalar.hso_record_saw_start]
+name         = "Output event record, SAW start"
+addr         = "0x4704"
+width        = "byte"
+signed       = false
+count        = 4
+scale        = 1
+unit         = ""
+reference    = [0, 85, 12, 2]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "record 0x4702 (loaded at 0x5434, 0x58D7): bytes 2-5, HSO command 0x55 (HSO 5 set) at +3, read by 0x47C4. The bytes between are code pointers (jump cells), left out. The roles of the other bytes are not traced; the command byte (+3) is FACT (GTAS4.md section 4). Run first_readers, heat_detail"
+
+[scalar.hso_record_saw_end]
+name         = "Output event record, SAW end"
+addr         = "0x470C"
+width        = "byte"
+signed       = false
+count        = 4
+scale        = 1
+unit         = ""
+reference    = [0, 197, 12, 2]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "record 0x470A (0x56AB, 0x5A29): bytes 2-5, command 0xC5 (HSO 5 clear). The bytes between are code pointers (jump cells), left out. The roles of the other bytes are not traced; the command byte (+3) is FACT (GTAS4.md section 4). Run first_readers, heat_detail"
+
+[scalar.hso_record_injector_bank_1_first_part]
+name         = "Output event record, injector bank 1, first part"
+addr         = "0x4714"
+width        = "byte"
+signed       = false
+count        = 10
+scale        = 1
+unit         = ""
+reference    = [0, 22, 10, 14, 128, 69, 32, 255, 92, 3]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "record 0x4712 (0x5E34, 0x60C1): bytes 2-11, command 0x16 (HSO 6), read at 0x47C4 and 0x5EDA. The bytes between are code pointers (jump cells), left out. The roles of the other bytes are not traced; the command byte (+3) is FACT (GTAS4.md section 4). Run first_readers, heat_detail"
+
+[scalar.hso_record_injector_bank_1_second_part]
+name         = "Output event record, injector bank 1, second part"
+addr         = "0x4720"
+width        = "byte"
+signed       = false
+count        = 6
+scale        = 1
+unit         = ""
+reference    = [0, 6, 12, 14, 128, 69]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "record 0x4712: bytes 14-19, read at 0x5FE6. The bytes between are code pointers (jump cells), left out. The roles of the other bytes are not traced; the command byte (+3) is FACT (GTAS4.md section 4). Run first_readers, heat_detail"
+
+[scalar.hso_record_injector_bank_2_first_part]
+name         = "Output event record, injector bank 2, first part"
+addr         = "0x472C"
+width        = "byte"
+signed       = false
+count        = 10
+scale        = 1
+unit         = ""
+reference    = [0, 23, 10, 26, 64, 69, 16, 255, 94, 3]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "record 0x472A (0x5E50, 0x60CB): bytes 2-11, command 0x17 (HSO 7). The bytes between are code pointers (jump cells), left out. The roles of the other bytes are not traced; the command byte (+3) is FACT (GTAS4.md section 4). Run first_readers, heat_detail"
+
+[scalar.hso_record_injector_bank_2_second_part]
+name         = "Output event record, injector bank 2, second part"
+addr         = "0x4738"
+width        = "byte"
+signed       = false
+count        = 10
+scale        = 1
+unit         = ""
+reference    = [0, 7, 12, 26, 64, 69, 16, 20, 94, 3]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "record 0x472A: bytes 14-23, read at 0x5FE6. The bytes between are code pointers (jump cells), left out. The roles of the other bytes are not traced; the command byte (+3) is FACT (GTAS4.md section 4). Run first_readers, heat_detail"
+
+[scalar.hso_record_idle_air_valve_on]
+name         = "Output event record, idle air valve on"
+addr         = "0x474C"
+width        = "byte"
+signed       = false
+count        = 2
+scale        = 1
+unit         = ""
+reference    = [8, 56]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "record 0x4748 (0x971E): bytes 4-5, read at 0x4828; command 0x98 (HSO 8). The bytes between are code pointers (jump cells), left out. The roles of the other bytes are not traced; the command byte (+3) is FACT (GTAS4.md section 4). Run first_readers, heat_detail"
+
+[scalar.hso_record_idle_air_valve_off]
+name         = "Output event record, idle air valve off"
+addr         = "0x4752"
+width        = "byte"
+signed       = false
+count        = 4
+scale        = 1
+unit         = ""
+reference    = [0, 136, 8, 56]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "record 0x4750 (0x970E): bytes 2-5, command 0x88. The bytes between are code pointers (jump cells), left out. The roles of the other bytes are not traced; the command byte (+3) is FACT (GTAS4.md section 4). Run first_readers, heat_detail"
+
+[scalar.sim_inj_period]
+name         = "Simultaneous injection PIP period limit by cylinder count"
+addr         = "0x528A"
+width        = "word"
+signed       = false
+count        = 3
+scale        = 0.0024
+unit         = "ms"
+reference    = [6400, 4267, 3200]
+label        = "FACT"
+src          = "0x6D30-0x6D3C: Sim_min 0x03D6 = [0x528A + PIPsC - 4] (A9L 0x3E55-0x3E61 Sim_min, aligned; 4, 6, 8 cylinders); 0x53A0-0x53AD compares the PIP time with it. 6 cylinders: 4267 = 10.2 ms. The rest of 0x50A2-0x5289 is the data link code and its tables (the [dcl] section) and is read only by the ROM checksum (run p9-read-heat/koeo_readers)"
+
+[scalar.pip_angle_by_cyl]
+name         = "PIP spacing by cylinder count"
+addr         = "0x574E"
+width        = "word"
+signed       = false
+count        = 3
+scale        = 1
+unit         = "counts"
+reference    = [1440, 960, 720]
+label        = "FACT"
+field_labels = { name = "INFERENCE", unit = "INFERENCE" }
+src          = "0x593E: divisor [0x574A + PIPsC] (4, 6, 8 cylinders: 1440, 960, 720, in proportion to 180, 120 and 90 degrees) of the SPOUT fraction, in the timing path a SAW never runs (run p1-system/spark_paths)"
+
+[scalar.spout_ref_by_cyl]
+name         = "SPOUT reference angle by cylinder count"
+addr         = "0x5754"
+width        = "word"
+signed       = false
+count        = 3
+scale        = 1
+unit         = "counts"
+reference    = [760, 520, 400]
+label        = "FACT"
+field_labels = { name = "INFERENCE", unit = "INFERENCE" }
+src          = "0x5934: [0x5750 + PIPsC] less the spark, over scalar.pip_angle_by_cyl, is the SPOUT fraction 0x0246; not run with SAW"
+
+[scalar.saw_limit_fraction]
+name         = "SAW limit fraction of the PIP period by cylinder count"
+addr         = "0x575A"
+width        = "word"
+signed       = false
+count        = 3
+scale        = "1/65536"
+unit         = ""
+reference    = [10923, 16384, 21845]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0x589E-0x58A2: PIP period Rb4 x [0x5756 + PIPsC] gives the limit the SAW command is held to (0x58BB-0x58C0). 6 cylinders 16384 = 0.25. Run first_readers: read at 0x58A2"
+
+[scalar.rpm_const_high]
+name         = "Engine speed dividend by cylinder count, high word"
+addr         = "0x6BB0"
+width        = "word"
+signed       = false
+count        = 3
+scale        = 1
+unit         = ""
+reference    = [762, 508, 381]
+label        = "FACT"
+src          = "0x6C00-0x6C27: Rpmx4 = ([0x6BAC + PIPsC] x 65536 + [0x6BB2 + PIPsC]) / PIP period (2.4 us ticks), for 4, 6, 8 cylinders. 6 cylinders: 0x01FCA055 = 33333333 = 4 x 60 / (3 PIPs x 2.4 us). Run first_readers: read at 0x6C04"
+
+[scalar.rpm_const_low]
+name         = "Engine speed dividend by cylinder count, low word"
+addr         = "0x6BB6"
+width        = "word"
+signed       = false
+count        = 3
+scale        = 1
+unit         = ""
+reference    = [61568, 41045, 30784]
+label        = "FACT"
+src          = "0x6C09: the low words of scalar.rpm_const_high's dividends"
+
+[scalar.timer_list]
+name         = "Software timer list"
+addr         = "0xA391"
+width        = "byte"
+signed       = false
+count        = 294
+scale        = 1
+unit         = ""
+reference    = [32, 77, 1, 137, 192, 0, 128, 226, 129, 193, 0, 64, 36, 137, 90, 1, 4, 226, 137, 91, 1, 128, 226, 128, 106, 2, 128, 107, 2, 129, 194, 0, 4, 36, 129, 196, 0, 32, 36, 131, 64, 1, 1, 226, 65, 81, 1, 128, 237, 69, 81, 1, 64, 237, 64, 222, 1, 66, 202, 1, 34, 62, 1, 35, 200, 1, 2, 231, 130, 204, 1, 34, 68, 1, 34, 206, 1, 128, 211, 1, 128, 212, 1, 129, 195, 4, 4, 68, 129, 78, 1, 4, 235, 128, 79, 1, 64, 89, 1, 65, 36, 1, 64, 226, 129, 80, 1, 2, 232, 133, 80, 1, 1, 232, 137, 103, 2, 1, 36, 129, 197, 0, 1, 236, 129, 82, 1, 8, 239, 129, 104, 2, 128, 36, 35, 54, 2, 64, 77, 128, 83, 1, 32, 84, 1, 32, 133, 2, 64, 195, 0, 34, 198, 3, 128, 104, 3, 64, 105, 3, 65, 108, 3, 64, 152, 64, 109, 3, 68, 112, 3, 34, 110, 3, 35, 106, 3, 4, 234, 32, 143, 2, 129, 86, 1, 64, 239, 65, 87, 1, 64, 239, 64, 45, 4, 64, 60, 1, 64, 61, 1, 65, 76, 4, 8, 37, 64, 210, 1, 64, 208, 1, 64, 129, 4, 64, 128, 4, 128, 130, 4, 34, 200, 3, 64, 40, 4, 68, 35, 4, 64, 37, 4, 65, 38, 4, 8, 203, 73, 39, 4, 8, 203, 77, 36, 4, 16, 203, 64, 44, 4, 34, 70, 1, 64, 176, 4, 64, 166, 4, 64, 167, 4, 132, 177, 4, 132, 182, 4, 64, 180, 4, 64, 181, 4, 66, 178, 4, 34, 168, 4, 34, 170, 4, 128, 164, 4, 128, 165, 4, 128, 213, 1, 0]
+label        = "FACT"
+src          = "0xA2B7 ldw R30,0xA391, walked to the zero byte at 0xA4B6: three-byte entries (flags, RAM address) or five with a condition (flag byte address and mask). Flags: 0x20 ms byte, 0x22 ms word, 0x40 1/8 s byte, 0x42 1/8 s word, 0x80 s byte, 0x82 s word, +1 runs only while the condition bit is set, +4 counts down, +8 while it is clear (A9L's list at 0x69E6, same format). Run first_readers: read at 0xA327"
+
+[scalar.ram_init_list]
+name         = "RAM start-up value list"
+addr         = "0xA96E"
+width        = "byte"
+signed       = false
+count        = 136
+scale        = 1
+unit         = ""
+reference    = [0, 0, 136, 169, 227, 16, 152, 4, 226, 132, 77, 1, 70, 128, 187, 128, 171, 30, 172, 30, 188, 40, 208, 255, 190, 1, 138, 169, 0, 1, 160, 169, 2, 192, 3, 76, 20, 192, 21, 76, 34, 192, 35, 76, 92, 1, 93, 32, 113, 1, 162, 169, 0, 2, 188, 169, 49, 48, 32, 192, 33, 76, 38, 128, 39, 162, 108, 1, 109, 1, 110, 1, 111, 1, 143, 255, 250, 127, 190, 169, 0, 3, 224, 169, 34, 153, 35, 121, 97, 128, 99, 128, 102, 200, 198, 245, 199, 255, 104, 255, 105, 255, 109, 255, 212, 108, 213, 5, 215, 25, 231, 4, 42, 1, 226, 169, 0, 4, 244, 169, 88, 76, 89, 29, 78, 164, 79, 6, 192, 127, 185, 128, 187, 128, 255, 255]
+label        = "FACT"
+src          = "0x205B-0x2083 at reset: lists of (page base word, end address) then (low address, OR mask) pairs, each list ending with the address of the next; pages 0x00-0x04, the last link 0xFFFF at 0xA9F4 (A9L 0x2064-0x208C, aligned). Run p9-read-heat/koeo_readers: read at 0x2065"
+
+[scalar.console_probe]
+name         = "Development console memory probe"
+addr         = "0xE002"
+width        = "word"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 65535
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "0xA8A2-0xA8BD at start: the word at 0xE002 is complemented and written back; when it then reads back changed (RAM fitted there) and 0x1F1C holds 0xF2, the console routine at 0x1F1C is called. A production image has ROM here (0xFFFF), so the test fails and nothing is called. Run first_readers: read at 0xA8A6"
+
+[scalar.bypass_air_row_past_end]
+name         = "Bypass air flow table, row read past its end"
+addr         = "0xC4C5"
+width        = "byte"
+signed       = false
+count        = 3
+scale        = 1
+unit         = ""
+reference    = [255, 234, 203]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "the table lookup 0x6267 always reads the next row (0x627D-0x6285) and column: at row position 8.0, the last row of table.bypass_air_flow (engine off at KOEO), it reads row 9 at 0xC4C5 + column with zero weight. Run c4c5_reader / other_readers: 0xC4C6 read at 0x6280. These bytes belong to the calibration's other uses' gaps; their value never changes the result"
+
+[scalar.bypass_air_row_past_end_col10]
+name         = "Bypass air flow table, row read past its end, last column"
+addr         = "0xC4CF"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 255
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "as scalar.bypass_air_row_past_end at column 10 (heat 1617 reads in the routines)"
+
+[scalar.economy_timers]
+name         = "Economy mode start timers"
+addr         = "0xC51E"
+width        = "byte"
+signed       = false
+count        = 5
+scale        = 1
+unit         = "s"
+reference    = [5, 0, 2, 0, 2]
+label        = "FACT"
+src          = "Check_Timers 0x62CC called from 0xA047 with Rf4 + 0x58 (the same routine as scalar.cl_timers): hot Atmr1, mid Atmr1 and Atmr2, cold Atmr1 and Atmr2 that must pass before the economy (lean cruise) conditions 0xA04C-0xA09E are tested. Run first_readers: read at 0x62D2"
+
+[scalar.crank_mult_row_past_end]
+name         = "Cranking multiplier table, row read past its end"
+addr         = "0xC73D"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 255
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "table.crank_pw_mult (0xC724, 5 x 5, ends 0xC73C) at its last row: 0x6267 reads the next row, 0xC73D + column, with zero weight (hot restart only, 66 reads)"
+
+[scalar.koer_lambda_rate_lean]
+name         = "Self-test lambda ramp rate, first"
+addr         = "0xD734"
+width        = "word"
+signed       = false
+scale        = "1/32768"
+unit         = "λ/s"
+reference    = 3277
+label        = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE" }
+src          = "pointer of the ramp calls 0x3D4C and 0x3D7F to 0x3E14: Lambse moves by elapsed IO time x 0x2844 / 65536 x this / 65536 (0x3E1D-0x3E26), so the word is in 1/32768 lambda a second"
+
+[scalar.koer_lambda_rate_rich]
+name         = "Self-test lambda ramp rate, second"
+addr         = "0xD736"
+width        = "word"
+signed       = false
+scale        = "1/32768"
+unit         = "λ/s"
+reference    = 3277
+label        = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE" }
+src          = "pointer of the ramp call 0x3D20 to 0x3E14 (A9L 0x7DF4-0x7E2C, aligned)"
+
+[scalar.koer_step_spark_time]
+name         = "Self-test spark step time"
+addr         = "0xD73A"
+width        = "byte"
+signed       = false
+scale        = 0.125
+unit         = "s"
+reference    = 16
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "a self-test step time: 0x3E60 compares the step timer Vip_timer_ex 0x01DE (1/8 s, A9L 0x706C) with this byte and stays in the step below it (calls 0x3E7F, 0x3EF2)"
+
+[scalar.koer_step_ego_time]
+name         = "Self-test oxygen-sensor step times"
+addr         = "0xD73E"
+width        = "byte"
+signed       = false
+count        = 2
+scale        = 0.125
+unit         = "s"
+reference    = [56, 32]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "a self-test step time: 0x3E60 compares the step timer Vip_timer_ex 0x01DE (1/8 s, A9L 0x706C) with this byte and stays in the step below it (0x3D24 first, 0x3D5E second)"
+
+[scalar.koeo_tp_window]
+name         = "KOEO TP window"
+addr         = "0xD740"
+width        = "word"
+signed       = false
+count        = 2
+scale        = "1/64"
+unit         = "A/D counts"
+reference    = [3200, 15040]
+label        = "FACT"
+src          = "call 0x3BAE at 0x386D: TP 0x011E outside [0xD740, 0xD742] posts code 121 (0x3BBA-0x3BCA). 50 and 235 counts. Run more_readers: 0xD743 read at 0x3BC2"
+
+[scalar.koer_step_rpm_time]
+name         = "Self-test RPM step time"
+addr         = "0xD778"
+width        = "byte"
+signed       = false
+scale        = 0.125
+unit         = "s"
+reference    = 120
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "a self-test step time: 0x3E60 compares the step timer Vip_timer_ex 0x01DE (1/8 s, A9L 0x706C) with this byte and stays in the step below it (0x3CA3)"
+
+[scalar.koer_rpm_error_high]
+name         = "Self-test RPM error limit, high"
+addr         = "0xD77C"
+width        = "word"
+signed       = false
+scale        = 0.25
+unit         = "rpm"
+reference    = 1200
+label        = "FACT"
+src          = "call 0x3906 at 0x3CB6: |Rviprpm x 32 - RPM_Filt1| (R32, 0x3CA7-0x3CB4) above it posts code 412. 300 rpm"
+
+[scalar.koer_step_egr_time]
+name         = "Self-test EGR RPM step time"
+addr         = "0xD77F"
+width        = "byte"
+signed       = false
+scale        = 0.125
+unit         = "s"
+reference    = 88
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "a self-test step time: 0x3E60 compares the step timer Vip_timer_ex 0x01DE (1/8 s, A9L 0x706C) with this byte and stays in the step below it (0x3FEB)"
+
+[scalar.koer_rpm_error_low]
+name         = "Self-test RPM error limit, EGR step"
+addr         = "0xD780"
+width        = "word"
+signed       = false
+scale        = 0.25
+unit         = "rpm"
+reference    = 1000
+label        = "FACT"
+src          = "call 0x3906 at 0x3FFE: the same error against it posts code 411. 250 rpm"
+
+[scalar.idm_width_table]
+name         = "IDM pulse-width table"
+addr         = "0xD7A0"
+width        = "word"
+signed       = false
+count        = 7
+scale        = 0.0024
+unit         = "ms"
+reference    = [213, 640, 427, 160, 517, 586, 427]
+label        = "FACT"
+src          = "[Rfe+0xAE] at 0x44CB, compared by 0x4686 within scalar.idm_width_tol: normal firing first (213 = 0.511 ms), then six diagnostic widths (index R5A 0-5); the KOEO heartbeat that follows is scalar.koeo_idm_ok (GTAS4.md section 4; ANY1.md section 8.4). Run first_readers: read at 0x4686"
+
+[scalar.ego_switch_test_enabled]
+name         = "Oxygen-sensor switch test enabled"
+addr         = "0xD7CE"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 1
+label        = "FACT"
+src          = "0x2803-0x2807 ([R7e+0xDD], short index): djnz: 1 runs the switch tests 0x280A-0x28C0 (codes 144, 139), other values clear the counts (0x2845). Run first_readers: read at 0x2803"
+
+[scalar.koer_act_window]
+name         = "Self-test ACT window"
+addr         = "0xD80C"
+width        = "word"
+signed       = false
+count        = 2
+scale        = "1/64"
+unit         = "A/D counts"
+reference    = [48704, 5056]
+label        = "FACT"
+src          = "call 0x3BAE at 0x3CE2: ACT A/D 0x0112 below [0xD80E] or above [0xD80C] posts code 114. 761 and 79 counts"
+
+[scalar.koer_ect_window]
+name         = "Self-test ECT window"
+addr         = "0xD814"
+width        = "word"
+signed       = false
+count        = 2
+scale        = "1/64"
+unit         = "A/D counts"
+reference    = [15040, 5056]
+label        = "FACT"
+src          = "call 0x3BAE at 0x3CC4: ECT A/D 0x0110 below [0xD816] or above [0xD814] posts code 116"
+
+[scalar.koeo_vpwr_min]
+name         = "KOEO supply voltage word limit"
+addr         = "0xD72C"
+width        = "word"
+signed       = false
+scale        = "1/64"
+unit         = "A/D counts"
+reference    = 12800
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "call 0x3906 at 0x38FC: this above the VPWR A/D word 0x010A posts code 513 (0x3936-0x3947). Run koeo_extra: read at 0x3936"
+
+[scalar.koeo_act_window]
+name         = "KOEO ACT window"
+addr         = "0xD808"
+width        = "word"
+signed       = false
+count        = 2
+scale        = "1/64"
+unit         = "A/D counts"
+reference    = [45888, 4032]
+label        = "FACT"
+src          = "call 0x3BAE at 0x388D: ACT A/D 0x0112 below [0xD80A] or above [0xD808] posts code 114 (KOEO). Found by the read heat left after this fragment (run left_after), not in the package list"
+
+[scalar.koeo_ect_window]
+name         = "KOEO ECT window"
+addr         = "0xD810"
+width        = "word"
+signed       = false
+count        = 2
+scale        = "1/64"
+unit         = "A/D counts"
+reference    = [45888, 4032]
+label        = "FACT"
+src          = "call 0x3BAE at 0x37FC: ECT A/D 0x0110 below [0xD812] or above [0xD810] posts code 116 (KOEO). As scalar.koeo_act_window"
+
+[scalar.koeo_step_time]
+name         = "KOEO switch step time"
+addr         = "0xD843"
+width        = "byte"
+signed       = false
+scale        = 0.125
+unit         = "s"
+reference    = 80
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "a self-test step time: 0x3E60 compares the step timer Vip_timer_ex 0x01DE (1/8 s, A9L 0x706C) with this byte and stays in the step below it (0x3B31, the kickdown switch step)"
+
+[scalar.koeo_bp_period_max]
+name         = "KOEO BP signal period, upper limit"
+addr         = "0xD854"
+width        = "word"
+signed       = false
+scale        = 0.0048
+unit         = "ms"
+reference    = 1563
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "call 0x3BAE at 0x381D: the HSI 2 period 0x012A outside [0xD852, 0xD854] posts code 126. 4.8 us a tick from ANY1's runs (1311 ticks at 159 Hz, ANY1.md section 8.4)"
+
+[scalar.maf_low_test_pip_time]
+name         = "MAF low test: maximum time since a PIP"
+addr         = "0xD856"
+width        = "word"
+signed       = false
+scale        = "1/1024"
+unit         = "s"
+reference    = 32
+label        = "FACT"
+src          = "0x27DB-0x27E3 ([R7e+0x65]): Tslpip above it skips the MAF low test (code 157), so it runs only with the engine turning. 31 ms. Run first_readers: read at 0x27DF"
+
+[scalar.koer_maf_window]
+name         = "Self-test MAF window"
+addr         = "0xD85A"
+width        = "word"
+signed       = false
+count        = 2
+scale        = "1/64"
+unit         = "A/D counts"
+reference    = [9600, 25600]
+label        = "FACT"
+src          = "call 0x3BAE at 0x3CCE: MAF A/D 0x0120 outside [0xD85A, 0xD85C] posts code 159. 150 and 400 counts"
+
+[scalar.pfe_extreme_limits]
+name         = "EGR feedback circuit limits"
+addr         = "0xD872"
+width        = "word"
+signed       = false
+count        = 2
+scale        = "1/64"
+unit         = "A/D counts"
+reference    = [2560, 63040]
+label        = "FACT"
+src          = "0x3F95's second window, from every PFE call (0x31AD, 0x38AC, 0x3F31): at or below [0xD872] code 327, at or above [0xD874] code 337 (GTAS4.md section 7). 40 and 985 counts"
+
+[scalar.koer_pfe_window]
+name         = "Self-test EGR feedback window"
+addr         = "0xD87A"
+width        = "word"
+signed       = false
+count        = 2
+scale        = "1/64"
+unit         = "A/D counts"
+reference    = [39360, 57600]
+label        = "FACT"
+src          = "call 0x3F95 at 0x3F31: the PFE word 0x01E2 inside it passes, below code 326, above code 336. 615 and 900 counts"
+
+[scalar.pfe_running_window]
+name         = "EGR feedback running window"
+addr         = "0xD87E"
+width        = "word"
+signed       = false
+count        = 2
+scale        = "1/64"
+unit         = "A/D counts"
+reference    = [38720, 57600]
+label        = "FACT"
+src          = "call 0x3F95 at 0x31AD: the closed-throttle PFE word window (GTAS4.md section 7: 326 below, 336 above). 605 and 900 counts"
+
+[scalar.koer_step_times]
+name         = "Self-test step times, spark and air steps"
+addr         = "0xD896"
+width        = "byte"
+signed       = false
+count        = 5
+scale        = 0.125
+unit         = "s"
+reference    = [40, 16, 32, 32, 16]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "a self-test step time: 0x3E60 compares the step timer Vip_timer_ex 0x01DE (1/8 s, A9L 0x706C) with this byte and stays in the step below it: 0xD896 (0x3EA6, 0x3EE9), 0xD897 (0x3D83), 0xD898 (0x3DD8), 0xD899 (0x3D9F), 0xD89A (0x3DC2)"
+
+[scalar.cm_limits_0]
+name         = "Continuous-code store limits, entries 0 to 59"
+addr         = "0xD8CE"
+width        = "byte"
+signed       = false
+count        = 60
+scale        = 1
+unit         = ""
+reference    = [200, 200, 200, 200, 255, 200, 200, 255, 255, 200, 200, 200, 200, 200, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 8, 40, 4, 180, 4, 4, 4, 4, 200, 254, 4, 4, 4, 4, 180, 4, 200, 200, 200, 200, 4, 4, 4, 255]
+label        = "FACT"
+src          = "the code logger 0x3601: entry n's store limit is [0xD8CE + n] (0x3624-0x3628), its step per failing pass [0xD919 + n] (0x362D-0x3631); a counter 0x017C + n at or above its limit stores the code (0x3670-0x369C). Entries 0-59 are codes 112-243 (code table 0x22C2). Run first_readers: read at 0x3628"
+
+[scalar.cm_limits_61]
+name         = "Continuous-code store limits, entries 61 and 62"
+addr         = "0xD90B"
+width        = "byte"
+signed       = false
+count        = 2
+scale        = 1
+unit         = ""
+reference    = [254, 254]
+label        = "FACT"
+src          = "the code logger 0x3601: entry n's store limit is [0xD8CE + n] (0x3624-0x3628), its step per failing pass [0xD919 + n] (0x362D-0x3631); a counter 0x017C + n at or above its limit stores the code (0x3670-0x369C). Codes 327 and 328 (entries 60, 63, 64, 65 are the EGR monitor's limit entries)"
+
+[scalar.cm_limits_66]
+name         = "Continuous-code store limits, entries 66 to 74"
+addr         = "0xD910"
+width        = "byte"
+signed       = false
+count        = 9
+scale        = 1
+unit         = ""
+reference    = [254, 250, 250, 200, 200, 100, 200, 200, 200]
+label        = "FACT"
+src          = "the code logger 0x3601: entry n's store limit is [0xD8CE + n] (0x3624-0x3628), its step per failing pass [0xD919 + n] (0x362D-0x3631); a counter 0x017C + n at or above its limit stores the code (0x3670-0x369C). Codes 337-556"
+
+[scalar.cm_steps]
+name         = "Continuous-code fault steps"
+addr         = "0xD919"
+width        = "byte"
+signed       = false
+count        = 75
+scale        = 1
+unit         = ""
+reference    = [100, 100, 100, 100, 0, 100, 100, 0, 0, 100, 100, 100, 100, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 8, 0, 0, 0, 0, 1, 1, 20, 100, 0, 0, 0, 0, 60, 0, 100, 100, 100, 100, 0, 0, 0, 0, 100, 100, 100, 100, 100, 100, 100, 0, 0, 100, 255, 254, 100, 100, 255]
+label        = "FACT"
+src          = "the code logger 0x3601: entry n's store limit is [0xD8CE + n] (0x3624-0x3628), its step per failing pass [0xD919 + n] (0x362D-0x3631); a counter 0x017C + n at or above its limit stores the code (0x3670-0x369C). 0 turns the test's storing off. Run first_readers: read at 0x3631"

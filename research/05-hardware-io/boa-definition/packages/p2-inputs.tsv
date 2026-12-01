@@ -1,0 +1,76 @@
+# LOOKUPS: addr kind layout returns(call sites) ANY1-site A9L-site axis-normalisers condition-that-read-it
+0xC0C0	function	byte xs	0x668B	6684:671e	6684:3b8f subyteLU();		city-drive
+0xC1DC	function GATED		0x69A6	69a6:6a40	69a6:		gated
+0xC31A	function	word	0x680B	6804:689e	6804:		city-drive
+0xC356	function	word	0x67FE	67f7:6891	67f7:		city-drive
+0xC372	function	word	0x6858	6851:68eb	6851:		city-drive
+0xC386	function	word	0x684E	6847:68e1	6847:		city-drive
+0xC39A	table	10c 10r	0x683A,0x68AF	6837:68d1 / 68ac:6946	6837: / 68ac:	r:0xC31A? | c:0xC356	city-drive
+0xC3FE	table	10c 4r	0x681C	6819:68b3	6819:	r:0xC31A? | c:None	city-drive
+0xC462	table	11c 9r	0x6866	6863:68fd	6863:	r:0xC372 | c:None	city-drive
+0xC5F0	function GATED		0x6622	6622:66bc	6622:		gated
+0xD4D8	function	byte	0x67D8	67d1:686b	67d1:		city-drive
+# SCALARS: addr width signed bits value sites ANY1-sites A9L-site A9L-proposal
+0xC006	word	unsigned		256	6b80 cmpw R30,[Rf0+6]	ANY1 6c1a	6b80: 3d71	A9L 8C06 [Reg 0xF0 points here (8c00)] fa # Heated Windscreen Transition Time Threshold
+0xC008	word	unsigned		1024	6b8e cmpw R34,[Rf0+8]	ANY1 6c28	6b8e: 3d7f	A9L 8C08 [Reg 0xF0 points here (8c00)] 3e8 # Heated Windscreen Recognition Time Threshold - HWRT
+0xC2FC	word	unsigned		16	68eb cmpw R14,[Rf2+10]	ANY1 6985		
+0xC2FE	word	unsigned		205	688e ldw R36,[Rf2+12]	ANY1 6928		
+0xC300	word	unsigned		9830	690d cmpw R14,[Rf2+14]	ANY1 69a7		
+0xC302	byte	unsigned		70	6913 cmpb Rab,[Rf2+16]	ANY1 69ad		
+0xC304	word	unsigned		18000	68f7 cmpw Ra6,[Rf2+18]	ANY1 6991		
+0xC306	word	unsigned		6000	68f1 cmpw Ra6,[Rf2+1a]	ANY1 698b		
+0xC308	word	unsigned		65472	6903 cmpw Rce,[Rf2+1c]	ANY1 699d		
+0xC30A	word	unsigned		11520	68fd cmpw Rce,[Rf2+1e]	ANY1 6997		
+0xC312	byte	unsigned		10	6548 ldb R34,[Rf2+26]	ANY1 65e2	6548: 3a46 R34 = Mfmhys;                     # bad MAF sensor retry interval (3)	A9L 8EA6 [RF2 points here (8e5a)] 3 Mfmhys # Managed Failure Mode Hysteresis - MFMHYS
+0xC313	byte	unsigned		100	6433 cmpb R3c,[Rf2+27]	ANY1 64c9		
+0xC4D4	word	unsigned		64512	6586 ldw R30,[Rf4+e]	ANY1 6620	6586: 41ff R32 = Min_cl_ld;                  # open loop min load(min load for OL control)	A9L 9A9A [Reg 0xFC points here (9a7e)] a4 Min_cl_ld # min load for open loop
+0xC4D6	byte	unsigned		120	65e5 cmpb R30,[Rf4+10]	ANY1 667f		
+0xC4D8	word	unsigned		1024	6595 sb2w R30,[Rf4+12]	ANY1 662f	6595: 420e R32 -= Min_ld_cl;                 # min load for closed loop	A9L 9A9C [Reg 0xFC points here (9a7e)] a4 Min_ld_cl # min load for closed loop
+0xC4DA	word	unsigned		65530	65a4 ldw R30,[Rf4+14]	ANY1 663e		
+0xC4DC	word	unsigned		0	65b8 sb2w R30,[Rf4+16]	ANY1 6652		
+0xC4DE	word	unsigned		0	65ad cmpw Ra6,[Rf4+18]; 65c3 ldw R30,[Rf4+18]	ANY1 6647,665d		
+0xC4E0	word	unsigned		0	65c7 ad2w R30,[Rf4+1a]	ANY1 6661		
+0xC4E2	word	unsigned		280	6601 ml2w R38,[Rf4+1c]	ANY1 669b		
+0xC4E6	word	unsigned		1638	6a10 cmpw R32,[Rf4+20]	ANY1 6aaa		
+0xC4EA	word	unsigned		640	6a35 cmpw R3a,[Rf4+24]; 6a4b cmpw R38,[Rf4+24]; 6ab9 cmpw R3a,[Rf4+24]	ANY1 6acf,6ae5,6b53		
+0xCBF0	word	unsigned		10240	6763 ldw R36,[Rf6+6]	ANY1 67fd	6763: 3c01 R36 = Spdlim_a_off;	A9L 9A8A [Reg 0xFC points here (9a7e)] 2800 Spdlim_a_off
+0xCBFA	byte	unsigned		250	6ad0 cmpb R33,[Rf6+10]	ANY1 6b6a		
+0xCBFB	byte	unsigned		160	69e4 ldb R33,[Rf6+11]; 6aac cmpb R33,[Rf6+11]	ANY1 6a7e,6b46		
+0xCBFC	word	unsigned		1280	6a42 cmpw R34,[Rf6+12]; 6ac6 cmpw R38,[Rf6+12]	ANY1 6adc,6b60		
+0xCBFE	word	unsigned		205	69f9 ldw R36,[Rf6+14]	ANY1 6a93		
+0xCC00	word	unsigned		123	6a8d ldw R36,[Rf6+16]	ANY1 6b27		
+0xCC6E	byte	unsigned		0	6675 ldb R38,[Rf6+84]	ANY1 670f	6675: 3b78 R38 = Nddelt;	A9L 9068 [RF4 points here (8fd6)] 0 Nddelt # ISC Time Before N/D or D/N Switch Registers
+0xCC86	word	unsigned		205	6c8f ldw R36,[Rf6+9c]	ANY1 6d29		
+0xCCA2	word	unsigned		307	6ba2 cmpw R30,[Rf6+b8]; 9dce ldw R42,[Rf6+b8]	ANY1 6c3c,9f03	6ba2: 3d93	A9L 93B2 [Reg 0xF6 points here (93a8)] 12c SSFCTR
+0xCCB6	byte	unsigned		60	66fa ldb R43,[Rf6+cc]	ANY1 6794		
+0xCCBB	byte	unsigned		75	63fc ldb R38,[Rf6+d1]	ANY1 6492		
+0xCCBC	byte	unsigned		90	6439 cmpb Rab,[Rf6+d2]	ANY1 64cf		
+0xCCBE	word	unsigned		1600	64df ad3w R30,Rcc,[Rf6+d4]			
+0xCCC0	word	unsigned		768	64d1 cmpw R9e,[Rf6+d6]	ANY1 6567		
+0xCE50	word	unsigned		0	6521 sb2w R3e,[Rf8+2]	ANY1 65bb		
+0xD432	byte	unsigned		2	60ec ldb R50,[Rfa+4]; 6d28 divb R32,[Rfa+4]; 6f8f ml2b R18,[Rfa+4]; 78e6 ldb R34,[Rfa+4]	ANY1 6182,6dc2,7029	6d28: 3e4d R32 /= Cyl_wrap;                  # 8 - no of cyls	A9L 9AB0 [Reg 0xFC points here (9a7e)] 8 Cyl_wrap # no of cyls
+0xD438	word	unsigned		832	637d ldw R38,[Rfa+a]	ANY1 6413		
+0xD43A	word	unsigned		1536	63a3 ad2w R36,[Rfa+c]	ANY1 6439	63a3: 3806 R38 += TP_Hysts;                  # hysterysis?	A9L 97AE [RFA points here (97a8)] 140 TP_Hysts # PT Threshold Hysteresis -
+0xD43C	word	unsigned		320	6386 ad2w R38,[Rfa+e]	ANY1 641c	6386: 3806 R38 += TP_Hysts;                  # hysterysis?	A9L 97AE [RFA points here (97a8)] 140 TP_Hysts # PT Threshold Hysteresis -
+0xD43E	word	unsigned		28800	639a ldw R36,[Rfa+10]	ANY1 6430		
+0xD4A2	word	unsigned		512	6c79 ldw R36,[Rfa+74]	ANY1 6d13		
+0xD4A4	word	unsigned		512	650f ldw R36,[Rfa+76]	ANY1 65a9		
+0xD4BC	word	unsigned		1229	6464 ldw R36,[Rfa+8e]	ANY1 64fa		
+0xD4BE	word	unsigned		998	6cb4 ldw R36,[Rfa+90]	ANY1 6d4e		
+0xD4C2	word	unsigned		111	67ad ldw R36,[Rfa+94]	ANY1 6847		
+0xD4C4	word	unsigned		77	6b5e ldw R36,[Rfa+96]	ANY1 6bf8		
+0xD4C6	word	unsigned		12288	69c3 ldw R36,[Rfa+98]	ANY1 6a5d		
+0xD4C8	word	unsigned		19661	6cc7 ldw R36,[Rfa+9a]	ANY1 6d61		
+0xD6FA	word	unsigned		45868	678d ml2w R34,[Rfe+8]	ANY1 6827	678d: 3c2b R34 *= [9e72];                    # = B32C (gives 380BBF70 w/o voltage err)	A9L 9E72 [Signature PIP duty cycle, 8 cyls/<35% = .20, 6 cyls/< 30% = .24, 4 cyls/30% =  .] b32c
+0xD74C	word	unsigned		2560	63dc cmpw R30,[Rfe+5a]	ANY1 6472	63dc: 38c9	A9L 8ED8 [RF2 points here (8e5a)] a00 Ectmin # ECT min
+0xD74E	word	unsigned		59840	63d6 cmpw R30,[Rfe+5c]	ANY1 646c	63d6: 38c2	A9L 8EDA [R78 points here (8eda - why not use Rf2 ?)] e9c0 Ectmax # ECT range high
+0xD752	word	unsigned		63360	64c5 cmpw R30,[Rfe+60]	ANY1 655b		
+0xD754	word	unsigned		2560	64bf cmpw R30,[Rfe+62]	ANY1 6555		
+0xD75A	word	unsigned		2560	6411 cmpw R30,[Rfe+68]	ANY1 64a7	6411: 3896	A9L 8EC2 [RF2 points here (8e5a)] a00 Actmin # ACT min  (checked in 38A1 and 7XXX)
+0xD75C	word	unsigned		59840	640b cmpw R30,[Rfe+6a]	ANY1 64a1	640b: 3890	A9L 8EC4 [RF2 points here (8e5a)] e9c0 Actmax # ACT max
+0xD774	word	unsigned		512	6cac ad3w R36,R0,[Rfe+82]	ANY1 6d46		
+0xD852	word	unsigned		1225	6978 cmpw R1c,[Rfe+160]	ANY1 6a12		
+0xD85E	word	unsigned		64000	6537 cmpw R34,[Rfe+16c]	ANY1 65d1	6537: 3a35 # max MAF count	A9L 8F68 [R78 points here (8eda - why not use Rf2 ?)] f500 Maxmaf # max MAF voltage (mass air max)
+0xD860	word	unsigned		1920	653e cmpw R34,[Rfe+16e]	ANY1 65d8	653e: 3a3c # min MAF count	A9L 8F6A [R78 points here (8eda - why not use Rf2 ?)] 12c0 Vmamin # min MAF voltage (mass air min)
+0xD862	word	unsigned		18000	6530 cmpw Ra6,[Rfe+170]	ANY1 65ca	6530: 3a2e	A9L 8F6C [R78 points here (8eda - why not use Rf2 ?)] 4650 Vmarpm # Max RPM (4500) for MAF Max Voltage Test
+0xD864	byte	unsigned		154	6957 cmpb R3a,[Rfe+172]	ANY1 69f1		

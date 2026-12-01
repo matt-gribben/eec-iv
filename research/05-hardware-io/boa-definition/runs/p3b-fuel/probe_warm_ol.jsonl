@@ -1,0 +1,20 @@
+# EXPERIMENT (a tuner's edit): 1GAA hot on the dyno, started at 1500 rpm and 10 % throttle, then at 3000 rpm and wide-open throttle for 5 s from 35 s after the crank (warm, the closed-loop timers run, open loop for WOT); every cell of table 0xC8B8 raised by 8 counts: Lambse1 and the open-loop flag in both runs; then lookup_details of the tables and curves the warm open-loop path reads
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "engine", "ambient": 20, "temperature": 88, "hold": true, "rpm": 1500, "throttle": 10}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "engine", "mode": "crank"}
+{"cmd": "run", "seconds": 35}
+{"cmd": "engine", "hold": true, "rpm": 3000, "throttle": 100}
+{"cmd": "run", "seconds": 5}
+{"cmd": "read_word", "addr": "0x0360"}
+{"cmd": "read", "addr": "0x00D0"}
+{"cmd": "read", "addr": "0x00EF"}
+{"cmd": "read", "addr": "0x0026"}
+{"cmd": "read_word", "addr": "0x0348"}
+{"cmd": "read_word", "addr": "0x00A6"}
+{"cmd": "read", "addr": "0x00AB", "len": 2}
+{"cmd": "read_word", "addr": "0x0170"}
+{"cmd": "lookup_details", "addr": "0xC8B8"}
+{"cmd": "lookup_details", "addr": "0xC818"}
+{"cmd": "lookup_details", "addr": "0xC870"}
+{"cmd": "probe", "change": [{"cmd": "poke_cal", "addr": "0xC8B8", "bytes": "88 88 88 88 88 88 88 88 88 88 88 88 88 88 88 88 88 88 88 88 88 88 88 88 88 88 88 88 88 88 88 88 88 88 88 88 88 88 88 88 88 88 88 88 88 88 86 84 91 86 88 88 88 88 88 88 86 84 91 86 88 88 88 88 88 88 86 84 91 86 88 88 88 88 88 88 86 84 91 86"}], "watch": ["word[0x0360]", "ram.olflg", "ram.rpmx4"], "seconds": 1}

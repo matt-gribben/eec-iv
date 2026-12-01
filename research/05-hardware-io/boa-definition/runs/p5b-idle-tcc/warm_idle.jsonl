@@ -1,0 +1,64 @@
+# p5b-idle-tcc: warm idle in P then in drive on the brake (hot start at 88 deg C, 60 s): the idle-speed loop's RAM read once a second (error 0x0160, desired air 0x0164, dashpot 0x0168, Iscflg 0x0173, KAM index 0x0174, the 1/8 s closed-throttle timer 0x013D, Isctmr 0x0153, 0x044C, pass time 0x0142, bypass air 0x034A, integrator 0x03DA, duty Rb2, Bp, the KAM cells 0x0712-0x071F, Load) to confirm the arithmetic of 0x93E5-0x964B
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nlever P\nstart\nwait 60\n", "max_seconds": 120}
+{"cmd": "read", "addr": "0x0160", "len": 24}
+{"cmd": "read", "addr": "0x013D", "len": 1}
+{"cmd": "read", "addr": "0x0153", "len": 1}
+{"cmd": "read", "addr": "0x044C", "len": 1}
+{"cmd": "read", "addr": "0x0142", "len": 2}
+{"cmd": "read", "addr": "0x034A", "len": 2}
+{"cmd": "read", "addr": "0x03DA", "len": 4}
+{"cmd": "read", "addr": "0x00B2", "len": 2}
+{"cmd": "read", "addr": "0x070F", "len": 1}
+{"cmd": "read", "addr": "0x0712", "len": 14}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x0344", "len": 2}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "read", "addr": "0x0160", "len": 24}
+{"cmd": "read", "addr": "0x013D", "len": 1}
+{"cmd": "read", "addr": "0x0153", "len": 1}
+{"cmd": "read", "addr": "0x044C", "len": 1}
+{"cmd": "read", "addr": "0x0142", "len": 2}
+{"cmd": "read", "addr": "0x034A", "len": 2}
+{"cmd": "read", "addr": "0x03DA", "len": 4}
+{"cmd": "read", "addr": "0x00B2", "len": 2}
+{"cmd": "read", "addr": "0x070F", "len": 1}
+{"cmd": "read", "addr": "0x0712", "len": 14}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x0344", "len": 2}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "read", "addr": "0x0160", "len": 24}
+{"cmd": "read", "addr": "0x013D", "len": 1}
+{"cmd": "read", "addr": "0x0153", "len": 1}
+{"cmd": "read", "addr": "0x044C", "len": 1}
+{"cmd": "read", "addr": "0x0142", "len": 2}
+{"cmd": "read", "addr": "0x034A", "len": 2}
+{"cmd": "read", "addr": "0x03DA", "len": 4}
+{"cmd": "read", "addr": "0x00B2", "len": 2}
+{"cmd": "read", "addr": "0x070F", "len": 1}
+{"cmd": "read", "addr": "0x0712", "len": 14}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x0344", "len": 2}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "read", "addr": "0x0160", "len": 24}
+{"cmd": "read", "addr": "0x013D", "len": 1}
+{"cmd": "read", "addr": "0x0153", "len": 1}
+{"cmd": "read", "addr": "0x044C", "len": 1}
+{"cmd": "read", "addr": "0x0142", "len": 2}
+{"cmd": "read", "addr": "0x034A", "len": 2}
+{"cmd": "read", "addr": "0x03DA", "len": 4}
+{"cmd": "read", "addr": "0x00B2", "len": 2}
+{"cmd": "read", "addr": "0x070F", "len": 1}
+{"cmd": "read", "addr": "0x0712", "len": 14}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "read", "addr": "0x0344", "len": 2}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "routine", "text": "lever OD\nbrake 100\nwait 20\n", "max_seconds": 60}
+{"cmd": "read", "addr": "0x0160", "len": 24}
+{"cmd": "read", "addr": "0x013D", "len": 1}
+{"cmd": "read", "addr": "0x0153", "len": 1}
+{"cmd": "read", "addr": "0x034A", "len": 2}
+{"cmd": "read", "addr": "0x03DA", "len": 4}
+{"cmd": "read", "addr": "0x00B2", "len": 2}
+{"cmd": "read", "addr": "0x0712", "len": 14}
+{"cmd": "read", "addr": "0x0344", "len": 2}

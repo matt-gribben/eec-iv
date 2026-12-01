@@ -1,0 +1,8 @@
+# DCL P7: codes (26) and KOEO (25) over DCL at 4800 baud: handshake at 19200, command 81 to 4800, dcl_faults, dcl_koeo until the list is whole
+{"cmd":"dcl_attach"}
+{"cmd":"run","seconds":2}
+{"cmd":"dcl_handshake"}
+{"cmd":"dcl_baud","baud":4800}
+{"cmd":"dcl_faults"}
+{"cmd":"dcl_pids","pids":[1,16,17]}
+{"cmd":"dcl_koeo","max_blocks":600}

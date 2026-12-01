@@ -128,6 +128,13 @@ fn no_lookup_is_undefined_after_any_routine() {
     assert!(missing.is_empty(), "undefined lookups:\n{}", missing.join("\n"));
 }
 
+/// The census's gated call sites whose table address the code computes in registers, so no
+/// rule decodes it and the row has no address: 1GAA 0x292A reads the HEGO delay tables 0xC9C8 or
+/// 0xC9E8 by bank (both defined; the gate [0xD7DC] = 0 keeps it shut), and 0x7ED0/0x7EE3 look up
+/// a 2 x 2 copy of the KAM adaptive cells in registers, not calibration (research/05-hardware-io/
+/// boa-definition/fragments/p1-system.notes.md, p3b-fuel.notes.md); BABY's are the same calls.
+const UNADDRESSED: [(&str, &[&str]); 2] = [("1GAA", &["0x292A", "0x7ED0", "0x7EE3"]), ("BABY", &["0x7FFE", "0x8011"])];
+
 /// §6.1.1-2: the census on the bench and on the engine reads nothing no entry defines, and
 /// every gated call site's table or curve is defined too.
 #[test]
@@ -137,7 +144,12 @@ fn the_census_finds_every_lookup_defined() {
         let Some(mut s) = module(dir, image, false) else { return };
         ask(&mut s, json!({"cmd": "plant_files", "engine": ENGINE, "vehicle": AUTO}));
         let c = ask(&mut s, json!({"cmd": "census", "plant": "both"}));
+        let known = UNADDRESSED.iter().find(|(n, _)| *n == name).map_or(&[][..], |(_, v)| *v);
         for row in c["rows"].as_array().unwrap() {
+            let sites: Vec<&str> = row["call_sites"].as_array().map(|v| v.iter().filter_map(Json::as_str).collect()).unwrap_or_default();
+            if row["addr"].is_null() && !sites.is_empty() && sites.iter().all(|s| known.contains(s)) {
+                continue;
+            }
             if row["entry"].is_null() {
                 missing.push(format!("{name}: {} {} read={} sites {:?}", row["kind"], row["addr"], row["read"], row["call_sites"]));
             }
@@ -198,10 +210,16 @@ fn every_analogue_input_is_wired() {
     }
 }
 
+/// The inputs whose codes only KOER sets: the oxygen sensors (the KOER EGO step drives the
+/// mixture rich and lean and reports a sensor that never switched; their continuous codes are
+/// calibrated off: research/05-hardware-io/boa-definition/fragments/p2-ego-monitor.notes.md).
+const KOER_ONLY: [&str; 2] = ["ego1", "ego2"];
+
 /// §6.2.2: each wire fault with an `expect` code sets it. The fault is put on with the engine
 /// warm in Park, the engine runs 60 s, is stopped, and KOEO is read with STI grounded: the code
 /// is in the fast block, from the engine-off test or from the continuous memory after the
-/// separator (`expect fault-codes`).
+/// separator (`expect fault-codes`). For the oxygen sensors, KOER is run with the engine warm
+/// and the fault on, as the built-in KOER drives it (brake, goose).
 #[test]
 fn each_wire_fault_sets_its_code() {
     let mut cases = Vec::new();
@@ -223,7 +241,11 @@ fn each_wire_fault_sets_its_code() {
         .map(|(name, dir, image, n, kind)| {
             std::thread::spawn(move || {
                 let mut s = module(dir, image, true).unwrap();
-                let text = format!("ambient 20\nwarmup 1\nengine-temp 88\nlever P\nstart\nwait 20\nfault {n} {kind}\nwait 60\nstop\nwait 3\nkey cycle\nsti ground\nwait until codes-sent timeout 120\nexpect fault-codes\nsti open\n");
+                let text = if KOER_ONLY.contains(&n.as_str()) {
+                    format!("ambient 20\nwarmup 1\nengine-temp 88\nlever P\nstart\nwait 30\nfault {n} {kind}\nwait 5\nsti ground\nwait until phase self-test-koer timeout 30\nwait 10\nbrake 50\nwait 2\nbrake 0\nwait 52\nthrottle 100\nwait 0.3\nthrottle 0\nwait until codes-sent timeout 120\nexpect fault-codes\nsti open\n")
+                } else {
+                    format!("ambient 20\nwarmup 1\nengine-temp 88\nlever P\nstart\nwait 20\nfault {n} {kind}\nwait 60\nstop\nwait 3\nkey cycle\nsti ground\nanswer prompts\nwait until codes-sent timeout 120\nexpect fault-codes\nsti open\n")
+                };
                 let r = ask(&mut s, json!({"cmd": "routine", "text": text, "max_seconds": 400}));
                 (format!("{name} {n} {kind}"), r)
             })

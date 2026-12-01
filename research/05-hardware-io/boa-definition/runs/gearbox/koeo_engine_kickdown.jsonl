@@ -1,0 +1,6 @@
+# KOEO as a technician runs it on the car (the engine plant, the A4LD car, engine stopped): a key cycle, STI grounded; at the self-test's prompt (one slow pulse about 5 s after the key cycle) the pedal floored for 1.5 s, which closes the kickdown switch; the routine waits for the codes (codes-sent) and expects a pass. Then the same without the pedal: 576
+{"cmd":"plant_files","engine":"ford-cosworth-boa-2.9-24v","vehicle":"ford-scorpio-24v-auto-1991"}
+{"cmd":"plant","plant":"engine"}
+{"cmd":"routine","text":"stop\nwait 2\nkey cycle\nsti ground\nwait 6\nthrottle 100\nwait 1.5\nthrottle 0\nwait until codes-sent timeout 120\nexpect codes pass\nsti open\n","max_seconds":200}
+{"cmd":"routine","builtin":"koeo","max_seconds":200}
+{"cmd":"codes"}

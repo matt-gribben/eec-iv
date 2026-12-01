@@ -1,0 +1,17 @@
+# p3b-fuel: the rate of the adaptive delay timer 0x0140 (word, no incrementing instruction in the walked code): hot start on the dyno at 1500 rpm and 10 % throttle, then the word read every 2 s for 6 s
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "engine", "ambient": 20, "temperature": 88, "hold": true, "rpm": 1500, "throttle": 10}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "engine", "mode": "crank"}
+{"cmd": "run", "seconds": 10}
+{"cmd": "read_word", "addr": "0x0140"}
+{"cmd": "read", "addr": "0x00C0"}
+{"cmd": "run", "seconds": 2}
+{"cmd": "read_word", "addr": "0x0140"}
+{"cmd": "read", "addr": "0x00C0"}
+{"cmd": "run", "seconds": 2}
+{"cmd": "read_word", "addr": "0x0140"}
+{"cmd": "read", "addr": "0x00C0"}
+{"cmd": "run", "seconds": 2}
+{"cmd": "read_word", "addr": "0x0140"}
+{"cmd": "read", "addr": "0x00C0"}

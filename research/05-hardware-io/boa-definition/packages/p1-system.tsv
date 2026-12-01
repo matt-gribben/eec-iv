@@ -1,0 +1,98 @@
+# LOOKUPS: addr kind layout returns(call sites) ANY1-site A9L-site axis-normalisers condition-that-read-it
+?	table GATED		0x292A	292a:	292a:		gated
+0xC33A	function	word xs	0x2C8A,0x6923	2c83: / 691c:69b6	2c83: / 691c:		city-drive
+# SCALARS: addr width signed bits value sites ANY1-sites A9L-site A9L-proposal
+0xC002	word	unsigned		17600	20ab ldw R42,[Rf0+2]; 64db ldw Rcc,[Rf0+2]	ANY1 20ab,6571	20ab: 20ab R42 = [8c02];	A9L 8C02 [Reg 0xF0 points here (8c00)] 3e80 # default/start value for filtered TP (Throttle)
+0xC2EE	byte	unsigned		1	21a9 cmpb R0,[Rf2+2]; 239b cmpb R0,[Rf2+2]; 23e3 cmpb R0,[Rf2+2]; 304c cmpb R0,[Rf2+2]	ANY1 21a9,23f3,243b	21a9: 2116	A9L 8EA1 [RF2 points here (8e5a)] 1 Vstype # MPH Sensor Present -  0 = no sensor, 1 = mph sensor, 2 = mph sensor and cruise control
+0xC2F6	word	unsigned		62464	2116 cmpw R30,[Rf2+a]; 69cb cmpw R3e,[Rf2+a]; 69d1 ldw R3e,[Rf2+a]	ANY1 2116,6a65,6a6b	69cb: 44fe # LAMMAX (A/F ratio 19.0:1)	A9L 9AA2 [Reg 0xFC points here (9a7e)] a666 Lammax # Desired A/F Ratio Max -  is clipped to this limit = 1.30
+0xC2F8	word	unsigned		40960	2110 cmpw R30,[Rf2+c]; 69d5 cmpw R3e,[Rf2+c]; 69db ldw R3e,[Rf2+c]	ANY1 2110,6a6f,6a75	69d5: 4508 # LAMMIN (A/F ratio 10.98:1)	A9L 9AA4 [Reg 0xFC points here (9a7e)] 6000 Lammin # Desired A/F Ratio Min -  is clipped to this limit = 0.75
+0xC4C9	byte	unsigned	[1]	2	53a6 ldb R50,[Rf4+3]; 6d24 ml2b R32,[Rf4+3]; 78f1 ldb R32,[Rf4+3]	ANY1 5432,6dbe,7985	53a6: 2858 R50 = Outinj;                     # Sequential (1) or simultaneous (2) inject	A9L 9AB1 [Reg 0xFC points here (9a7e)] 1 Outinj # Injector Fire Method -  1 = sequential, 2 = simultaneous
+0xC4CD	byte	unsigned		6	5df1 ldb R50,[Rf4+7]	ANY1 5e87		
+0xC4CE	byte	unsigned		1	4ae0 cmpb R0,[Rf4+8]; 55f4 cmpb R0,[Rf4+8]	ANY1 4b40,568a		
+0xC516	word	unsigned		40960	29da cmpw R42,[Rf4+50]; 7844 cmpw R34,[Rf4+50]; 784a ldw R34,[Rf4+50]	ANY1 78d8,78de	7844: 44fe # LAMMAX (A/F ratio 19.0:1)	A9L 9AA2 [Reg 0xFC points here (9a7e)] a666 Lammax # Desired A/F Ratio Max -  is clipped to this limit = 1.30
+0xC518	word	unsigned		24576	29d4 cmpw R42,[Rf4+52]; 74da ldw R34,[Rf4+52]; 784e cmpw R34,[Rf4+52]; 7854 ldw R34,[Rf4+52]	ANY1 756e,78e2	784e: 4508 # LAMMIN (A/F ratio 10.98:1)	A9L 9AA4 [Reg 0xFC points here (9a7e)] 6000 Lammin # Desired A/F Ratio Min -  is clipped to this limit = 0.75
+0xC5A0	byte	unsigned		64	28d5 ldzbw R1c,[Rf4+da]; 7dbc cmpb R36,[Rf4+da]	ANY1 7e56	7dbc: 48ce # ROM adaptive control min	A9L 9AEE [Reg 0xFC points here (9a7e)] 61 Adp_ctl_min # Adaptive Control Min - MINADP
+0xC5A1	byte	unsigned		192	28de ldzbw R1e,[Rf4+db]; 7e05 cmpb R36,[Rf4+db]	ANY1 7ea8	7e05: 4919 # adaptive control max	A9L 9AEF [Reg 0xFC points here (9a7e)] 9f Adp_ctl_max # Adaptive Control Max - MAXADP
+0xCBED	byte	unsigned		1	3095 cmpb R0,[Rf6+3]; 30cf cmpb R0,[Rf6+3]; 3348 ad2b R0,[Rf6+3]; 40f4 ldb R42,[Rf6+3]	ANY1 33a6		
+0xCBEF	byte	unsigned		0	38d0 ldb R42,[Rf6+5]; 410e ldb R42,[Rf6+5]; 91c8 cmpb R0,[Rf6+5]	ANY1 3938,4176,928a	410e: 8068 R42 = Pspshp;	A9L 93BC [Reg 0xF6 points here (93a8)] 0 Pspshp # Power Steering Pressure Switch Present
+0xCBF2	byte	unsigned	[1]	7	217f ldb R40,[Rf6+8]; 4c47 ldb R50,[Rf6+8]	ANY1 217f,4cb1		
+0xCBF3	byte	unsigned		1	4d5d ldb R30,[Rf6+9]	ANY1 4dc7		
+0xCBF4	word	unsigned		256	5c4f cmpw R50,[Rf6+a]	ANY1 5ce5	5c4f: 2d8c # Fraction - slow vs fast filter	A9L 93AE [Reg 0xF6 points here (93a8)] 11a Filfrc # Air Charge Fraction to select slow transient vs fast
+0xCBF7	byte	unsigned		1	5c3b cmpb R56,[Rf6+d]	ANY1 5cd1		
+0xCBF8	word	unsigned		64881	5c2e ldw R52,[Rf6+e]	ANY1 5cc4		
+0xCC48	byte	unsigned		4	23a4 cmpb R42,[Rf6+5e]; 23ec cmpb R42,[Rf6+5e]; 8d81 cmpb R1c,[Rf6+5e]; 940a ldb R30,[Rf6+5e]	ANY1 23fc,2444,8e42		
+0xCCC2	byte	unsigned		239	211c ldb R30,[Rf6+d8]; 47a7 ldb R30,[Rf6+d8]; 6948 ldb R35,[Rf6+d8]	ANY1 211c,4807,69e2		
+0xCE72	byte	unsigned		0	38df ldb R42,[Rf8+24]; 898f cmpb R0,[Rf8+24]	ANY1 3947,8a50		
+0xCE74	word	unsigned		0	5889 ldw R56,[Rf8+26]	ANY1 591f		
+0xCE76	word	unsigned		32000	5882 ldw R56,[Rf8+28]	ANY1 5918		
+0xCE78	byte	unsigned		0	5875 cmpb R0,[Rf8+2a]	ANY1 590b		
+0xCE7C	word	unsigned		1307	5a0d cmpw Rb4,[Rf8+2e]	ANY1 5aa3	5a0d: 2c2b	A9L 9444 [Reg 0xF8 points here (9430)] 310 SPKSWL # Spark Max PIP RPM - SPKSWL
+0xCE7E	word	unsigned		1307	59f8 cmpw Rb4,[Rf8+30]	ANY1 5a8e	59f8: 2c16	A9L 9446 [Reg 0xF8 points here (9430)] 310 PIP_Tlow # Spark Min PIP RPM - SPKSWH
+0xCE80	word	unsigned		1311	5b9e cmpw R56,[Rf8+32]	ANY1 5c34		
+0xCE82	word	unsigned		32768	5b98 cmpw R50,[Rf8+34]; 5ba4 ldw R54,[Rf8+34]	ANY1 5c2e,5c3a		
+0xCE84	word	unsigned		13107	5baa cmpw R50,[Rf8+36]; 5bb0 ldw R54,[Rf8+36]	ANY1 5c40,5c46		
+0xCE86	word	unsigned		4588	5b60 cmpw R50,[Rf8+38]; 5b66 ldw R50,[Rf8+38]	ANY1 5bf6,5bfc		
+0xCE8C	word	unsigned		48	5b49 ldw R50,[Rf8+3e]	ANY1 5bdf	5b49: 2caa R50 = Pacslo;                     # Slope for PIP acceleration	A9L 9450 [Reg 0xF8 points here (9430)] 30 Pacslo # # Slope for linear equation describing PIP period and percent of PIP period for acceleration,
+0xCE90	byte	unsigned		224	5786 cmpb R52,[Rf8+42]; 578c ldb R52,[Rf8+42]	ANY1 581c,5822		
+0xCE91	byte	unsigned		228	57c3 ldb R52,[Rf8+43]	ANY1 5859		
+0xCE92	byte	unsigned		2	57d6 ad2b R52,[Rf8+44]	ANY1 586c		
+0xCEA6	word	unsigned		1966	5945 sb3w R52,R58,[Rf8+58]; 59d0 ldw R54,[Rf8+58]; 5b73 ad2w R50,[Rf8+58]	ANY1 59db,5a66,5c09		
+0xCEA8	byte	unsigned		6	5798 ldzbw R50,[Rf8+5a]; 579c cmpb R50,[Rf8+5a]; 57b7 ldb R54,[Rf8+5a]; 57e7 ldzbw R50,[Rf8+5a]	ANY1 582e,5832,584d	57b7: 2a7e R54 = KNKCYL;	A9L 9478 [Reg 0xF8 points here (9430)] 4 KNKCYL # Spark Tip In TP Threshold - KNKCYL
+0xCEAA	byte	unsigned		0	2197 cmpb R0,[Rf8+5c]; 4014 cmpb R0,[Rf8+5c]; 48b3 cmpb R0,[Rf8+5c]; a641 cmpb R0,[Rf8+5c]	ANY1 2197,407c,4913	2197: 210d	A9L 947A [Reg 0xF8 points here (9430)] 0 Kihp # Knock Input H/w Present | A9L 9E66 [3 = AXOD  4 = C6E4 (E4OD)  5 = A4LD-E  6 = FAX-4  7 = AOD-4 (AOD-I)  8 = 4EAT  9] 0 Hpcid # CID Sensor Present
+0xCEAD	byte	unsigned		18	47b0 ldb R30,[Rf8+5f]; 9986 ldb R41,[Rf8+5f]	ANY1 4810,9a49		
+0xD434	word	unsigned		192	53f5 cmpb Rd1,[Rfa+6]; 558e cmpb Rd1,[Rfa+6]; 55c5 cmpw R58,[Rfa+6]; 570a ldb R52,[Rfa+6]	ANY1 5481,561a,5651	558e: 2956	A9L 9AA8 [Reg 0xFC points here (9a7e)] 0
+0xD468	word	unsigned		41600	20e4 ldw R42,[Rfa+3a]; 8589 ldw R3e,[Rfa+3a]	ANY1 20e4,864a	20e4: 20d4 R30 = KEptzer;                    # get EVP from KAM	
+0xD46A	word	unsigned		2083	4966 ad2w R52,[Rfa+3c]; 84be ldw R32,[Rfa+3c]	ANY1 49c6,857f		
+0xD4B0	byte	unsigned		1	3b0b cmpb R0,[Rfa+82]; 673b cmpb R0,[Rfa+82]	ANY1 3b73,67d5		
+0xD4B1	byte	unsigned		0	4a99 cmpb R0,[Rfa+83]; 4ac2 cmpb R0,[Rfa+83]; 972e cmpb R0,[Rfa+83]	ANY1 4af9,4b22,97f1		
+0xD6E6	byte	unsigned		60	3538 ad2b R3c,[Rfc+8]	ANY1 35a0		
+0xD6F7	byte	unsigned		0	21a0 cmpb R0,[Rfe+5]; 5333 cmpb R0,[Rfe+5]; 53ee ldb R50,[Rfe+5]; 5539 cmpb R0,[Rfe+5]	ANY1 21a0,53bf,547a	21a0: 2116	A9L 8EA1 [RF2 points here (8e5a)] 1 Vstype # MPH Sensor Present -  0 = no sensor, 1 = mph sensor, 2 = mph sensor and cruise control | A9L 9E66 [3 = AXOD  4 = C6E4 (E4OD)  5 = A4LD-E  6 = FAX-4  7 = AOD-4 (AOD-I)  8 = 4EAT  9] 0 Hpcid # CID Sensor Present
+0xD6F8	byte	unsigned		1	56d5 ldb R52,[Rfe+6]	ANY1 576b		
+0xD6FF	word	unsigned		516	238f ldb R42,[Rfe+d]; 23d7 ldb R42,[Rfe+d]; 3061 ldb R42,[Rfe+d]; 334e ldw R34,[Rfe+d]	ANY1 23e7,242f	9198: 59fd R30 = TRLOAD;	A9L 9E5C [4 = non electronic auto, neutral drive switch  5 = non electronic auto, neutral ] 3 TRLOAD
+0xD702	byte	unsigned	[0, 1]	2	2886 ldb R42,[Rfe+10]; 2bd1 ldzbw R22,[Rfe+10]; 2c1f ldzbw R22,[Rfe+10]; 2f19 ldzbw R22,[Rfe+10]		7680: 42e4 R16 = (uns)No_hegos;              # no of HEGOs	A9L 9E70 [Signature PIP duty cycle, 8 cyls/<35% = .20, 6 cyls/< 30% = .24, 4 cyls/30% =  .] 2 No_hegos # no of HEGOs
+0xD704	word	unsigned		28000	5971 ldw R52,[Rfe+12]	ANY1 5a07	5971: 2ba6 R52 = Trsrpm;                     # Min RPM to enable transient spark routine	A9L 9E6A [Signature PIP duty cycle, 8 cyls/<35% = .20, 6 cyls/< 30% = .24, 4 cyls/30% =  .] 7d00 Trsrpm
+0xD706	word	unsigned		400	597a sb2w R52,[Rfe+14]	ANY1 5a10	597a: 2baf R52 -= Trsrph;                    # Hysteresis for TRSRPM	A9L 9E6C [Signature PIP duty cycle, 8 cyls/<35% = .20, 6 cyls/< 30% = .24, 4 cyls/30% =  .] 190 Trsrph
+0xD70A	word	unsigned		65529	5585 cmpw R50,[Rfe+18]; 6d48 cmpw R0,[Rfe+18]	ANY1 5611,6de2	5585: 294d	A9L 9E68 [Signature PIP duty cycle, 8 cyls/<35% = .20, 6 cyls/< 30% = .24, 4 cyls/30% =  .] 3333 MHPFD
+0xD711	word	unsigned		0	2835 ldb R32,[Rfe+1f]; 3d78 ldw R42,[Rfe+1f]; 9b74 ldb R30,[Rfe+1f]	ANY1 3de0,9c37	9b74: 61ef R30 = Thrmhp;                     # 9E65 thermactor present switch = 1.0	A9L 9E65 [3 = AXOD  4 = C6E4 (E4OD)  5 = A4LD-E  6 = FAX-4  7 = AOD-4 (AOD-I)  8 = 4EAT  9] 1 Thrmhp # Thermactor H/W Present (values 1,2,3 checked...)
+0xD72E	word	unsigned		60	3c84 ldw Rbc,[Rfe+3c]; 3eb5 ldw Rbc,[Rfe+3c]; 3ee3 ldw Rbc,[Rfe+3c]; 40e9 ldw Rbc,[Rfe+3c]	ANY1 3cec,3f1d,3f4b		
+0xD730	word	unsigned		24576	3d54 cmpw R42,[Rfe+3e]; 3e36 cmpw R1c,[Rfe+3e]; 3e3c ldw R1c,[Rfe+3e]	ANY1 3dbc,3e9e,3ea4	3d54: 7d2e	A9L 9E82 [Signature PIP duty cycle, 8 cyls/<35% = .20, 6 cyls/< 30% = .24, 4 cyls/30% =  .] 6000
+0xD732	word	unsigned		42598	3e49 cmpw R1c,[Rfe+40]; 3e4f ldw R1c,[Rfe+40]	ANY1 3eb1,3eb7	3e49: 7e22 # 9E84 - A666	A9L 9E84 [Signature PIP duty cycle, 8 cyls/<35% = .20, 6 cyls/< 30% = .24, 4 cyls/30% =  .] a666
+0xD738	word	unsigned		3600	3cf2 cmpw R42,[Rfe+46]	ANY1 3d5a		
+0xD73C	word	unsigned		26214	3c5e ldw R1c,[Rfe+4a]; 3df6 ldw R1c,[Rfe+4a]; 40b8 ldw R42,[Rfe+4a]	ANY1 3cc6,3e5e,4120	3c5e: 7c3c R1c = [9e86];	A9L 9E86 [Signature PIP duty cycle, 8 cyls/<35% = .20, 6 cyls/< 30% = .24, 4 cyls/30% =  .] 7333
+0xD744	word	unsigned		3200	4220 cmpw R20,[Rfe+52]	ANY1 4288		
+0xD746	word	unsigned		15040	4226 cmpw R20,[Rfe+54]	ANY1 428e		
+0xD748	word	unsigned		25600	3b52 ldw R1c,[Rfe+56]	ANY1 3bba		
+0xD74A	word	unsigned		22400	3b62 ldw R1c,[Rfe+58]	ANY1 3bca		
+0xD750	byte	unsigned		60	3596 cmpb R14,[Rfe+5e]	ANY1 35fe		
+0xD756	byte	unsigned		250	363c ldb R32,[Rfe+64]	ANY1 36a4		
+0xD757	byte	unsigned		0	26f1 ldb R42,[Rfe+65]; 3972 ldb R3a,[Rfe+65]	ANY1 2749,39da	26f1: 7347 R42 = V_fpmflg;	
+0xD759	byte	unsigned		8	2732 cmpb R42,[Rfe+67]	ANY1 278a		
+0xD75E	word	unsigned		184	3799 cmpw R3a,[Rfe+6c]	ANY1 3801		
+0xD760	word	unsigned		282	378f cmpw R3a,[Rfe+6e]	ANY1 37f7		
+0xD762	byte	unsigned		0	2ee0 cmpb R0,[Rfe+70]			
+0xD764	word	unsigned		40960	2ef2 cmpw R42,[Rfe+72]			
+0xD766	word	unsigned		24576	2f02 cmpw R42,[Rfe+74]			
+0xD768	word	unsigned		0	2eb4 ldw R42,[Rfe+76]			
+0xD76A	word	unsigned		65533	2eaa ldw R42,[Rfe+78]			
+0xD76C	word	unsigned		0	2ec4 cmpw Ra6,[Rfe+7a]			
+0xD76E	word	unsigned		24000	2ebe cmpw Ra6,[Rfe+7c]			
+0xD770	byte	unsigned		0	3d72 cmpb R0,[Rfe+7e]	ANY1 3dda		
+0xD771	byte	unsigned		0	3dd2 cmpb R0,[Rfe+7f]	ANY1 3e3a		
+0xD78B	byte	unsigned		0	54cd cmpb R0,[Rfe+99]	ANY1 5559		
+0xD794	word	unsigned		150	5696 cmpw R58,[Rfe+a2]	ANY1 572c		
+0xD79A	word	unsigned		24	536d ml2w R50,[Rfe+a8]	ANY1 53f9		
+0xD79C	byte	unsigned		10	562c cmpb R58,[Rfe+aa]	ANY1 56c2		
+0xD7B0	word	unsigned		65535	4522 cmpw R50,[Rfe+be]	ANY1 4581		
+0xD7B2	word	unsigned		38	54c1 cmpw R50,[Rfe+c0]	ANY1 554d		
+0xD7B4	word	unsigned		25	468e cmpw R52,[Rfe+c2]	ANY1 46ed		
+0xD7C2	byte	unsigned		3	3473 cmpb R1e,[Rfe+d0]	ANY1 34db		
+0xD7C3	byte	unsigned		255	452d cmpb R52,[Rfe+d1]	ANY1 458c		
+0xD7C6	byte	unsigned		8	44fb cmpb R52,[Rfe+d4]	ANY1 455a		
+0xD7C8	byte	unsigned		0	457a ad2b R0,[Rfe+d6]	ANY1 45d9		
+0xD7C9	byte	unsigned		1	45a1 ad2b R0,[Rfe+d7]	ANY1 4600		
+0xD7CC	byte	unsigned		2	54f9 ldb R56,[Rfe+da]	ANY1 5585		
+0xD7D9	byte	unsigned		10	2760 ldb R42,[Rfe+e7]	ANY1 27b8		
+0xD7DF	byte	unsigned		10	2757 ldb R42,[Rfe+ed]	ANY1 27af		
+0xD876	word	unsigned		37760	20f8 cmpw R30,[Rfe+184]; 85dc cmpw R34,[Rfe+184]	ANY1 20f8,869d	20f8: 20d9	A9L 8F92 [next limits are the min that Open Circuit Check needs to see when line toggles, ] 9880 Veptll
+0xD878	word	unsigned		46080	20ff cmpw R30,[Rfe+186]; 85e3 cmpw R34,[Rfe+186]	ANY1 20ff,86a4	20ff: 20e0	A9L 8F94 [next limits are the min that Open Circuit Check needs to see when line toggles, ] b400 Vepthl
+0xD89E	byte	unsigned		5	2fc8 cmpb R42,[Rfe+1ac]			

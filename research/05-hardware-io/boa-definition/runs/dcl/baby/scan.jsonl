@@ -1,0 +1,29 @@
+# DCL P7: the scan tool on the DCL link. A warm idle in Park, the coolant sensor open (a wire fault) for 60 s, mended, a key cycle (Keep-Alive Memory kept, engine stopped); then scan_links, scan_connect dcl (19200), scan_live, scan_codes, scan_clear, scan_codes, scan_self_test koeo (fails: the scan job bounds KOEO by 60 blocks, 1GAA's needs 91 at 19200); then the link moved to 9600 with dcl_baud, scan_connect on the frames already coming and scan_self_test koeo after a power-on
+{"cmd":"plant","plant":"engine"}
+{"cmd":"routine","text":"ambient 20\nwarmup 1\nengine-temp 88\nlever P\nstart\nwait 30\n","max_seconds":60}
+{"cmd":"fault_add","spec":"ect open"}
+{"cmd":"run","seconds":60}
+{"cmd":"fault_clear","all":true}
+{"cmd":"run","seconds":5}
+{"cmd":"key","position":"off"}
+{"cmd":"run","seconds":2}
+{"cmd":"key","position":"on"}
+{"cmd":"run","seconds":3}
+{"cmd":"stored_codes"}
+{"cmd":"scan_links"}
+{"cmd":"scan_connect","link":"dcl"}
+{"cmd":"scan_live","pids":[1,16,17]}
+{"cmd":"scan_codes"}
+{"cmd":"scan_clear"}
+{"cmd":"scan_codes"}
+{"cmd":"scan_self_test","test":"koeo"}
+{"cmd":"scan_disconnect"}
+{"cmd":"key","position":"off"}
+{"cmd":"run","seconds":2}
+{"cmd":"key","position":"on"}
+{"cmd":"run","seconds":3}
+{"cmd":"dcl_attach"}
+{"cmd":"dcl_handshake"}
+{"cmd":"dcl_baud","baud":9600}
+{"cmd":"scan_connect","link":"dcl"}
+{"cmd":"scan_self_test","test":"koeo"}

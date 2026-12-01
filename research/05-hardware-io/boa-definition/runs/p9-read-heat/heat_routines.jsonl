@@ -1,0 +1,16 @@
+# p9-read-heat: read heat, byte by byte, over the runs only routines reach (KOEO, then a fresh KOER), to see which bytes the self-test steps read
+{"cmd":"plant","plant":"engine"}
+{"cmd":"track_reads","on":true}
+{"cmd":"routine","builtin":"koeo","max_seconds":300}
+{"cmd":"read_heat","lo":"0x50A0","hi":"0x5290","limit":2000}
+{"cmd":"read_heat","lo":"0xC4C0","hi":"0xC530","undefined":true,"limit":2000}
+{"cmd":"read_heat","lo":"0xC730","hi":"0xC740","limit":2000}
+{"cmd":"read_heat","lo":"0xD730","hi":"0xD8C0","undefined":true,"limit":2000}
+{"cmd":"read_heat","lo":"0xA960","hi":"0xAA00","limit":2000}
+{"cmd":"track_reads","on":false}
+{"cmd":"track_reads","on":true}
+{"cmd":"routine","builtin":"koer","max_seconds":300}
+{"cmd":"read_heat","lo":"0x50A0","hi":"0x5290","limit":2000}
+{"cmd":"read_heat","lo":"0xC4C0","hi":"0xC530","undefined":true,"limit":2000}
+{"cmd":"read_heat","lo":"0xD730","hi":"0xD8C0","undefined":true,"limit":2000}
+{"cmd":"read_heat","lo":"0x2000","hi":"0x6000","undefined":true,"limit":2000}

@@ -1,0 +1,25 @@
+# DCL P7: the clear command (02). A warm idle in Park with the host on the wire, the coolant sensor open (a wire fault) for 60 s so the strategy stores its code, the wire mended; codes over DCL (26: 512 alone, the Keep-Alive Memory code of the first power-up, Rdb bit 6 from 0x479A); a key cycle (Keep-Alive Memory kept), engine off; codes over DCL, the stored-code bits 0x0724-0x072D and stored_codes; command 02; codes and bits again
+{"cmd":"plant","plant":"engine"}
+{"cmd":"dcl_attach"}
+{"cmd":"routine","text":"ambient 20\nwarmup 1\nengine-temp 88\nlever P\nstart\nwait 30\n","max_seconds":60}
+{"cmd":"fault_add","spec":"ect open"}
+{"cmd":"run","seconds":60}
+{"cmd":"fault_clear","all":true}
+{"cmd":"run","seconds":5}
+{"cmd":"read","addr":"0x0724","len":10}
+{"cmd":"read","addr":"0x00DB","len":1}
+{"cmd":"dcl_handshake"}
+{"cmd":"dcl_faults"}
+{"cmd":"key","position":"off"}
+{"cmd":"run","seconds":2}
+{"cmd":"key","position":"on"}
+{"cmd":"run","seconds":3}
+{"cmd":"read","addr":"0x00DB","len":1}
+{"cmd":"read","addr":"0x0724","len":10}
+{"cmd":"stored_codes"}
+{"cmd":"dcl_handshake"}
+{"cmd":"dcl_faults"}
+{"cmd":"dcl_command","code":2,"nibble":1}
+{"cmd":"read","addr":"0x0724","len":10}
+{"cmd":"dcl_faults"}
+{"cmd":"stored_codes"}

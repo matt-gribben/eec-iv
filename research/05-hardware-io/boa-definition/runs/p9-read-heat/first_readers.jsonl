@@ -1,0 +1,134 @@
+# p9-read-heat: the first reader of each read-heat run no entry covers, by a read watchpoint over the run (hot start, 20 s idle, then each watch with up to 20 s more; a 2500 rpm dyno hold from the 21st run on). A watch stops after the reading instruction; stop.by names it
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "engine", "temperature": 88, "mode": "crank", "rpm": 200}
+{"cmd": "run", "seconds": 20}
+{"cmd": "watch", "addr": "0x2021", "len": 17, "on": "read"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0x277A", "len": 166, "on": "read"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0x2BDA", "len": 26, "on": "read"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0x2F38", "len": 32, "on": "read"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0x3265", "len": 8, "on": "read"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0x46C5", "len": 45, "on": "read"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0x4704", "len": 4, "on": "read"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0x470C", "len": 4, "on": "read"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0x4714", "len": 10, "on": "read"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0x4720", "len": 6, "on": "read"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0x472C", "len": 10, "on": "read"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0x4738", "len": 10, "on": "read"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0x474C", "len": 2, "on": "read"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0x4752", "len": 4, "on": "read"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0x50A2", "len": 494, "on": "read"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0x574E", "len": 18, "on": "read"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0x6BB0", "len": 12, "on": "read"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0xA391", "len": 294, "on": "read"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0xA96D", "len": 137, "on": "read"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0xC4C5", "len": 3, "on": "read"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "engine", "hold": true, "rpm": 2500, "throttle": 20}
+{"cmd": "watch", "addr": "0xC4CF", "len": 1, "on": "read"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0xC51E", "len": 5, "on": "read"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0xC73D", "len": 1, "on": "read"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0xD734", "len": 4, "on": "read"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0xD73A", "len": 2, "on": "read"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0xD73E", "len": 6, "on": "read"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0xD778", "len": 2, "on": "read"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0xD77C", "len": 2, "on": "read"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0xD77F", "len": 3, "on": "read"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0xD79F", "len": 15, "on": "read"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0xD7CE", "len": 1, "on": "read"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0xD80C", "len": 4, "on": "read"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0xD814", "len": 4, "on": "read"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0xD843", "len": 1, "on": "read"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0xD854", "len": 4, "on": "read"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0xD85A", "len": 4, "on": "read"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0xD86D", "len": 9, "on": "read"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0xD87A", "len": 8, "on": "read"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0xD896", "len": 5, "on": "read"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0xD8BC", "len": 78, "on": "read"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0xD90B", "len": 2, "on": "read"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0xD910", "len": 84, "on": "read"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0xE002", "len": 2, "on": "read"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "unwatch"}

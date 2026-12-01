@@ -1,0 +1,71 @@
+# p5b-idle-tcc: KOER (the built-in routine's first steps: warm start in P, 30 s, STI grounded, until the self-test phase reads KOER), then 6 s of run in 0.5 s steps with logging breakpoints in the idle-speed loop: Re4.3 (set at 0x3C5B in the KOER entry), the integrator time constants it loads (0x94C2-0x94CB), the closed-throttle timer test at 0x943D, Iscflg at 0x9497 and the duty multiplier branch at 0x9614
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nlever P\nstart\nwait 30\nsti ground\nwait until phase self-test-koer timeout 30\n", "max_seconds": 120}
+{"cmd": "read", "addr": "0x00E4", "len": 1}
+{"cmd": "break", "addr": "0x94C6", "log": "KOER integrator time constant {R22} Iscflg {byte[0x0173]}"}
+{"cmd": "break", "addr": "0x9504", "log": "integrate R22={R22} R18={R18} R1a={R1a} Re4={byte[0x00E4]}"}
+{"cmd": "break", "addr": "0x943D", "log": "KOER closed-throttle timer {byte[0x013D]}"}
+{"cmd": "break", "addr": "0x9617", "log": "KOER duty multiplier skipped: R38={R38} Re4={byte[0x00E4]}"}
+{"cmd": "break", "addr": "0x9497", "log": "Iscflg {R3a} rpm4 {Ra6} des4 {R40} ctt {byte[0x013D]} Re4={byte[0x00E4]}"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "read", "addr": "0x00E4", "len": 1}
+{"cmd": "read", "addr": "0x0172", "len": 2}
+{"cmd": "read", "addr": "0x03DA", "len": 4}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "read", "addr": "0x00E4", "len": 1}
+{"cmd": "read", "addr": "0x0172", "len": 2}
+{"cmd": "read", "addr": "0x03DA", "len": 4}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "read", "addr": "0x00E4", "len": 1}
+{"cmd": "read", "addr": "0x0172", "len": 2}
+{"cmd": "read", "addr": "0x03DA", "len": 4}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "read", "addr": "0x00E4", "len": 1}
+{"cmd": "read", "addr": "0x0172", "len": 2}
+{"cmd": "read", "addr": "0x03DA", "len": 4}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "read", "addr": "0x00E4", "len": 1}
+{"cmd": "read", "addr": "0x0172", "len": 2}
+{"cmd": "read", "addr": "0x03DA", "len": 4}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "read", "addr": "0x00E4", "len": 1}
+{"cmd": "read", "addr": "0x0172", "len": 2}
+{"cmd": "read", "addr": "0x03DA", "len": 4}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "read", "addr": "0x00E4", "len": 1}
+{"cmd": "read", "addr": "0x0172", "len": 2}
+{"cmd": "read", "addr": "0x03DA", "len": 4}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "read", "addr": "0x00E4", "len": 1}
+{"cmd": "read", "addr": "0x0172", "len": 2}
+{"cmd": "read", "addr": "0x03DA", "len": 4}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "read", "addr": "0x00E4", "len": 1}
+{"cmd": "read", "addr": "0x0172", "len": 2}
+{"cmd": "read", "addr": "0x03DA", "len": 4}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "read", "addr": "0x00E4", "len": 1}
+{"cmd": "read", "addr": "0x0172", "len": 2}
+{"cmd": "read", "addr": "0x03DA", "len": 4}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "read", "addr": "0x00E4", "len": 1}
+{"cmd": "read", "addr": "0x0172", "len": 2}
+{"cmd": "read", "addr": "0x03DA", "len": 4}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "read", "addr": "0x00E4", "len": 1}
+{"cmd": "read", "addr": "0x0172", "len": 2}
+{"cmd": "read", "addr": "0x03DA", "len": 4}
+{"cmd": "read", "addr": "0x00A6", "len": 2}
+{"cmd": "breakpoints"}
+{"cmd": "debug_log", "last": 1000}

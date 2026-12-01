@@ -1,0 +1,1013 @@
+# Package p2-inputs: 1GAA code 0x6000-0x6CFF (sensor input processing: ECT, ACT, TP, MAF and
+# battery range tests and filters, the throttle air model and the inferred barometer, the air
+# charge source, the drive switch, the EGO switch counters, the heated-windscreen request, the
+# RPM and speed filters). Research note: p2-inputs.notes.md beside this file. Every address is
+# 1GAA's unless it says ANY1 or A9L. Runs: runs/p2-inputs/*.jsonl with their logs.
+#
+# Filter time constants: the first-order filters 0x6203 (signed) and 0x620A call 0x6235, which
+# turns the calibration word into the factor dt x 65536 / (word + dt), dt being the pass time
+# 0x0142 (written at 0xA2D7: elapsed 2.4 us ticks x 128 / 52083, so 1/1024 s a count; the timer
+# table at 0xA391 counts the Tslpip-class timers in the same unit) or, with Re3.0 set first,
+# 0x0440 (elapsed ticks / 407, also 1/1024 s). So each time-constant word is in 1/1024 s (FACT).
+
+# --------------------------------------------------------------------------------------- RAM
+
+[ram.tp]
+name   = "TP"
+addr   = "0x00A4"
+width  = "word"
+signed = false
+scale  = "1/64"
+unit   = "A/D counts"
+label  = "FACT"
+src    = "written at 0x64EA (ANY1 0x6580): the TP A/D word [0x011E] (ad7, scan table 0x46C5) when it is inside [0xD754]..[0xD752]; with the TP failure flag Re0.2 set, the closed-throttle TP (cranking, or AM below [0xCCC0]) or the default closed-throttle TP [0xC002] + [0xCCBE] (0x64CB-0x64E7). Left-justified A/D word, so counts x 64. Run p2-inputs/sensor_faults: TP open sets Re0.2 and TP reads the closed-throttle TP (11264) at idle"
+
+[ram.tp_closed]
+name   = "Closed-throttle TP"
+addr   = "0x00CC"
+width  = "word"
+signed = false
+scale  = "1/64"
+unit   = "A/D counts"
+label  = "FACT"
+src    = "set to [0xC002] at reset (0x20B3) and with TP failed (0x64DB); otherwise lowered to the filtered TP 0x0100 (filter [0xD4C0], 0x6E42-0x6E51) whenever that is lower, above 450 rpm (RPM x 4 0x708) and outside the self-test (R2A.5), 0x6E55-0x6E63. A9L's TPS_Min (Ratch) role through the aligned failure code (A9L 0x3942-0x3965)"
+
+[ram.tp_rel]
+name   = "Relative TP"
+addr   = "0x00CE"
+width  = "word"
+signed = false
+scale  = "1/64"
+unit   = "A/D counts"
+label  = "FACT"
+src    = "0x64F0-0x64FB: TP (0x00A4) less the closed-throttle TP (0x00CC), 0 when below; the previous value goes to 0x042E. Read by the throttle-state thresholds [0xD438]-[0xD43E] (0x637D-0x63AC), the air-model normaliser fn 0xC31A (0x6804) and many other routines"
+
+[ram.isc_duty]
+name   = "ISC duty"
+addr   = "0x00B2"
+width  = "word"
+signed = false
+scale  = "100/32768"
+unit   = "% duty"
+label  = "FACT"
+src    = "written by the idle code (0x9647, also 0x903E/0x904C, KOEO 0x3B04/0x3B79); its high time on HSO 8 is Rb2 x 0x1458 / 65536 at 0x96CD, 0x8000 = 100 % (function.isc_flow, signal isc); A9L's Iscdty through ANY1. Input of fn 0xC386 (inline call 0x6847)"
+
+[ram.model_load]
+name   = "Throttle-model load"
+addr   = "0x0136"
+width  = "word"
+signed = false
+scale  = "1/32768"
+unit   = ""
+label  = "FACT"
+src    = "0x68B1-0x68C0: throttle air 0x0130 (table 0xC39A less table 0xC3FE x EGR rate [0x0228] / 40, at 0x681C-0x6843) plus the filtered bypass air 0x0132 (0x6895), capped at the table 0xC39A full-throttle row at this RPM. Load units: 0x0129 = Load x 0x77AE / (fn 0xC33A x 0x0136 / 65536) / 256 makes the inferred Bp 239 (29.9 inHg) when Load equals it at 100 F air (0x6923-0x6937), and the failed-MAF air charge 0x65EB-0x6614 is 0x0136 x Bp x engdisp / (239 x 32) x 280 / (ACT + 230), Load = 0x0136 / 32768 x Bp / 239 x 560 R / T. Run p2-inputs/city_lookups (warm idle 6070 = 0.185, Load 0.153)"
+
+[ram.model_load_ratio]
+name   = "Throttle-model load relative to full throttle"
+addr   = "0x013A"
+width  = "word"
+signed = false
+scale  = "1/32768"
+unit   = ""
+label  = "FACT"
+src    = "0x68CF-0x68D7: model load 0x0136 x 32768 / (table 0xC39A full-throttle row at this RPM x 256). Input of fn 0xC372 (inline call 0x6851, rows of table 0xC462); also read at 0x6E01 as Perload when [0xCBEE] = 0 (2 in 1GAA, so Load / Peak_load is used instead). Warm idle: 7848 (0.24)"
+
+[ram.am]
+name   = "AM"
+addr   = "0x009E"
+width  = "word"
+signed = false
+scale  = "1/1024"
+unit   = "lb/min"
+label  = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src    = "0x6D90-0x6DAC (A9L 0x3EE8-0x3F04, A9L's AM): air charge 0x033A x PIPsC / 8 x RPM x 4 / 16384, the air per intake times intakes per minute; with A9L's 2^-24 lb air-charge unit (ANY1.md section 11.2, INFERENCE) one count is 1/1024 lb/min. Row input of table.inj_slope_trim (fn 0xC68E) and compared with [0xCCC0] at 0x64D1"
+
+# ----------------------------------------------------------------------------------- curves
+
+[function.tp_rel_norm]
+addr       = "0xC31A"
+name       = "Relative TP normaliser (throttle air model rows)"
+group      = "air"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Relative throttle"
+x_scale    = "1/64"
+x_unit     = "A/D counts"
+y_scale    = "1/256"
+y_unit     = "row"
+y_decimals = 2
+reference  = [[65535, 2304], [48000, 2304], [42880, 2048], [6400, 256], [0, 0]]
+label      = "FACT"
+src        = "inline call 0x6804 (call 0x619A, word, unsigned; argument bytes 2E 20 CE 00: Rf2 + 0x2E = 0xC31A, input 0x00CE = ram.tp_rel); ANY1 0x689E aligned. Result R32/R22 is the row of tables 0xC3FE (0x6819) and 0xC39A (0x6837); 0x68A0 reads 0xC39A again at row 9 (0x900). Run p2-inputs/city_lookups: 3372 lookups"
+
+[function.rpm_norm_air]
+addr       = "0xC356"
+name       = "RPM normaliser (throttle air model columns)"
+group      = "air"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = "1/256"
+y_unit     = "column"
+y_decimals = 2
+reference  = [[65535, 2304], [24000, 2304], [18000, 2048], [6000, 512], [3200, 256], [0, 0]]
+label      = "FACT"
+src        = "inline call 0x67F7 (call 0x619A, word, unsigned; argument bytes 6A 20 A6 00: Rf2 + 0x6A = 0xC356, input Ra6 = ram.rpmx4); ANY1 0x6891 aligned. Result R30/R20 is the column of tables 0xC3FE (0x6819) and 0xC39A (0x6837, 0x68AC). Run p2-inputs/city_lookups: 3372 lookups"
+
+[function.air_ratio_norm]
+addr       = "0xC372"
+name       = "Model load ratio normaliser (bypass air rows)"
+group      = "air"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "TP air relative to full throttle"
+x_scale    = "1/32768"
+x_unit     = ""
+y_scale    = "1/256"
+y_unit     = "row"
+y_decimals = 2
+reference  = [[65535, 2048], [32768, 2048], [0, 0]]
+label      = "FACT"
+src        = "inline call 0x6851 (call 0x619A, word, unsigned; argument bytes 86 20 3A 01: Rf2 + 0x86 = 0xC372, input 0x013A = ram.model_load_ratio); ANY1 0x68EB aligned. Result R32 is the row of table 0xC462 (0x6863). Linear: one row per 0.125. Run p2-inputs/city_lookups"
+
+[function.isc_duty_norm]
+addr       = "0xC386"
+name       = "ISC duty normaliser (bypass air columns)"
+group      = "air"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Idle-air valve duty"
+x_scale    = "100/32768"
+x_unit     = "% duty"
+y_scale    = "1/256"
+y_unit     = "column"
+y_decimals = 2
+reference  = [[65535, 2560], [32768, 2560], [0, 0]]
+label      = "FACT"
+src        = "inline call 0x6847 (call 0x619A, word, unsigned; argument bytes 9A 20 B2 00: Rf2 + 0x9A = 0xC386, input Rb2 = ram.isc_duty); ANY1 0x68E1 aligned. Result R30 is the column of table 0xC462 (0x6863). Linear: one column per 10 % duty. Run p2-inputs/city_lookups"
+
+[function.drive_engage_delay]
+addr       = "0xC0C0"
+name       = "Delay before drive counts as selected vs ECT"
+group      = "sensor"
+width      = "byte"
+x_signed   = true
+y_signed   = false
+x_name     = "ECT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = 0.125
+y_unit     = "s"
+y_decimals = 2
+reference  = [[127, 2], [70, 2], [50, 4], [30, 8], [251, 18], [241, 32], [128, 32]]
+label      = "FACT"
+src        = "inline call 0x6684 (call 0x6119, signed byte X; argument bytes C0 00 AB 00: Rf0 + 0xC0 = 0xC0C0, input Rab = ram.ect); ANY1 0x671E, A9L 0x3B8F aligned (A9L's Nddtim code). With an automatic ([0xD6FF] > 3) and the NDS input high (Re7.7, drive), R26.6 (A9L's Dndsup, drive selected) is set once Rc3 (time since the NDS input changed, cleared at 0x665C, a 1/8 s timer in the table at 0xA391) passes Y (0x668B-0x6690). Run p2-inputs/switch_inputs: lever N to OD at 194 F, NDS change at 10.565 s, R26.6 set at 10.772 s with Rc3 = 2 (Y = 2 at 140 F and above)"
+
+[function.bp_transfer]
+addr       = "0xC1DC"
+name       = "BP sensor transfer (frequency to Bp)"
+group      = "sensor"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "BP frequency"
+x_scale    = "1/256"
+x_unit     = "Hz"
+y_scale    = "1/2048"
+y_unit     = "inHg"
+y_decimals = 2
+reference  = [[65535, 63441], [41537, 63441], [35414, 47221], [29912, 30883], [23704, 10307], [0, 10307]]
+label      = "FACT"
+field_labels = { y_unit = "INFERENCE", y_scale = "INFERENCE" }
+src        = "inline call 0x69A6 (call 0x619A, word, unsigned; argument bytes DC 01 30 00: Rf0 + 0x1DC = 0xC1DC, input R30); ANY1 0x6A40 aligned, A9L 0x39EB (Bapxfr code). GATED: reached only with scalar.bp_sensor [0xC2FA] non-zero (0x68DB jne 0x693F); it is 0 in 1GAA, which infers Bp instead, so no plant run reaches it and it is defined from the code and bytes. Input R30 = 0x065B9AAB / R18 (0x699B-0x69A3), R18 the BP sensor period from the HSI 2 edge times 0x012A-0x012E and the edge count Rb0, in 2.4 us ticks: 106666667 x 2.4 us = 256, so X is Hz x 256. Y + 0x80, high byte to 0x0129 (Bp target, 1/8 inHg, ram.bp's unit), filtered into Bp by [0xD4C6]. The upper four pairs are A9L's function.bp_transfer bytes; 1GAA adds the 23704 point"
+note       = "Out of use in 1GAA: the barometer is inferred from the throttle model at part throttle."
+
+[function.limp_air_charge]
+addr       = "0xC5F0"
+name       = "Air charge with the TP and MAF both failed vs RPM"
+group      = "air"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = "453.59237/16777216"
+y_unit     = "g/cyl"
+y_decimals = 3
+reference  = [[65535, 16777], [24000, 16777], [8000, 10066], [4000, 4194], [2000, 8389], [0, 8389]]
+label      = "FACT"
+field_labels = { y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src        = "inline call 0x6622 (call 0x619A, word, unsigned; argument bytes 2A 41 A6 00: Rf4 + 0x12A = 0xC5F0, input Ra6 = ram.rpmx4); ANY1 0x66BC aligned. Taken only with the TP failure flag Re0.2 and the MAF range fault Re7.3 both set (0x65D5, 0x6616); Y goes to 0x0340 and the air charge 0x033A (0x662C-0x6630), Ree.6 set. Air-charge unit A9L's 2^-24 lb per intake through ANY1 (ANY1.md section 11.2), INFERENCE; in Load terms Y x 8192 / [0xC4D2] / 32768 (8389 = Load 0.378). Run p2-inputs/sensor_faults: TP and MAF connectors open on a hot idle, 382 lookups and 0x033A = 8389"
+
+[function.bp_spark_egr_mult]
+addr       = "0xD4D8"
+name       = "Barometric multiplier on the load-management spark and EGR tables vs BP"
+group      = "spark"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "BP"
+x_scale    = 0.125
+x_unit     = "inHg"
+y_scale    = "1/128"
+y_unit     = "× table"
+y_decimals = 2
+reference  = [[255, 128], [0, 128]]
+label      = "FACT"
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE" }
+src        = "inline call 0x67D1 (call 0x6124, byte, unsigned; argument bytes AA A0 0F 07: Rfa + 0xAA = 0xD4D8, input 0x070F = ram.bp); ANY1 0x686B aligned. Y to 0x02FB (0x67D8), which scales the sea-level load-management spark table (0x8BA5, table.spark_lom_sea) and the sea-level EGR table (0x82B7, A9L 0x52DD Mult_bp212A) by Y / 128 (0x8C82). 128 at every BP in 1GAA, so no correction. Run p2-inputs/city_lookups: 3371 lookups"
+note       = "Flat at 1.0 in 1GAA."
+
+# ------------------------------------------------------------------------------------- axes
+
+[axis.tp_rel_air]
+name   = "Relative throttle"
+unit   = "A/D counts"
+values = [0, 100, 181.4, 262.9, 344.3, 425.7, 507.1, 588.6, 670, 750]
+source = "function.tp_rel_norm"
+label  = "INFERENCE"
+src    = "fn 0xC31A inverted at each whole row (raw 0, 6400, 11611.4, ..., 42880, 48000; the axis tool gives the same breakpoints_raw on 0xC39A and 0xC3FE, run p2-inputs/city_lookups); input ram.tp_rel, counts x 64"
+
+[axis.rpm_air]
+name   = "RPM"
+unit   = "rpm"
+values = [0, 800, 1500, 2000, 2500, 3000, 3500, 4000, 4500, 6000]
+source = "function.rpm_norm_air"
+label  = "INFERENCE"
+src    = "fn 0xC356 inverted at each whole column (raw 0, 3200, 6000, 8000, ..., 18000, 24000; axis tool on 0xC39A, run p2-inputs/city_lookups); input ram.rpmx4"
+
+[axis.model_load_ratio]
+name   = "TP air relative to full throttle"
+unit   = ""
+values = [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1.0]
+source = "function.air_ratio_norm"
+label  = "INFERENCE"
+src    = "fn 0xC372 inverted at each whole row (raw 0, 4096, ..., 32768; axis tool on 0xC462, run p2-inputs/city_lookups); input ram.model_load_ratio"
+
+[axis.isc_duty_air]
+name   = "Idle-air valve duty"
+unit   = "% duty"
+values = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100]
+source = "function.isc_duty_norm"
+label  = "INFERENCE"
+src    = "fn 0xC386 inverted at each whole column (raw 0, 3277, ..., 32768); input ram.isc_duty. The axis tool found no column normaliser for 0xC462 because the argument R30 is copied from the call result at 0x684E; the inline call 0x6847 decides"
+
+# ----------------------------------------------------------------------------------- tables
+
+[table.throttle_air_load]
+addr      = "0xC39A"
+name      = "Throttle air model: load through the throttle"
+group     = "air"
+signed    = false
+scale     = "1/128"
+unit      = ""
+decimals  = 3
+rows      = "tp_rel_air"
+cols      = "rpm_air"
+used_when = "Every pass. Less the EGR reduction, plus the bypass air, it gives the expected load at standard pressure and 100 °F air, which infers the barometer and replaces the MAF when the MAF reading cannot be used; its full-throttle row caps that load."
+label     = "FACT"
+src       = "UTabLookUp 0x6267 at 0x6837 and 0x68AC (R38 = Rf2 + 0xAE, 10 columns; ANY1 0x68D1, 0x6946): rows fn 0xC31A of ram.tp_rel, columns fn 0xC356 of RPM; 0x68A0 reads row 9 (full throttle) at this RPM. 10 rows (the normaliser's maximum 2304 = row 9) end at 0xC3FE, the next table. Result high byte, so a cell is Load x 128 (ram.model_load's arithmetic: the inferred Bp is 239 when Load equals it, 0x6923-0x6937). Run p2-inputs/city_lookups: rows_seen 10, 6743 lookups"
+
+[table.throttle_air_egr]
+addr      = "0xC3FE"
+name      = "Throttle air model: load reduction for EGR"
+group     = "air"
+signed    = false
+scale     = "1/128"
+unit      = ""
+decimals  = 3
+rows      = "tp_rel_air"
+cols      = "rpm_air"
+used_when = "Every pass, times the EGR rate over 40 and subtracted from the throttle model load, so a cell is the load taken away at an EGR rate of 40."
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "UTabLookUp at 0x6819 (R38 = Rf2 + 0x112, 10 columns; ANY1 0x68B3), the same row and column positions as 0xC39A; 0x681C-0x6826: cell x [0x0228] / 40 (clipped at 255), subtracted from the 0xC39A cell at 0x683A (floor 0) into 0x0130. [0x0228] is the EGR rate written by the EGR code (0x83C5-0x83D0, filter [0xD46C]; cleared with EGR off at 0x8213; A9L's Egrate role, unit INFERENCE in that package). 10 rows by the normaliser (9 x 256 maximum), ending at 0xC462. Name from the subtraction: INFERENCE that the reduction models the exhaust gas displacing fresh air. Run p2-inputs/city_lookups: rows 0-3 read at idle and the drive"
+
+[table.bypass_air_flow]
+addr      = "0xC462"
+name      = "Bypass air flow vs idle valve duty and model load ratio"
+group     = "air"
+signed    = false
+scale     = "1/64"
+unit      = "lb/min"
+decimals  = 2
+rows      = "model_load_ratio"
+cols      = "isc_duty_air"
+used_when = "Every pass. Turned into load at the engine speed, filtered and added to the throttle model load."
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "UTabLookUp at 0x6863 (R38 = Rf2 + 0x176, 11 columns; ANY1 0x68FD): columns fn 0xC386 of ram.isc_duty, rows fn 0xC372 of ram.model_load_ratio; 9 rows (maximum 2048 = row 8), 99 bytes ending at 0xC4C5 below Rf4 = 0xC4C6. Cell x 256 to 0x0134 (0x6868), then 0x0134 x 128 / ((PIPsC x RPM x 4 / 8 x [0xC4D2]) / 65536) (0x686C-0x6887) is a load, filtered by [0xC2FE] into 0x0132 (0x688A-0x6895). That load equals 0x0134 / 16 in AM terms (AM = air charge x PIPsC x RPM x 4 / 131072, 0x6D90-0x6DAC), so a cell is 1/64 lb/min on AM's 1/1024 lb/min (A9L's air-charge unit, INFERENCE). Full duty passes 1.27 lb/min at low ratio (the ISC transfer gives 1.35 lb/min at 100 %, function.isc_flow); the flow falls to 0 as the ratio reaches 1. Run p2-inputs/city_lookups: rows_seen 9"
+
+# ---------------------------------------------------------------------------------- scalars
+
+[scalar.hw_ac_steady_time]
+name      = "Heated-windscreen request: A/C input steady time that restarts the pulse timer"
+addr      = "0xC006"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 256
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0x6B7C-0x6B86 (ANY1 0x6C1A, A9L 0x3D71 [0x8C06] Heated Windscreen Transition Time Threshold): when 0x03C6 (time since the A/C request input Ree.7 last changed, cleared at 0x9D08; a 1/1024 s word timer in the table at 0xA391) is above it, the pulse timer 0x03C8 is cleared. So 0x03C8 grows only while the input keeps changing faster than this. Role by A9L alignment: the flags it drives (Re6.1, Re6.0) add idle air and idle speed in neutral at 0x910C and 0x927B"
+
+[scalar.hw_ac_pulse_time]
+name      = "Heated-windscreen request: pulsing time that switches the request on"
+addr      = "0xC008"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 1024
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0x6B8A-0x6BA0 (ANY1 0x6C28, A9L 0x3D7F HWRT): with the pulse timer 0x03C8 above it and the flags clear, Re6.1 and Re6.0 are set (A9L Hwflag, Hwflgl). Re6.1 and Re6.0 raise the neutral idle air ([0xCC72], 0x927B) and idle speed (0x910C). The A/C input must have kept changing for this long"
+
+[scalar.hw_ac_off_time]
+name      = "Heated-windscreen request: A/C input steady time that switches the request off"
+addr      = "0xCCA2"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 307
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0x6BA2-0x6BAC (ANY1 0x6C3C, A9L 0x3D93 [0x93B2] SSFCTR): Re6.1 is cleared when 0x03C6 (time since the A/C input changed) is above it and the A/C request Ree.7 is off. Also read at 0x9DCE (ldw R42, ANY1 0x9F03), outside this package"
+
+[scalar.bp_infer_load_steady]
+name      = "Inferred barometer: largest change of the throttle-model load per pass"
+addr      = "0xC2FC"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 16
+label     = "FACT"
+src       = "0x68E7-0x68EF (ANY1 0x6981): the barometer is inferred only while 0x0138 (the change of ram.model_load since the last pass, 0x68C4-0x68CB) is below it; with scalar.bp_sensor = 0, the TP and MAF failure flags clear (0x68E1)"
+
+[scalar.bypass_load_filter_tc]
+name      = "Bypass air load filter time constant"
+addr      = "0xC2FE"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 205
+label     = "FACT"
+src       = "0x688A-0x6895 (ANY1 0x6928): filter time constant (0x6235: factor = dt x 65536 / (word + dt), dt in 1/1024 s; see the header) of the bypass air load (table 0xC462 turned into load) into 0x0132, which is added to the throttle air in ram.model_load"
+
+[scalar.bp_infer_load_min]
+name      = "Inferred barometer: minimum load"
+addr      = "0xC300"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 9830
+label     = "FACT"
+src       = "0x6909-0x6911 (ANY1 0x69A7): Load 0x0344 must be above it (jleu skips)"
+
+[scalar.bp_infer_ect_min]
+name      = "Inferred barometer: minimum ECT"
+addr      = "0xC302"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 70
+label     = "FACT"
+src       = "0x6913-0x6917 (ANY1 0x69AD): ECT Rab must be above it (cmpb, jle: signed)"
+
+[scalar.bp_infer_rpm_max]
+name      = "Inferred barometer: RPM upper limit"
+addr      = "0xC304"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 18000
+label     = "FACT"
+src       = "0x68F7-0x68FB (ANY1 0x6991): RPM x 4 Ra6 must be below it (jc skips at or above)"
+
+[scalar.bp_infer_rpm_min]
+name      = "Inferred barometer: RPM lower limit"
+addr      = "0xC306"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 6000
+label     = "FACT"
+src       = "0x68F1-0x68F5 (ANY1 0x698B): RPM x 4 Ra6 must be above it (jleu skips)"
+
+[scalar.bp_infer_tp_max]
+name      = "Inferred barometer: relative TP upper limit"
+addr      = "0xC308"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 65472
+label     = "FACT"
+src       = "0x6903-0x6907 (ANY1 0x699D): ram.tp_rel must be below it (jc skips); 1023 counts, so no upper limit in practice"
+
+[scalar.bp_infer_tp_min]
+name      = "Inferred barometer: relative TP lower limit"
+addr      = "0xC30A"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 11520
+label     = "FACT"
+src       = "0x68FD-0x6901 (ANY1 0x6997): ram.tp_rel must be above it (jleu skips). With every window met, 0x6919-0x6937 set 0x0129 = Load x 0x77AE / (fn 0xC33A x ram.model_load), filtered into Bp by [0xD4C6]"
+
+[scalar.maf_fault_hold]
+name      = "MAF range fault hold after the signal returns to range"
+addr      = "0xC312"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "passes"
+reference = 10
+label     = "FACT"
+src       = "0x6545-0x656A (ANY1 0x65E2, A9L 0x3A46 Mfmhys): a MAF reading out of range sets Re7.3 and loads 0x0158 with it; each later pass in range counts 0x0158 down and Re7.3 clears at 0; cleared at once while cranking. One pass is the background loop (about 21 ms at warm idle: pass time 0x0142 = 22/1024 s, run p2-inputs/city_lookups)"
+
+[scalar.ect_fail_step_passes]
+name      = "ECT failure value: passes between steps toward its target"
+addr      = "0xC313"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "passes"
+reference = 100
+label     = "FACT"
+src       = "0x6429-0x644A (ANY1 0x64C9): with the ECT failure flag Re0.5 set, 0x0367 counts passes and at this count ECT Rab steps one count (2 °F) toward [0xCCBC]. Run p2-inputs/sensor_faults: ECT connector open on a hot idle, Re0 = 0x20, Rab stepped 95, 94, 93, 92, 91 at 16.80, 18.87, 20.98, 23.14, 25.29 s (about 2.1 s a step) and settled at 180 °F"
+
+[scalar.maf_signal_high]
+name      = "MAF signal above which the air charge comes from the throttle model"
+addr      = "0xC4D4"
+width     = "word"
+signed    = false
+scale     = "1/4096"
+unit      = "V"
+reference = 64512
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "0x6586-0x6593 (ANY1 0x6620; aligned with A9L 0x41FF Min_cl_ld, whose role does not fit): Rec.6 is set when the MAF signal 0x0336 (Vmaf, ad6 x 0x2800 / VCAL at 0x5C8D-0x5C9E, function.maf X) is above it; Rec.6 sends the air charge to the throttle model (0x65DB). Unit function.maf x_scale (INFERENCE)"
+
+[scalar.vbat_air_model_min]
+name      = "Battery voltage below which the air charge comes from the throttle model"
+addr      = "0xC4D6"
+width     = "byte"
+signed    = false
+scale     = 0.0625
+unit      = "V"
+reference = 120
+label     = "FACT"
+src       = "0x65E1-0x65E9 (ANY1 0x667F): with the MAF in use, Vbat 0x0366 (ram.vbat) below it takes the throttle-model air charge (0x65EB) instead of the MAF one (0x6619)"
+
+[scalar.maf_signal_high_hyst]
+name      = "Hysteresis of the MAF signal high limit"
+addr      = "0xC4D8"
+width     = "word"
+signed    = false
+scale     = "1/4096"
+unit      = "V"
+reference = 1024
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "0x6595-0x65A1 (ANY1 0x662F): Rec.6 clears when 0x0336 is at or below scalar.maf_signal_high less this"
+
+[scalar.tp_air_model_on]
+name      = "Relative TP above which the air charge comes from the throttle model at low RPM"
+addr      = "0xC4DA"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 65530
+label     = "FACT"
+src       = "0x65A4-0x65B3 (ANY1 0x663E): Ree.2 is set when ram.tp_rel is at or above it and RPM x 4 is at or below scalar.rpm_air_model_max; Ree.2 takes the throttle-model air charge (0x65DE). With 1023.9 counts and 0 rpm it never sets in 1GAA"
+
+[scalar.tp_air_model_hyst]
+name      = "Hysteresis of the relative TP limit for the throttle-model air charge"
+addr      = "0xC4DC"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 0
+label     = "FACT"
+src       = "0x65B8-0x65C1 (ANY1 0x6652): Ree.2 clears when ram.tp_rel is below scalar.tp_air_model_on less this"
+
+[scalar.rpm_air_model_max]
+name      = "RPM at or below which high throttle takes the throttle-model air charge"
+addr      = "0xC4DE"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 0
+label     = "FACT"
+src       = "0x65AD-0x65B1 and 0x65C3 (ANY1 0x6647, 0x665D): the RPM half of the Ree.2 test"
+
+[scalar.rpm_air_model_hyst]
+name      = "Hysteresis of the RPM limit for the throttle-model air charge"
+addr      = "0xC4E0"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 0
+label     = "FACT"
+src       = "0x65C7-0x65D2 (ANY1 0x6661): Ree.2 clears when RPM x 4 is above scalar.rpm_air_model_max plus this"
+
+[scalar.air_model_ref_temp]
+name      = "Throttle-model air charge: reference air temperature"
+addr      = "0xC4E2"
+width     = "word"
+signed    = false
+scale     = 2
+unit      = "°R"
+reference = 280
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0x6601-0x660C (ANY1 0x669B): the throttle-model air charge is multiplied by it and divided by ACT + 230 (Rac, 2 °F counts, so ACT + 230 is the absolute temperature in 2 °R counts): 280 is 560 °R, 100 °F, the temperature at which the model needs no density correction. Formula FACT; the reading as a reference temperature INFERENCE from the ideal-gas form"
+
+[scalar.tipin_load_step]
+name      = "Load rise over its average that marks a tip-in"
+addr      = "0xC4E6"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 1638
+label     = "FACT"
+src       = "0x6A04-0x6A16 (ANY1 0x6AAA): R14 is set when Load 0x0344 exceeds its average 0x0234 (filter [0xD444], 0x6E1D-0x6E2C) by at least this; R14 sets R29.5 and lets the throttle opening rate 0x025C build (0x6A2D-0x6A97)"
+
+[scalar.tp_step]
+name      = "TP change per pass that counts as throttle movement"
+addr      = "0xC4EA"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 640
+label     = "FACT"
+src       = "0x6A35, 0x6A4B, 0x6AB9 (ANY1 0x6ACF, 0x6AE5, 0x6B53): TP Ra4 against its value last pass 0x0232. A rise of at least this updates the throttle opening rate 0x025C = rise x 21 / (time since last >> 6), clipped at 4000 (0x6A57-0x6A97); a fall of at least this clears 0x025C and R29.5"
+
+[scalar.vbat_scale_vcal]
+name      = "Battery voltage scale: VCAL numerator"
+addr      = "0xCBF0"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = "counts"
+reference = 10240
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0x6763-0x678D (ANY1 0x67FD; the aligned A9L comment Spdlim_a_off is a misaligned label, the code is the battery scaling): R34 = this x 65536 / VCAL [0x010E] (ad1), clamped 0x4189..0x8DFD, then x scalar.vbat_scale / 65536, x VPWR [0x010A] (ad2), x 8: Vbat x 16 = VPWR x this x [0xD6FA] x 8 / (VCAL x 2^32) in A/D words. The VCAL term corrects the ratio for the reference voltage; name from that use"
+
+[scalar.tipin_hold_max]
+name      = "Longest hold of the throttle opening rate after the throttle stops rising"
+addr      = "0xCBFA"
+width     = "byte"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 250
+label     = "FACT"
+src       = "0x6ACC-0x6AD4 (ANY1 0x6B6A): with the throttle no longer rising, 0x025C is kept while 0x0285 (time since the last rise, a 1/1024 s byte timer at 0xA391, cleared at 0x6ADA) is at or below this, TP stays at least scalar.tipin_tp_margin above its slow average and has not fallen"
+
+[scalar.tipin_hold]
+name      = "Hold of the throttle opening rate after a small rise"
+addr      = "0xCBFB"
+width     = "byte"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 160
+label     = "FACT"
+src       = "0x69E4-0x69EE and 0x6AA8-0x6AB2 (ANY1 0x6A7E, 0x6B46): 0x0285 is held at no more than this; after a rise below scalar.tp_step the rate 0x025C is kept unchanged until 0x0285 reaches it"
+
+[scalar.tipin_tp_margin]
+name      = "TP above its slow average that keeps the throttle opening rate"
+addr      = "0xCBFC"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 1280
+label     = "FACT"
+src       = "0x6A3B-0x6A46 and 0x6ABF-0x6ACA (ANY1 0x6ADC, 0x6B60): TP Ra4 less its slow average 0x0230; below this, R29.5 and the rate 0x025C clear"
+
+[scalar.tp_slow_filter_tc]
+name      = "TP slow average filter time constant"
+addr      = "0xCBFE"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 205
+label     = "FACT"
+src       = "0x69F2-0x6A00 (ANY1 0x6A93): filter time constant (0x6235: factor = dt x 65536 / (word + dt), dt in 1/1024 s; see the header) of TP Ra4 into 0x0230, the average scalar.tipin_tp_margin is measured from"
+
+[scalar.tp_rate_decay_tc]
+name      = "Throttle opening rate decay filter time constant"
+addr      = "0xCC00"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 123
+label     = "FACT"
+src       = "0x6A86-0x6A94 (ANY1 0x6B27): when the new rate is below 0x025C, 0x025C follows it through this filter time constant (0x6235: factor = dt x 65536 / (word + dt), dt in 1/1024 s; see the header); a higher rate replaces it at once. 0x025C is read at 0x6ECF and 0x8E77"
+
+[scalar.neutral_delay]
+name      = "Delay before neutral counts as selected"
+addr      = "0xCC6E"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 0
+label     = "FACT"
+src       = "0x6675-0x667F (ANY1 0x670F, A9L 0x3B78 Nddelt): with an automatic and the NDS input low (Re7.7 clear), R26.6 (drive selected) is cleared once Rc3 (time since the NDS input changed, 1/8 s) reaches it; 0 in 1GAA, at once. Counterpart of function.drive_engage_delay"
+
+[scalar.rpm_rate_fast_filter_tc]
+name      = "RPM rate fast filter time constant"
+addr      = "0xCC86"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 205
+label     = "FACT"
+src       = "0x6C8B-0x6C9E (ANY1 0x6D29): filter time constant (0x6235: factor = dt x 65536 / (word + dt), dt in 1/1024 s; see the header), dt the PIP-based 0x0440, of the RPM rate 0x03E2 (change of RPM x 4 per second, 0x6C4F-0x6C71) into 0x03E0 (read at 0x7AF7)"
+
+[scalar.ego_noswitch_time]
+name      = "Time without an EGO switch that sets its fault flag"
+addr      = "0xCCB6"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 60
+label     = "FACT"
+src       = "0x66F6-0x672B (ANY1 0x6794): 0x026A (EGO1) and 0x026B (EGO2) are 1 s timers (table 0xA391) cleared at each switch of their sensor (R27.3, R27.0, 0x66E2-0x66F2, or with Re3.4); at or above this the KAM flags 0x0710.6 (EGO1) and .5 (EGO2) are set and the switch counters 0x027F/0x0280 cleared; a later switch (counter non-zero) clears the flag"
+
+[scalar.act_fail_value]
+name      = "ACT failure value"
+addr      = "0xCCBB"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 75
+label     = "FACT"
+src       = "0x63F9-0x6401 (ANY1 0x6492): with the ACT failure flag Re0.7 set (ACT is [0x0112], ad9, read at 0x63D2) ACT Rac takes this, unless HEGOs are fitted ([0xD702] non-zero) and Ref.2 is clear, when it takes ECT (0x63EB-0x63F4). Run p2-inputs/sensor_faults: ACT connector open on a hot idle, Re0.7 set and ACT 150 °F"
+
+[scalar.ect_fail_value]
+name      = "ECT failure value"
+addr      = "0xCCBC"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 90
+label     = "FACT"
+src       = "0x6439-0x6446 (ANY1 0x64CF): with the ECT failure flag Re0.5 set (ECT is [0x0110], ad8, read at 0x6407) ECT Rab steps toward this, one count each scalar.ect_fail_step_passes passes. Run p2-inputs/sensor_faults: settled at 180 °F"
+
+[scalar.tp_fail_offset]
+name      = "TP failure value above the closed-throttle default"
+addr      = "0xCCBE"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 1600
+label     = "FACT"
+src       = "0x64DB-0x64E7 (A9L 0x395B [0x942A], the aligned failure code): with the TP failure flag Re0.2 set, not cranking and AM at or above scalar.tp_fail_am_min, TP Ra4 = [0xC002] (default closed-throttle TP, also written to 0x00CC) + this, clipped at 0xFFC0"
+
+[scalar.tp_fail_am_min]
+name      = "Air flow at or above which a failed TP reads part throttle"
+addr      = "0xCCC0"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "lb/min"
+reference = 768
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "0x64D1-0x64D6 (ANY1 0x6567; A9L 0x3949 [0x942C], AM): with TP out of range, AM (ram.am) below it gives TP = the closed-throttle TP (0x64EA). Unit ram.am (INFERENCE). Run p2-inputs/sensor_faults: TP open at idle, TP = closed-throttle TP 11264"
+
+[scalar.bp_copy_offset]
+name      = "Offset subtracted from the barometer word for its copy"
+addr      = "0xCE50"
+width     = "word"
+signed    = false
+scale     = "1/2048"
+unit      = "inHg"
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE" }
+src       = "UNKNOWN role: 0x651D-0x6525 (ANY1 0x65BB) store the Bp word 0x070E less this into 0x02F8, and no instruction of the walked or linear listing reads 0x02F8 (xrefs: one write). Unit that of the Bp word (ram.bp x 256). 0 in 1GAA, so the copy equals Bp. Blocker in the notes"
+
+[scalar.inj_channels]
+name      = "Injector output channels"
+addr      = "0xD432"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 2
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "read at 0x60EC (== 2 selects the second HSO command list 0x472A in the injector scheduler), 0x6D28 (Piplim 0x03D9 = [0xD430] / 16 x [0xC4C9] / this), 0x6F8F (x [0xD436]) and 0x78E6; ANY1 0x6182, 0x6DC2, 0x7029. A9L 0x3E4D divides by Cyl_wrap (8, its eight sequential injectors); 1GAA fires two banks on HSO 6 and 7 (GTAS4.md section 5), so INFERENCE: the number of injector outputs the pulses rotate over"
+
+[scalar.ct_tp_max]
+name      = "Closed throttle: relative TP limit"
+addr      = "0xD438"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 832
+label     = "FACT"
+src       = "0x637D-0x6384 (ANY1 0x6413, A9L 0x3801 Update_WOT): ram.tp_rel at or below it sets APT Rd0 = -1 (closed) and clears WOT R24.0 (0x63B9-0x63BC)"
+
+[scalar.wot_tp_hyst]
+name      = "Wide-open throttle: relative TP hysteresis"
+addr      = "0xD43A"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 1536
+label     = "FACT"
+src       = "0x63A3-0x63B5 (ANY1 0x6439, A9L 0x3806 TP_Hysts): WOT (Rd0 = 1, R24.0) needs ram.tp_rel above scalar.wot_tp_min plus this; between the two the state is kept unless it was closed"
+
+[scalar.ct_tp_hyst]
+name      = "Closed throttle: relative TP hysteresis"
+addr      = "0xD43C"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 320
+label     = "FACT"
+src       = "0x6386-0x6391 (ANY1 0x641C, A9L 0x3806 TP_Hysts): a closed throttle stays closed until ram.tp_rel is above scalar.ct_tp_max plus this; leaving closed sets Re9.7 (0x6397)"
+
+[scalar.wot_tp_min]
+name      = "Wide-open throttle: relative TP limit"
+addr      = "0xD43E"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 28800
+label     = "FACT"
+src       = "0x639A-0x63A1 (ANY1 0x6430): ram.tp_rel at or below it is part throttle (Rd0 = 0, WOT cleared, 0x63C0-0x63C8)"
+
+[scalar.rpm_rate_slow_filter_tc]
+name      = "RPM rate slow filter time constant"
+addr      = "0xD4A2"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 512
+label     = "FACT"
+src       = "0x6C75-0x6C87 (ANY1 0x6D13): filter time constant (0x6235: factor = dt x 65536 / (word + dt), dt in 1/1024 s; see the header), dt the PIP-based 0x0440, of the RPM rate 0x03E2 into 0x0432"
+
+[scalar.tp_move_filter_tc]
+name      = "Throttle movement filter time constant"
+addr      = "0xD4A4"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 512
+label     = "FACT"
+src       = "0x6502-0x6516 (ANY1 0x65A9): filter time constant (0x6235: factor = dt x 65536 / (word + dt), dt in 1/1024 s; see the header) of half the change of ram.tp_rel since the last pass into 0x0430 (read at 0x8A5A against [0xD4A0] and 0xA26D against [0xD4A8])"
+
+[scalar.ect_filter_tc]
+name      = "ECT filter time constant"
+addr      = "0xD4BC"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 1229
+label     = "FACT"
+src       = "0x645E-0x646B (ANY1 0x64FA): filter time constant (0x6235: factor = dt x 65536 / (word + dt), dt in 1/1024 s; see the header) of the ECT from the thermistor curve into Rab (ram.ect); the first pass loads Rab directly (R27.2, 0x6455)"
+
+[scalar.rpm_filter_tc]
+name      = "Filtered RPM time constant"
+addr      = "0xD4BE"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 998
+label     = "FACT"
+src       = "0x6CA2-0x6CBC (ANY1 0x6D4E): filter time constant (0x6235: factor = dt x 65536 / (word + dt), dt in 1/1024 s; see the header) of RPM x 4 into 0x0108 (read by the self-test at 0x2D55-0x4242); in the self-test (R2A.5) scalar.rpm_filter_tc_test is used when non-zero"
+
+[scalar.vbat_filter_tc]
+name      = "Battery voltage filter time constant"
+addr      = "0xD4C2"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 111
+label     = "FACT"
+src       = "0x67A6-0x67B5 (ANY1 0x6847): filter time constant (0x6235: factor = dt x 65536 / (word + dt), dt in 1/1024 s; see the header) of the scaled VPWR reading into Vbat 0x0366 (ram.vbat)"
+
+[scalar.vss_filter_tc]
+name      = "Vehicle speed filter time constant"
+addr      = "0xD4C4"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 77
+label     = "FACT"
+src       = "0x6B5B-0x6B66 (ANY1 0x6BF8): filter time constant (0x6235: factor = dt x 65536 / (word + dt), dt in 1/1024 s; see the header) of the speed from the VSS period 0x0288 into Ra8 (high byte Ra9, 0.9 per Hz of VSS on ANY1); RPM / speed into 0x02FC follows (0x6B69-0x6B77)"
+
+[scalar.bp_filter_tc]
+name      = "Barometer filter time constant"
+addr      = "0xD4C6"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 12288
+label     = "FACT"
+src       = "0x69B9-0x69DF (ANY1 0x6A5D): filter time constant (0x6235: factor = dt x 65536 / (word + dt), dt in 1/1024 s; see the header) of the Bp target 0x0129 (inferred, from the BP sensor, or the KAM-fault default [0xCCC2]) into the Bp word 0x070E (Bp = 0x070F, ram.bp), then clamped by [0xC2F6] and [0xC2F8]"
+
+[scalar.rpm_slow_filter_tc]
+name      = "Slow-filtered RPM time constant"
+addr      = "0xD4C8"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 19661
+label     = "FACT"
+src       = "0x6CC0-0x6CCF (ANY1 0x6D61): filter time constant (0x6235: factor = dt x 65536 / (word + dt), dt in 1/1024 s; see the header) of RPM x 4 into 0x0242 (read at 0xA060)"
+
+[scalar.vbat_scale]
+name      = "Battery voltage scale: multiplier"
+addr      = "0xD6FA"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = "counts"
+reference = 45868
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0x678D (ANY1 0x6827, A9L 0x3C2B [0x9E72] = 0xB32C, the same value): multiplies the VCAL-corrected numerator (scalar.vbat_scale_vcal) before VPWR; Vbat x 16 = VPWR x [0xCBF0] x this x 8 / (VCAL x 2^32). Run eng_hot_start (GTAS4.md section 10): Vbat 14.25 V with the plant at 14.2 V"
+
+[scalar.act_raw_min]
+name      = "ACT sensor range: low limit"
+addr      = "0xD74C"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 2560
+label     = "FACT"
+src       = "0x63DC-0x63E0 (ANY1 0x6472): the ACT A/D word [0x0112] (ad9, scan table 0x46C5) below it is out of range and skips the thermistor lookup. A9L names its aligned limit Ectmin because A9L keeps ECT at 0x0112; in 1GAA and ANY1 0x0112 is ACT. Run p2-inputs/sensor_faults: ACT open sets Re0.7"
+
+[scalar.act_raw_max]
+name      = "ACT sensor range: high limit"
+addr      = "0xD74E"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 59840
+label     = "FACT"
+src       = "0x63D6-0x63DA (ANY1 0x646C): [0x0112] (ACT) above it is out of range (A9L aligned Ectmax, A9L ECT slot; see scalar.act_raw_min)"
+
+[scalar.tp_raw_max]
+name      = "TP sensor range: high limit"
+addr      = "0xD752"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 63360
+label     = "FACT"
+src       = "0x64C5-0x64C9 (ANY1 0x655B; A9L 0x393C Tapmax): the TP A/D word [0x011E] (ad7) above it takes the TP failure path (0x64CB)"
+
+[scalar.tp_raw_min]
+name      = "TP sensor range: low limit"
+addr      = "0xD754"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 2560
+label     = "FACT"
+src       = "0x64BF-0x64C3 (ANY1 0x6555; A9L 0x3936 Tapmin): [0x011E] below it takes the TP failure path. Run p2-inputs/sensor_faults: TP open sets Re0.2"
+
+[scalar.ect_raw_min]
+name      = "ECT sensor range: low limit"
+addr      = "0xD75A"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 2560
+label     = "FACT"
+src       = "0x6411-0x6415 (ANY1 0x64A7): the ECT A/D word [0x0110] (ad8) below it is out of range (A9L aligned Actmin, A9L ACT slot)"
+
+[scalar.ect_raw_max]
+name      = "ECT sensor range: high limit"
+addr      = "0xD75C"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 59840
+label     = "FACT"
+src       = "0x640B-0x640F (ANY1 0x64A1): [0x0110] (ECT) above it is out of range (A9L aligned Actmax). Run p2-inputs/sensor_faults: ECT open reads full scale and sets Re0.5"
+
+[scalar.rpm_filter_tc_test]
+name      = "Filtered RPM time constant in the self-test"
+addr      = "0xD774"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 512
+label     = "FACT"
+src       = "0x6CA9-0x6CB2 (ANY1 0x6D46): with the self-test flag R2A.5 (ram.vip_self_test) set, this replaces scalar.rpm_filter_tc for 0x0108 unless it is 0"
+
+[scalar.bp_period_min]
+name      = "BP sensor: shortest period accepted"
+addr      = "0xD852"
+width     = "word"
+signed    = false
+scale     = 0.0024
+unit      = "ms"
+reference = 1225
+label     = "FACT"
+src       = "GATED by scalar.bp_sensor = 0 (the BP sensor path 0x693F-0x69B5 is not taken in 1GAA): 0x6978-0x697D (ANY1 0x6A12) a BP period 0x012A (HSI 2 edge to edge, stored at 0x48F9, 2.4 us ticks) below it discards the measurement (Rb0 cleared, 0x012E restarted)"
+
+[scalar.maf_raw_max]
+name      = "MAF sensor range: high limit"
+addr      = "0xD85E"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 64000
+label     = "FACT"
+src       = "0x6537-0x653C (ANY1 0x65D1, A9L 0x3A35 Maxmaf): below scalar.maf_max_test_rpm, the MAF A/D word [0x0120] (ad6) above it sets the MAF range fault Re7.3"
+
+[scalar.maf_raw_min]
+name      = "MAF sensor range: low limit"
+addr      = "0xD860"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 1920
+label     = "FACT"
+src       = "0x653E-0x6543 (ANY1 0x65D8, A9L 0x3A3C Vmamin): [0x0120] below it sets Re7.3. Run p2-inputs/sensor_faults: MAF open with TP open takes fn 0xC5F0"
+
+[scalar.maf_max_test_rpm]
+name      = "MAF sensor high-limit test: RPM limit"
+addr      = "0xD862"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 18000
+label     = "FACT"
+src       = "0x6530-0x6535 (ANY1 0x65CA, A9L 0x3A2E Vmarpm): at or above it the high-limit test is skipped"
+
+[scalar.bp_edge_timeout]
+name      = "BP sensor: longest time without an edge"
+addr      = "0xD864"
+width     = "byte"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 154
+label     = "FACT"
+src       = "GATED like scalar.bp_period_min: 0x6953-0x695C (ANY1 0x69F1) with Baptmr 0x014D (time since the last BP edge, a 1/1024 s byte timer at 0xA391, cleared at 0xA815 on a new edge, A9L 0x84AC) above it the measurement is discarded. Also read by the self-test at 0x3811 (A9L 0x7899)"

@@ -316,6 +316,80 @@ existed. Its rows, now answered by 1GAA (and BABY, BABY.md):
   injector slopes and ISC X axis; the names of Chkair, Hspflg, Ldflg, Putmr, Atmr2, Iscflg, Fmem,
   Warm_up, Kam_error, Vpiptm, TKYON2, Mfamul; the tables' names where ANY1 had them INFERENCE.
 - Wired since: the automatic gearbox in the plant (§13, [GEARBOX.md](./GEARBOX.md)); the driver
-  switch is the kickdown switch (GEARBOX.md section 4). Not wired: the built-in `koeo` routine's
-  `codes-sent` rule with a self-test that prompts the operator (§8).
-- Not traced: the KOER EGR step's duty; the DCL link (the code of ANY1's 19200 group, not run).
+  switch is the kickdown switch (GEARBOX.md section 4). The routine signal `codes-sent` no longer
+  takes the key cycle's lone separator and the prompt for the codes (2026-12-01), and the declared
+  prompt is answered by the built-in `koeo` routine (§16.5): it passes on the car and the bench.
+- Not traced: the KOER EGR step's duty. The DCL link is traced and declared since (fragments/p7-dcl.notes.md).
+
+## 16. Wire faults, stored codes and the lamp (2026-12-01)
+
+The definition-of-done work (`emulator/docs/agent-tools.md` section 6): the analogue inputs wired
+for the faults framework, the stored codes declared, the lamp traced. Runs in
+[`runs/faults/`](./runs/faults/) (BABY's the same scripts under `runs/faults/baby/`, the same
+results); every raw-count hold in them is an EXPERIMENT to find a code, not a test's method.
+
+### 16.1 The codes each input's range test sets (FACT, runs)
+
+KOEO on the bench with the channel held at 0 and 1023 counts from the key cycle
+(`koeo_<input>_<counts>`), and 60 s running warm with the channel held, then KOEO, whose fast
+block carries the continuous codes after the separator (`run_<input>_<counts>`):
+
+| Input | 0 counts | 1023 counts | Running (continuous) |
+|---|---|---|---|
+| ECT (ad8) | 117 | 118 | 117 / 118 |
+| ACT (ad9) | 112 | 113 | 112 / 113 |
+| TP (ad7) | 122 | 123 | 122 / 123 |
+| MAF (ad6) | none (KOEO wants it low) | 158 | 157 / 158 |
+| PFE (ad12) | 327 | 337 | 326 and 327 / 337 |
+| NDS (ad10) | none (neutral) | 522 (drive) | none / none: 522 is a KOEO test |
+| EGO1 (ad11), EGO2 (ad4) | none | none | none in 60 s at idle or 180 s at 2500 rpm on the dyno (`cruise_ego*`) |
+| VPWR (ad2) | 513 | none | not run |
+| VCAL (ad1) | none | none | not run |
+| OCC (ad3) | the five output circuits' codes | the same | not run |
+
+### 16.2 The wiring in the ledger
+
+Each external input carries `class`, `open`, `short_ground`, `short_vref` and `expect`
+(`faults.md` sections 1.1 and 2.3; `tools/wire_signals.py`): ECT and ACT thermistors (pulled up to
+VREF: open reads full scale); TP ratiometric and PFE ratiometric (INFERENCE: three-wire on VREF);
+MAF absolute; NDS the new class `switch` (GEARBOX.md section 10: an open line reads drive). The
+open level of a non-thermistor input is INFERENCE, low: Ford's strategy book gives the MAF's open
+circuit as its below-minimum code (two-digit 66). EGO1/EGO2: class absolute; the input stage
+inverts (1GAA reads lean above 855 counts and enriches on a high count, §5), so a short to signal
+return reads high and a short to VREF low (INFERENCE); their open level is UNKNOWN and they have no
+`expect`, since no code was found (§16.1): **blocker**, the oxygen-sensor monitor that would post
+172/173/176/177 (all in the CM table) is not traced. VCAL, VPWR and OCC are inside the module (the
+2.5 V reference, the battery feed's divider, the output-circuit check): no harness wire of their
+own to fault, so they carry no wiring. Every wire fault with an `expect` sets its code, through the
+faults layer and the routine step `expect fault-codes`
+(`emulator/bench/tests/boa_complete.rs`, `each_wire_fault_sets_its_code`).
+
+### 16.3 Stored codes (capability `obd`)
+
+The CM bits are entry n of the code table 0x22C2 at bit n % 8 of 0x0724 + n / 8 (FACT, run
+`faults/stored_bits`: 118 and 157, entries 3 and 12, set 0x0724 bit 3 and 0x0725 bit 4, written by
+`stb R1b,[R18+724]` at 0x3697): `[self_test] stored_layout = "bits"`.
+
+### 16.4 The lamp (blocker: the harness decides)
+
+R47.7, the self-test output bit, is copied to HSO 9 (0x4A63-0x4A71) and to port 0x092F bit 5
+(0x4B4F-0x4B58), both in the same 1 ms interrupt routine (0x4910), so the two sinks switch together.
+Running with a continuous fault the bit is held on (run `faults/mil_running_ect_open`: R47 0x09
+before, 0x89 two seconds after the ECT went open, a `level` block on STO): a lamp's behaviour.
+Which of the two pins drives the dashboard lamp and which the self-test connector is decided by the
+module's board and the car's harness, not by the code, and the emulator records no port writes to
+decode from (`self_test.sto` on a `port_out` pin is refused), so `self_test.mil` is not declared.
+The signal `sto` keeps the alias `mil`.
+
+### 16.5 KOEO on the car
+
+With the routine fix (`codes-sent` needs a fast block holding a code), KOEO under the engine plant
+runs to the codes: 576 with nobody at the pedal, a pass with the pedal floored at the prompt (run
+`gearbox/koeo_engine_kickdown`). The ledger now declares the prompt (`[self_test] prompt`: a slow
+one-pulse block, answered by the kickdown control for 1.5 s), and the built-in `koeo` routine's
+`answer prompts` step works the declared control as a technician would: the built-in `koeo` passes
+(111) on the car and on the bench, `koer` passes on the car (`emulator/tests/boa_selftest.rs`;
+`boa_trans.rs`, `koeo_on_the_car_passes_with_the_kickdown_worked_at_the_prompt`).
+
+The complete definition (every lookup, scalar and flag, the DCL link, the pins) is
+[COMPLETE.md](./COMPLETE.md).

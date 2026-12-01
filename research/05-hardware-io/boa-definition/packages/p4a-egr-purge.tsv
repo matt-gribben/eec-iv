@@ -1,0 +1,75 @@
+# LOOKUPS: addr kind layout returns(call sites) ANY1-site A9L-site axis-normalisers condition-that-read-it
+0xD4E2	function	byte xs ys	0x82E9	82e2:8385	82e2:		city-drive
+0xD4EE	function	byte	0x82DC	82d5:8378	82d5:		city-drive
+0xD4FA	function	byte xs	0x82F3	82ec:838f	82ec:5325 subyteLU();		city-drive
+0xD504	table	10c 7r	0x82B4	82b1:8354	82b1:52d7 UTabLookUp();	r:0xC73E | c:0xC22C	city-drive
+0xD554	table	10c 7r	0x82D2	82cf:8372	82cf:52f5 UTabLookUp();	r:0xC20C | c:0xC22C	city-drive
+0xD5A4	function	byte	0x8668	8661:8722	8661:		city-drive
+0xD5AE	function	word	0x8677	8670:8731	8670:		city-drive
+0xD5D6	function	word	0x8711	870a:87cb	870a:		city-drive
+0xD606	function	word	0x8727	8720:87e1	8720:		city-drive
+0xD636	function GATED		0x88B3	88b3:8974	88b3:		gated
+0xD64E	function GATED		0x8860	8860:8921	8860:		gated
+0xD66A	table GATED		0x8341	8341:83e4	8341:		gated
+0xD96E	function	word	0x8707	8700:87c1	8700:		city-drive
+# SCALARS: addr width signed bits value sites ANY1-sites A9L-site A9L-proposal
+0xC2F0	word	unsigned		48000	81b2 divw R18,[Rf2+4]	ANY1 8255		
+0xC53C	byte	unsigned		0	831c cmpb R0,[Rf4+76]; 8c03 cmpb R0,[Rf4+76]	ANY1 83bf,8cc4		
+0xC540	byte	unsigned		186	8060 ldzbw R38,[Rf4+7a]	ANY1 8103	8060: 50ac R38 = (uns)Kft;	A9L 900C [RF4 points here (8fd6)] 4d Kft # Fuel Transient Comp Multiplier
+0xC542	byte	unsigned		115	8050 ldb R18,[Rf4+7c]	ANY1 80f3	8050: 509c R18 = Meftrd; } } } } } }	A9L 9015 [RF4 points here (8fd6)] 80 Meftrd
+0xC546	word	unsigned		0	8026 cmpw R34,[Rf4+80]	ANY1 80c9		
+0xC548	word	unsigned		5	803f cmpw R34,[Rf4+82]	ANY1 80e2	803f: 508c	A9L 9016 [RF4 points here (8fd6)] 1a Tfcded
+0xC54A	word	unsigned		1200	8016 cmpw R30,[Rf4+84]	ANY1 80b9	8016: 5065	A9L 900E [RF4 points here (8fd6)] 320 Tfsmn # Fuel Transient Min RPM Idle - TFSMN
+0xC550	word	unsigned		983	8110 ldw R1a,[Rf4+8a]	ANY1 81b3		
+0xC552	word	unsigned		6554	8120 ad2w R1a,[Rf4+8c]	ANY1 81c3		
+0xC554	word	unsigned		5243	80bc ldw R1c,[Rf4+8e]	ANY1 815f		
+0xC556	word	unsigned		49	80e2 ad2w R1c,[Rf4+90]	ANY1 8185		
+0xC558	word	unsigned		400	80d8 sb2w R1a,[Rf4+92]	ANY1 817b		
+0xC55A	word	unsigned		28000	80c1 cmpw R18,[Rf4+94]; 80d3 ldw R1a,[Rf4+94]	ANY1 8164,8176		
+0xC55C	word	unsigned		800	80af sb2w R1a,[Rf4+96]	ANY1 8152	80af: 4df9 R1a -= SHMRPMH;	A9L 9AD6 [Reg 0xFC points here (9a7e)] 258 SHMRPMH # Fuel Shut Off Shift Min RPM Hysterysis - SHFHYS
+0xC55E	word	unsigned		11000	809e cmpw R18,[Rf4+98]; 80aa ldw R1a,[Rf4+98]	ANY1 8141,814d	809e: 4dea	A9L 9AD4 [Reg 0xFC points here (9a7e)] a28 SHFRPM # Fuel Shut Off Shift Min RPM - SHFRPM
+0xC560	byte	unsigned		0	8191 cmpb R1a,[Rf4+9a]	ANY1 8234		
+0xC561	byte	unsigned		0	818a cmpb R1a,[Rf4+9b]	ANY1 822d		
+0xC565	byte	unsigned		5	8140 ad2b R1a,[Rf4+9f]	ANY1 81e3		
+0xC566	byte	unsigned		40	8130 ldb R1a,[Rf4+a0]	ANY1 81d3		
+0xC567	byte	unsigned		112	8161 cmpb Rab,[Rf4+a1]	ANY1 8204		
+0xC568	byte	unsigned		34	80f2 ldb R1a,[Rf4+a2]	ANY1 8195		
+0xC569	byte	unsigned		4	8101 sb2b R1a,[Rf4+a3]	ANY1 81a4		
+0xC56A	byte	unsigned		8	8176 cmpb R1a,[Rf4+a4]	ANY1 8219		
+0xD451	byte	unsigned		10	8265 ldb R38,[Rfa+23]; 830b divb R38,[Rfa+23]	ANY1 8308,83ae	8265: 5267 R38 = egrmpt;                     # EGRMPT - Calibration time delay to ramp EGR in, secs.	A9L 97D2 [RFA points here (97a8)] a egrmpt # Calibration time delay to ramp in EGR (sec)
+0xD457	byte	unsigned		0	8359 ad2b R3a,[Rfa+29]	ANY1 83fc	8359: 539f R3a += [97cc];	A9L 97CC [RFA points here (97a8)] 0 # EGR PT Adder - KPEI
+0xD458	byte	unsigned		128	82fe ldb R39,[Rfa+2a]	ANY1 83a1	82fe: 5333 R39 = Egr_mult;                   # 97CD X EGR Table multplier.	A9L 97CD [RFA points here (97a8)] 80 Egr_mult # egr multiplier (byte)
+0xD45A	word	unsigned		629	846c ldw R36,[Rfa+2c]	ANY1 852d		
+0xD45C	word	unsigned		1676	8448 ldw R30,[Rfa+2e]	ANY1 84eb		
+0xD45E	word	unsigned		686	842c ldw R30,[Rfa+30]	ANY1 84cf		
+0xD460	word	unsigned		9830	83f4 ldw R30,[Rfa+32]	ANY1 8497		
+0xD462	word	unsigned		29491	84ae cmpw R30,[Rfa+34]; 84b4 ldw R30,[Rfa+34]	ANY1 856f,8575		
+0xD464	word	unsigned		512	823c sb2w R38,[Rfa+36]	ANY1 82df	823c: 5120 R38 -= EGRDB;	A9L 97D0 [RFA points here (97a8)] 200 EGRDB # EGR Deadband Value for EVP - EGRDED
+0xD466	word	unsigned		1573	8460 ldw R30,[Rfa+38]	ANY1 8502		
+0xD46C	word	unsigned		102	83c9 ldw R36,[Rfa+3e]	ANY1 846c		
+0xD46E	byte	unsigned		90	859f cmpb Rab,[Rfa+40]	ANY1 8660		
+0xD46F	byte	unsigned		1	8599 cmpb R0,[Rfa+41]	ANY1 865a		
+0xD470	word	unsigned		26	864c ad2w R32,[Rfa+42]	ANY1 870d	864c: 5439 R32 += [97e0];	A9L 97E0 [RFA points here (97a8)] a
+0xD472	word	unsigned		12800	87c7 ldw R34,[Rfa+44]	ANY1 8888		
+0xD474	word	unsigned		39936	87ba ldw R34,[Rfa+46]	ANY1 887b		
+0xD476	word	unsigned		64640	8638 cmpw R30,[Rfa+48]	ANY1 86f9	8638: 4e4d	A9L 9ADE [Reg 0xFC points here (9a7e)] 0
+0xD478	word	unsigned		64000	862d cmpw R30,[Rfa+4a]	ANY1 86ee	862d: 4e42	A9L 9ADC [Reg 0xFC points here (9a7e)] 0
+0xD47A	word	unsigned		1536	85ea ad2w R34,[Rfa+4c]	ANY1 86ab	85ea: 8582 R34 += [947e];	A9L 947E [Reg 0xF8 points here (9430)] 600
+0xD47C	word	unsigned		200	85ac ad2w R30,[Rfa+4e]	ANY1 866d		
+0xD47E	word	unsigned		12288	8755 ldw R30,[Rfa+50]	ANY1 8816	8755: 5493 R38 = [97d6];	A9L 97D6 [RFA points here (97a8)] 3000
+0xD480	word	unsigned		26	8648 ldw R32,[Rfa+52]; 8658 cmpw R3c,[Rfa+52]	ANY1 8709,8719	8648: 5435 R32 = [97de];	A9L 97DE [RFA points here (97a8)] 3d
+0xD482	word	unsigned		0	86df ldw R36,[Rfa+54]	ANY1 87a0		
+0xD484	word	unsigned		143	874a ldw R36,[Rfa+56]	ANY1 880b	874a: 5488 R36 = [97ea];	A9L 97EA [number range d040 - d060,  maps to 97e8 - 9808] 8f # BAP 1
+0xD486	word	unsigned		143	861e ldw R36,[Rfa+58]	ANY1 86df		
+0xD488	word	unsigned		410	85bd ldw R36,[Rfa+5a]; 85f7 ldw R36,[Rfa+5a]	ANY1 867e,86b8		
+0xD48A	word	unsigned		51	8568 cmpw R14,[Rfa+5c]	ANY1 8629		
+0xD48E	word	unsigned		522	85d2 cmpw R14,[Rfa+60]	ANY1 8693	85d2: 8566	A9L 9484 [Reg 0xF8 points here (9430)] 20a
+0xD490	byte	unsigned		10	8574 cmpb Rc0,[Rfa+62]	ANY1 8635		
+0xD492	word	unsigned		21889	86bf ldw R32,[Rfa+64]	ANY1 8780	86bf: 51b0 R32 = XFREPT;                     # 97D4 - XFREPT - Transfer function of EPT sensor, " H20/counts	A9L 97D4 [RFA points here (97a8)] 54fe XFREPT # EPT Transfer - XFREPT
+0xD496	word	unsigned		59	8876 ldw R36,[Rfa+68]	ANY1 8937		
+0xD498	word	unsigned		26	880a ldw R36,[Rfa+6a]	ANY1 88cb		
+0xD49A	word	unsigned		102	87fb ldw R36,[Rfa+6c]	ANY1 88bc		
+0xD6E1	byte	unsigned		180	88ec ldb R30,[Rfc+3]	ANY1 89ad		
+0xD6E2	byte	unsigned		0	88e6 cmpb R0,[Rfc+4]	ANY1 89a7		
+0xD7F8	word	unsigned		2560	87e2 cmpw R30,[Rfe+106]	ANY1 88a3	87e2: 3878	A9L 8F0A [R78 points here (8eda - why not use Rf2 ?)] a00 Evpmin # EVP min
+0xD7FA	word	unsigned		63040	87db cmpw R30,[Rfe+108]	ANY1 889c	87db: 3871	A9L 8F0C [R78 points here (8eda - why not use Rf2 ?)] f640 Evpmax # EVP max

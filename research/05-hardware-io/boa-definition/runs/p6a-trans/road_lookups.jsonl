@@ -1,0 +1,26 @@
+# p6a-trans: the Scorpio automatic on the road (hot start, OD, 25 % to 60 mph, cruise at 15 %, a kickdown, a coast down, a stop on the brake in drive, away at 40 %), then the details of every lookup the package lists (the gearbox schedules read through 0x9AD6-0x9B29 and the purge curves) and the axes of its tables
+{"cmd": "plant_files", "engine": "ford-cosworth-boa-2.9-24v", "vehicle": "ford-scorpio-24v-auto-1991"}
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nlever P\nstart\nwait 8\nlever OD\nwait 3\nthrottle 25\nwait until mph >= 60 timeout 90\nthrottle 15\nwait 20\nthrottle 100\nwait 3\nthrottle 15\nwait 10\nthrottle 0\nwait 20\nbrake 50\nwait until mph < 1 timeout 60\nwait 10\nbrake 0\nthrottle 40\nwait until mph >= 45 timeout 60\nthrottle 0\nwait 10\n", "max_seconds": 600}
+{"cmd": "lookup_details", "addr": "0xC114"}
+{"cmd": "lookup_details", "addr": "0xC146"}
+{"cmd": "lookup_details", "addr": "0xC178"}
+{"cmd": "lookup_details", "addr": "0xC1AA"}
+{"cmd": "lookup_details", "addr": "0xD322"}
+{"cmd": "lookup_details", "addr": "0xD34E"}
+{"cmd": "lookup_details", "addr": "0xD380"}
+{"cmd": "lookup_details", "addr": "0xD3B2"}
+{"cmd": "lookup_details", "addr": "0xD3E4"}
+{"cmd": "lookup_details", "addr": "0xD416"}
+{"cmd": "lookup_details", "addr": "0xD6BA"}
+{"cmd": "lookup_details", "addr": "0xD6C6"}
+{"cmd": "lookup_details", "addr": "0xD6D2"}
+{"cmd": "axis", "addr": "0xC114"}
+{"cmd": "axis", "addr": "0xC146"}
+{"cmd": "axis", "addr": "0xC178"}
+{"cmd": "axis", "addr": "0xC1AA"}
+{"cmd": "axis", "addr": "0xD34E"}
+{"cmd": "axis", "addr": "0xD380"}
+{"cmd": "axis", "addr": "0xD3B2"}
+{"cmd": "axis", "addr": "0xD3E4"}
+{"cmd": "undefined"}

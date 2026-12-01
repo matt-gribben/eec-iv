@@ -1,0 +1,37 @@
+# p6a-trans: the shift and lock-up schedules as the module runs them. The Scorpio automatic, warm, lever OD; from a standstill away at 15, 25, 40 and 60 % throttle for 50 s, then a stop on the brake; log points at the 3-4 upshift (0x9AC7), the 4-3 downshift (0x9ABB), the clutch apply (0x9A59 with Rcb.3 clear) and release (0x9A4E with Rcb.3 set) give road speed Ra9, the table row and column (R1a, R1e), the speed scale R14, the learnt ratio 0x0701, relative TP Rce, Ra6, the downshift and release speeds 0x0420 and 0x0421 and R18
+{"cmd": "plant_files", "engine": "ford-cosworth-boa-2.9-24v", "vehicle": "ford-scorpio-24v-auto-1991"}
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nlever P\nstart\nwait 8\nlever OD\nbrake 100\nwait 3\n", "max_seconds": 60}
+{"cmd": "break", "addr": "0x9AC7", "log": "UP t={t} ra9={byte[0xA9]} row={word[0x1A]} col={word[0x1E]} r14={word[0x14]} kam701={byte[0x701]} rce={word[0xCE]} ra6={word[0xA6]} dn420={byte[0x420]} rel421={byte[0x421]} r18={byte[0x18]} load={word[0x344]} t427={byte[0x427]} t428={byte[0x428]} t42c={byte[0x42C]} rcb={byte[0xCB]} re5={byte[0xE5]}"}
+{"cmd": "break", "addr": "0x9ABB", "log": "DOWN t={t} ra9={byte[0xA9]} row={word[0x1A]} col={word[0x1E]} r14={word[0x14]} kam701={byte[0x701]} rce={word[0xCE]} ra6={word[0xA6]} dn420={byte[0x420]} rel421={byte[0x421]} r18={byte[0x18]} load={word[0x344]} t427={byte[0x427]} t428={byte[0x428]} t42c={byte[0x42C]} rcb={byte[0xCB]} re5={byte[0xE5]}"}
+{"cmd": "break", "addr": "0x9A59", "condition": "(byte[0xCB] & 8) == 0", "log": "LOCK t={t} ra9={byte[0xA9]} row={word[0x1A]} col={word[0x1E]} r14={word[0x14]} kam701={byte[0x701]} rce={word[0xCE]} ra6={word[0xA6]} dn420={byte[0x420]} rel421={byte[0x421]} r18={byte[0x18]} load={word[0x344]} t427={byte[0x427]} t428={byte[0x428]} t42c={byte[0x42C]} rcb={byte[0xCB]} re5={byte[0xE5]}"}
+{"cmd": "break", "addr": "0x9A4E", "condition": "(byte[0xCB] & 8) != 0", "log": "UNLOCK t={t} ra9={byte[0xA9]} row={word[0x1A]} col={word[0x1E]} r14={word[0x14]} kam701={byte[0x701]} rce={word[0xCE]} ra6={word[0xA6]} dn420={byte[0x420]} rel421={byte[0x421]} r18={byte[0x18]} load={word[0x344]} t427={byte[0x427]} t428={byte[0x428]} t42c={byte[0x42C]} rcb={byte[0xCB]} re5={byte[0xE5]}"}
+{"cmd": "debug_log", "last": 0}
+{"cmd": "engine", "brake": 0, "throttle": 15}
+{"cmd": "run", "seconds": 50}
+{"cmd": "engine"}
+{"cmd": "engine", "throttle": 0, "brake": 60}
+{"cmd": "run", "seconds": 30}
+{"cmd": "engine"}
+{"cmd": "debug_log", "last": 0}
+{"cmd": "engine", "brake": 0, "throttle": 25}
+{"cmd": "run", "seconds": 50}
+{"cmd": "engine"}
+{"cmd": "engine", "throttle": 0, "brake": 60}
+{"cmd": "run", "seconds": 30}
+{"cmd": "engine"}
+{"cmd": "debug_log", "last": 0}
+{"cmd": "engine", "brake": 0, "throttle": 40}
+{"cmd": "run", "seconds": 50}
+{"cmd": "engine"}
+{"cmd": "engine", "throttle": 0, "brake": 60}
+{"cmd": "run", "seconds": 30}
+{"cmd": "engine"}
+{"cmd": "debug_log", "last": 0}
+{"cmd": "engine", "brake": 0, "throttle": 60}
+{"cmd": "run", "seconds": 50}
+{"cmd": "engine"}
+{"cmd": "engine", "throttle": 0, "brake": 60}
+{"cmd": "run", "seconds": 30}
+{"cmd": "engine"}
+{"cmd": "debug_log", "last": 200}

@@ -1,0 +1,16 @@
+# DCL P7: which RAM word holds each A/D channel's result (the PID table's 0x10E-0x11E entries): channel n set to 100+10n counts, then the words 0x100-0x11F read
+{"cmd":"set_ad","channel":0,"counts":100}
+{"cmd":"set_ad","channel":1,"counts":110}
+{"cmd":"set_ad","channel":2,"counts":120}
+{"cmd":"set_ad","channel":3,"counts":130}
+{"cmd":"set_ad","channel":4,"counts":140}
+{"cmd":"set_ad","channel":5,"counts":150}
+{"cmd":"set_ad","channel":6,"counts":160}
+{"cmd":"set_ad","channel":7,"counts":170}
+{"cmd":"set_ad","channel":8,"counts":180}
+{"cmd":"set_ad","channel":9,"counts":190}
+{"cmd":"set_ad","channel":10,"counts":200}
+{"cmd":"set_ad","channel":11,"counts":210}
+{"cmd":"set_ad","channel":12,"counts":220}
+{"cmd":"run","seconds":2}
+{"cmd":"read","addr":"0x0100","len":32}

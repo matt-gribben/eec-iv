@@ -1,0 +1,29 @@
+# p2-inputs: sensor failure modes on a hot engine at idle (real faults: connectors pulled, at the ledger signals' wire-fault levels). ECT open, then ACT open, then TP and MAF open together: the ECT failure value ramping toward [0xCCBC], the ACT failure value, and the air charge from fn 0xC5F0 of RPM with both TP and MAF failed (0x6622)
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 10\n", "max_seconds": 120}
+{"cmd": "eval", "expr": "ram.ect"}
+{"cmd": "eval", "expr": "byte[0xE0]"}
+{"cmd": "routine", "text": "fault ect open keep\nwait 5\n", "max_seconds": 120}
+{"cmd": "eval", "expr": "byte[0xE0]"}
+{"cmd": "eval", "expr": "ram.ect"}
+{"cmd": "break", "addr": "0x6442", "log": "ECT step down t={t} Rab={sbyte[0xAB]}"}
+{"cmd": "break", "addr": "0x6446", "log": "ECT step up t={t} Rab={sbyte[0xAB]}"}
+{"cmd": "run", "seconds": 20}
+{"cmd": "debug_log", "last": 12}
+{"cmd": "unbreak"}
+{"cmd": "eval", "expr": "ram.ect"}
+{"cmd": "eval", "expr": "ram.act"}
+{"cmd": "routine", "text": "fault act open keep\nwait 5\n", "max_seconds": 120}
+{"cmd": "eval", "expr": "byte[0xE0]"}
+{"cmd": "eval", "expr": "ram.act"}
+{"cmd": "routine", "text": "fault tp open keep\nwait 5\n", "max_seconds": 120}
+{"cmd": "eval", "expr": "byte[0xE0]"}
+{"cmd": "eval", "expr": "word[0xA4]"}
+{"cmd": "eval", "expr": "word[0xCC]"}
+{"cmd": "routine", "text": "fault maf open keep\nwait 5\nthrottle 15\nwait 5\n", "max_seconds": 120}
+{"cmd": "eval", "expr": "byte[0xE0]"}
+{"cmd": "eval", "expr": "byte[0xE7]"}
+{"cmd": "eval", "expr": "byte[0xEE]"}
+{"cmd": "eval", "expr": "word[0x033A]"}
+{"cmd": "eval", "expr": "ram.rpmx4"}
+{"cmd": "lookup_details", "addr": "0xC5F0"}

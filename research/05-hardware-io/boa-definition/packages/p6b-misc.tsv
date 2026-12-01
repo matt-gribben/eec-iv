@@ -1,0 +1,78 @@
+# LOOKUPS: addr kind layout returns(call sites) ANY1-site A9L-site axis-normalisers condition-that-read-it
+0xD29E	function	byte	0xA6EE	a6e7:a823	a6e7:		city-drive
+0xD2AA	function	byte	0xA6D9	a6d2:a80e	a6d2:		city-drive
+0xD2BC	function	byte	0xA6C7	a6c0:a7fc	a6c0:6d27 UUbyteLu();		city-drive
+0xD2C6	function GATED		0xA6F5	a6f5:a831	a6f5:6d70 UUbyteLu();		gated
+0xD2D2	table GATED		0xA72C	a72c:a868	a72c:		gated
+# SCALARS: addr width signed bits value sites ANY1-sites A9L-site A9L-proposal
+0x200E	word	unsigned		93	a843 ad3w R86,R6,[R0+200e]	ANY1 a97f	a843: 84c2 # add 5D to current IOTime	
+0x2020	byte	unsigned		8	a884 ldb R1a,[R0+2020]	ANY1 a9c0	a884: 84f9 R1a = [2020];	
+0xC014	word	unsigned		328	a564 ldw R52,[Rf0+14]	ANY1 a6a0	a564: 6bb4 R52 = Ssfctr;	A9L 8C0A [Reg 0xF0 points here (8c00)] 148 Ssfctr # Steady State Factor -  Used in MKAY and signature KAY calculations.
+0xC2F2	byte	unsigned		255	a091 ldb R30,[Rf2+6]; a12d cmpb R30,[Rf2+6]	ANY1 a1c6,a262	a091: 6742 R38 = Vsmpg;	A9L 8E9C [RF2 points here (8e5a)] fe Vsmpg # MFA MPH Min -  Minimum speed to remain in MFA mode.
+0xC2F3	byte	unsigned		254	a095 ad2b R30,[Rf2+7]	ANY1 a1ca	a095: 6746 R38 += Vsmpgh;	A9L 8E9D [RF2 points here (8e5a)] a Vsmpgh # MFA MPH Hysterysis - VSMPGH
+0xC30C	word	unsigned		8192	a513 ldw R50,[Rf2+20]	ANY1 a64f	a513: 6b63 R50 = Fkskay;	A9L 8E5E [RF2 points here (8e5a)] 2000 Fkskay
+0xC30E	word	unsigned		46811	a526 cmpw R56,[Rf2+22]; a52c ldw R56,[Rf2+22]	ANY1 a662,a668	a526: 6b76	A9L 8E60 [RF2 points here (8e5a)] a000 Sigkll
+0xC310	word	unsigned		65535	a530 cmpw R56,[Rf2+24]; a536 ldw R56,[Rf2+24]	ANY1 a66c,a672	a530: 6b80	A9L 8E62 [RF2 points here (8e5a)] d555 Sigklu
+0xC500	word	unsigned		200	9f81 ldw R38,[Rf4+3a]	ANY1 a0b6		
+0xC502	word	unsigned		800	9f8d ad2w R38,[Rf4+3c]	ANY1 a0c2		
+0xC504	word	unsigned		950	a1e3 ad2w R38,[Rf4+3e]	ANY1 a318		
+0xC523	byte	unsigned		231	a07b ldb R30,[Rf4+5d]; a0cd cmpb R30,[Rf4+5d]	ANY1 a1b0,a202	a0cd: 6837	A9L 93DE [Reg 0xF6 points here (93a8)] 3c
+0xC524	byte	unsigned		2	a07f ad2b R30,[Rf4+5e]	ANY1 a1b4		
+0xC525	byte	unsigned		80	a0c0 cmpb R34,[Rf4+5f]	ANY1 a1f5	a0c0: 682a	A9L 93DE [Reg 0xF6 points here (93a8)] 3c
+0xC526	word	unsigned		7600	a054 cmpw Ra6,[Rf4+60]; a0e2 ldw R30,[Rf4+60]	ANY1 a189,a217	a054: 6705	A9L 8FE4 [RF4 points here (8fd6)] 5dc0 Mfanlo # MFA State Min RPM
+0xC528	word	unsigned		0	a05a cmpw Ra6,[Rf4+62]; a0d3 ldw R30,[Rf4+62]	ANY1 a18f,a208	a05a: 670b	A9L 8FE6 [RF4 points here (8fd6)] 1ce8 Mfanhi # MFA State Max RPM
+0xC52A	word	unsigned		800	a069 cmpw R30,[Rf4+64]	ANY1 a19e	a069: 671a	A9L 8FE8 [RF4 points here (8fd6)] 190 Mfasn # MFA State Constant RPM Entry Condition
+0xC52C	word	unsigned		18022	a06f cmpw R38,[Rf4+66]; a100 ldw R30,[Rf4+66]	ANY1 a1a4,a235	a06f: 6720	A9L 8FEA [RF4 points here (8fd6)] 8000 Mfalh # MFA State Max Load Condition
+0xC52E	word	unsigned		655	a104 ad2w R30,[Rf4+68]	ANY1 a239		
+0xC530	word	unsigned		9830	a075 cmpw R38,[Rf4+6a]; a0f1 ldw R30,[Rf4+6a]	ANY1 a1aa,a226		
+0xC532	word	unsigned		0	a0f5 sb2w R30,[Rf4+6c]	ANY1 a22a		
+0xC534	word	unsigned		200	a0d7 ad2w R30,[Rf4+6e]	ANY1 a20c		
+0xC536	word	unsigned		80	a0e6 sb2w R30,[Rf4+70]	ANY1 a21b		
+0xC538	word	unsigned		65472	a037 ldw R36,[Rf4+72]	ANY1 a16c		
+0xC53A	word	unsigned		0	a133 ad2w R36,[Rf4+74]	ANY1 a268		
+0xC53D	byte	unsigned		236	a13e cmpb Rab,[Rf4+77]	ANY1 a273		
+0xC564	byte	unsigned		10	a1ff sb2b R38,[Rf4+9e]	ANY1 a334		
+0xC56C	byte	unsigned		255	a241 cmpb R38,[Rf4+a6]	ANY1 a376	a241: 62de # 93E6 - EDNHYS	A9L 93E6 [Reg 0xF6 points here (93a8)] 22 EDNHYS
+0xC56D	byte	unsigned		255	a235 cmpb R38,[Rf4+a7]	ANY1 a36a	a235: 62d3 # 93E3 - ECADN	A9L 93E3 [Reg 0xF6 points here (93a8)] 48 ECadn
+0xC594	byte	unsigned		88	a258 cmpb Rab,[Rf4+ce]	ANY1 a38d		
+0xC595	byte	unsigned		113	a25f cmpb Rab,[Rf4+cf]	ANY1 a394		
+0xCC02	word	unsigned		3200	9fb6 ad2w R38,[Rf6+18]	ANY1 a0eb	9fb6: 6675 R38 += [93da];	A9L 93DA [Reg 0xF6 points here (93a8)] d48
+0xCC04	word	unsigned		400	9fc4 ad2w R38,[Rf6+1a]	ANY1 a0f9	9fc4: 6683 R38 += [93dc];	A9L 93DC [Reg 0xF6 points here (93a8)] 320
+0xCC10	word	unsigned		760	a27f ad2w R32,[Rf6+26]	ANY1 a3b4	a27f: 68c4 R32 += [93c2];	A9L 93C2 [Reg 0xF6 points here (93a8)] 190
+0xCC12	word	unsigned		22400	a27b ldw R32,[Rf6+28]; a28d cmpw Ra6,[Rf6+28]	ANY1 a3b0,a3c2	a27b: 68c0 R32 = [93c4];	A9L 93C4 [Reg 0xF6 points here (93a8)] fa0
+0xCC18	word	unsigned		20972	a00f ldw R38,[Rf6+2e]	ANY1 a144	a00f: 66ce R38 = [93ca];	A9L 93CA [Reg 0xF6 points here (93a8)] 6666
+0xCC1A	word	unsigned		983	a013 ad3w R3c,R38,[Rf6+30]	ANY1 a148	a013: 66d2	
+0xCC56	byte	unsigned		0	9ff5 ad2b R38,[Rf6+6c]	ANY1 a12a	9ff5: 66b4 R38 += Drv_rpm;	A9L 9049 [RF4 points here (8fd6)] 2 Drv_rpm # drive idle (rpm in drive)
+0xCCA4	byte	unsigned		10	9ea4 cmpb R42,[Rf6+ba]	ANY1 9fd9		
+0xCCA6	byte	unsigned		40	9ed0 ldb R42,[Rf6+bc]	ANY1 a005		
+0xCCA8	word	unsigned		0	9ec9 cmpw R42,[Rf6+be]; 9f02 cmpw R14,[Rf6+be]	ANY1 9ffe,a037		
+0xCCAB	byte	unsigned		115	9e52 cmpb Rab,[Rf6+c1]	ANY1 9f87		
+0xCCAC	byte	unsigned		117	9e46 cmpb Rab,[Rf6+c2]	ANY1 9f7b		
+0xCCAD	byte	unsigned		121	9e1f cmpb Rab,[Rf6+c3]	ANY1 9f54		
+0xCCAE	word	unsigned		49152	9e35 cmpw R42,[Rf6+c4]	ANY1 9f6a	9e35: 64b5	A9L 9422 [Reg 0xF6 points here (93a8)] c000 # Fan High Speed Min Load - HSFLOD
+0xCCB0	byte	unsigned		113	9e2a cmpb R42,[Rf6+c6]	ANY1 9f5f	9e2a: 64ab	A9L 9420 [Reg 0xF6 points here (93a8)] 71 # Fan High Speed Min RPM - HSFRPM
+0xCCB1	byte	unsigned		80	9e3f cmpb R42,[Rf6+c7]	ANY1 9f74		
+0xCCB2	byte	unsigned		106	9e68 cmpb Rab,[Rf6+c8]	ANY1 9f9d		
+0xCCB3	byte	unsigned		108	9e5c cmpb Rab,[Rf6+c9]	ANY1 9f91		
+0xCCB4	byte	unsigned		96	9e99 cmpb R42,[Rf6+ca]	ANY1 9fce		
+0xCCB5	byte	unsigned		84	9e84 cmpb R42,[Rf6+cb]	ANY1 9fb9		
+0xCE6A	byte	unsigned	[0]	1	a176 ldb R38,[Rf8+1c]	ANY1 a2ab		
+0xCE8E	word	unsigned		32736	a7a1 ldw R14,[Rf8+40]	ANY1 a8dd	a7a1: 6df2 R14 = KACRAT;	A9L 945E [Reg 0xF8 points here (9430)] 220 KACRAT # Spark Tip In TP - KACRAT
+0xCE94	word	unsigned		5898	a77c ldw R14,[Rf8+46]; a78f ad2w R38,[Rf8+46]	ANY1 a8b8,a8cb	a77c: 6dcd R14 = TIPLOD;	A9L 9464 [Reg 0xF8 points here (9430)] 1ccd TIPLOD
+0xCE96	word	unsigned		1638	a78b ldw R38,[Rf8+48]	ANY1 a8c7	a78b: 6ddc R38 = TIPHS;	A9L 9466 [Reg 0xF8 points here (9430)] 666 TIPHS
+0xCE98	word	unsigned		1600	a7c5 cmpw Ra6,[Rf8+4a]	ANY1 a901	a7c5: 6e16	A9L 9468 [Reg 0xF8 points here (9430)] 7d00 RPMMIN # Spark Knock Min RPM -  The minimum rpm for the knock strategy to be enabled.
+0xCE9A	word	unsigned		2195	a7cb ldw R14,[Rf8+4c]	ANY1 a907	a7cb: 6e1c R14 = LODNOK;	A9L 946A [Reg 0xF8 points here (9430)] 666 LODNOK
+0xCE9C	byte	unsigned		127	a7bf cmpb Rab,[Rf8+4e]	ANY1 a8fb	a7bf: 6e10	A9L 946C [Reg 0xF8 points here (9430)] 0 # Spark Knock Min ECT - ECTNOK
+0xCE9D	byte	unsigned		127	a7ab cmpb Rab,[Rf8+4f]	ANY1 a8e7	a7ab: 6dfc	A9L 946D [Reg 0xF8 points here (9430)] 3c
+0xCE9E	word	unsigned		20000	a7b1 cmpw Ra6,[Rf8+50]	ANY1 a8ed	a7b1: 6e02	A9L 946E [Reg 0xF8 points here (9430)] 0 NTIP # Spark Tip In Max RPM - NTIP
+0xCEA0	word	unsigned		31130	a6ca ad2w R38,[Rf8+52]	ANY1 a806	a6ca: 6d2d R38 += WOPEN;                     # = WOPEN	A9L 9470 [Reg 0xF8 points here (9430)] 8000 WOPEN
+0xCEA2	word	unsigned		48	a6df ad2w R3a,[Rf8+54]	ANY1 a81b		
+0xCEA4	word	unsigned		20000	a648 cmpw Ra6,[Rf8+56]	ANY1 a784		
+0xCEA9	byte	unsigned		12	a64e cmpb Rc8,[Rf8+5b]	ANY1 a78a		
+0xD4A8	word	unsigned		55936	a271 cmpw R30,[Rfa+7a]	ANY1 a3a6		
+0xD4AC	word	unsigned		102	a75b ldw R36,[Rfa+7e]	ANY1 a897		
+0xD4AE	word	unsigned		328	a4cc ldw R54,[Rfa+80]; a4f9 ldw R56,[Rfa+80]	ANY1 a608,a635	a4cc: 6b1e R54 = Ssfctr;	A9L 8C0A [Reg 0xF0 points here (8c00)] 148 Ssfctr # Steady State Factor -  Used in MKAY and signature KAY calculations.
+0xD6FE	byte	unsigned		50	9f73 cmpb Rab,[Rfe+c]	ANY1 a0a8	9f73: 6628	A9L 9E60 [3 = AXOD  4 = C6E4 (E4OD)  5 = A4LD-E  6 = FAX-4  7 = AOD-4 (AOD-I)  8 = 4EAT  9] 44
+0xD708	byte	unsigned		2	a616 cmpb R56,[Rfe+16]	ANY1 a752	a616: 6c66	A9L 9E6E [Signature PIP duty cycle, 8 cyls/<35% = .20, 6 cyls/< 30% = .24, 4 cyls/30% =  .] 2
+0xD709	byte	unsigned		2	a62d cmpb R56,[Rfe+17]	ANY1 a769		
+0xD712	word	unsigned		8192	a5a1 ldw R50,[Rfe+20]; a5aa ml2w R54,[Rfe+20]	ANY1 a6dd,a6e6		

@@ -1,0 +1,419 @@
+# Package baby-additions: what BABY (7af4e252) reads that 1GAA's code has no counterpart for.
+# Research note: baby-additions.notes.md beside this file. Every address is BABY's unless it says
+# 1GAA. Runs: runs/baby-additions/*.jsonl with their logs.
+#
+# The latched mode (BABY.md section 3, traced here): 0x22EC-0x2396, run from a task table
+# (function 0x22EC, origin table) and its tail 0x2380 at reset (0x2097). With the engine
+# stopped or cranking (Re2.7) the self-test line's level (Rc6.3: 1 grounded) is filtered into
+# 0x01FA (toward 0 grounded, 0x100 open). While that word stays between scalar.latch_line_low and
+# scalar.latch_line_high (the line worked on and off) the timer 0x015C runs on; outside the band
+# it and 0x015E are cleared and Rdd.5 cleared. Once 0x015C passes scalar.latch_entry_time, Rdd.5
+# is set and the KAM pair 0x077A-0x077B is written (scalar.latch_key_cycles and
+# scalar.latch_check). Every pass Rdd.6 is set while the pair holds (0x077B = 0xFF - 0x077A, 0x077A
+# not 0) and the distance count 0x04C6 is at or below scalar.latch_distance; past that distance
+# the pair is erased. Each reset with Rdd.6 set takes one from 0x077A and adds one to 0x077B
+# (0x20A2-0x20B9). Rdd.6 swaps in the alternate curves and values below (each beside the entry it
+# replaces, all in BABY's ledger), Rdd.5 runs the fuel pump. Run baby-additions/alt_mode: the line
+# worked at 5 Hz with the key on, engine stopped: 0x01FA 211, 169, 136, 130; 0x015C 564, 1383;
+# Rdd 0x60 and the pair 65 / 190 at 1.4 s; after it Rdd 0x40 (Rdd.5 cleared once 0x01FA rose past
+# 192). The role of the mode (who would use it and why) is UNKNOWN.
+
+# --------------------------------------------------------------------------------------- RAM
+
+[ram.sti_filtered]
+name   = "Self-test line, filtered"
+addr   = "0x01FA"
+width  = "word"
+signed = false
+scale  = "1/256"
+unit   = ""
+label  = "FACT"
+src    = "0x22EF-0x2305: with Re2.7 (ram.cranking) set, filtered by 0x62FB (BABY's 0x6203, time constant scalar.sti_filter_tc) toward 0 while Rc6.3 is set (the self-test line grounded, BABY.md and GTAS4.md section 8) and 0x100 while it is clear; 0x100 at reset (0x209A-0x209E). So the share of the recent time the line was open, 1.0 = open. Run baby-additions/alt_mode: 256 at key-on, 211, 169, 136, 130 while worked at 5 Hz, 246 then 256 after"
+
+[ram.latch_line_time]
+name   = "Time the self-test line has been worked"
+addr   = "0x015C"
+width  = "word"
+signed = false
+scale  = "1/1024"
+unit   = "s"
+label  = "FACT"
+src    = "timer list entry 0xA6C7 (flag 0x22, word, unconditional: the class of Tslpip, 1/1024 s), the last entry BABY adds to the list; cleared at 0x2320 with ram.sti_filtered outside the band of scalar.latch_line_low and scalar.latch_line_high (with the engine stopped or cranking), compared with scalar.latch_entry_time at 0x232E. Run baby-additions/alt_mode: 564 and 1383 during the 5 Hz working, 2401 at 3 s, 40766 after 40 s of running (no clear outside crank): 1/1024 s a count"
+
+[ram.latch_line_seconds]
+name   = "Time the self-test line has been worked, seconds"
+addr   = "0x015E"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "s"
+label  = "FACT"
+src    = "timer list entry 0xA6C4 (flag 0x80, byte), cleared with ram.latch_line_time at 0x2324; read at 0x8322 against scalar.latch_pump_time. Run baby-additions/alt_mode: 1, 1, 2 in the first 3 s of working, 39 after 40 s, 49 after 50 s"
+
+[ram.latch_entry]
+name  = "Latched mode being set"
+addr  = "0x00DD"
+bit   = 5
+label = "FACT"
+src   = "set at 0x2334 when ram.latch_line_time passes scalar.latch_entry_time (the KAM pair written with it), cleared at 0x231D whenever ram.sti_filtered leaves the band; read at 0x831B (fuel pump). Run baby-additions/alt_mode: set at 1.4 s of working the line, cleared when it was left open"
+
+[ram.latch_active]
+name  = "Latched mode on"
+addr  = "0x00DD"
+bit   = 6
+label = "FACT"
+src   = "cleared every pass at 0x236E and set at 0x2393 (also at reset, 0x2097 calls 0x2380) while 0x077A is not 0 and 0x077B = 0xFF - 0x077A, with ram.latch_distance at or below scalar.latch_distance; selects the alternate curves and values at 0x7332, 0x7A58, 0x8B2F, 0x8C22, 0x8CD7, 0x8ED8, 0x8EE9, 0x8EFA, 0x8FDC, 0x9076, 0x9091, 0x9262, 0x927B, 0x92B0, 0x92EC, 0x9384, 0x9395, 0x9401 and 0x9517. Run baby-additions/alt_mode: set from the pair's write and through 50 s of running"
+
+[ram.latch_cycles_left]
+name   = "Latched mode: key cycles left"
+addr   = "0x077A"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "KAM (R7C + 0xFA): written from scalar.latch_key_cycles at 0x233B, less one at each reset while ram.latch_active is set (0x20A5-0x20AD, not below 0), cleared at 0x2377 past scalar.latch_distance and at 0x4870; 0 ends the mode (0x2380). Run baby-additions/alt_mode: 65 after the line was worked"
+
+[ram.latch_check_byte]
+name   = "Latched mode: check byte"
+addr   = "0x077B"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "KAM (R7C + 0xFB): written from scalar.latch_check at 0x2343, one more at each reset with the mode on (0x20B1-0x20B9), cleared with 0x077A; the mode holds only while it equals 0xFF less 0x077A (0x2386-0x2391). Run baby-additions/alt_mode: 190"
+
+[ram.latch_distance]
+name   = "Distance since key-on, thousands of VSS pulses"
+addr   = "0x04C6"
+width  = "word"
+signed = false
+scale  = 1000
+unit   = "VSS pulses"
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "high word of the 32-bit sum 0x04C4-0x04C6: each pass adds the VSS rate word Ra8 (230.4 a Hz: 96,000,000 over the 2.4 us ticks per pulse, ANY1.md section 11) x the pass time 0x0142 (1/1024 s) / 3600 (0x2347-0x236A), which is 65.536 a pulse, so the high word counts 1000 pulses (FACT arithmetic). Run baby-additions/alt_start: 11 after a 75 s drive to 40 mph and on (Ra9 207 at the end). No instruction clears it; that it starts from 0 at key-on (the reset's RAM clear) is INFERENCE from its place outside KAM"
+
+# ---------------------------------------------------------------------------------- functions
+
+[function.ol_lambda_min_ect]
+addr       = "0xD7F0"
+name       = "Open-loop λ minimum vs ECT"
+group      = "fuel"
+width      = "word"
+x_signed   = true
+y_signed   = false
+x_name     = "ECT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = "1/32768"
+y_unit     = "λ"
+y_decimals = 3
+reference  = [[32767, 26214], [88, 26214], [20, 21299], [13, 11469], [65531, 8520], [65526, 7864], [65516, 8192], [32768, 8192]]
+label      = "FACT"
+src        = "inline call 0x759A (call 0x6287, word, signed X; argument bytes 0A C0 3A 00: Rfc + 0x00A, input R3A = ram.ect sign-extended at 0x7597): the open-loop λ R42 (warm table or cold path, 1GAA 0x741A-0x747D) is raised to Y when below (0x75A1-0x75A6) and stored to Lambse1 and Lambse2 (ram.lambse1, 1/32768 λ, 0x75A9-0x75AD). BABY's addition in place of 1GAA's floor of one count (1GAA 0x7480-0x7485). 0.8 λ from 176 deg F, 0.65 at 40, 0.35 at 26, 0.25 at -10 deg F and below. Read on every open-loop pass (package census: every routine; run baby-additions/alt_check: 1154 reads)"
+
+[function.latch_idle_rpm_ect]
+addr       = "0xC02A"
+name       = "Desired idle speed adder vs ECT, latched mode"
+group      = "air"
+width      = "byte"
+x_signed   = true
+y_signed   = false
+x_name     = "ECT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = 8
+y_unit     = "rpm"
+y_decimals = 0
+reference  = [[127, 0], [80, 0], [50, 18], [10, 37], [246, 50], [128, 50]]
+label      = "FACT"
+src        = "inline call 0x927E (call 0x6211, byte, signed X; argument bytes 2A 00 AB 00: Rf0 + 0x2A, input ram.ect) with ram.latch_active set (0x927B), in place of function.idle_rpm_ect (0x9287); Y into R40 (rpm / 8). The 16 bytes BABY inserted before the MAF curve. GATED in the census: only in the latched mode; run baby-additions/alt_check (the mode entered by working the self-test line at key-on): 1974 reads"
+
+[function.latch_drive_engage_lambda]
+addr       = "0xC5C4"
+name       = "Drive-engagement λ multiplier vs ECT, latched mode"
+group      = "fuel"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "ECT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = "1/256"
+y_unit     = "×"
+y_decimals = 3
+reference  = [[32767, 251], [90, 251], [45, 218], [25, 210], [0, 192]]
+label      = "FACT"
+src        = "inline call 0x733E (call 0x6292, word, unsigned X; argument bytes EE 40 30 00: Rf4 + 0xEE, input R30 = ram.ect sign-extended at 0x732F) with ram.latch_active set (0x7332), in place of function.drive_engage_lambda (0x7335, signed X). Unsigned, so an ECT below 0 deg F (a sign-extended word above 32767) reads the top pair, 251. GATED in the census: the latched mode at the pass the lever reaches drive; run baby-additions/alt_check: 1 read, at the engagement (25.8 s)"
+
+[function.latch_undsp_fuel_ect_mult]
+addr       = "0xC5E4"
+name       = "Underspeed fuel multiplier vs ECT, latched mode"
+group      = "fuel"
+width      = "byte"
+x_signed   = true
+y_signed   = false
+x_name     = "ECT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = "1/64"
+y_unit     = "×"
+y_decimals = 3
+reference  = [[127, 70], [75, 70], [35, 74], [20, 80], [128, 80]]
+label      = "FACT"
+src        = "inline call 0x7A64 (call 0x6211, byte, signed X; argument bytes 0E 41 AB 00: Rf4 + 0x10E, input ram.ect) with ram.latch_active set (0x7A58), in place of function.undsp_fuel_ect_mult (0x7A5B), only in underspeed (0x7A55). GATED in the census: the latched mode in underspeed; run baby-additions/alt_check: 2 reads during the start"
+
+[function.latch_spark_temp_norm]
+addr       = "0xDA8C"
+name       = "Temperature normaliser (spark adder columns), latched mode"
+group      = "spark"
+width      = "word"
+x_signed   = true
+y_signed   = false
+x_name     = "ECT (ACT-weighted) or ACT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = "1/256"
+y_unit     = "column"
+y_decimals = 2
+reference  = [[32767, 1536], [98, 1536], [80, 1280], [53, 1024], [45, 768], [35, 512], [13, 256], [10, 0], [32768, 0]]
+label      = "FACT"
+src        = "inline call 0x8B32 (call 0x6287, word, signed X; argument bytes 72 E2 3E 00: Rfe + 0x272, input R3E, ram.spark_temp sign-extended as for function.spark_temp_norm), called after the normal one (0x8B28) when ram.latch_active is set (0x8B2F) and so replacing its column for the spark adder table (0x8B39-0x8B4C). GATED in the census: the latched mode; run baby-additions/alt_check: 1882 reads"
+
+[function.latch_ct_spark_ect]
+addr       = "0xCF86"
+name       = "Closed-throttle spark adder vs ECT, latched mode"
+group      = "spark"
+width      = "byte"
+x_signed   = true
+y_signed   = true
+x_name     = "ECT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = 0.25
+y_unit     = "°"
+y_decimals = 2
+reference  = [[127, 0], [75, 0], [25, 20], [15, 36], [246, 40], [128, 40]]
+label      = "FACT"
+field_labels = { name = "INFERENCE" }
+src        = "inline call 0x8C2E (call 0x6216, byte, signed X and Y; argument bytes 86 80 AB 00: Rf8 + 0x86, input ram.ect) with ram.latch_active set (0x8C22), in place of function.ct_spark_ect (0x8C25), at closed throttle (Rd0.7, 0x8C1D); sign-extended into the closed-throttle spark (0x8C35). Name as the entry it replaces. GATED in the census: the latched mode; run baby-additions/alt_check: 1608 reads"
+
+[function.latch_wot_spark_ect]
+addr       = "0xCFCC"
+name       = "WOT spark adder vs ECT, latched mode"
+group      = "spark"
+width      = "byte"
+x_signed   = true
+y_signed   = true
+x_name     = "ECT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = 0.25
+y_unit     = "°"
+y_decimals = 2
+reference  = [[127, 0], [45, 0], [35, 236], [25, 236], [18, 24], [0, 40], [128, 40]]
+label      = "FACT"
+field_labels = { name = "INFERENCE" }
+src        = "inline call 0x8CE3 (call 0x6216, byte, signed X and Y; argument bytes CC 80 AB 00: Rf8 + 0xCC, input ram.ect) with ram.latch_active set (0x8CD7), in place of function.wot_spark_ect (0x8CDA); sign-extended and added to R42 (0x8CEA-0x8CEC) before function.wot_spark_act. Name as the entry it replaces. GATED: the latched mode and the WOT branch 0x8CC1-0x8CC8, taken only with [0xCF23] (scalar.wot_spark_mode) = 0, and it is 1 in BABY, so no car, bench or dyno reaches it (run baby-additions/alt_check, a full-throttle run in the mode: 0 reads); defined from the code and bytes"
+
+# ------------------------------------------------------------------------------------ scalars
+
+[scalar.sti_filter_tc]
+name      = "Self-test line filter time constant"
+addr      = "0xD5D0"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 614
+label     = "FACT"
+src       = "0x22FD-0x2302: the time constant of the filter 0x62FB (BABY's 0x6203: gain dt / (it + dt), dt the pass time in 1/1024 s) making ram.sti_filtered. 0.6 s"
+
+[scalar.latch_line_high]
+name      = "Latched mode: filtered self-test line upper limit"
+addr      = "0xCCA2"
+width     = "word"
+signed    = false
+scale     = "1/256"
+unit      = ""
+reference = 192
+label     = "FACT"
+src       = "0x2309-0x2311: ram.sti_filtered at or above it (the line mostly open) clears the entry timer and Rdd.5. 0.75"
+
+[scalar.latch_line_low]
+name      = "Latched mode: filtered self-test line lower limit"
+addr      = "0xCCA4"
+width     = "word"
+signed    = false
+scale     = "1/256"
+unit      = ""
+reference = 64
+label     = "FACT"
+src       = "0x2313-0x231B: ram.sti_filtered at or below it (the line mostly grounded) clears them too; only between the two limits, the line worked on and off, does the timer run. 0.25. BABY.md section 3 read the band the other way about: its run grounded the line steadily (0x01FA to 0), which clears the timer; run baby-additions/alt_mode works it at 5 Hz and sets the mode"
+
+[scalar.latch_entry_time]
+name      = "Latched mode: time the line must be worked"
+addr      = "0xCC92"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 1000
+label     = "FACT"
+src       = "0x232A-0x2343: ram.latch_line_time above it sets Rdd.5 and writes the KAM pair. Run baby-additions/alt_mode: set between 564 and 1383 counts. 0.98 s"
+
+[scalar.latch_key_cycles]
+name      = "Latched mode: key cycles it lasts"
+addr      = "0xCC8F"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 65
+label     = "FACT"
+src       = "0x2337-0x233B: written to 0x077A (ram.latch_cycles_left) on entry; each reset with the mode on takes one off, and 0 ends it (0x20A5-0x20AD, 0x2380). 65"
+
+[scalar.latch_check]
+name      = "Latched mode: check byte"
+addr      = "0xCC8E"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 190
+label     = "FACT"
+src       = "0x233F-0x2343: written to 0x077B on entry; the mode holds only while 0x077B = 0xFF less 0x077A (0x2386-0x2391), so this must be 255 less scalar.latch_key_cycles (190 = 255 - 65) for the mode to start at all"
+
+[scalar.latch_distance]
+name      = "Latched mode: distance that ends it"
+addr      = "0xCC90"
+width     = "word"
+signed    = false
+scale     = 1000
+unit      = "VSS pulses"
+reference = 16
+label     = "FACT"
+src       = "0x236E-0x237F: ram.latch_distance above it erases the KAM pair. 16000 pulses (2 miles on the Scorpio's 8000 pulses a mile, GEARBOX.md)"
+
+[scalar.latch_pump_time]
+name      = "Latched mode: fuel pump run time"
+addr      = "0xCC9E"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 30
+label     = "FACT"
+src       = "0x8311-0x8328 (the pump code, 1GAA 0x81DA): after 1 s with no PIP (Tslpip 0x400) the pump stays on (R46.7, ram.pump) while ram.latch_entry is set and ram.latch_line_seconds is below it. Run baby-additions/alt_mode: R46 0xC0 (pump on) with the engine stopped while the line was worked and Rdd.5 set, 0x40 after. 30 s"
+
+[scalar.latch_base_idle_drive]
+name      = "Base idle speed in drive, latched mode"
+addr      = "0xCC98"
+width     = "word"
+signed    = false
+scale     = 8
+unit      = "rpm"
+reference = 90
+label     = "FACT"
+src       = "0x8EDB and 0x9391: with ram.latch_active set, in place of scalar.base_idle_drive (0xCD0C, 91) in the idle spark entry test and the drive base of R40. 720 rpm"
+
+[scalar.latch_base_idle_neutral]
+name      = "Base idle speed in neutral, latched mode"
+addr      = "0xCC9C"
+width     = "word"
+signed    = false
+scale     = 8
+unit      = "rpm"
+reference = 90
+label     = "FACT"
+src       = "0x8EEC, 0x925E, 0x92E8 and 0x9380: with ram.latch_active set, in place of scalar.base_idle_neutral (0xCD0A, 91). 720 rpm"
+
+[scalar.latch_start_idle_rpm]
+name      = "Start-up idle speed adder, latched mode"
+addr      = "0xCC94"
+width     = "word"
+signed    = false
+scale     = 8
+unit      = "rpm"
+reference = 63
+label     = "FACT"
+src       = "0x92AC-0x92C2: with ram.latch_active set, R1A = it in place of scalar.start_idle_rpm (0xCD0E, 25), added to R40 while Atmr1 is below scalar.latch_start_idle_time. Runs baby-additions/alt_start and alt_start_base: Dsdrpm 89 at 1 s and 73 at 15 s with the mode, 70 and 47 without; 46 and 45 by 30 s in both. 504 rpm"
+
+[scalar.latch_start_idle_time]
+name      = "Start-up idle speed adder time, latched mode"
+addr      = "0xCC96"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 15
+label     = "FACT"
+src       = "0x92A8 (ldb R18,[Rf6+0x12]) with ram.latch_active set, in place of scalar.start_idle_rpm_time (0xCD1F, 2 s); Atmr1 (Rc0) below it adds scalar.latch_start_idle_rpm (0x92BD-0x92C2). Run baby-additions/alt_start: the raised Dsdrpm holds to 15 s and has gone by 20 s. 15 s"
+
+[scalar.latch_drive_idle_rpm_max]
+name      = "Maximum desired idle speed adders in drive, latched mode"
+addr      = "0xCC9A"
+width     = "word"
+signed    = false
+scale     = 8
+unit      = "rpm"
+reference = 138
+label     = "FACT"
+src       = "0x93FD-0x9409: with ram.latch_active set, in place of scalar.drive_idle_rpm_max (0xCD16, the same 138). 1104 rpm"
+
+[scalar.latch_isc_run_up_rpm]
+name      = "End of start ISC duty: RPM below desired idle, latched mode"
+addr      = "0xCCA0"
+width     = "word"
+signed    = true
+scale     = 0.25
+unit      = "rpm"
+reference = 63536
+label     = "FACT"
+src       = "0x9512-0x951E: with ram.latch_active set, in place of scalar.isc_run_up_rpm (0xCD30, the same -2000). -500 rpm"
+
+[scalar.latch_idle_spark_min]
+name      = "Idle spark minimum, latched mode"
+addr      = "0xC4DA"
+width     = "word"
+signed    = true
+scale     = 0.25
+unit      = "° BTDC"
+reference = 48
+label     = "FACT"
+src       = "0x8FD7-0x8FE8: with ram.latch_active set, in place of scalar.idle_spark_min (0xC58A, 40); the idle spark is raised to it when below (signed). One of the four words BABY inserted at Rf4 + 4 to + 0xA (BABY's Rf4 offsets after them are 8 above 1GAA's). 12 deg"
+
+[scalar.latch_idle_spark_raise_max]
+name      = "Idle spark stage: largest idle-speed raise over the base that lets it start, latched mode"
+addr      = "0xC4DC"
+width     = "word"
+signed    = false
+scale     = 8
+unit      = "rpm"
+reference = 88
+label     = "FACT"
+src       = "0x8EF5-0x8F04: with ram.latch_active set, in place of scalar.idle_spark_raise_max (0xC598, the same 88). 704 rpm"
+
+[scalar.latch_idle_spark_drive]
+name      = "Idle spark in drive, latched mode"
+addr      = "0xC4DE"
+width     = "word"
+signed    = true
+scale     = 0.25
+unit      = "° BTDC"
+reference = 72
+label     = "FACT"
+src       = "0x9071-0x907D: with ram.latch_active set, the idle spark base in drive in place of scalar.idle_spark_drive (0xC59A, the same 72). 18 deg"
+
+[scalar.latch_idle_spark_neutral]
+name      = "Idle spark in neutral, latched mode"
+addr      = "0xC4E0"
+width     = "word"
+signed    = true
+scale     = 0.25
+unit      = "° BTDC"
+reference = 72
+label     = "FACT"
+src       = "0x908C-0x9098: with ram.latch_active set, the idle spark base out of drive in place of scalar.idle_spark_neutral (0xC59C, the same 72). 18 deg"

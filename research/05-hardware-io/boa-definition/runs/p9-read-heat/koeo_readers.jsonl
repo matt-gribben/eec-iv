@@ -1,0 +1,16 @@
+# p9-read-heat: who reads 0x50A2-0x5289 and 0xA96D-0xA9F3 during KOEO (engine off, STI grounded on the engine plant): read watchpoints, each run stopping after the reading instruction
+{"cmd":"plant","plant":"engine"}
+{"cmd":"watch","addr":"0xA96D","len":135,"on":"read"}
+{"cmd":"run","seconds":2}
+{"cmd":"stack"}
+{"cmd":"unwatch"}
+{"cmd":"set_hsi","pins":"0xF7"}
+{"cmd":"watch","addr":"0x5100","len":2,"on":"read"}
+{"cmd":"run","seconds":30}
+{"cmd":"stack"}
+{"cmd":"run","seconds":30}
+{"cmd":"unwatch"}
+{"cmd":"watch","addr":"0x50A2","len":200,"on":"read"}
+{"cmd":"run","seconds":30}
+{"cmd":"run","seconds":1}
+{"cmd":"unwatch"}

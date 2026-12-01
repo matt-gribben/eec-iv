@@ -1,0 +1,17 @@
+{"ok":true,"cmd":"ledgers","ledgers":[{"key":"v3-7af4e252a55a96f0","strategy":"7af4e252","source":"/Users/matthew/Development/Personal/eec-iv/.claude/worktrees/agent-a56a0bf72fdf6c99e/emulator/target/fragcheck/dcl-p7/7af4e252/ledger.toml","origin":"library"},{"key":"v3-dc30578a665ed111","strategy":"GTAS4","source":"/Users/matthew/Development/Personal/eec-iv/.claude/worktrees/agent-a56a0bf72fdf6c99e/emulator/target/fragcheck/dcl-p7/GTAS4/ledger.toml","origin":"library"}],"groups":[]}
+{"ok":true,"cmd":"load","name":"BABY.bin","size":57344,"rom_start":"0x2000","rom_end":"0xFFFF","image_first":"0x2000","image_last":"0xFFFF","bank_map":[],"hooks":{"table":"0x635F","byte_function":"0x623D","word_function":"0x62B3"},"definition":"7af4e252 (BABY)","definition_match":{"kind":"verified","definition":"7af4e252 (BABY)","text":"verified: 7af4e252 (BABY)"},"a9l_features":true,"ledger":"v3-7af4e252a55a96f0","ledger_source":"/Users/matthew/Development/Personal/eec-iv/.claude/worktrees/agent-a56a0bf72fdf6c99e/emulator/target/fragcheck/dcl-p7/7af4e252/ledger.toml","ledger_state":"beside","capabilities":["definition","cal","labels","key_cycle","self_test","dashboard","bench","engine","phase","dcl","obd","faults"],"identity":{"strategy":"v3-7af4e252a55a96f0","calibration":"807a368083cfb4fd","fingerprint":"ck@38b6-reseta3a1aa8df9111f63","verdict":"ok"},"dcl":null,"plant":"none","time_s":0.0,"states":0,"instructions":0,"pc":"0x2000","edits":0,"pats":{"route":null,"ledger_route":null,"transponder":"valid","patches":[],"held":0},"snapshots":[]}
+{"ok":true,"cmd":"set_ad","channel":0,"counts":100,"applied":true,"note":null}
+{"ok":true,"cmd":"set_ad","channel":1,"counts":110,"applied":true,"note":null}
+{"ok":true,"cmd":"set_ad","channel":2,"counts":120,"applied":true,"note":null}
+{"ok":true,"cmd":"set_ad","channel":3,"counts":130,"applied":true,"note":null}
+{"ok":true,"cmd":"set_ad","channel":4,"counts":140,"applied":true,"note":null}
+{"ok":true,"cmd":"set_ad","channel":5,"counts":150,"applied":true,"note":null}
+{"ok":true,"cmd":"set_ad","channel":6,"counts":160,"applied":true,"note":null}
+{"ok":true,"cmd":"set_ad","channel":7,"counts":170,"applied":true,"note":null}
+{"ok":true,"cmd":"set_ad","channel":8,"counts":180,"applied":true,"note":null}
+{"ok":true,"cmd":"set_ad","channel":9,"counts":190,"applied":true,"note":null}
+{"ok":true,"cmd":"set_ad","channel":10,"counts":200,"applied":true,"note":null}
+{"ok":true,"cmd":"set_ad","channel":11,"counts":210,"applied":true,"note":null}
+{"ok":true,"cmd":"set_ad","channel":12,"counts":220,"applied":true,"note":null}
+{"ok":true,"cmd":"run","instructions":1392892,"seconds":2.0000012,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":2.0000012,"pc":"0x2217"}
+{"ok":true,"cmd":"read","addr":"0x0100","bytes":[29,43,192,76,128,162,0,0,0,0,0,30,128,32,128,27,0,45,128,47,0,55,0,50,128,52,0,35,0,0,128,42]}

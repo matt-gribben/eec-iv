@@ -1,0 +1,54 @@
+# baby-additions: the latched mode entered (key on, engine stopped, hot, P: the self-test line worked at 5 Hz for 2 s), then a start, 20 s idle, drive engaged with the brake, a full-throttle run to 50 mph and a lift; lookup_details of the seven added curves and the undefined lookups left (run with the fragment appended by check_fragment.sh)
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nlever P\nwait 2\n", "max_seconds": 30}
+{"cmd": "set_hsi", "pins": "0xF7"}
+{"cmd": "run", "seconds": 0.1}
+{"cmd": "set_hsi", "pins": "0xFF"}
+{"cmd": "run", "seconds": 0.1}
+{"cmd": "set_hsi", "pins": "0xF7"}
+{"cmd": "run", "seconds": 0.1}
+{"cmd": "set_hsi", "pins": "0xFF"}
+{"cmd": "run", "seconds": 0.1}
+{"cmd": "set_hsi", "pins": "0xF7"}
+{"cmd": "run", "seconds": 0.1}
+{"cmd": "set_hsi", "pins": "0xFF"}
+{"cmd": "run", "seconds": 0.1}
+{"cmd": "set_hsi", "pins": "0xF7"}
+{"cmd": "run", "seconds": 0.1}
+{"cmd": "set_hsi", "pins": "0xFF"}
+{"cmd": "run", "seconds": 0.1}
+{"cmd": "set_hsi", "pins": "0xF7"}
+{"cmd": "run", "seconds": 0.1}
+{"cmd": "set_hsi", "pins": "0xFF"}
+{"cmd": "run", "seconds": 0.1}
+{"cmd": "set_hsi", "pins": "0xF7"}
+{"cmd": "run", "seconds": 0.1}
+{"cmd": "set_hsi", "pins": "0xFF"}
+{"cmd": "run", "seconds": 0.1}
+{"cmd": "set_hsi", "pins": "0xF7"}
+{"cmd": "run", "seconds": 0.1}
+{"cmd": "set_hsi", "pins": "0xFF"}
+{"cmd": "run", "seconds": 0.1}
+{"cmd": "set_hsi", "pins": "0xF7"}
+{"cmd": "run", "seconds": 0.1}
+{"cmd": "set_hsi", "pins": "0xFF"}
+{"cmd": "run", "seconds": 0.1}
+{"cmd": "set_hsi", "pins": "0xF7"}
+{"cmd": "run", "seconds": 0.1}
+{"cmd": "set_hsi", "pins": "0xFF"}
+{"cmd": "run", "seconds": 0.1}
+{"cmd": "set_hsi", "pins": "0xF7"}
+{"cmd": "run", "seconds": 0.1}
+{"cmd": "set_hsi", "pins": "0xFF"}
+{"cmd": "run", "seconds": 0.1}
+{"cmd": "run", "seconds": 1}
+{"cmd": "read", "addr": "0x00DD", "len": 1}
+{"cmd": "routine", "text": "start\nwait 20\nbrake 100\nlever OD\nwait 5\nbrake 0\nthrottle 100 over 1\nwait until mph >= 50 timeout 30\nthrottle 0\nwait 10\n", "max_seconds": 200}
+{"cmd": "lookup_details", "addr": "0xD7F0"}
+{"cmd": "lookup_details", "addr": "0xC02A"}
+{"cmd": "lookup_details", "addr": "0xC5C4"}
+{"cmd": "lookup_details", "addr": "0xC5E4"}
+{"cmd": "lookup_details", "addr": "0xDA8C"}
+{"cmd": "lookup_details", "addr": "0xCF86"}
+{"cmd": "lookup_details", "addr": "0xCFCC"}
+{"cmd": "undefined"}

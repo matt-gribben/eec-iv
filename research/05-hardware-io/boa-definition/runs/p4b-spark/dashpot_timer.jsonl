@@ -1,0 +1,163 @@
+# p4b-spark: the timer 0x042D (read by the closed-throttle RPM-rate spark adder against [0xD4AA]) and the spark dashpot 0x0168 (read through fn 0xCE18 at deceleration). Warm idle in P: 0x042D read twice 1 s apart, then a throttle blip in N (30 % for 1 s, then closed): 0x0168, 0x0430, 0x042D, Iscflg 0x0173, APT 0x00D0 and the spark word every 0.2 s
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nlever P\nstart\nwait 40\n", "max_seconds": 120}
+{"cmd": "engine"}
+{"cmd": "read_word", "addr": "0x0168"}
+{"cmd": "read_word", "addr": "0x0430"}
+{"cmd": "read_word", "addr": "0x0258"}
+{"cmd": "read_word", "addr": "0x043E"}
+{"cmd": "read", "addr": "0x042D"}
+{"cmd": "read", "addr": "0x0173"}
+{"cmd": "read", "addr": "0x00D0"}
+{"cmd": "read", "addr": "0x03DE"}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "engine"}
+{"cmd": "read_word", "addr": "0x0168"}
+{"cmd": "read_word", "addr": "0x0430"}
+{"cmd": "read_word", "addr": "0x0258"}
+{"cmd": "read_word", "addr": "0x043E"}
+{"cmd": "read", "addr": "0x042D"}
+{"cmd": "read", "addr": "0x0173"}
+{"cmd": "read", "addr": "0x00D0"}
+{"cmd": "read", "addr": "0x03DE"}
+{"cmd": "routine", "text": "lever N\nwait 2\nthrottle 30\nwait 1\n", "max_seconds": 120}
+{"cmd": "engine"}
+{"cmd": "read_word", "addr": "0x0168"}
+{"cmd": "read_word", "addr": "0x0430"}
+{"cmd": "read_word", "addr": "0x0258"}
+{"cmd": "read_word", "addr": "0x043E"}
+{"cmd": "read", "addr": "0x042D"}
+{"cmd": "read", "addr": "0x0173"}
+{"cmd": "read", "addr": "0x00D0"}
+{"cmd": "read", "addr": "0x03DE"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "engine"}
+{"cmd": "read_word", "addr": "0x0168"}
+{"cmd": "read_word", "addr": "0x0430"}
+{"cmd": "read_word", "addr": "0x0258"}
+{"cmd": "read_word", "addr": "0x043E"}
+{"cmd": "read", "addr": "0x042D"}
+{"cmd": "read", "addr": "0x0173"}
+{"cmd": "read", "addr": "0x00D0"}
+{"cmd": "read", "addr": "0x03DE"}
+{"cmd": "routine", "text": "throttle 0\n", "max_seconds": 120}
+{"cmd": "run", "seconds": 0.2}
+{"cmd": "engine"}
+{"cmd": "read_word", "addr": "0x0168"}
+{"cmd": "read_word", "addr": "0x0430"}
+{"cmd": "read_word", "addr": "0x0258"}
+{"cmd": "read_word", "addr": "0x043E"}
+{"cmd": "read", "addr": "0x042D"}
+{"cmd": "read", "addr": "0x0173"}
+{"cmd": "read", "addr": "0x00D0"}
+{"cmd": "read", "addr": "0x03DE"}
+{"cmd": "run", "seconds": 0.2}
+{"cmd": "engine"}
+{"cmd": "read_word", "addr": "0x0168"}
+{"cmd": "read_word", "addr": "0x0430"}
+{"cmd": "read_word", "addr": "0x0258"}
+{"cmd": "read_word", "addr": "0x043E"}
+{"cmd": "read", "addr": "0x042D"}
+{"cmd": "read", "addr": "0x0173"}
+{"cmd": "read", "addr": "0x00D0"}
+{"cmd": "read", "addr": "0x03DE"}
+{"cmd": "run", "seconds": 0.2}
+{"cmd": "engine"}
+{"cmd": "read_word", "addr": "0x0168"}
+{"cmd": "read_word", "addr": "0x0430"}
+{"cmd": "read_word", "addr": "0x0258"}
+{"cmd": "read_word", "addr": "0x043E"}
+{"cmd": "read", "addr": "0x042D"}
+{"cmd": "read", "addr": "0x0173"}
+{"cmd": "read", "addr": "0x00D0"}
+{"cmd": "read", "addr": "0x03DE"}
+{"cmd": "run", "seconds": 0.2}
+{"cmd": "engine"}
+{"cmd": "read_word", "addr": "0x0168"}
+{"cmd": "read_word", "addr": "0x0430"}
+{"cmd": "read_word", "addr": "0x0258"}
+{"cmd": "read_word", "addr": "0x043E"}
+{"cmd": "read", "addr": "0x042D"}
+{"cmd": "read", "addr": "0x0173"}
+{"cmd": "read", "addr": "0x00D0"}
+{"cmd": "read", "addr": "0x03DE"}
+{"cmd": "run", "seconds": 0.2}
+{"cmd": "engine"}
+{"cmd": "read_word", "addr": "0x0168"}
+{"cmd": "read_word", "addr": "0x0430"}
+{"cmd": "read_word", "addr": "0x0258"}
+{"cmd": "read_word", "addr": "0x043E"}
+{"cmd": "read", "addr": "0x042D"}
+{"cmd": "read", "addr": "0x0173"}
+{"cmd": "read", "addr": "0x00D0"}
+{"cmd": "read", "addr": "0x03DE"}
+{"cmd": "run", "seconds": 0.2}
+{"cmd": "engine"}
+{"cmd": "read_word", "addr": "0x0168"}
+{"cmd": "read_word", "addr": "0x0430"}
+{"cmd": "read_word", "addr": "0x0258"}
+{"cmd": "read_word", "addr": "0x043E"}
+{"cmd": "read", "addr": "0x042D"}
+{"cmd": "read", "addr": "0x0173"}
+{"cmd": "read", "addr": "0x00D0"}
+{"cmd": "read", "addr": "0x03DE"}
+{"cmd": "run", "seconds": 0.2}
+{"cmd": "engine"}
+{"cmd": "read_word", "addr": "0x0168"}
+{"cmd": "read_word", "addr": "0x0430"}
+{"cmd": "read_word", "addr": "0x0258"}
+{"cmd": "read_word", "addr": "0x043E"}
+{"cmd": "read", "addr": "0x042D"}
+{"cmd": "read", "addr": "0x0173"}
+{"cmd": "read", "addr": "0x00D0"}
+{"cmd": "read", "addr": "0x03DE"}
+{"cmd": "run", "seconds": 0.2}
+{"cmd": "engine"}
+{"cmd": "read_word", "addr": "0x0168"}
+{"cmd": "read_word", "addr": "0x0430"}
+{"cmd": "read_word", "addr": "0x0258"}
+{"cmd": "read_word", "addr": "0x043E"}
+{"cmd": "read", "addr": "0x042D"}
+{"cmd": "read", "addr": "0x0173"}
+{"cmd": "read", "addr": "0x00D0"}
+{"cmd": "read", "addr": "0x03DE"}
+{"cmd": "run", "seconds": 0.2}
+{"cmd": "engine"}
+{"cmd": "read_word", "addr": "0x0168"}
+{"cmd": "read_word", "addr": "0x0430"}
+{"cmd": "read_word", "addr": "0x0258"}
+{"cmd": "read_word", "addr": "0x043E"}
+{"cmd": "read", "addr": "0x042D"}
+{"cmd": "read", "addr": "0x0173"}
+{"cmd": "read", "addr": "0x00D0"}
+{"cmd": "read", "addr": "0x03DE"}
+{"cmd": "run", "seconds": 0.2}
+{"cmd": "engine"}
+{"cmd": "read_word", "addr": "0x0168"}
+{"cmd": "read_word", "addr": "0x0430"}
+{"cmd": "read_word", "addr": "0x0258"}
+{"cmd": "read_word", "addr": "0x043E"}
+{"cmd": "read", "addr": "0x042D"}
+{"cmd": "read", "addr": "0x0173"}
+{"cmd": "read", "addr": "0x00D0"}
+{"cmd": "read", "addr": "0x03DE"}
+{"cmd": "run", "seconds": 0.2}
+{"cmd": "engine"}
+{"cmd": "read_word", "addr": "0x0168"}
+{"cmd": "read_word", "addr": "0x0430"}
+{"cmd": "read_word", "addr": "0x0258"}
+{"cmd": "read_word", "addr": "0x043E"}
+{"cmd": "read", "addr": "0x042D"}
+{"cmd": "read", "addr": "0x0173"}
+{"cmd": "read", "addr": "0x00D0"}
+{"cmd": "read", "addr": "0x03DE"}
+{"cmd": "run", "seconds": 0.2}
+{"cmd": "engine"}
+{"cmd": "read_word", "addr": "0x0168"}
+{"cmd": "read_word", "addr": "0x0430"}
+{"cmd": "read_word", "addr": "0x0258"}
+{"cmd": "read_word", "addr": "0x043E"}
+{"cmd": "read", "addr": "0x042D"}
+{"cmd": "read", "addr": "0x0173"}
+{"cmd": "read", "addr": "0x00D0"}
+{"cmd": "read", "addr": "0x03DE"}

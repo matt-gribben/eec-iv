@@ -1,0 +1,61 @@
+# LOOKUPS: addr kind layout returns(call sites) ANY1-site A9L-site axis-normalisers condition-that-read-it
+?	table GATED		0x7ED0	7ed0:7f73	7ed0:49e2 UTabLookUp();		gated
+?	table GATED		0x7EE3	7ee3:7f86	7ee3:49f5 UTabLookUp();		gated
+0xC20C	function	word	0x786A,0x7C67,0x7E73	7863:78f7 / 7c60:7cfa	7863: / 7c60:4772 UUWordLu();		city-drive
+0xC2A0	function	byte	0x772D	7726:77ba	7726:4402 UUbyteLu();		city-drive
+0xC2AA	function	byte	0x77CB	77c4:7858	77c4:447e UUbyteLu();		city-drive
+0xC2B8	function	byte	0x77C0	77b9:784d	77b9:		city-drive
+0xC2C2	function	byte	0x782A	7823:78b7	7823:44e1 UUbyteLu(); }		city-drive
+0xC7C4	function	word	0x7423	741c:74b6	741c:		zero-to-sixty
+0xC7DC	function	word	0x742D	7426:74c0	7426:5a97 UUWordLu();		zero-to-sixty
+0xC800	function	word	0x75BF	75b8:764c	75b8:		idle-gear
+0xC818	function	word	0x7608	7601:7695	7601:		zero-to-sixty
+0xC838	function GATED		0x756A	756a:75fe	756a:		gated
+0xC854	function GATED		0x7583	7583:7617	7583:		gated
+0xC870	function	byte xs	0x7445	743e:74d8	743e:		zero-to-sixty
+0xC89E	function GATED		0x755E	755e:75f2	755e:		gated
+0xC8AC	function	byte	0x76CB	76c4:7758	76c4:		city-drive
+0xC8B8	table	10c 8r	0x743B	7438:74d2	7438:5aa5 UTabLookUp();	r:0xC31A? | c:None	zero-to-sixty
+0xC9A8	function	word	0x7860	7859:78ed	7859:		city-drive
+0xC9C8	table	4c 8r	0x76FB	76f9:778d	76f9:	r:None | c:None	city-drive
+0xC9E8	table	4c 8r	0x76FB	76f9:778d	76f9:	r:None | c:None	city-drive
+0xCA08	table	4c 8r	0x76E9	76e7:777b	76e7:	r:None | c:None	city-drive
+0xCA28	table	4c 8r	0x76C1	76be:7752	76be:57d1 STabLookup();	r:0xC20C | c:0xC9A8	city-drive
+0xCB38	function	byte	0x7F7F	7f78:801b	7f78:		city-drive
+0xCB46	function	byte xs	0x793D	7936:79ca	7936:		city-drive
+0xCCC4	function GATED		0x7552	7552:75e6	7552:		gated
+# SCALARS: addr width signed bits value sites ANY1-sites A9L-site A9L-proposal
+0xC2F4	byte	unsigned		0	7898 cmpb R0,[Rf2+8]	ANY1 792c	7898: 4b68	A9L 8E5C [RF2 points here (8e5a)] 0 Bfulsw
+0xC4C8	byte	unsigned		0	78be ldzbw R14,[Rf4+2]	ANY1 7952		
+0xC508	byte	unsigned		255	75d6 cmpb R30,[Rf4+42]	ANY1 766a		
+0xC509	byte	unsigned		112	75cd cmpb R30,[Rf4+43]	ANY1 7661		
+0xC50E	byte	unsigned		128	75e0 ml2b R3c,[Rf4+48]	ANY1 7674		
+0xC50F	byte	unsigned		128	75f1 ldb R3c,[Rf4+49]	ANY1 7685		
+0xC510	byte	unsigned		128	75dc ldb R3c,[Rf4+4a]; 75f8 ldb R3c,[Rf4+4a]	ANY1 7670,768c		
+0xC51A	word	unsigned		0	74e3 sb2w R36,[Rf4+54]	ANY1 7577	74e3: 4518 R36 -= LMBJMP;	A9L 9AF2 [Reg 0xFC points here (9a7e)] 0 LMBJMP # HEGO Rich Correction - LMBJMP
+0xC53E	byte	unsigned		58	7fa2 ldzbw R38,[Rf4+78]	ANY1 8045	7fa2: 5000 R38 = (uns)[9ac2];	A9L 9AC2 [Reg 0xFC points here (9a7e)] 80
+0xC53F	byte	unsigned		0	7f49 ldb R36,[Rf4+79]	ANY1 7fec		
+0xC541	byte	unsigned		115	7f32 ldb R18,[Rf4+7b]; 8046 ldb R18,[Rf4+7b]	ANY1 7fd5,80e9	7f32: 4f8d R18 = Meftra;	A9L 9014 [RF4 points here (8fd6)] 9a Meftra # Fuel Decel Multuplier - MEFTRA
+0xC543	byte	unsigned		6	7f94 ml3b R3a,R3b,[Rf4+7d]	ANY1 8037	7f94: 4ff2	
+0xC544	byte	unsigned	[0]	1	7fb3 ldb R14,[Rf4+7e]	ANY1 8056	7fb3: 5011 R14 = Tfcisw;	A9L 9013 [RF4 points here (8fd6)] 1 Tfcisw # Fuel Transient Compenstation - TFCISW
+0xC545	byte	unsigned		1	7f3c cmpb Rc0,[Rf4+7f]	ANY1 7fdf	7f3c: 4f97	A9L 9010 [RF4 points here (8fd6)] 3 Tfctm
+0xC596	byte	unsigned		16	7cf0 cmpb Rac,[Rf4+d0]	ANY1 7d8a	7cf0: 4803 # min act for adaptive control	A9L 9AE4 [Reg 0xFC points here (9a7e)] 32 Minact_adp # Min ACT for Adaptive Control - AFACT1
+0xC597	byte	unsigned		100	7cf7 cmpb Rac,[Rf4+d1]	ANY1 7d91	7cf7: 4809 # max act for adaptive control	A9L 9AE5 [Reg 0xFC points here (9a7e)] 64 Maxact_adp # Max ACT for Adaptive Control - AFACT2
+0xC598	word	unsigned		0	7c12 cmpw R38,[Rf4+d2]	ANY1 7cac	7c12: 472d	A9L 9AE6 [Reg 0xFC points here (9a7e)] 3c ADAPTIM # Adaptive Delay Time - ADAPTM
+0xC59A	word	unsigned		983	7d30 ldw R3a,[Rf4+d4]; 7d7e ldw R3a,[Rf4+d4]	ANY1 7dca,7e18	7d30: 484b R3a = [9ae8];	A9L 9AE8 [Reg 0xFC points here (9a7e)] 47b
+0xC59C	word	unsigned		128	7cb5 cmpw R38,[Rf4+d6]	ANY1 7d4f	7cb5: 47cc	A9L 9AEA [Reg 0xFC points here (9a7e)] 40
+0xC59E	word	unsigned		64	7cc5 cmpw R38,[Rf4+d8]	ANY1 7d5f	7cc5: 47db	A9L 9AEC [Reg 0xFC points here (9a7e)] 40
+0xC5A2	word	unsigned		0	7cda cmpw R38,[Rf4+dc]	ANY1 7d74	7cda: 47ef	A9L 9AF0 [Reg 0xFC points here (9a7e)] 0
+0xC5A4	word	unsigned		13107	7ce9 cmpw R38,[Rf4+de]	ANY1 7d83	7ce9: 47fd	A9L 9AF4 [Reg 0xFC points here (9a7e)] c5
+0xC5A6	byte	unsigned		1	7d47 ldb R14,[Rf4+e0]	ANY1 7de1	7d47: 4860 R14 = [9af6];	A9L 9AF6 [Reg 0xFC points here (9a7e)] 0
+0xC5A7	byte	unsigned		0	7d40 ldb R14,[Rf4+e1]	ANY1 7dda	7d40: 485a R14 = [9af7];	A9L 9AF7 [Reg 0xFC points here (9a7e)] 0
+0xC5A8	byte	unsigned		3	7d39 cmpb R14,[Rf4+e2]	ANY1 7dd3	7d39: 4854	A9L 9AF8 [Reg 0xFC points here (9a7e)] 6 # Adaptive Max Fast Cycles - KWUCNT
+0xC5AA	byte	unsigned		1	7c2a cmpb R0,[Rf4+e4]; 7e3f cmpb R0,[Rf4+e4]	ANY1 7cc4,7ee2		
+0xC5AB	byte	unsigned		0	7c31 cmpb R0,[Rf4+e5]; 7e46 cmpb R0,[Rf4+e5]	ANY1 7ccb,7ee9		
+0xCC4E	word	unsigned		832	7ac9 ldw R32,[Rf6+64]	ANY1 7b5d		
+0xCC74	word	unsigned		1024	7b24 cmpw R3c,[Rf6+8a]; 7b2b ldw R3c,[Rf6+8a]	ANY1 7bb8,7bbf	7b24: 44fe # LAMMAX (A/F ratio 19.0:1)	A9L 9AA2 [Reg 0xFC points here (9a7e)] a666 Lammax # Desired A/F Ratio Max -  is clipped to this limit = 1.30
+0xCC76	word	unsigned		1024	7b30 cmpw R3c,[Rf6+8c]; 7b37 ldw R3c,[Rf6+8c]	ANY1 7bc4,7bcb	7b30: 4508 # LAMMIN (A/F ratio 10.98:1)	A9L 9AA4 [Reg 0xFC points here (9a7e)] 6000 Lammin # Desired A/F Ratio Min -  is clipped to this limit = 0.75
+0xCC79	byte	unsigned		6	7ae7 ad2b R38,[Rf6+8f]	ANY1 7b7b		
+0xCC7A	word	signed		0	7afb sml2w R38,[Rf6+90]	ANY1 7b8f		
+0xD70C	word	unsigned		0	7acd ad3w R38,R32,[Rfe+1a]	ANY1 7b61		
+0xD710	byte	unsigned		1	7518 cmpb R0,[Rfe+1e]	ANY1 75ac	7518: 4342	A9L 9E64 [3 = AXOD  4 = C6E4 (E4OD)  5 = A4LD-E  6 = FAX-4  7 = AOD-4 (AOD-I)  8 = 4EAT  9] 1 # Lambda Reset Switch -  Set if desired A/F ratio is to be clipped to be no leaner than 14.64 whe

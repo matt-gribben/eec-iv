@@ -1,0 +1,12 @@
+# p6b-misc: the knock-window curves read on every new PIP (0xA6B5-0xA6EE) whether knock is enabled or not: fn 0xD2BC (window start), 0xD2AA (window length), 0xD29E (retard step) of RPM x 4 / 128, during the built-in city drive; then their call records and the RAM they write (0x0322, 0x0324, 0x0328), and the knock-enable bit R4D.6 (never set: [0xCEAA] = 0)
+{"cmd":"plant","plant":"engine"}
+{"cmd":"routine","builtin":"city-drive"}
+{"cmd":"lookup_details","addr":"0xD2BC"}
+{"cmd":"lookup_details","addr":"0xD2AA"}
+{"cmd":"lookup_details","addr":"0xD29E"}
+{"cmd":"read","addr":"0x00A6","len":2}
+{"cmd":"read","addr":"0x0322","len":2}
+{"cmd":"read","addr":"0x0324","len":2}
+{"cmd":"read","addr":"0x0328","len":1}
+{"cmd":"read","addr":"0x004D","len":1}
+{"cmd":"read","addr":"0x00B4","len":2}

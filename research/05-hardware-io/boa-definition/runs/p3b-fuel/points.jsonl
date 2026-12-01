@@ -1,0 +1,24 @@
+# p3b-fuel: the ROM pairs of every curve and the cells of every table in 1GAA 0x7400-0x7FFF (static reads of the bytes)
+{"cmd":"function_points","addr":"0xC20C","word":true}
+{"cmd":"function_points","addr":"0xC2A0","word":false}
+{"cmd":"function_points","addr":"0xC2AA","word":false}
+{"cmd":"function_points","addr":"0xC2B8","word":false}
+{"cmd":"function_points","addr":"0xC2C2","word":false}
+{"cmd":"function_points","addr":"0xC7C4","word":true}
+{"cmd":"function_points","addr":"0xC7DC","word":true}
+{"cmd":"function_points","addr":"0xC800","word":true}
+{"cmd":"function_points","addr":"0xC818","word":true}
+{"cmd":"function_points","addr":"0xC838","word":true}
+{"cmd":"function_points","addr":"0xC854","word":true}
+{"cmd":"function_points","addr":"0xC870","word":false,"x_signed":true}
+{"cmd":"function_points","addr":"0xC89E","word":false}
+{"cmd":"function_points","addr":"0xC8AC","word":false}
+{"cmd":"function_points","addr":"0xC9A8","word":true}
+{"cmd":"function_points","addr":"0xCB38","word":false}
+{"cmd":"function_points","addr":"0xCB46","word":false,"x_signed":true}
+{"cmd":"function_points","addr":"0xCCC4","word":true}
+{"cmd":"table_cells","addr":"0xC8B8","rows":8,"cols":10}
+{"cmd":"table_cells","addr":"0xC9C8","rows":8,"cols":4}
+{"cmd":"table_cells","addr":"0xC9E8","rows":8,"cols":4}
+{"cmd":"table_cells","addr":"0xCA08","rows":8,"cols":4}
+{"cmd":"table_cells","addr":"0xCA28","rows":8,"cols":4,"signed":true}

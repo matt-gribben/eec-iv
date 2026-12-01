@@ -1,0 +1,74 @@
+# LOOKUPS: addr kind layout returns(call sites) ANY1-site A9L-site axis-normalisers condition-that-read-it
+0xC0CE	function	byte xs	0x90D1	90ca:918b	90ca:		city-drive
+0xC0DE	function	byte xs	0x90DB	90d4:9195	90d4:		city-drive
+0xCCD8	function	word	0x9239	9232:92f4	9232:		city-drive
+0xCCEC	function	byte xs	0x9228	9221:92e3	9221:5a77 UUbyteLu();		city-drive
+0xCD36	function	byte xs	0x9109	9102:91c3	9102:598c subyteLU();		city-drive
+0xCD44	function	word	0x93B6	93af:9472	93af:		city-drive
+0xCD5C	function	word	0x9345	933e:9401	933e:		city-drive
+0xCD78	function	byte xs	0x9039	9032:90f3	9032:		city-drive
+0xCD84	function GATED		0x93D1	93d1:9494	93d1:		gated
+0xCDA0	table	7c 6r	0x9266	9263:9325	9263:	r:0xCCD8 | c:None	city-drive
+0xCDCA	table	7c 6r	0x9266	9263:9325	9263:	r:0xCCD8 | c:None	city-drive
+0xCDF4	function	byte	0x9243	923c:92fe	923c:		city-drive
+0xCE06	function	byte	0x9255	924e:9310	924e:		city-drive
+0xCE26	function	word	0x9389	9382:9445	9382:		city-drive
+0xCE42	function	byte	0x9393	938c:944f	938c:		city-drive
+0xD02C	function	byte	0x8EF9	8ef2:8fb3	8ef2:		city-drive
+0xD038	function	byte	0x90E8,0x9FB3	90e1:91a2 / 9fac:a0e1	90e1:5967 UUbyteLu(); / 9fac:666f UUbyteLu();		city-drive
+# SCALARS: addr width signed bits value sites ANY1-sites A9L-site A9L-proposal
+0xC004	word	unsigned		175	9115 ldw R30,[Rf0+4]	ANY1 91d6	9115: 599b R30 = [8c04];	A9L 8C04 [Reg 0xF0 points here (8c00)] 54
+0xC00A	byte	unsigned		93	8f5b sb2b R30,[Rf0+a]	ANY1 901c		
+0xC00B	byte	unsigned		222	8f63 ml2b R30,[Rf0+b]	ANY1 9024		
+0xC00C	word	unsigned		9437	8f1c ldw R34,[Rf0+c]	ANY1 8fdd		
+0xC00E	word	unsigned		1311	8fd7 ldw R3c,[Rf0+e]	ANY1 9098		
+0xC010	word	unsigned		210	8f99 ldw R3c,[Rf0+10]	ANY1 905a		
+0xC012	byte	unsigned		176	8f2c cmpb R42,[Rf0+12]	ANY1 8fed		
+0xC013	byte	unsigned		184	8f37 cmpb R42,[Rf0+13]	ANY1 8ff8		
+0xC572	word	unsigned		40	8e47 cmpw R3c,[Rf4+ac]; 8e4e ldw R3c,[Rf4+ac]	ANY1 8f08,8f0f		
+0xC574	word	unsigned		65470	8e85 cmpw R18,[Rf4+ae]; 8e8c ldw R18,[Rf4+ae]	ANY1 8f46,8f4d	8e85: 44fe # LAMMAX (A/F ratio 19.0:1)	
+0xC576	word	unsigned		13107	8e91 cmpw R18,[Rf4+b0]; 8e98 ldw R18,[Rf4+b0]	ANY1 8f52,8f59	8e91: 4508 # LAMMIN (A/F ratio 10.98:1)	
+0xC578	word	unsigned		7864	8ede ldw R18,[Rf4+b2]	ANY1 8f9f		
+0xC57A	word	unsigned		7864	8ee6 ldw R18,[Rf4+b4]	ANY1 8fa7		
+0xC57C	word	unsigned		7864	8efc ldw R18,[Rf4+b6]	ANY1 8fbd		
+0xC57E	word	unsigned		6554	8f04 ldw R18,[Rf4+b8]	ANY1 8fc5		
+0xC582	word	unsigned		72	8ed9 ldw R1a,[Rf4+bc]	ANY1 8f9a		
+0xC584	word	unsigned		72	8eed ldw R1a,[Rf4+be]; 8f0e ldw R1a,[Rf4+be]	ANY1 8fae,8fcf		
+0xC588	byte	unsigned		40	8ebf divb R14,[Rf4+c2]	ANY1 8f80		
+0xC58A	word	unsigned		200	8e7e divw R18,[Rf4+c4]	ANY1 8f3f		
+0xC592	word	unsigned		0	9297 cmpw R38,[Rf4+cc]	ANY1 935a		
+0xCBEC	byte	unsigned		0	9185 cmpb R0,[Rf6+2]	ANY1 9246		
+0xCC34	byte	unsigned		255	9065 ldb R42,[Rf6+4a]	ANY1 9126		
+0xCC35	byte	unsigned		0	9069 ad3b R40,R42,[Rf6+4b]	ANY1 912a		
+0xCC36	word	unsigned		0	91f8 ad2w R40,[Rf6+4c]	ANY1 92ba		
+0xCC40	word	unsigned		3146	936f ml2w R3c,[Rf6+56]	ANY1 9432		
+0xCC42	word	unsigned		832	935d ad3w R42,Rcc,[Rf6+58]	ANY1 9420		
+0xCC4C	word	unsigned		0	929e ad2w R20,[Rf6+62]	ANY1 9361		
+0xCC5C	word	unsigned		25	90f2 ad2w R40,[Rf6+72]	ANY1 91b3	90f2: 5974 R40 += Bzzrpm;	A9L 904E [RF4 points here (8fd6)] 8 Bzzrpm # Buzz RPM -  Additional rpm added at start up to idle rpm to clear engine.
+0xCC5E	word	unsigned		0	91c4 ad2w R40,[Rf6+74]	ANY1 9286		
+0xCC60	word	unsigned		0	918e ad2w R40,[Rf6+76]	ANY1 924f		
+0xCC62	byte	unsigned		236	917f cmpb R38,[Rf6+78]	ANY1 9240		
+0xCC64	word	unsigned		138	9209 cmpw R40,[Rf6+7a]; 920f ldw R40,[Rf6+7a]	ANY1 92cb,92d1	9209: 5a50	A9L 9052 [RF4 points here (8fd6)] 67 Isclpd # Idle GPAS Clip Limit
+0xCC66	word	unsigned		492	926f ad2w R20,[Rf6+7c]	ANY1 9331		
+0xCC68	byte	unsigned		0	91ba ldb R30,[Rf6+7e]	ANY1 927b		
+0xCC6A	word	unsigned		0	91d1 ad2w R40,[Rf6+80]	ANY1 9293		
+0xCC6C	byte	unsigned		5	90fb cmpb Rc0,[Rf6+82]	ANY1 91bc	90fb: 597d	A9L 9066 [RF4 points here (8fd6)] 19 Tkdtm # ISC Startup Kickdown Time
+0xCC6D	byte	unsigned		2	90eb cmpb Rc0,[Rf6+83]	ANY1 91ac	90eb: 596d	A9L 9067 [RF4 points here (8fd6)] 50 Bzztm # Buzz RPM Time -  Duration that Buzz rpm is added to base target idle rpm at startup.
+0xCC70	word	unsigned		0	93fd cmpw R1c,[Rf6+86]	ANY1 94c0		
+0xCC72	word	unsigned		0	9284 ad2w R20,[Rf6+88]	ANY1 9347		
+0xCC7C	word	unsigned		0	9276 ad2w R20,[Rf6+92]	ANY1 9339		
+0xCC7E	word	unsigned		63536	9313 cmpw R34,[Rf6+94]	ANY1 93d6		
+0xCC82	word	unsigned		51	92df ldw R36,[Rf6+98]	ANY1 93a2		
+0xCC84	word	unsigned		10	92ef ldw R36,[Rf6+9a]	ANY1 93b2		
+0xCCA5	byte	unsigned		0	9289 cmpb R0,[Rf6+bb]; 9e0d cmpb R0,[Rf6+bb]	ANY1 934c,9f42		
+0xCCAA	byte	unsigned		0	91ee cmpb R0,[Rf6+c0]; 9e15 cmpb R0,[Rf6+c0]; 9edf cmpb R0,[Rf6+c0]; 9ee7 cmpb R0,[Rf6+c0]	ANY1 92b0,9f4a,a014		
+0xCCB8	word	unsigned		11469	904c ldw Rb2,[Rf6+ce]	ANY1 910d		
+0xCCBA	byte	unsigned		50	9051 ldb R42,[Rf6+d0]	ANY1 9112		
+0xCE88	word	unsigned		10486	900a ldw R38,[Rf8+3a]	ANY1 90cb	900a: 58a4 R38 = [944e];	A9L 944E [Reg 0xF8 points here (9430)] 28f6
+0xCE8A	word	unsigned		5243	8ffd ldw R38,[Rf8+3c]	ANY1 90be	8ffd: 5897 R38 = [944c];	A9L 944C [Reg 0xF8 points here (9430)] 147b
+0xD450	byte	unsigned		1	9203 cmpb R30,[Rfa+22]	ANY1 92c5	9203: 5a4a	A9L 97C6 [RFA points here (97a8)] 2
+0xD4B6	word	unsigned		1536	932f ldw R36,[Rfa+88]	ANY1 93f2	932f: 5b44 R36 = [97e2]; }	A9L 97E2 [RFA points here (97a8)] 100 # Dashpot decrement Filter factor ?
+0xD4B8	word	unsigned		410	9325 ldw R36,[Rfa+8a]	ANY1 93e8	9325: 5b3b R36 = [97e4];	A9L 97E4 [RFA points here (97a8)] 29a
+0xD4BA	word	unsigned		4096	90ac ldw R1c,[Rfa+8c]	ANY1 916d		
+0xD784	word	unsigned		2534	90bc cmpw R0,[Rfe+92]; 90c3 ldw R1c,[Rfe+92]	ANY1 917d,9184	90bc: 5931	A9L 8EEA [R78 points here (8eda - why not use Rf2 ?)] b00 Vtcdsn
+0xD840	word	unsigned		128	9348 ml2w R38,[Rfe+14e]	ANY1 940b		

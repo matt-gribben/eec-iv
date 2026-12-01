@@ -1,0 +1,1110 @@
+# Package p5a-idle: 1GAA code 0x8E00-0x93FF (the closed-throttle idle spark loop 0x8D4A-0x8F1B,
+# the dwell model 0x8F1C-0x9015, and Update_Idle's first half: the ISC start and failure duties
+# 0x9016, the desired idle speed and feed-forward air 0x90AC, the idle RPM errors 0x92CD, the
+# dashpot 0x931E and the start of the loop-mode choice 0x93E5). Research note:
+# p5a-idle.notes.md beside this file. Every address is 1GAA's unless it says ANY1 or A9L.
+# Runs: runs/p5a-idle/*.jsonl with their logs.
+#
+# Inline lookups: `call 0x6119/0x6124` (byte curves, signed / unsigned X) and `call 0x619A` (word
+# curve) take four argument bytes after the call: offset low, base-register nibble (high) and
+# offset high (low nibble), then the input's RAM address; the base register is [0xF0 + nibble]
+# (0x6124-0x6135). Every curve address and input below is decoded from those bytes (FACT).
+#
+# Units of air: the desired air 0x0164 = 2 x (feed-forward R20 + dashpot / 2 + integral / 2 +
+# KAM / 2) at 0x95A4-0x95C4, then less the closed-throttle leak, x 239 / Bp into function.isc_flow
+# (0x95C9-0x9605). The bypass air is A9L's 1/4096 lb/min through ANY1 (function.isc_flow's X,
+# INFERENCE), so the dashpot word is in 1/4096 lb/min and R20 in 1/2048 lb/min (FACT arithmetic,
+# INFERENCE unit).
+#
+# Filter time constants: the filters 0x6203 and 0x620A turn the calibration word into the gain
+# dt / (word + dt), dt the pass time 0x0142 in 1/1024 s (p2-inputs.toml header), so those words
+# are in 1/1024 s (FACT). 0x620C takes the gain itself (x / 65536).
+
+# --------------------------------------------------------------------------------------- RAM
+
+[ram.atmr3]
+name   = "Atmr3"
+addr   = "0x015A"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "s"
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "timer list entry 0xA39D (flag 0x89 with the condition bytes 04 E2, the class of Atmr1 0x00C0 at 0xA393); read by the idle code at 0x91FF and 0x922E (ANY1 0x92C1 and 0x92F0); run p5a-idle/idle: 40 at 40.6 s after a hot start, 55 at 55.6 s, 64 at 64 s, the same as Atmr1. A9L's Atmr3 (aligned A9L 0x5A46 'time since entering running mode')"
+
+[ram.road_speed]
+name   = "Road speed"
+addr   = "0x00A9"
+width  = "byte"
+signed = false
+scale  = "10/9"
+unit   = "Hz"
+label  = "FACT"
+src    = "the high byte of the VSS rate word 0x00A8 (ANY1.md section 11: 96,000,000 / the 2.4 us ticks per VSS pulse, so 0.9 per Hz; GEARBOX.md: 83 at 41.9 mph on the Scorpio's 8000 pulses per mile); read by the idle code at 0x9070, 0x9078, 0x940E and as the input of function.dashpot_max_speed_mult (0x938C)"
+
+[ram.desnlo]
+name   = "Desired idle speed adders, filtered"
+addr   = "0x016E"
+width  = "word"
+signed = false
+scale  = "1/16"
+unit   = "rpm"
+label  = "FACT"
+src    = "0x9129-0x9159 (ANY1 0x91EA-0x921A; A9L 0x59AF-0x59DE Desnlo): the sum of the idle-speed adders R40 (rpm / 8), halved and put in the high byte, so x / 16 rpm; it takes a rise at once (0x9155) and follows a fall through the filter 0x6203 with scalar.idle_rpm_fall_tc (0x913F-0x9149). Run p5a-idle/idle: 0 at warm idle (every adder 0 there)"
+
+[ram.isc_state]
+name   = "Isflag"
+addr   = "0x0174"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "written at 0x92B6 (ANY1 0x9378): 2 with the A/C on (R3F.1), else 1 with the cold-air adder on (R3F.3), else 0; plus 3 in neutral (R3F.2): so 0 to 5, one per learned idle-air cell; the previous value is kept in 0x0175 (0x9171-0x9175); read at 0x9560 (the KAM cell index for the desired air) and 0x7509, 0x7C38, 0x7E4D. Run p5a-idle/idle: 3 in P, 0 in drive. Name A9L's Isflag (A9L section 6.2, where bit 0 is the A/C and bit 1 neutral)"
+
+[ram.isc_rpm_error]
+name   = "Idle RPM error"
+addr   = "0x015E"
+width  = "word"
+signed = true
+scale  = 0.25
+unit   = "rpm"
+label  = "FACT"
+src    = "0x92CD-0x92D1 (ANY1 0x9390): desired idle speed x 4 (Dsdrpm << 6, from 0x92C9) less RPM x 4 (Ra6), so positive when the engine runs below the target. Run p5a-idle/idle: 12 in drive (3 rpm low)"
+
+[ram.isc_rpm_error_filtered]
+name   = "Idle RPM error, filtered for the air loop"
+addr   = "0x0160"
+width  = "word"
+signed = true
+scale  = 0.25
+unit   = "rpm"
+label  = "FACT"
+src    = "0x92DB-0x92E7 (ANY1 0x939E): ram.isc_rpm_error through the filter 0x620A with scalar.isc_error_filter_tc while the idle loop runs (Iscflg 0x0173 above 0), else set to the error itself (0x92FD); read at 0x94D4 by the air integrator"
+
+[ram.spark_rpm_error_filtered]
+name   = "Idle RPM error, filtered for the spark loop"
+addr   = "0x0162"
+width  = "word"
+signed = true
+scale  = 0.25
+unit   = "rpm"
+label  = "FACT"
+src    = "0x92EB-0x92F7 (ANY1 0x93AE): ram.isc_rpm_error through the filter 0x620A with scalar.spark_error_filter_tc while the idle loop runs, else the error itself (0x9301); read by the idle spark loop at 0x8E2B (times its gain) and 0x8ED2 (its sign picks the gain)"
+
+[ram.idle_spark_mode]
+name   = "Idle spark loop state"
+addr   = "0x03DE"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "read at 0x8D8A, written at 0x8EB1 (ANY1 0x8E4B, 0x8F72): 0 the part-throttle spark word 0x043E; 1 entering the loop (the base ramps to the idle spark, the gain ramps in); 2 the loop on (idle spark + gain x filtered RPM error); 3 leaving (the spark word filtered back to 0x043E at a rate from the TP rate). Run p5a-idle/idle: 2 at warm idle in P and in drive, 0 with the throttle open"
+
+[ram.dashpot_tp]
+name   = "Dstpbr"
+addr   = "0x0166"
+width  = "word"
+signed = false
+scale  = "1/64"
+unit   = "A/D counts"
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "0x931E-0x9337 (ANY1 0x93E1-0x93FA; A9L 0x5B34-0x5B4B Dstpbr): TP (Ra4, counts x 64) through the filter 0x6203 with scalar.dashpot_tp_rise_tc while TP is above it and scalar.dashpot_tp_fall_tc while TP is at or below it; set to the closed-throttle TP Rcc while cranking (0x9041). Run p5a-idle/idle: 11264 (176 counts) at idle, 25140 with the throttle at 30 %, then 23241, 21300, 19723 every 0.25 s after it closed"
+
+[ram.dashpot_air]
+name   = "Dashpot air"
+addr   = "0x0168"
+width  = "word"
+signed = false
+scale  = "1/4096"
+unit   = "lb/min"
+label  = "FACT"
+field_labels = { unit = "INFERENCE" }
+src    = "written at 0x93E0 (ANY1 0x94A3; A9L's Daspot): throttle open, the TP term and function.dashpot_rpm_add capped by function.dashpot_max_rpm x function.dashpot_max_speed_mult; throttle closed, less function.dashpot_decay each pass; added to the desired air at 0x95A4-0x95C4 (as R1c / 2, then the sum doubled), so in the desired air's 1/4096 lb/min (unit INFERENCE, A9L's through ANY1); also read at 0x8B3E. Run p5a-idle/idle: 0 at idle, 3323 with the throttle open, then 2398, 1701, 1331, 1125, 967, 825, 710, 619, 545 every 0.25 s after it closed"
+
+[ram.idle_low_rpm]
+name   = "Lowest RPM since the throttle closed"
+addr   = "0x03D2"
+width  = "word"
+signed = false
+scale  = 0.25
+unit   = "rpm"
+label  = "FACT"
+src    = "0x9080-0x9095 (ANY1 0x9141-0x9156): set to RPM x 4 (Ra6) every pass with the throttle open (Rd0.7 clear), and in drive (Re7.7) when the transmission byte [0xD6FF] is 3 (it is 4 in 1GAA); otherwise lowered to Ra6 whenever Ra6 is at or below it. Read at 0x93C5 for function.dashpot_floor. Run p5a-idle/idle: 25248 with the throttle open, then 23200, 20960, 18912 as the engine ran down with it closed"
+
+[ram.lowest_act]
+name   = "Lowest ACT"
+addr   = "0x02FA"
+width  = "byte"
+signed = true
+scale  = 2
+unit   = "°F"
+label  = "FACT"
+src    = "0x9167-0x916D (ANY1 0x9228): lowered to ACT (Rac, signed, 2 deg F) whenever ACT is below it, its only writer; compared with scalar.cold_idle_act at 0x917F. Run p5a-idle/idle: 69, 62, 55 as the intake air cooled at idle"
+
+# -------------------------------------------------------------------------------------- axes
+
+[axis.isc_atmr3]
+name   = "Atmr3"
+unit   = "s"
+values = [0, 2.5, 5, 10, 20, 30]
+source = "function.isc_row_atmr3"
+label  = "INFERENCE"
+src    = "function.isc_row_atmr3 inverted at each whole row: 0 -> 0, 2.5 -> 1 (between 0 and 5), 5 -> 2, 10 -> 3, 20 -> 4 (between 10 and 30), 30 -> 5; input ram.atmr3 (0x922E)"
+
+[axis.isc_ect]
+name   = "ECT"
+unit   = "°F"
+values = [-20, 0, 30, 70, 120, 170, 220]
+source = "function.isc_col_ect"
+label  = "INFERENCE"
+src    = "function.isc_col_ect (X in 2 deg F) inverted at each whole column: -10 -> 0, 0 -> 1, 15 -> 2, 35 -> 3, 60 -> 4 and 85 -> 5 (between 35 and 110), 110 -> 6; input ram.ect (0x9221)"
+
+# ------------------------------------------------------------------------------------ tables
+# One call site, 0x9263 (`call 0x6267`, 7 columns): R38 = 0xCDCA (Rf6 + 0x1E0, 0x9246) or, in
+# neutral (R3F.2), 0xCDA0 (Rf6 + 0x1B6, 0x9258); row R32 = function.isc_row_atmr3 (0x9232-0x925D),
+# column R30 = function.isc_col_ect << 4 (0x9221-0x922B). The cell multiplies the curve of desired
+# air at 0x9266-0x9269: R20 = curve x cell / 4 (ANY1 0x9326-0x932C; A9L's T9366 at 0x5AA8).
+# Rows: the row normaliser reaches 1280 (row 5), so 6 rows of 7, 42 bytes; 0xCDA0 + 42 = 0xCDCA.
+
+[table.isc_mult_neutral]
+addr      = "0xCDA0"
+name      = "Idle-air multiplier vs ECT and time, neutral"
+group     = "air"
+signed    = false
+scale     = "1/64"
+unit      = "×"
+decimals  = 2
+rows      = "isc_atmr3"
+cols      = "isc_ect"
+used_when = "Idle in neutral or park: multiplies the idle air for the desired idle speed."
+label     = "FACT"
+field_labels = { scale = "INFERENCE" }
+src       = "0x9258 selects it when R3F.2 (neutral: Dndsup R26.6 clear, 0x9195-0x91A1) is set; R20 = function.isc_air_neutral x cell / 4 at 0x9266-0x9269 (ANY1 0x931A-0x932C, A9L 0x5AA8 T9366). The scale 1/64 makes 64 = 1.0, at which the curve's Y / 128 is lb/min (the product is the code's, FACT; that 64 is the unit cell is INFERENCE from the warm cells, all 64). Run p5a-idle/idle: 2422 reads in P and N (row 5, column 5.4 at warm idle), cell 64 there; feed-forward check: curve 69 (Dsdrpm 45) x 64 / 4 = 1104 = R20"
+
+[table.isc_mult_drive]
+addr      = "0xCDCA"
+name      = "Idle-air multiplier vs ECT and time, drive"
+group     = "air"
+signed    = false
+scale     = "1/64"
+unit      = "×"
+decimals  = 2
+rows      = "isc_atmr3"
+cols      = "isc_ect"
+used_when = "Idle with the selector in drive: multiplies the idle air for the desired idle speed."
+label     = "FACT"
+field_labels = { scale = "INFERENCE" }
+src       = "0x9246 sets it unless R3F.2 (neutral) is set, so in drive (Dndsup R26.6 set with the transmission byte [0xD6FF] = 4 above 3, 0x9195-0x919F); R20 = function.isc_air_drive x cell / 4 at 0x9266-0x9269 (ANY1 0x931A-0x932C). Scale as table.isc_mult_neutral. Run p5a-idle/idle: 672 reads in 15 s in drive (row 5, column 5.5)"
+
+# --------------------------------------------------------------------------------- functions
+
+[function.isc_row_atmr3]
+addr       = "0xCCD8"
+name       = "Idle-air multiplier row vs time since start"
+group      = "air"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Atmr3"
+x_scale    = 1
+x_unit     = "s"
+y_scale    = "1/256"
+y_unit     = "row"
+y_decimals = 2
+reference  = [[65535, 1280], [30, 1280], [10, 768], [5, 512], [0, 0]]
+label      = "FACT"
+src        = "inline call 0x9232 (word, unsigned; argument bytes EE 60 3C 00: Rf6 + 0xEE, input R3C = ldzbw of ram.atmr3 at 0x922E; ANY1 0x92F4, A9L's fn9AFC at 0x5A8E); result R42, the row (R32 at 0x925D) of table.isc_mult_neutral and table.isc_mult_drive. Run p5a-idle/idle: 3094 reads; row 5 at 40 s"
+
+[function.isc_col_ect]
+addr       = "0xCCEC"
+name       = "Idle-air multiplier column vs ECT"
+group      = "air"
+width      = "byte"
+x_signed   = true
+y_signed   = false
+x_name     = "ECT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = "1/16"
+y_unit     = "column"
+y_decimals = 2
+reference  = [[127, 96], [110, 96], [35, 48], [15, 32], [0, 16], [246, 0], [128, 0]]
+label      = "FACT"
+src        = "inline call 0x9221 (byte, signed X; argument bytes 02 61 AB 00: Rf6 + 0x102, input ram.ect; ANY1 0x92E3, A9L's fn924C at 0x5A77); result << 4 (0x9228-0x922B) is the column R30 of the idle-air multiplier tables. Run p5a-idle/idle: 3094 reads; column 5.44 at ECT 194 deg F"
+
+[function.isc_air_neutral]
+addr       = "0xCE06"
+name       = "Idle air vs desired idle speed, neutral"
+group      = "air"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Desired idle speed"
+x_scale    = 16
+x_unit     = "rpm"
+y_scale    = "1/128"
+y_unit     = "lb/min"
+y_decimals = 3
+reference  = [[255, 218], [131, 218], [119, 187], [103, 160], [75, 117], [31, 48], [0, 0]]
+label      = "FACT"
+field_labels = { y_unit = "INFERENCE" }
+src        = "inline call 0x924E (byte, unsigned; argument bytes 1C 62 22 00: Rf6 + 0x21C, input R22) in neutral (R3F.2, 0x924B); R22 = R40 / 2 capped at 255 (0x9213-0x921E), the same value stored as ram.desired_idle at 0x92BA-0x92C5, so X is the desired idle speed / 16. R20 = Y x cell / 4 (0x9266-0x9269) and the desired air 0x0164 = 2 x R20 + ... (0x95A4-0x95C4), so Y / 128 lb/min at cell 64 with the desired air in 1/4096 lb/min (unit INFERENCE, A9L's through ANY1; A9L's fn939C, aligned 0x5A5A). Run p5a-idle/idle: 2422 reads; at Dsdrpm 45 Y = 69 and R20 = 69 x 64 / 4 = 1104; desired air 1874 with the integral and KAM cell"
+
+[function.isc_air_drive]
+addr       = "0xCDF4"
+name       = "Idle air vs desired idle speed, drive"
+group      = "air"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Desired idle speed"
+x_scale    = 16
+x_unit     = "rpm"
+y_scale    = "1/128"
+y_unit     = "lb/min"
+y_decimals = 3
+reference  = [[255, 198], [84, 198], [62, 117], [49, 84], [29, 45], [0, 0]]
+label      = "FACT"
+field_labels = { y_unit = "INFERENCE" }
+src        = "inline call 0x923C (byte, unsigned; argument bytes 0A 62 22 00: Rf6 + 0x20A, input R22 = the desired idle speed / 16 as function.isc_air_neutral) on every pass; its result stands unless neutral replaces it at 0x924E, so it is the drive curve with table.isc_mult_drive (A9L's fn9390 Drv_aflw). Units as function.isc_air_neutral. Run p5a-idle/idle: 3094 reads"
+
+[function.idle_rpm_ect]
+addr       = "0xC0CE"
+name       = "Desired idle speed adder vs ECT"
+group      = "air"
+width      = "byte"
+x_signed   = true
+y_signed   = false
+x_name     = "ECT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = 8
+y_unit     = "rpm"
+y_decimals = 0
+reference  = [[127, 0], [80, 0], [50, 19], [10, 38], [246, 50], [128, 50]]
+label      = "FACT"
+src        = "inline call 0x90CA (byte, signed X; argument bytes CE 00 AB 00: Rf0 + 0xCE, input ram.ect; ANY1 0x918B, A9L's fn8DC4 at 0x593F); Y is the first term of R40 (0x90D1), the idle-speed adders in rpm / 8: Dsdrpm = (R40 + base) / 2 = rpm / 16 (0x92BA-0x92C5). Run p5a-idle/idle: 3094 reads; 0 at warm idle (ECT 194 deg F above 160)"
+
+[function.idle_rpm_act]
+addr       = "0xC0DE"
+name       = "Desired idle speed adder vs ACT"
+group      = "air"
+width      = "byte"
+x_signed   = true
+y_signed   = false
+x_name     = "ACT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = 8
+y_unit     = "rpm"
+y_decimals = 0
+reference  = [[127, 0], [128, 0]]
+label      = "FACT"
+src        = "inline call 0x90D4 (byte, signed X; argument bytes DE 00 AC 00: Rf0 + 0xDE, input ram.act; ANY1 0x9195, A9L's fn8DD4); Y added to R40 at 0x90DB as function.idle_rpm_ect. 0 at every ACT in 1GAA. Run p5a-idle/idle: 3094 reads"
+
+[function.idle_rpm_ctntmr]
+addr       = "0xD038"
+name       = "Closed-throttle neutral idle speed adder vs Ctntmr"
+group      = "air"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Ctntmr"
+x_scale    = 1
+x_unit     = ""
+y_scale    = 8
+y_unit     = "rpm"
+y_decimals = 0
+reference  = [[255, 0], [0, 0]]
+label      = "FACT"
+src        = "inline call 0x90E1 (byte, unsigned; argument bytes EA 81 50 01: Rf8 + 0x1EA, input ram.ctntmr) while Re8.2 (ram.ctntmr_on) is set (0x90DE), Y added to R40 (rpm / 8) at 0x90E8 (ANY1 0x91A2, A9L's fn955A at 0x595B). Also read at 0x9FAC (ANY1 0xA0E1, the Ctntmr test's RPM threshold, A9L 0x6666). 0 at every count in 1GAA. Run p5a-idle/idle: 4647 reads at both sites"
+
+[function.idle_rpm_start_ect]
+addr       = "0xCD36"
+name       = "Startup idle speed adder vs start ECT"
+group      = "air"
+width      = "byte"
+x_signed   = true
+y_signed   = false
+x_name     = "Start ECT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = 8
+y_unit     = "rpm"
+y_decimals = 0
+reference  = [[127, 88], [105, 25], [20, 25], [0, 13], [128, 13]]
+label      = "FACT"
+src        = "inline call 0x9102 (byte, signed X; argument bytes 4C 61 AA 00: Rf6 + 0x14C, input ram.tcstrt) while Atmr1 (Rc0) is below scalar.start_ect_adder_time (0x90FB-0x9100), Y added to R40 (rpm / 8) at 0x9109 (ANY1 0x91C3, A9L's fn92C0 at 0x597D-0x598F). Run p5a-idle/idle: 311 reads in the first 5 s after a hot start (Tcstrt 190 deg F: Y 25, +200 rpm)"
+
+[function.isc_crank_duty]
+addr       = "0xCD78"
+name       = "ISC duty while cranking vs start ECT"
+group      = "air"
+width      = "byte"
+x_signed   = true
+y_signed   = false
+x_name     = "Start ECT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = "25/32"
+y_unit     = "% duty"
+y_decimals = 1
+reference  = [[127, 127], [128, 127]]
+label      = "FACT"
+src        = "inline call 0x9032 (byte, signed X; argument bytes 8E 61 AA 00: Rf6 + 0x18E, input ram.tcstrt; ANY1 0x90F3, A9L's fn935A at 0x58D6): the ISC duty Rb2 = Y << 8 (0x9039-0x903E), 0x8000 = 100 %, so Y x 100 / 128 %; taken while cranking (Re2.7) with a PIP within 2 s (Tslpip below 0x800, 0x9024-0x902C), and after crank until R25.3 is set (scalar.isc_run_up_rpm). 127 at every start ECT in 1GAA: 99.2 %. Run p5a-idle/idle: 78 reads in the first 0.8 s"
+
+[function.dashpot_decay]
+addr       = "0xCD5C"
+name       = "Dashpot decay per pass vs dashpot air"
+group      = "air"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Dashpot air"
+x_scale    = "1/4096"
+x_unit     = "lb/min"
+y_scale    = "1/4096"
+y_unit     = "lb/min per pass"
+y_decimals = 4
+reference  = [[65535, 258], [8192, 258], [3072, 147], [1229, 22], [410, 4], [0, 4]]
+label      = "FACT"
+field_labels = { x_unit = "INFERENCE", y_unit = "INFERENCE" }
+src        = "inline call 0x933E (word, unsigned; argument bytes 72 61 68 01: Rf6 + 0x172, input ram.dashpot_air) with the throttle closed (Rd0.7, 0x933B); Y (times scalar.selftest_dashpot_decay_mult / 128 in the self-test's idle step Re4.3, 0x9345-0x934D) is taken from the dashpot air, floor 0 (0x9350-0x9359) (ANY1 0x9401, A9L's fn932A at 0x5B52). Run p5a-idle/idle: 2909 reads; after the throttle closed the dashpot air fell 3323, 2398, 1701, 1331, 1125, 967, 825 every 0.25 s"
+
+[function.dashpot_rpm_add]
+addr       = "0xCD44"
+name       = "Dashpot air adder vs RPM above desired idle"
+group      = "air"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM above desired idle"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = "1/4096"
+y_unit     = "lb/min"
+y_decimals = 3
+reference  = [[65535, 819], [16000, 819], [0, 0]]
+label      = "FACT"
+field_labels = { y_unit = "INFERENCE" }
+src        = "inline call 0x93AF (word, unsigned; argument bytes 5A 61 30 00: Rf6 + 0x15A, input R30) with the throttle open (0x935D on): R30 = RPM x 4 (ram.rpmx4) less the desired idle speed x 4 (ram.desired_idle << 6), floor 0 (0x9373-0x9380); the dashpot air = TP term + Y (0x93B6), capped by function.dashpot_max_rpm x function.dashpot_max_speed_mult (0x93BA-0x93BF); written to ram.dashpot_air (ANY1 0x9472; A9L has the constant Daspto 205 at this place, 0x5B9A). Run p5a-idle/idle: 107 reads with the throttle open"
+
+[function.dashpot_max_rpm]
+addr       = "0xCE26"
+name       = "Dashpot maximum vs RPM above desired idle"
+group      = "air"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM above desired idle"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = "1/4096"
+y_unit     = "lb/min"
+y_decimals = 3
+reference  = [[65535, 8192], [9120, 8192], [720, 1024], [0, 614]]
+label      = "FACT"
+field_labels = { y_unit = "INFERENCE" }
+src        = "inline call 0x9382 (word, unsigned; argument bytes 3C 62 30 00: Rf6 + 0x23C, input R30, the RPM above desired idle as function.dashpot_rpm_add) with the throttle open; Y x function.dashpot_max_speed_mult / 128 (0x9389-0x9396), capped at 0x1FD7, is the ceiling on the dashpot air (0x9399-0x93BF) (ANY1 0x9445; A9L's fn9346 has RPM itself as X). Run p5a-idle/idle: 107 reads"
+
+[function.dashpot_max_speed_mult]
+addr       = "0xCE42"
+name       = "Dashpot maximum multiplier vs road speed"
+group      = "air"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Vehicle speed"
+x_scale    = "10/9"
+x_unit     = "Hz"
+y_scale    = "1/128"
+y_unit     = "×"
+y_decimals = 2
+reference  = [[255, 128], [0, 128]]
+label      = "FACT"
+src        = "inline call 0x938C (byte, unsigned; argument bytes 58 62 A9 00: Rf6 + 0x258, input ram.road_speed) with the throttle open; multiplies function.dashpot_max_rpm, >> 7 (0x9393-0x9396), so 128 = 1.0 (ANY1 0x944F). 128 at every speed in 1GAA. Run p5a-idle/idle: 107 reads"
+
+[function.dashpot_floor]
+addr       = "0xCD84"
+name       = "Dashpot minimum vs lowest RPM above desired idle"
+group      = "air"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Lowest RPM above desired idle"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = "1/4096"
+y_unit     = "lb/min"
+y_decimals = 3
+reference  = [[65535, 819], [8000, 819], [2800, 410], [0, 410]]
+label      = "FACT"
+field_labels = { y_unit = "INFERENCE" }
+src        = "inline call 0x93D1 (word, unsigned; argument bytes 9A 61 3C 00: Rf6 + 0x19A, input R3C = ram.idle_low_rpm less the desired idle speed x 4, floor 0, 0x93C5-0x93CE); the dashpot air is raised to Y when below (0x93D8-0x93DD) (ANY1 0x9494). GATED: only while Re9.4 is set (0x93C2), which 0x9065-0x907D sets when ram.road_speed is above scalar.dashpot_floor_speed_off + scalar.dashpot_floor_speed_hyst (no byte carry) and clears at or below scalar.dashpot_floor_speed_off; with 255 and 0 in 1GAA a byte speed can never be above 255, so no car, bench or dyno reaches it: defined from the code and bytes"
+
+[function.idle_spark_ctntmr]
+addr       = "0xD02C"
+name       = "Neutral idle spark reduction vs Ctntmr"
+group      = "spark"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Ctntmr"
+x_scale    = 1
+x_unit     = ""
+y_scale    = 0.25
+y_unit     = "°"
+y_decimals = 2
+reference  = [[255, 0], [0, 0]]
+label      = "FACT"
+src        = "inline call 0x8EF2 (byte, unsigned; argument bytes DE 81 50 01: Rf8 + 0x1DE, input ram.ctntmr; ANY1 0x8FB3) in the idle spark loop's gain set-up 0x8EB6, out of drive (R26.6 clear): the idle spark base R1A = scalar.idle_spark_neutral less Y (0x8EED-0x8EF9), stored to 0x043A; spark in the spark word's 1/4 deg (scalar.idle_spark_min, the part-throttle spark word 0x043E). 0 at every count in 1GAA. Run p5a-idle/idle: 2125 reads at idle in P and N"
+
+# ----------------------------------------------------------------------------------- scalars
+# The idle spark loop 0x8D4A-0x8F1B (ANY1 0x8E0B-0x8FDC; the A9L pairing of 0x8E85-0x8E98 with
+# A9L's LAMMAX/LAMMIN at 0x44FE-0x450E is a false alignment of two clamps: the 1GAA code clamps a
+# filter gain, not a lambda). Spark values are in the spark word's 1/4 deg (Rbc, 0x043E; the
+# ledger's spark_min). Run p5a-idle/idle: state 2 at warm idle, spark word 72 (18 deg) in P with a
+# zero error and 73 in drive with the filtered error 12 (72 + 12 x 7864 / 65536 = 73.4).
+
+[scalar.idle_spark_min]
+name      = "Idle spark minimum"
+addr      = "0xC572"
+width     = "word"
+signed    = true
+scale     = 0.25
+unit      = "° BTDC"
+reference = 40
+label     = "FACT"
+src       = "0x8E47-0x8E4E (ANY1 0x8F08-0x8F0F): the idle spark (base + gain x filtered RPM error, after the maximum 0x0448 at 0x8E3D) is raised to it when below (signed jge). 10 deg"
+
+[scalar.idle_spark_return_max]
+name      = "Idle spark return rate maximum"
+addr      = "0xC574"
+width     = "word"
+signed    = false
+scale     = "1/65536"
+unit      = "per pass"
+reference = 65470
+label     = "FACT"
+src       = "0x8E85-0x8E8C (ANY1 0x8F46-0x8F4D): in state 3 (leaving the loop) the filter gain R18 = TP rate x 32768 / scalar.idle_spark_return_tp_rate is capped at it (and taken on a divide overflow); the spark word then moves that share of the way back to the part-throttle spark word each pass (0x8EA1-0x8EAE, filter 0x620C, gain / 65536). 0.999. The A9L alignment's LAMMAX is a false pairing (see the section note)"
+
+[scalar.idle_spark_return_min]
+name      = "Idle spark return rate minimum"
+addr      = "0xC576"
+width     = "word"
+signed    = false
+scale     = "1/65536"
+unit      = "per pass"
+reference = 13107
+label     = "FACT"
+src       = "0x8E91-0x8E98 (ANY1 0x8F52-0x8F59): the floor of the same gain, so with the throttle opened slowly the spark still returns a fifth of the way each pass; the gain is kept in 0x03E4 (0x8E9D). 0.2. Run p5a-idle/idle: 0x03E4 = 17367 with the throttle at 30 %"
+
+[scalar.idle_spark_gain_drive_fast]
+name      = "Idle spark gain in drive, engine above target"
+addr      = "0xC578"
+width     = "word"
+signed    = false
+scale     = "1/65536"
+unit      = "° per rpm"
+reference = 7864
+label     = "FACT"
+src       = "0x8EDE (ANY1 0x8F9F): in drive (R26.6) the gain R18 when the filtered RPM error ram.spark_rpm_error_filtered is negative (0x8EE3 `jb B7,R3F`, R3F its high byte: the engine above the desired idle speed); stored to 0x0436; the idle spark = base + (error x gain) >> 16 (0x8E2B-0x8E33), error in RPM x 4 and spark in 1/4 deg, so gain / 65536 deg per rpm. 0.12 deg per rpm"
+
+[scalar.idle_spark_gain_drive_slow]
+name      = "Idle spark gain in drive, engine below target"
+addr      = "0xC57A"
+width     = "word"
+signed    = false
+scale     = "1/65536"
+unit      = "° per rpm"
+reference = 7864
+label     = "FACT"
+src       = "0x8EE6 (ANY1 0x8FA7): as scalar.idle_spark_gain_drive_fast, taken when the filtered RPM error is zero or positive (engine at or below the target). Run p5a-idle/idle: in drive error 12 (3 rpm low) gave 73 for the base 72"
+
+[scalar.idle_spark_gain_neutral_fast]
+name      = "Idle spark gain in neutral, engine above target"
+addr      = "0xC57C"
+width     = "word"
+signed    = false
+scale     = "1/65536"
+unit      = "° per rpm"
+reference = 7864
+label     = "FACT"
+src       = "0x8EFC (ANY1 0x8FBD): out of drive (R26.6 clear, 0x8EED on) the gain when the filtered RPM error is negative (0x8F01); zero when Re9.3 is set (0x8F09-0x8F0C, a self-test step: set at 0x41D7). 0.12 deg per rpm"
+
+[scalar.idle_spark_gain_neutral_slow]
+name      = "Idle spark gain in neutral, engine below target"
+addr      = "0xC57E"
+width     = "word"
+signed    = false
+scale     = "1/65536"
+unit      = "° per rpm"
+reference = 6554
+label     = "FACT"
+src       = "0x8F04 (ANY1 0x8FC5): out of drive, the gain when the filtered RPM error is zero or positive. 0.10 deg per rpm"
+
+[scalar.idle_spark_drive]
+name      = "Idle spark in drive"
+addr      = "0xC582"
+width     = "word"
+signed    = true
+scale     = 0.25
+unit      = "° BTDC"
+reference = 72
+label     = "FACT"
+src       = "0x8ED9 (ANY1 0x8F9A): in drive the base R1A of the idle spark, stored to 0x043A (0x8F13); the spark word ramps to it on entering the loop (state 1, 0x8DDF-0x8E0D) and the gain term is added to it (0x8E33). Run p5a-idle/idle: spark word 73 in drive. 18 deg"
+
+[scalar.idle_spark_neutral]
+name      = "Idle spark in neutral"
+addr      = "0xC584"
+width     = "word"
+signed    = true
+scale     = 0.25
+unit      = "° BTDC"
+reference = 72
+label     = "FACT"
+src       = "0x8EED and 0x8F0E (ANY1 0x8FAE, 0x8FCF): out of drive the base R1A less function.idle_spark_ctntmr, and in the Re9.3 self-test step the base with no gain. Run p5a-idle/idle: spark word 72 in P with a zero error. 18 deg"
+
+[scalar.idle_spark_gain_ramp_time]
+name      = "Idle spark gain ramp-in time"
+addr      = "0xC588"
+width     = "byte"
+signed    = false
+scale     = "1/8"
+unit      = "s"
+reference = 40
+label     = "FACT"
+src       = "0x8EB6-0x8ECE (ANY1 0x8F77-0x8F8F): R14 = 0x013C x 128 / it, at most 128 (stored to 0x03DF); 0x8E11-0x8E1A scale the gain by R14 / 128 while entering the loop (state 1). 0x013C is cleared on entry (0x8DA2) and counts up 8 a second (timer list 0xA455, flag 0x40, the 1/8 s class of 0x01D0), so the gain reaches full after this time. 5 s"
+
+[scalar.idle_spark_return_tp_rate]
+name      = "Idle spark return: TP rate for half rate"
+addr      = "0xC58A"
+width     = "word"
+signed    = false
+scale     = 4.844
+unit      = "counts/s"
+reference = 200
+label     = "FACT"
+src       = "0x8E72-0x8E7E (ANY1 0x8F33-0x8F3F): gain = TP rate (0x025C, 4.844 A/D counts per second a count, p3a-fuel's ram.tp_rate) x 32768 / it, so a TP rate equal to it returns the spark half way each pass; clamped by scalar.idle_spark_return_min and scalar.idle_spark_return_max. 969 counts/s"
+
+# The dwell model 0x8F1C-0x9015 (ANY1 0x8FDD-0x90D6; A9L Calc_dwell 0x5862-0x58AB). FACT: with
+# the ignition type scalar.ign_type = 4 (bits 0 and 1 clear) 0x8F40-0x8F54 clear Red.5 and jump to
+# 0x8FF7, so 0x8F57-0x8FF4 never run, and every reader of 0x0458, 0x0460 and 0x045E (0x5B43,
+# 0x5B58, 0x5B81) sits behind Red.5 in the TFI-type output path 0x5B2B: these values have no
+# effect in 1GAA. Times: x 0xCB73 / 65536 turns them into 2.4 us ticks, so one count is
+# 2.4 us x 52083 / 65536 = 2^-19 s (FACT arithmetic; 0x0142's 1/1024 s uses the same 52083).
+
+[scalar.dwell_max]
+name      = "Coil dwell maximum"
+addr      = "0xC00C"
+width     = "word"
+signed    = false
+scale     = "1000/524288"
+unit      = "ms"
+reference = 9437
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0x8F1C-0x8F24 (ANY1 0x8FDD): x 0xCB73 high word to 0x0458, the cap on the output time 0x0450 at 0x5B7D-0x5B87 in the TFI-type output path (not run with ign_type 4). 18.0 ms. Name INFERENCE: A9L's Calc_dwell place and the cap on the on-time sum"
+
+[scalar.dwell_vbat_offset]
+name      = "Coil dwell: battery voltage offset"
+addr      = "0xC00A"
+width     = "byte"
+signed    = false
+scale     = "1/16"
+unit      = "V"
+reference = 93
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0x8F57-0x8F61 (ANY1 0x9018): Vbat x 16 (0x0366) less it, floor 0; the dwell 0x0452 = 2^25 x 2 x 0xCB73 / 65536 / ((Vbat x 16 - it) x scalar.dwell_vbat_slope) ticks, so t = 8000 / ((Vbat - it / 16) x slope) ms: a coil's current rise time against the supply. Not run with ign_type 4. 5.81 V"
+
+[scalar.dwell_vbat_slope]
+name      = "Coil dwell: battery voltage slope"
+addr      = "0xC00B"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 222
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0x8F63-0x8F77 (ANY1 0x9024): multiplies (Vbat x 16 - scalar.dwell_vbat_offset) before 0x02000000 is divided by the product; the dwell 0x0452 = 8000 / ((Vbat - offset) x it) ms (4.4 ms at 14 V). A count with no unit of its own (V ms = 8000 / it). Not run with ign_type 4"
+
+[scalar.dwell_min]
+name      = "Coil dwell minimum"
+addr      = "0xC00E"
+width     = "word"
+signed    = false
+scale     = "1000/524288"
+unit      = "ms"
+reference = 1311
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0x8FD7-0x8FF0 (ANY1 0x9098): x 0xCB73 high word R3E; 0x044E = the battery dwell 0x0452 less the correction 0x0454, at least this. 2.5 ms. 0x044E is read in the output paths 0x59E2, 0x5A79, 0x5A8F, 0x5AFA and 0x5B7D; the computing code does not run with ign_type 4, so it holds its reset value there"
+
+[scalar.dwell_correction_band]
+name      = "Coil dwell correction band"
+addr      = "0xC010"
+width     = "word"
+signed    = false
+scale     = "1000/524288"
+unit      = "ms"
+reference = 210
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0x8F99-0x8FD5 (ANY1 0x905A): half of it (x 0xCB73, >> 1) is the band around the measured time 0x0456 (written by the IDM handler at 0x44B9): when 0x0456 is below the dwell 0x044E less half of it the correction 0x0454 grows by half of (0x044E - 0x0456), and when 0x0456 is at or above 0x044E it falls by half of it, floor 0; run only with Rea.5 and Re8.6 set and the type's bit 0 (not with ign_type 4). 0.4 ms. Name INFERENCE from the arithmetic: the role of 0x0456 is not traced here"
+
+[scalar.dwell_lowbat_on]
+name      = "Coil dwell correction off below this battery voltage"
+addr      = "0xC012"
+width     = "byte"
+signed    = false
+scale     = "1/16"
+unit      = "V"
+reference = 176
+label     = "FACT"
+src       = "0x8F28-0x8F32 (ANY1 0x8FED): Vbat x 16 (0x0366) below it sets Re8.7, which zeroes the correction 0x0454 (0x8F81-0x8F86, only reader). 11.0 V. Runs on every pass, but its only reader is skipped with ign_type 4"
+
+[scalar.dwell_lowbat_off]
+name      = "Coil dwell correction back on above this battery voltage"
+addr      = "0xC013"
+width     = "byte"
+signed    = false
+scale     = "1/16"
+unit      = "V"
+reference = 184
+label     = "FACT"
+src       = "0x8F37-0x8F3D (ANY1 0x8FF8): Vbat x 16 above it clears Re8.7. 11.5 V"
+
+[scalar.pip_accel_period]
+name      = "PIP acceleration correction: period threshold per cycle"
+addr      = "0xCE8A"
+width     = "word"
+signed    = false
+scale     = 0.0024
+unit      = "ms"
+reference = 5243
+label     = "FACT"
+field_labels = { name = "INFERENCE", unit = "INFERENCE" }
+src       = "0x8FF7-0x9004 (ANY1 0x90BE; A9L 0x5897 [0x944C] Ppereng): divided by PIPsC into 0x0460, the PIP high time Rb8 at or above which 0x5B43-0x5B66 add the acceleration term (A9L 0x2CA4 'Slope for PIP acceleration'); only in the TFI-type path behind Red.5 (not run with ign_type 4). 12.6 ms a cycle, 2.1 ms a PIP; unit the 2.4 us capture tick, INFERENCE"
+
+[scalar.pip_accel_offset]
+name      = "PIP acceleration correction: offset per cycle"
+addr      = "0xCE88"
+width     = "word"
+signed    = false
+scale     = 0.0024
+unit      = "ms"
+reference = 10486
+label     = "FACT"
+field_labels = { name = "INFERENCE", unit = "INFERENCE" }
+src       = "0x9008-0x9011 (ANY1 0x90CB; A9L 0x58A4 [0x944E] Poffeng): divided by PIPsC into 0x045E, subtracted from the slope term at 0x5B58 (floor 0, then capped at [0xCE86]); only in the TFI-type path (not run with ign_type 4). 25.2 ms a cycle"
+
+# Update_Idle 0x9016-0x93E4 (ANY1 0x90D7-0x94A7; A9L 0x58B0-0x5C6E). Idle-speed terms are added to
+# R40 in rpm / 8 (Dsdrpm = (R40 + base) / 2 at 0x92BA-0x92C5 = rpm / 16, ram.desired_idle); idle
+# air terms to R20 in 1/2048 lb/min (2 x R20 enters the desired air in 1/4096 lb/min, header).
+
+[scalar.isc_duty_maf_tp_failed]
+name      = "ISC duty with MAF and TP failed"
+addr      = "0xCCB8"
+width     = "word"
+signed    = false
+scale     = "100/32768"
+unit      = "% duty"
+reference = 11469
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0x9046-0x904C (ANY1 0x9107; A9L 0x590E [0x9424] with Mfmflag and Tfmflag): with Fmem bits 3 and 2 both set the ISC duty Rb2 is set to it (0x8000 = 100 %), Dsdrpm to scalar.idle_rpm_maf_tp_failed, Iscflg to 0 and the rest of Update_Idle skipped. Bit 2 is the TP failure (p2-inputs); bit 3 the MAF failure by A9L's aligned Mfmflag, INFERENCE. 35.0 %"
+
+[scalar.idle_rpm_maf_tp_failed]
+name      = "Desired idle speed with MAF and TP failed"
+addr      = "0xCCBA"
+width     = "byte"
+signed    = false
+scale     = 16
+unit      = "rpm"
+reference = 50
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0x9051-0x9056 (ANY1 0x9112; A9L 0x5912 [0x9426]): stored straight to ram.desired_idle in the same failure branch. 800 rpm"
+
+[scalar.dashpot_floor_speed_off]
+name      = "Dashpot minimum: road speed off"
+addr      = "0xCC34"
+width     = "byte"
+signed    = false
+scale     = "10/9"
+unit      = "Hz"
+reference = 255
+label     = "FACT"
+src       = "0x9065-0x907D (ANY1 0x9126-0x913E): Re9.4 (enables function.dashpot_floor) is cleared with ram.road_speed at or below it and set above it plus scalar.dashpot_floor_speed_hyst (when the byte sum does not carry). 255: Re9.4 can never be set in 1GAA"
+
+[scalar.dashpot_floor_speed_hyst]
+name      = "Dashpot minimum: road speed hysteresis"
+addr      = "0xCC35"
+width     = "byte"
+signed    = false
+scale     = "10/9"
+unit      = "Hz"
+reference = 0
+label     = "FACT"
+src       = "0x9069 (ANY1 0x912A): added to scalar.dashpot_floor_speed_off for the speed that sets Re9.4"
+
+[scalar.idle_rpm_fall_tc]
+name      = "Desired idle speed fall time constant"
+addr      = "0xD4BA"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 4096
+label     = "FACT"
+src       = "0x90AC (ANY1 0x916D; A9L 0x5922 [0x97E6]): the time constant R1C of the filter 0x6203 that lowers ram.desnlo (the idle-speed adders) when they fall (0x913F-0x9149); a rise is taken at once. Replaced by scalar.selftest_idle_rpm_fall_tc in the self-test's idle step. 4.0 s"
+
+[scalar.selftest_idle_rpm_fall_tc]
+name      = "Self-test desired idle speed fall time constant"
+addr      = "0xD784"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 2534
+label     = "FACT"
+src       = "0x90B1-0x90C3 (ANY1 0x9172-0x9184; A9L 0x5929-0x5938 Vtcdsn): with Re4.3 set (the self-test's idle step, set at 0x3C5B where the self-test RPM 0x0214 is loaded, A9L Rviprpm) the adders are the self-test RPM less the neutral base, and this replaces scalar.idle_rpm_fall_tc when it is not 0. 2.5 s"
+
+[scalar.hw_idle_rpm_min]
+name      = "Minimum desired idle speed with the heated windscreen on"
+addr      = "0xC004"
+width     = "word"
+signed    = false
+scale     = 8
+unit      = "rpm"
+reference = 175
+label     = "FACT"
+src       = "0x910C-0x9126 (ANY1 0x91CD-0x91E7; A9L 0x5992-0x59AC [0x8C04] with Hwflag and Hwflgl): with Re6.1 and Re6.0 set (the heated-windscreen request, p2-inputs) and not in drive (R26.6 clear), the adders R40 are raised to it less the neutral base, so the desired idle speed is at least this. 1400 rpm"
+
+[scalar.start_idle_rpm]
+name      = "Start-up idle speed adder"
+addr      = "0xCC5C"
+width     = "word"
+signed    = false
+scale     = 8
+unit      = "rpm"
+reference = 25
+label     = "FACT"
+src       = "0x90EB-0x90F2 (ANY1 0x91AC-0x91B3; A9L 0x5974 Bzzrpm): added to R40 while Atmr1 (Rc0) is below scalar.start_idle_rpm_time. 200 rpm"
+
+[scalar.start_idle_rpm_time]
+name      = "Start-up idle speed adder time"
+addr      = "0xCC6D"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 2
+label     = "FACT"
+src       = "0x90EB-0x90F0 (ANY1 0x91AC; A9L 0x596D Bzztm): Atmr1 (Rc0, ram.atmr1, seconds) below it adds scalar.start_idle_rpm (jc skips at or above). 2 s"
+
+[scalar.start_ect_adder_time]
+name      = "Start-up start ECT adder time"
+addr      = "0xCC6C"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 5
+label     = "FACT"
+src       = "0x90FB-0x9100 (ANY1 0x91BC; A9L 0x597D Tkdtm): Atmr1 below it adds function.idle_rpm_start_ect; once Atmr1 has passed scalar.start_idle_rpm_time the check is skipped while R2F.4 is set (0x90F8). Run p5a-idle/idle: 311 reads of the curve, the last at 5.0 s. 5 s"
+
+[scalar.cold_idle_act]
+name      = "Cold-air idle adders: ACT threshold"
+addr      = "0xCC62"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 236
+label     = "FACT"
+src       = "0x917B-0x9183 (ANY1 0x923C-0x9244): ram.lowest_act at or below it (signed) adds scalar.cold_idle_rpm to R40 and sets R3F.3, the cold-air state of ram.isc_state (0x918E-0x9192). -40 deg F"
+
+[scalar.cold_idle_port_enable]
+name      = "Cold-air idle adders: switch input enable"
+addr      = "0xCBEC"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0x9185-0x918B (ANY1 0x9246): when it is not 0 the cold-air adders also apply while Rc7.7 is set: the debounced copy of port 0x092F bit 1 (0x4BE0-0x4BEA, 0x4C08). 0 in 1GAA: only the ACT test applies. Which switch drives that port bit is UNKNOWN"
+
+[scalar.cold_idle_rpm]
+name      = "Cold-air idle speed adder"
+addr      = "0xCC60"
+width     = "word"
+signed    = false
+scale     = 8
+unit      = "rpm"
+reference = 0
+label     = "FACT"
+src       = "0x918E (ANY1 0x924F): added to R40 when ram.lowest_act is at or below scalar.cold_idle_act (or, enabled by scalar.cold_idle_port_enable, the port input is set). 0 in 1GAA"
+
+[scalar.drive_idle_rpm_max]
+name      = "Maximum desired idle speed adders in drive"
+addr      = "0xCC64"
+width     = "word"
+signed    = false
+scale     = 8
+unit      = "rpm"
+reference = 138
+label     = "FACT"
+src       = "0x9209-0x920F (ANY1 0x92CB-0x92D1; A9L 0x5A50 Isclpd 'Idle GPAS clip limit'): out of neutral (R3F.2 clear) and once Atmr3 is above scalar.drive_idle_clip_delay, R40 (the drive base and every adder) is capped at it. 1104 rpm"
+
+[scalar.drive_idle_clip_delay]
+name      = "Delay before the drive idle speed cap"
+addr      = "0xD450"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 1
+label     = "FACT"
+src       = "0x91FF-0x9207 (ANY1 0x92C1-0x92C5; A9L 0x5A4A [0x97C6]): ram.atmr3 above it lets scalar.drive_idle_rpm_max cap R40. 1 s"
+
+[scalar.ac_idle_rpm]
+name      = "A/C idle speed adder"
+addr      = "0xCC5E"
+width     = "word"
+signed    = false
+scale     = 8
+unit      = "rpm"
+reference = 0
+label     = "FACT"
+src       = "0x91B7-0x91C4 (ANY1 0x9279-0x9286; A9L 0x5A2A Dnac): added to R40 while the A/C is on (R3F.1 from Rea.3 or Rea.2, 0x91AE-0x91B4, A9L's Accflg and Aciflg) and for scalar.ac_off_delay after it. 0 in 1GAA. GATED in the runs: the engine plant has no A/C switch wired for this strategy ([plant.inputs] switches)"
+
+[scalar.ac_off_delay]
+name      = "A/C idle speed adder: hold after the A/C turns off"
+addr      = "0xCC68"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 0
+label     = "FACT"
+field_labels = { unit = "INFERENCE" }
+src       = "0x91BA-0x91C2 (ANY1 0x927B; A9L 0x5A1F Dactm against Acctmr): above 0x0368 it adds scalar.ac_idle_rpm; 0x0368 is cleared while Rea.3 (A/C) is set (0x9D0C-0x9D0F) and counts in the timer list (0xA42A, flag 0x80, the class of Isctmr 0x0153, A9L's seconds timer: unit INFERENCE). 0 in 1GAA: no hold"
+
+[scalar.ac_idle_air]
+name      = "A/C idle air adder"
+addr      = "0xCC66"
+width     = "word"
+signed    = false
+scale     = "1/2048"
+unit      = "lb/min"
+reference = 492
+label     = "FACT"
+field_labels = { unit = "INFERENCE" }
+src       = "0x926C-0x926F (ANY1 0x9331; A9L 0x5AB1 Acppm): added to R20 with the A/C on (R3F.1). 0.24 lb/min. Gated in the runs as scalar.ac_idle_rpm"
+
+[scalar.ps_idle_rpm]
+name      = "Power-steering idle speed adder"
+addr      = "0xCC6A"
+width     = "word"
+signed    = false
+scale     = 8
+unit      = "rpm"
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0x91C8-0x91D6 (ANY1 0x928A-0x9298; A9L 0x5A2E-0x5A40 Dnpows with Powsfg and Pspshp): when [0xCBEF] is not 0 and R27.4 is set (from the debounced input Rc7.0 at 0x6693-0x6699) it is added to R40 and R3F.0 is set. [0xCBEF] = 0 in 1GAA: never added. Name A9L's (power-steering switch), INFERENCE"
+
+[scalar.ps_idle_air]
+name      = "Power-steering idle air adder"
+addr      = "0xCC7C"
+width     = "word"
+signed    = false
+scale     = "1/2048"
+unit      = "lb/min"
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE", unit = "INFERENCE" }
+src       = "0x9273-0x9276 (ANY1 0x9336; A9L 0x5AB9 Psppm): added to R20 with R3F.0 (the power-steering state of scalar.ps_idle_rpm). 0, and never reached in 1GAA"
+
+[scalar.hw_idle_air]
+name      = "Heated windscreen idle air adder"
+addr      = "0xCC72"
+width     = "word"
+signed    = false
+scale     = "1/2048"
+unit      = "lb/min"
+reference = 0
+label     = "FACT"
+field_labels = { unit = "INFERENCE" }
+src       = "0x927B-0x9284 (ANY1 0x9347): added to R20 with Re6.1 and Re6.0 set (the heated-windscreen request) out of drive, the condition of scalar.hw_idle_rpm_min. 0 in 1GAA"
+
+[scalar.fan_enable]
+name      = "Cooling fan fitted"
+addr      = "0xCCA5"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0x9289 and 0x9E0D (ANY1 0x934C, 0x9F42): not 0 enables the fan logic 0x9E0D-0x9F13 (it sets the fan request R98.3 and R98.7 against ECT, load and speed) and the fan idle air adder; the ledger's am1 signal: OCC 564 only when it is 1. 0 in 1GAA: no fan control. Name INFERENCE from that logic"
+
+[scalar.fan_idle_air]
+name      = "Cooling fan idle air adder"
+addr      = "0xCC4C"
+width     = "word"
+signed    = false
+scale     = "1/2048"
+unit      = "lb/min"
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE", unit = "INFERENCE" }
+src       = "0x9289-0x929E (ANY1 0x934C-0x9361): with scalar.fan_enable not 0, the fan request R98.3 set and its on-time 0x036E at or above scalar.fan_idle_air_delay, added to R20. 0 in 1GAA"
+
+[scalar.fan_idle_air_delay]
+name      = "Cooling fan idle air adder delay"
+addr      = "0xC592"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 0
+label     = "FACT"
+field_labels = { unit = "INFERENCE" }
+src       = "0x9293-0x929C (ANY1 0x9356-0x935F): 0x036E (cleared while R98.3 is clear, 0x9EBF; a word in the timer list, 0xA43B flag 0x22, the class of Tslpip 0x0144 whose 0x800 is 2 s: unit INFERENCE) must reach it before scalar.fan_idle_air is added. 0"
+
+[scalar.high_fan_enable]
+name      = "High-speed fan fitted"
+addr      = "0xCCAA"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0x91EE, 0x9E15, 0x9EDF, 0x9EE7 (ANY1 0x92B0, 0x9F4A, 0xA014): not 0 lets the fan logic drive R47.6 (the am2 output, port 0x092F bit 4) at 0x9EF7 and adds scalar.high_fan_idle_rpm while R47.6 is on. 0 in 1GAA. Name INFERENCE from the fan logic and the ledger's am2 note"
+
+[scalar.high_fan_idle_rpm]
+name      = "High-speed fan idle speed adder"
+addr      = "0xCC36"
+width     = "word"
+signed    = false
+scale     = 8
+unit      = "rpm"
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "0x91EE-0x91F8 (ANY1 0x92B0-0x92BA): added to R40 with scalar.high_fan_enable not 0 and R47.6 on. 0 in 1GAA"
+
+[scalar.isc_run_up_rpm]
+name      = "End of start ISC duty: RPM below desired idle"
+addr      = "0xCC7E"
+width     = "word"
+signed    = true
+scale     = 0.25
+unit      = "rpm"
+reference = 63536
+label     = "FACT"
+src       = "0x9305-0x931A (ANY1 0x93C8-0x93DD): with Ectcnt (0x0269) at 8 or more and R25.3 clear, R25.3 is set once RPM x 4 less the desired idle speed x 4 is above it (signed); until then 0x9016 keeps the ISC at function.isc_crank_duty (0x901F-0x902E). -500 rpm"
+
+[scalar.isc_error_filter_tc]
+name      = "Idle RPM error filter time constant, air loop"
+addr      = "0xCC82"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 51
+label     = "FACT"
+src       = "0x92DB-0x92E7 (ANY1 0x939E-0x93AA): time constant of the filter 0x620A that makes ram.isc_rpm_error_filtered while Iscflg is above 0. 0.05 s"
+
+[scalar.spark_error_filter_tc]
+name      = "Idle RPM error filter time constant, spark loop"
+addr      = "0xCC84"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 10
+label     = "FACT"
+src       = "0x92EB-0x92F7 (ANY1 0x93AE-0x93BA): time constant of the filter 0x620A that makes ram.spark_rpm_error_filtered. 0.01 s"
+
+[scalar.dashpot_tp_rise_tc]
+name      = "Dashpot TP filter time constant, rising"
+addr      = "0xD4B8"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 410
+label     = "FACT"
+src       = "0x9325 (ANY1 0x93E8; A9L 0x5B3B [0x97E4]): the time constant of the filter 0x6203 making ram.dashpot_tp while TP is above it. 0.4 s"
+
+[scalar.dashpot_tp_fall_tc]
+name      = "Dashpot TP filter time constant, falling"
+addr      = "0xD4B6"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 1536
+label     = "FACT"
+src       = "0x932A-0x932F (ANY1 0x93F2; A9L 0x5B44 [0x97E2]): used instead while TP is at or below ram.dashpot_tp, so the filtered TP and the dashpot's TP term fall slowly after the throttle closes. Run p5a-idle/idle: ram.dashpot_tp 25140, 23241, 21300, 19723, 18454 every 0.25 s after closing. 1.5 s"
+
+[scalar.dashpot_tp_deadband]
+name      = "Dashpot TP dead band above closed throttle"
+addr      = "0xCC42"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 832
+label     = "FACT"
+src       = "0x935D-0x936D (ANY1 0x9420; A9L 0x5B76 Delhys 13): the TP term = (ram.dashpot_tp less the closed-throttle TP Rcc less it, floor 0) x scalar.dashpot_tp_gain. 13 counts"
+
+[scalar.dashpot_tp_gain]
+name      = "Dashpot air per TP count"
+addr      = "0xCC40"
+width     = "word"
+signed    = false
+scale     = "1/1048576"
+unit      = "lb/min per A/D count"
+reference = 3146
+label     = "FACT"
+field_labels = { unit = "INFERENCE" }
+src       = "0x936F-0x93B6 (ANY1 0x9432; A9L Dasptk): the TP excess (counts x 64) times it, high word x 4 (0x93AC), so excess counts x it / 256 in the dashpot air's 1/4096 lb/min: it / 2^20 lb/min per A/D count; a high word at or above 0x7F5 takes the cap at once (0x93A6). 0.0030 lb/min per count"
+
+[scalar.selftest_dashpot_decay_mult]
+name      = "Self-test dashpot decay multiplier"
+addr      = "0xD840"
+width     = "word"
+signed    = false
+scale     = "1/128"
+unit      = "×"
+reference = 128
+label     = "FACT"
+src       = "0x9345-0x934D (ANY1 0x940B): in the self-test's idle step (Re4.3) function.dashpot_decay's Y is multiplied by it and shifted right 7. 1.0"
+
+[scalar.dashpot_loop_hold]
+name      = "Dashpot air above which the idle RPM loop waits"
+addr      = "0xCC70"
+width     = "word"
+signed    = false
+scale     = "1/4096"
+unit      = "lb/min"
+reference = 0
+label     = "FACT"
+field_labels = { unit = "INFERENCE" }
+src       = "0x93FA-0x9408 (ANY1 0x94C0; A9L 'Iscflg -1 while Daspot is not 0'): with the throttle closed, ram.dashpot_air above it clears 0x013D and sets Iscflg 0x0173 to -1 (0x948F-0x9497): the RPM loop holds until the dashpot has bled down to it. 0 in 1GAA: the loop waits until the dashpot air is gone"

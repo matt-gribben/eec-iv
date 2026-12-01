@@ -1,0 +1,80 @@
+# p9-read-heat: readers other than the ROM checksum (0x37CA, so the watch condition skips pc 0x37CD) of the bytes no earlier watch placed. Part 1 KOEO (engine off, STI grounded), part 2 KOER (key cycle, hot idle 30 s, then STI grounded); each watch up to 25 s, in sequence
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "set_hsi", "pins": "0xF7"}
+{"cmd": "watch", "addr": "0xC4C5", "len": 3, "on": "read", "condition": "pc != 0x37CD"}
+{"cmd": "run", "seconds": 25}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0xC4CF", "len": 1, "on": "read", "condition": "pc != 0x37CD"}
+{"cmd": "run", "seconds": 25}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0xD86D", "len": 5, "on": "read", "condition": "pc != 0x37CD"}
+{"cmd": "run", "seconds": 25}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0xD8BC", "len": 18, "on": "read", "condition": "pc != 0x37CD"}
+{"cmd": "run", "seconds": 25}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0xD779", "len": 1, "on": "read", "condition": "pc != 0x37CD"}
+{"cmd": "run", "seconds": 25}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0xD79F", "len": 1, "on": "read", "condition": "pc != 0x37CD"}
+{"cmd": "run", "seconds": 25}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0xD73B", "len": 1, "on": "read", "condition": "pc != 0x37CD"}
+{"cmd": "run", "seconds": 25}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0xD77D", "len": 1, "on": "read", "condition": "pc != 0x37CD"}
+{"cmd": "run", "seconds": 25}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0xD875", "len": 1, "on": "read", "condition": "pc != 0x37CD"}
+{"cmd": "run", "seconds": 25}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0x2021", "len": 1, "on": "read", "condition": "pc != 0x37CD"}
+{"cmd": "run", "seconds": 25}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0xA96D", "len": 1, "on": "read", "condition": "pc != 0x37CD"}
+{"cmd": "run", "seconds": 25}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0x326B", "len": 2, "on": "read", "condition": "pc != 0x37CD"}
+{"cmd": "run", "seconds": 25}
+{"cmd": "unwatch"}
+{"cmd": "set_hsi", "pins": "0xFF"}
+{"cmd": "key_cycle"}
+{"cmd": "engine", "temperature": 88, "mode": "crank", "rpm": 200}
+{"cmd": "run", "seconds": 30}
+{"cmd": "set_hsi", "pins": "0xF7"}
+{"cmd": "watch", "addr": "0xC4C5", "len": 3, "on": "read", "condition": "pc != 0x37CD"}
+{"cmd": "run", "seconds": 25}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0xC4CF", "len": 1, "on": "read", "condition": "pc != 0x37CD"}
+{"cmd": "run", "seconds": 25}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0xD86D", "len": 5, "on": "read", "condition": "pc != 0x37CD"}
+{"cmd": "run", "seconds": 25}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0xD8BC", "len": 18, "on": "read", "condition": "pc != 0x37CD"}
+{"cmd": "run", "seconds": 25}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0xD779", "len": 1, "on": "read", "condition": "pc != 0x37CD"}
+{"cmd": "run", "seconds": 25}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0xD79F", "len": 1, "on": "read", "condition": "pc != 0x37CD"}
+{"cmd": "run", "seconds": 25}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0xD73B", "len": 1, "on": "read", "condition": "pc != 0x37CD"}
+{"cmd": "run", "seconds": 25}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0xD77D", "len": 1, "on": "read", "condition": "pc != 0x37CD"}
+{"cmd": "run", "seconds": 25}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0xD875", "len": 1, "on": "read", "condition": "pc != 0x37CD"}
+{"cmd": "run", "seconds": 25}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0x2021", "len": 1, "on": "read", "condition": "pc != 0x37CD"}
+{"cmd": "run", "seconds": 25}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0xA96D", "len": 1, "on": "read", "condition": "pc != 0x37CD"}
+{"cmd": "run", "seconds": 25}
+{"cmd": "unwatch"}
+{"cmd": "watch", "addr": "0x326B", "len": 2, "on": "read", "condition": "pc != 0x37CD"}
+{"cmd": "run", "seconds": 25}
+{"cmd": "unwatch"}

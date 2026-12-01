@@ -93,6 +93,18 @@ block at 0xD45C-0xD510 (1GAA 0xD356-0xD40A) whose readers were not traced.
   self-test line while cranking, which changes the idle for a counted running time; what it is for
   is UNKNOWN. The ledger does not declare it.
 
+Traced since (2026-12-01, [fragments/baby-additions.notes.md](./fragments/baby-additions.notes.md)):
+the band is the other way about. Holding the line grounded takes 0x01FA to 0 and clears the timer
+(what run baby/alt_idle saw); the mode is entered by working the line on and off with the key on,
+so the filtered level stays between [0xCCA4] and [0xCCA2] (0.25 and 0.75) for 1000/1024 s; the
+timer 0x015C is advanced by the timer list, to which BABY appends two entries (0xA6C4 for 0x015E,
+seconds; 0xA6C7 for 0x015C, 1/1024 s), which is why `xrefs` finds no adder (run
+baby-additions/alt_mode: STI worked at 5 Hz, Rdd 0x60 and the KAM pair 65/190 at 1.4 s). With
+the mode on, Rdd.6 swaps in six curves (idle adder 0xC02A, drive-engagement lambda 0xC5C4,
+underspeed fuel 0xC5E4, spark temperature normaliser 0xDA8C, closed-throttle spark 0xCF86, WOT
+spark 0xCFCC, all on ECT) and eleven values; it lasts 65 key-ons and 16000 VSS pulses. What the
+mode is for stays UNKNOWN; the ledger now declares it (entries named "latched mode").
+
 ## 4. Open items
 
 GTAS4.md §15 holds for BABY, and: the role of the alternate idle mode and what advances 0x015C
@@ -101,3 +113,20 @@ GTAS4.md §15 holds for BABY, and: the role of the alternate idle mode and what 
 The gearbox (the A4LD on the 1991-94 Scorpio automatic, the kickdown switch, the codes and the
 gearbox connector unplugged) is traced for both modules in [GEARBOX.md](./GEARBOX.md); BABY's
 addresses are its section 6, its runs `runs/gearbox/baby/`.
+
+## 5. The complete definition (2026-12-01)
+
+GTAS4's complete definition ([COMPLETE.md](./COMPLETE.md)) was ported by matching code
+([`tools/port_new.py`](./tools/port_new.py)): each new GTAS4 entry placed at the BABY address the
+aligned BABY code reads (the lookup or calibration read at the aligned site), else by the byte
+alignment of the two calibration areas, its reference re-read from BABY's bytes. Twelve placements
+were corrected by hand where the site misleads ([`tools/port_fix.py`](./tools/port_fix.py)):
+tables read from one shared call site (the gearbox schedules, the HEGO delay pair, the ISC
+multiplier pair), the alternate idle constants read at the aligned instructions, and the WOT spark
+vs ACT curve (BABY's inline call 0x8CEF carries 0xD124). The texts' addresses were moved by
+xlate.py; where a text gives base-plus-offset arithmetic, the offsets are 1GAA's. Then BABY's own
+reads were defined: the latched mode's curves and values and the open-loop lambda floor 0xD7F0
+([fragments/baby-additions.notes.md](./fragments/baby-additions.notes.md)), BABY's 300-byte
+timer list, and the code-area reads that the port placed wrong
+([fragments/baby-p9-fix.notes.md](./fragments/baby-p9-fix.notes.md)). The wire faults, the stored
+codes, the DCL link (p7-dcl-baby) and the self-test prompt are BABY's own, each run on BABY.

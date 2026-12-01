@@ -1,0 +1,15 @@
+# p6b-misc: which blocks of 0x9E0D-0xA8C3 a city drive executes (the program database's per-block counts after the run): the fan routine 0x9E0D (gated by [0xCCA5] = 0), the timers-and-flags pass 0x9F17 (the economy-mode entry, gated by [0xC528] = 0), the signature-PIP and duty-factor code 0xA4B7 and 0xA5C8, the knock-pulse scheduler 0xA641 (gated by [0xCEAA] = 0), the knock-window pass 0xA6B5 and the console check 0xA832; then the duty factor Rba, the ratio Sigkal 0x037A and the transient vote 0x0378/0x0379
+{"cmd":"plant","plant":"engine"}
+{"cmd":"routine","builtin":"city-drive"}
+{"cmd":"function","addr":"0x9E0D"}
+{"cmd":"function","addr":"0x9F17"}
+{"cmd":"function","addr":"0xA4B7"}
+{"cmd":"function","addr":"0xA5C8"}
+{"cmd":"function","addr":"0xA641"}
+{"cmd":"function","addr":"0xA6B5"}
+{"cmd":"function","addr":"0xA832"}
+{"cmd":"read","addr":"0x00BA","len":2}
+{"cmd":"read","addr":"0x037A","len":2}
+{"cmd":"read","addr":"0x0378","len":2}
+{"cmd":"read","addr":"0x0155","len":1}
+{"cmd":"read","addr":"0x00EC","len":2}
