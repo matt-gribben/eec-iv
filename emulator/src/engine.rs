@@ -1115,6 +1115,7 @@ impl ChargedParts {
             vd: displacement_l * 1e-3,
             ve0: d.volumetric_efficiency,
             ve_curve: d.volumetric_efficiency_curve,
+            throttle_area: d.throttle_area,
             rc: d.compression,
             dp_exh_ref: d.exhaust_backpressure_pa,
             m_exh_ref: d.exhaust_reference_flow_kg_s,
@@ -1139,6 +1140,7 @@ impl ChargedParts {
             vd: displacement_l * 1e-3,
             ve0: d.volumetric_efficiency,
             ve_curve: None,
+            throttle_area: None,
             rc: d.compression,
             dp_exh_ref: d.exhaust_backpressure_pa,
             m_exh_ref: d.exhaust_reference_flow_kg_s,
@@ -1178,6 +1180,7 @@ impl ChargedParts {
             vd: displacement_l * 1e-3,
             ve0: d.volumetric_efficiency,
             ve_curve: None,
+            throttle_area: None,
             rc: d.compression,
             // The turbine and exhaust system set the exhaust pressure; the pass-through's own
             // exhaust term is not used.
@@ -4165,7 +4168,7 @@ mod tests {
     fn charged_state_resets_with_the_key() {
         let parts = crate::induction::Passthrough {
             v_af: 3e-3, v_im: 4e-3, c_af: 3e7, a_throttle: 2.6e-3, a_leak: 2e-5, a_idle: 2e-4,
-            vd: 4.94e-3, ve0: 0.85, ve_curve: None, rc: 9.0, dp_exh_ref: 15e3, m_exh_ref: 0.25, pi_li: 0.99,
+            vd: 4.94e-3, ve0: 0.85, ve_curve: None, rc: 9.0, dp_exh_ref: 15e3, m_exh_ref: 0.25, pi_li: 0.99, throttle_area: None,
         };
         let gufb = LedgerRef::new(crate::library::tests::gufb().clone()).unwrap();
         let mut e = EngineSim::new(EngineConfig::for_ledger(gufb).unwrap()).with_induction(parts);

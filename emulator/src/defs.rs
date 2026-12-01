@@ -1655,6 +1655,10 @@ pub struct IntakeDef {
     /// Exhaust pressure above ambient at `exhaust_reference_flow_kg_s` (quadratic in flow).
     pub exhaust_backpressure_pa: f64,
     pub exhaust_reference_flow_kg_s: f64,
+    /// `[induction.throttle_area]`: the plate's effective area against its travel (x 0 to 1, the
+    /// span `tp_closed` to `tp_wot`; y an area, without the closed-plate leak), where the file
+    /// gives it. It replaces the legacy opening law; its last point is the wide-open area.
+    pub throttle_area: Option<crate::induction::ThrottleArea>,
 }
 
 /// The reference of an engine file's volumetric efficiency curve ([`IntakeDef`]).
@@ -1740,12 +1744,45 @@ impl IntakeDef {
         curve
     }
 
+    /// The path of the throttle's area curve.
+    pub const THROTTLE_AREA: &'static str = "induction.throttle_area";
+
+    /// `[induction.throttle_area]`: refused unless x is a share (unit 1) and y an area, with the
+    /// points a [`crate::induction::ThrottleArea`] takes (its error is the reason). An UNKNOWN
+    /// curve is none.
+    fn throttle_area(n: &mut Need) -> Option<crate::induction::ThrottleArea> {
+        let c = n.doc.curve_def(IntakeDef::THROTTLE_AREA)?;
+        if c.label == Label::Unknown {
+            return None;
+        }
+        let path = IntakeDef::THROTTLE_AREA;
+        let x = c.x_unit.as_deref().and_then(unit_si).filter(|u| u.0 == "1");
+        let y = c.y_unit.as_deref().and_then(unit_si).filter(|u| u.0 == "m2");
+        let (Some((_, xf, xo)), Some((_, yf, yo))) = (x, y) else {
+            n.pr.add(path, "x_unit is 1 (the throttle's travel) and y_unit an area (m2)");
+            return None;
+        };
+        if c.x.len() != c.y.len() {
+            n.pr.add(path, "x and y have the same number of points");
+            return None;
+        }
+        let points: Vec<(f64, f64)> = c.x.iter().zip(&c.y).map(|(x, y)| (x * xf + xo, y * yf + yo)).collect();
+        crate::induction::ThrottleArea::new(&points).map_err(|e| n.pr.add(path, e.to_string())).ok()
+    }
+
     /// As [`IntakeDef::from_doc`], inside another reader: every key or none; a `[boost]` engine
     /// names its intake there.
     fn read(n: &mut Need, boost: bool) -> Option<IntakeDef> {
         let doc = n.doc;
         let given = |p: &str| doc.field(p).is_some_and(|f| f.v.is_some());
+        let area_curve = doc.curve_def(IntakeDef::THROTTLE_AREA).is_some();
+        if boost && area_curve {
+            n.pr.add(IntakeDef::THROTTLE_AREA, "the charged engines' intakes take no throttle-area curve yet");
+        }
         if !IntakeDef::KEYS.iter().any(|p| given(p)) {
+            if area_curve && !boost {
+                n.pr.add(IntakeDef::THROTTLE_AREA, "a throttle-area curve needs the [induction] intake keys");
+            }
             return None;
         }
         if boost {
@@ -1771,6 +1808,7 @@ impl IntakeDef {
             compression: n.positive("geometry.compression", "1"),
             exhaust_backpressure_pa: n.num("induction.exhaust_backpressure", "Pa"),
             exhaust_reference_flow_kg_s: n.positive("induction.exhaust_reference_flow", "kg/s"),
+            throttle_area: IntakeDef::throttle_area(n),
         };
         if d.throttle_cd > 1.0 {
             n.pr.add("induction.throttle_cd", "a discharge coefficient is at most 1");

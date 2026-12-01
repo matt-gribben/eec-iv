@@ -264,3 +264,112 @@ fn exit_starts_and_runs_on_the_bob_engine() {
     assert!((0x2C..=0x2F).contains(&byte(&s, 0x0280)), "desired idle {} rpm", u32::from(byte(&s, 0x0280)) * 16);
     assert!(!immobilised(&s));
 }
+
+fn word(s: &Session, a: u16) -> u16 {
+    s.cpu().unwrap().bus.peek16(a)
+}
+
+/// EXIT's throttle air model, table 1:2374 (rows 0, 50, 100, then every 100 counts to 800 above
+/// the closed reading; columns 1000-5000 rpm by 500, then 6000; cells a charge x 128 at 29.92
+/// inHg and 100 degF; research/05-hardware-io/abar0-definition/trace/p01.md section 7).
+const EXIT_THROTTLE_AIR: [[u8; 10]; 10] = [
+    [18, 10, 8, 6, 5, 5, 4, 4, 4, 4],
+    [26, 18, 13, 10, 9, 8, 6, 5, 5, 5],
+    [37, 25, 15, 12, 12, 12, 10, 9, 9, 9],
+    [73, 58, 49, 40, 35, 31, 28, 20, 19, 18],
+    [86, 81, 76, 70, 65, 58, 53, 47, 41, 33],
+    [90, 90, 87, 87, 87, 81, 74, 69, 65, 49],
+    [91, 92, 92, 98, 106, 104, 106, 107, 98, 84],
+    [92, 92, 95, 99, 113, 105, 116, 122, 112, 102],
+    [92, 93, 94, 99, 110, 105, 116, 122, 113, 103],
+    [95, 95, 95, 100, 110, 105, 116, 122, 114, 108],
+];
+
+/// The BOB file's throttle-area curve is EXIT's table 1:2374 inverted through the file's own
+/// pumping (the curve's `src`): on the file's intake at the table's conditions (29.92 inHg,
+/// 100 degF, valve shut), at every throttle row from 50 to 400 counts the cells where the
+/// manifold is choked give EXIT's charge on average within 3 %. The table is checked against the
+/// image first.
+#[test]
+fn the_bob_files_throttle_passes_exits_own_throttle_air() {
+    use eec_emu::defs::{Doc, IntakeDef};
+    use eec_emu::induction::{gas, Conditions};
+    if let Some(rom) = common::required(IMAGE) {
+        // Bank 1 is the image's first 56 KB, from 0x2000.
+        let at = 0x2374 - 0x2000;
+        assert_eq!(&rom[at..at + 100], EXIT_THROTTLE_AIR.concat().as_slice(), "table 1:2374");
+    }
+    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("definitions/engines/ford-cosworth-bob-2.9-24v.toml");
+    let doc = Doc::parse(&std::fs::read_to_string(&path).unwrap(), "bob").unwrap();
+    let parts = eec_emu::engine::ChargedParts::intake(&IntakeDef::from_doc(&doc).unwrap().unwrap(), 2.935);
+    let tp = |k: &str| doc.field(&format!("plant.{k}")).and_then(|f| f.v.as_ref()).and_then(|v| v.as_f64()).unwrap();
+    let span = tp("tp_wot") - tp("tp_closed");
+    let p_amb = f64::from(0x77AE_u16) / 1024.0 * 3386.389;
+    let t = 310.93;
+    let full = 101_325.0 / (gas::R * 288.15) * parts.vd;
+    for (row, counts) in [(1, 50.0), (2, 100.0), (3, 200.0), (4, 300.0), (5, 400.0)] {
+        let mut ratios = Vec::new();
+        for (col, rpm) in [1000.0, 1500.0, 2000.0, 2500.0, 3000.0, 3500.0, 4000.0, 4500.0, 5000.0, 6000.0].into_iter().enumerate() {
+            let c = Conditions { p_amb, t_amb: t, t_cool: t, throttle: counts / span, idle: 0.0, rpm };
+            let p = parts.steady(&c);
+            if p[1] / p[0] < 0.528 {
+                let charge = parts.flows(&c, &p).cylinders / (full * rpm / 120.0);
+                ratios.push(charge / (f64::from(EXIT_THROTTLE_AIR[row][col]) / 128.0));
+            }
+        }
+        let mean = ratios.iter().sum::<f64>() / ratios.len() as f64;
+        assert!(!ratios.is_empty() && (mean - 1.0).abs() < 0.03, "{counts} counts: plant over EXIT {ratios:?}");
+    }
+}
+
+/// A flood cleared on the BOB engine (`flood-clear`): cranking cold with the pedal on the floor,
+/// EXIT takes the throttle as wide open against its default closed position (275 counts,
+/// 1:2062, + 662, 1:3B2A) and cuts the crank fuel: the routine's checks pass (the clear-flood
+/// phase, not running), and no injector pulse ends while it cranks. Before the file's `tp_wot`
+/// came inside 938-980 counts (900, the plant's stand-in) EXIT fuelled the crank and the engine
+/// ran.
+#[test]
+fn exit_clears_a_flood_on_the_bob_engine() {
+    let Some(mut s) = exit() else { return };
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    let before = pulses(&s);
+    let r = s.execute(Command::Routine { source: RoutineSource::Builtin("flood-clear".into()), max_seconds: Some(60.0) }).unwrap();
+    assert_eq!((r.get("passed").and_then(Value::as_f64), r.get("failed").and_then(Value::as_f64)), (Some(2.0), Some(0.0)), "{r:?}");
+    assert_eq!(pulses(&s), before, "no crank fuel");
+    let st = Status::of(&mut s);
+    assert!(st.num("rpm") < 400.0, "{:?}", st.0);
+}
+
+/// Run r6-bp's conditions (`p01.md` section 8): warm idle in Park past EXIT's 100 s gate on its
+/// barometric inference, then D and 30 % throttle (235 counts above closed, about 2100 rpm,
+/// inside the gate's 200-600 counts and 1000-4500 rpm). EXIT infers the pressure from the air
+/// meter's charge over its throttle air model; on the plant at standard pressure the byte
+/// 0x0257 stays within 1 inHg of 29.9 and the kept word 0x0836 off its limits (22.0 and 31.0
+/// inHg, 1:22B6 / 1:22B4) for 15 s of the drive.
+///
+/// BLOCKED on build B3b (`docs/plans/bob-plant-models.md` piece 1, R1 and decision 1). With the
+/// throttle area from 1:2374 the plant matches EXIT's table at its rows (within 3 % on the choked
+/// cells, the test above; 51.2 / 49 and 78.6 / 76 at 200 and 300 counts, 2000 rpm), but here
+/// EXIT reads 0x01A4 = 0.57 against its model's 0x024C = 0.52 and its kept word runs to 31.0:
+/// - EXIT adds its unmetered-air term 0x0114 (93 counts, 3 % of the charge here) to the meter's
+///   air, and the plant has no air that bypasses the meter (R1);
+/// - between rows 200 and 300 EXIT interpolates the charge linearly, the plant the area: at
+///   235 counts and 2100 rpm the plant's charge is about 10 % over EXIT's interpolation, about
+///   3 points of it from the file's efficiency curve standing 8 % over EXIT's own wide-open row
+///   at 2000 rpm (decision 1).
+#[test]
+#[ignore = "blocked on B3b: EXIT's unmetered-air term and the efficiency curve (docs/plans/bob-plant-models.md piece 1)"]
+fn exit_infers_standard_pressure_on_a_drive() {
+    let Some(mut s) = exit() else { return };
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    routine(&mut s, "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 3\n");
+    run(&mut s, 100.0);
+    routine(&mut s, "brake 100\nlever D\nwait 3\nbrake 0\nthrottle 30\n");
+    let mut seen = Vec::new();
+    for _ in 0..15 {
+        run(&mut s, 1.0);
+        let (bp, kept) = (f64::from(byte(&s, 0x0257)) / 8.0, f64::from(word(&s, 0x0836)) / 2048.0);
+        seen.push((bp, kept, word(&s, 0x00A4) / 64, word(&s, 0x010C) / 4));
+        assert!((bp - 29.9).abs() < 1.0 && kept > 22.01 && kept < 30.99, "inferred {bp} inHg, kept {kept} inHg: {seen:?}");
+    }
+}
