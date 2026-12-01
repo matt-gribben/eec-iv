@@ -281,3 +281,45 @@ records with a pending or confirmed bit (0x2F of byte 0) against the code table 
   ([FSCO-24V], §1) is the range switch's starter interlock in the car's wiring, not the module:
   EXIT itself does not refuse to run on an invalid range. With the connector unplugged on a real
   car the starter would then not crank, unless the swap bridges the interlock (UNKNOWN which).
+
+## 12. Solenoid C drops for 1 ms in 4th: the module's own output (2026-12-01)
+
+On the drive (`exit_drives_through_its_gears_and_locks_its_converter`) the gear byte 0x1201 stays 8
+(4th) but the LSO A bit 7 (SS3, solenoid C, `lso_x:A.7`) reads 0 for 1-2 ms two or three times a
+second, with and without EGR. Traced with eec-bench on the same drive (warm, D, 30 % to about 50
+mph, then 12 %; t = 65-68 s, 4th, the converter locked).
+
+- FACT (code): LSO A (0x15) has one writer, `ldb R15,R49` at 1:6423 in the interrupt routine
+  1:61B2 (vector 1:204C), which runs every 1.0-1.4 ms (log point at 1:61B2, run t66: 18 entries in
+  20 ms). It copies R61, the LSO A shadow, out whole.
+- FACT (code): the solenoid output routine 8:BDC7 (from 8:AEC1 in the background loop) sets the
+  solenoid bits in R61 under DI: `di` 8:BFB9, `an2b R61,1F` 8:BFBB (bits 5-7 cleared), three
+  `call 8:DC89` with inline arguments building R24 from R5A, then `orb R61,R24` 8:BFE1. But
+  8:DC89 is `pushp; ...; di; ...; ei` (8:DCB0) `... popp; ret` (8:DDD1): it enables interrupts
+  inside the caller's critical section, so the 1 ms interrupt can be taken there.
+- FACT (run): a watch on R61 stops at 8:BFBB (0x80 to 0x00) and at 8:BFE2 (0x00 to 0x80) 71
+  instructions (about 0.1 ms) later. A breakpoint at 1:6423 with R61 bit 7 clear and 0x1201 = 8
+  stops at t = 66.109 s with the stack in 8:DC89 (return 8:BFD8, called from 8:BFCE in 8:BDC7)
+  and the interrupted PC 8:DCB5 (two instructions after the `ei` at 8:DCB0); R5B (the
+  pattern) is 0x82, C commanded. That interrupt writes 0x00 or 0x01 to LSO A; the next one, about
+  1 ms later, writes the restored R61. Log point run: two such writes in 2 s.
+- So the cause is (a), the module's own write sequence, not the expander model (the pin reads the
+  last LSO A byte, which is what the module wrote) nor the plant reading mid-update (the plant
+  reads once a 1 ms step between instructions). INFERENCE: the real EXIT emits the same ~1 ms
+  dropout: the race is in its code (the helper's `ei` defeats the caller's `di`), and LSO A is
+  latched to the expander's outputs on its next serial refresh (EXPANDER_REFRESH_STATES); what
+  the real expander does in between (a latch on a separate strobe) is UNKNOWN.
+- Plant: a real shift solenoid and the shift valve it signals do not follow a 1 ms dropout. The
+  transmission file now gives an on/off solenoid a `response` (s, 90 % of the way, first order;
+  the valve reads on at half way: `gearbox::solenoid_step`). a4lde.toml: 30 ms for ss1-ss4,
+  PLACEHOLDER (a direct-operated solenoid valve's typical figure, [TAMESON-RESP]; no A4LDE figure
+  found). A commanded shift then takes effect about 9 ms later; the dropout moves the valve about
+  7 % (1 ms) or 14 % (2 ms). Unit tests `gearbox::tests::a_solenoid_valve_follows_its_response`,
+  `the_box_holds_its_gear_through_a_dropout_and_still_shifts`; the drive test reads the box at
+  every 1 ms for 3 s of 4th and finds it in 4th with the module dropping the line (and fails at
+  the first dropout with the response taken out).
+- Open: the A4LDE's own solenoid and valve response (a Ford or solenoid maker's figure).
+
+[TAMESON-RESP]: Tameson, Solenoid valve response time, <https://tameson.com/pages/solenoid-valve-response-time>
+(fetched 2026-12-01): direct-operated valves about 30 ms, energised until the outlet pressure is 90 %
+of its stable value; oils slower than air.

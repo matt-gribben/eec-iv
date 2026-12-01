@@ -2688,7 +2688,7 @@ impl EngineSim {
         let dt = STEP_STATES as f64 / sps;
         self.next_step = now + STEP_STATES;
         self.measure(cpu, now, dt);
-        self.read_gearbox(cpu);
+        self.read_gearbox(cpu, dt);
         self.run_purge(cpu, dt);
         self.run_mode(dt);
         self.step_state = now;
@@ -3672,14 +3672,13 @@ impl EngineSim {
         }
     }
 
-    /// The automatic's solenoids as the module drives them now: all off without module power or
-    /// with the key off (the valve body's failsafe).
-    fn read_gearbox(&mut self, cpu: &Cpu) {
+    /// The automatic's solenoids as the module drives them now, each valve moving by its file's
+    /// `response` over the step of `dt` s: all driven off without module power or with the key
+    /// off (the valve body's failsafe).
+    fn read_gearbox(&mut self, cpu: &Cpu, dt: f64) {
         let Some(gb) = self.gearbox.as_mut() else { return };
         if let Some((states, duty)) = &self.solenoid_override {
-            for (on, s) in gb.solenoids.iter_mut().zip(states.iter().chain(std::iter::repeat(&false))) {
-                *on = *s;
-            }
+            gb.drive_solenoids(|i| states.get(i).copied().unwrap_or(false), dt);
             gb.lockup_duty = duty.clamp(0.0, 1.0);
             return;
         }
@@ -3687,9 +3686,7 @@ impl EngineSim {
         let pins = &self.trans_pins;
         // A solenoid with no load (its connector unplugged) carries no current.
         let load = |p: Pin| self.connector.load_present(self.ctl.faults.gearbox_unplugged, p);
-        for (on, pin) in gb.solenoids.iter_mut().zip(&pins.solenoids) {
-            *on = powered && pin.is_some_and(|p| load(p) && pin_duty(p, &cpu.bus) >= 0.5);
-        }
+        gb.drive_solenoids(|i| powered && pins.solenoids.get(i).copied().flatten().is_some_and(|p| load(p) && pin_duty(p, &cpu.bus) >= 0.5), dt);
         gb.lockup_duty = match pins.lockup {
             Some(p) if powered && load(p) => pin_duty(p, &cpu.bus),
             _ => 0.0,

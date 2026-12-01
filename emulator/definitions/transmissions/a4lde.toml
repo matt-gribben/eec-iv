@@ -41,15 +41,19 @@ drive = { v = "forward", label = "INFERENCE", src = "the manual valve; which gea
 
 [solenoids.ss1]
 kind = { v = "on_off", label = "INFERENCE", src = "shift solenoid A: S-FSCO-24V names shift solenoids 1 to 4; EXIT switches it as a level (LSO A bit 5, r-transmission.md section 5)" }
+response = { v = 0.03, unit = "s", label = "INFERENCE", src = "PLACEHOLDER: no A4LDE, 4R44E or solenoid maker figure found (search 2026-12-01). 30 ms is S-TAMESON-RESP's typical response of a direct-operated solenoid valve (energised or released until the outlet pressure is 90 % of the way, on air at 6 bar; it says oil is slower), and a shift solenoid is a direct-acting ball or plunger valve. EXIT drops its LSO A solenoid bits for about 1 ms a few times a second (r-transmission.md section 12), which a valve this slow does not follow" }
 
 [solenoids.ss2]
 kind = { v = "on_off", label = "INFERENCE", src = "shift solenoid B: as ss1 (LSO A bit 6)" }
+response = { v = 0.03, unit = "s", label = "INFERENCE", src = "PLACEHOLDER: no A4LDE, 4R44E or solenoid maker figure found (search 2026-12-01). 30 ms is S-TAMESON-RESP's typical response of a direct-operated solenoid valve (energised or released until the outlet pressure is 90 % of the way, on air at 6 bar; it says oil is slower), and a shift solenoid is a direct-acting ball or plunger valve. EXIT drops its LSO A solenoid bits for about 1 ms a few times a second (r-transmission.md section 12), which a valve this slow does not follow" }
 
 [solenoids.ss3]
 kind = { v = "on_off", label = "INFERENCE", src = "shift solenoid C: as ss1 (LSO A bit 7)" }
+response = { v = 0.03, unit = "s", label = "INFERENCE", src = "PLACEHOLDER: no A4LDE, 4R44E or solenoid maker figure found (search 2026-12-01). 30 ms is S-TAMESON-RESP's typical response of a direct-operated solenoid valve (energised or released until the outlet pressure is 90 % of the way, on air at 6 bar; it says oil is slower), and a shift solenoid is a direct-acting ball or plunger valve. EXIT drops its LSO A solenoid bits for about 1 ms a few times a second (r-transmission.md section 12), which a valve this slow does not follow" }
 
 [solenoids.ss4]
 kind = { v = "on_off", label = "INFERENCE", src = "shift solenoid D, the coast clutch (on in EXIT's manual rows only, r-transmission.md section 5; SSD also called CCS on the 4R44E/4R55E, ford-automatics.md row 41): a level on HSO6" }
+response = { v = 0.03, unit = "s", label = "INFERENCE", src = "PLACEHOLDER: no A4LDE, 4R44E or solenoid maker figure found (search 2026-12-01). 30 ms is S-TAMESON-RESP's typical response of a direct-operated solenoid valve (energised or released until the outlet pressure is 90 % of the way, on air at 6 bar; it says oil is slower), and a shift solenoid is a direct-acting ball or plunger valve. EXIT drops its LSO A solenoid bits for about 1 ms a few times a second (r-transmission.md section 12), which a valve this slow does not follow" }
 
 [solenoids.tcc]
 kind         = { v = "pwm", label = "INFERENCE", src = "S-FSCO-24V names a modulated lock-up solenoid; EXIT drives it from a DUCE duty (DCO3, r-transmission.md section 5)" }
@@ -121,4 +125,5 @@ S-TRS-A4LD = "https://therangerstation.com/tech_library/a4ld.shtml"
 S-FSCO-24V = "fordscorpio.co.uk: 24V looms (A40 transmission unit, B120 range sensor; fetched 2026-11-30): https://fordscorpio.co.uk/24vlooms.htm"
 S-FSC-MLPS = "1994 Mustang Workshop Manual, section 07-14A Manual Lever Position Sensor: https://www.fordservicecontent.dealerconnection.com/pubs/content/~WSRB/~MUS~LEN/21/SRB7EA07.HTM"
 S-SRCH-A4LD-STALL = "web search 2026-12-01, 'A4LD torque converter stall speed': explorerforum.com threads 'A4LD Stock Stall Speed?' (threads/a4ld-stock-stall-speed.124641) and 'A4LD stall speed' (threads/a4ld-stall-speed.199792), quoting the Ford shop manual; the pages refused a fetch (HTTP 403), so only the search extracts were read"
+S-TAMESON-RESP = "Tameson, Solenoid valve response time (fetched 2026-12-01): opening response is energised until the outlet pressure is 90 % of its stable value, closing is released until 10 %; direct-operated valves about 30 ms; oils slower than air: https://tameson.com/pages/solenoid-valve-response-time"
 S-WM-TB97  = "1997 Ford Thunderbird V8-4.6L workshop manual copy: https://workshop-manuals.com/ford/thunderbird/v8-4.6l_vin_w/fullindex/"

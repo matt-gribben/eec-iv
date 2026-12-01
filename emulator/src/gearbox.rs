@@ -218,6 +218,24 @@ pub fn ratio_step(current: f64, to: f64, from: f64, shift_time: f64, dt: f64) ->
     }
 }
 
+/// An on/off solenoid's shift valve one step of `dt` s on: its signal pressure `level` (0 the
+/// solenoid's off state, 1 its on state) moves towards the drive `driven` as a first-order lag
+/// that is 90 % of the way after `response_s` (the file's `response`; time constant
+/// `response_s / ln 10`). The valve reads on at and above half way. With no response it follows
+/// the drive at once. A real solenoid's armature and the valve's oil column do not follow a
+/// drive that drops for a millisecond or two; a steady change takes effect after
+/// `response_s * ln 2 / ln 10` s.
+pub fn solenoid_step(level: f64, driven: bool, response_s: Option<f64>, dt: f64) -> f64 {
+    let target = if driven { 1.0 } else { 0.0 };
+    match response_s {
+        Some(r) if r > 0.0 => {
+            let tau = r / std::f64::consts::LN_10;
+            level + (target - level) * (1.0 - (-dt / tau).exp())
+        }
+        _ => target,
+    }
+}
+
 /// The fluid temperature one step of `dt` s on: first order towards the coolant plus the file's
 /// rise, over its time constant.
 pub fn tft_step(def: &TransmissionDef, tft_c: f64, coolant_c: f64, dt: f64) -> f64 {
@@ -252,6 +270,9 @@ pub struct Gearbox {
     /// Each solenoid's state as the plant last read it, in the file's solenoid order, and the
     /// lock-up solenoid's duty (0..1).
     pub solenoids: Vec<bool>,
+    /// Each solenoid's shift valve signal pressure, 0 (off) to 1 (on), in the file's solenoid
+    /// order ([`solenoid_step`]); `solenoids` is whether it is at or past half way.
+    pub solenoid_level: Vec<f64>,
     pub lockup_duty: f64,
     /// The torques of the last step, N·m: the impeller's load on the engine, the turbine's, and
     /// what the lock-up clutch passed.
@@ -275,6 +296,7 @@ impl Gearbox {
             tft_c: fluid_c,
             backward: false,
             solenoids: vec![false; n],
+            solenoid_level: vec![0.0; n],
             lockup_duty: 0.0,
             impeller_nm: 0.0,
             turbine_nm: 0.0,
@@ -291,6 +313,19 @@ impl Gearbox {
     /// The solenoid `role`'s state as last read.
     pub fn solenoid_on(&self, role: &str) -> bool {
         self.def.solenoids.iter().position(|s| s.role == role).is_some_and(|i| self.solenoids[i])
+    }
+
+    /// The solenoids one step of `dt` s on, solenoid `i` (in the file's solenoid order) driven
+    /// on when `driven(i)`: its valve moves by the file's `response` ([`solenoid_step`]) and
+    /// reads on at half way.
+    pub fn drive_solenoids(&mut self, driven: impl Fn(usize) -> bool, dt: f64) {
+        let def = self.def.clone();
+        for (i, s) in def.solenoids.iter().enumerate() {
+            let d = driven(i);
+            let lv = solenoid_step(self.solenoid_level[i], d, s.response_s, dt);
+            self.solenoid_level[i] = lv;
+            self.solenoids[i] = lv >= 0.5;
+        }
     }
 
     /// One step's selection: the range for the lever, solenoids, output speed and throttle; a
@@ -572,5 +607,69 @@ mod tests {
         }
         // One time constant: about 63 % of the way from 20 to 90 degC.
         assert!((t - (90.0 - 70.0 * (-1.0_f64).exp())).abs() < 0.2, "{t}");
+    }
+
+    /// An on/off solenoid's valve is 90 % of the way after its response and reads on at half
+    /// way; with no response it follows the drive at once.
+    #[test]
+    fn a_solenoid_valve_follows_its_response() {
+        let (r, dt) = (0.03, 0.001);
+        let mut lv = 0.0;
+        let mut on_after = None;
+        for i in 1..=30 {
+            lv = solenoid_step(lv, true, Some(r), dt);
+            if on_after.is_none() && lv >= 0.5 {
+                on_after = Some(i);
+            }
+        }
+        assert!((lv - 0.9).abs() < 1e-9, "90 % after the response: {lv}");
+        // Half way after response x ln 2 / ln 10, about 9 ms.
+        assert_eq!(on_after, Some(10));
+        assert_eq!(solenoid_step(1.0, false, None, dt), 0.0);
+        assert_eq!(solenoid_step(0.0, true, None, dt), 1.0);
+    }
+
+    /// The A4LDE in 4th (solenoid C on) on its file's solenoid response: a drive that drops for
+    /// 1 or 2 ms a few times a second, as EXIT's LSO A does (r-transmission.md section 12), leaves
+    /// the box in 4th at every 1 ms step; a real change of pattern (C off: 3rd) still shifts once
+    /// the valve has moved, and back again.
+    #[test]
+    fn the_box_holds_its_gear_through_a_dropout_and_still_shifts() {
+        let d = std::sync::Arc::new(def_from(&file("transmissions/a4lde.toml")));
+        assert!(d.solenoid("ss3").and_then(|s| s.response_s).is_some(), "the file gives a response");
+        let ss3 = d.solenoids.iter().position(|s| s.role == "ss3").unwrap();
+        let mut g = Gearbox::new(d.clone(), 80.0);
+        g.lever = d.lever_index("D").unwrap();
+        g.output_rpm = 1500.0;
+        let dt = 0.001;
+        let step = |g: &mut Gearbox, c: bool| {
+            g.drive_solenoids(|i| i == ss3 && c, dt);
+            g.select(0.12, dt);
+        };
+        for _ in 0..200 {
+            step(&mut g, true);
+        }
+        assert_eq!(g.range, Range::Forward(4));
+        // Three seconds of the drive with a 1 or 2 ms dropout every 400 ms.
+        for ms in 0..3000u32 {
+            let p = ms % 400;
+            let dropped = p == 0 || (p == 1 && ms % 800 == 1);
+            step(&mut g, !dropped);
+            assert_eq!(g.range, Range::Forward(4), "at {ms} ms");
+        }
+        // Solenoid C off for good: 3rd once its valve is past half way (about 9 ms), not before.
+        let mut shifted = None;
+        for ms in 1..=100 {
+            step(&mut g, false);
+            if shifted.is_none() && g.range == Range::Forward(3) {
+                shifted = Some(ms);
+            }
+        }
+        let at = shifted.expect("shifts to 3rd");
+        assert!((5..=15).contains(&at), "3rd after {at} ms");
+        for _ in 0..100 {
+            step(&mut g, true);
+        }
+        assert_eq!(g.range, Range::Forward(4), "and back to 4th");
     }
 }
