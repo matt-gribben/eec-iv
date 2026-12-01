@@ -1,0 +1,38 @@
+--- a/emulator/src/engine.rs
++++ b/emulator/src/engine.rs
+@@ -1455,9 +1455,19 @@
+ 
+     /// `g` grams arrive from the injector.
+     fn receive(&mut self, g: f64, f: FilmNow) {
++        // EXPERIMENT ONLY (R3a, not committed): Ma 2005 Eq. 2.18 on the mass delivered since
++        // the latest charge, gamma from EXP_GAMMA_MG, v scaled by EXP_VSCALE; the rest to a sink.
++        static EXP: std::sync::OnceLock<(Option<f64>, f64)> = std::sync::OnceLock::new();
++        let (gamma, vs) = *EXP.get_or_init(|| (std::env::var("EXP_GAMMA_MG").ok().map(|s| s.parse::<f64>().unwrap() * 1e-3), std::env::var("EXP_VSCALE").ok().map_or(1.0, |s| s.parse().unwrap())));
++        let used = |m: f64| match gamma {
++            Some(gm) => m * (1.0 - std::f64::consts::FRAC_2_PI * (m / gm).atan()),
++            None => m,
++        };
++        let du = used(self.fuel + g) - used(self.fuel);
++        let v = (f.v * vs).min(1.0);
+         self.fuel += g;
+-        self.vapour += f.v * g;
+-        self.film += (1.0 - f.v) * g;
++        self.vapour += v * du;
++        self.film += (1.0 - v) * du;
+     }
+ 
+     /// The cylinder takes its charge, with `air` grams of air.
+--- a/emulator/src/defs.rs
++++ b/emulator/src/defs.rs
+@@ -1594,7 +1594,10 @@
+     /// (v, tau, u) at coolant `c` degC and engine speed `rpm` (tau in seconds).
+     pub fn at(&self, c: f64, rpm: f64) -> (f64, f64, f64) {
+         let k = c + 273.15;
+-        let tau = self.tau.eval(k) * self.ref_rpm.map_or(1.0, |r| r / rpm.max(r));
++        // EXPERIMENT ONLY (R3a, not committed): EXP_TAU_CYCLES held tau in cycles below ref too.
++        static EXP: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++        let cyc = *EXP.get_or_init(|| std::env::var("EXP_TAU_CYCLES").is_ok());
++        let tau = if cyc { self.tau.eval(k) * self.ref_rpm.map_or(1.0, |r| r / rpm.max(50.0)) } else { self.tau.eval(k) * self.ref_rpm.map_or(1.0, |r| r / rpm.max(r)) };
+         (self.vapour_share.eval(k).clamp(0.0, 1.0), tau.max(1e-3), self.unburned.eval(k).clamp(0.0, 1.0))
+     }
+ }

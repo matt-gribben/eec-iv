@@ -1417,6 +1417,20 @@ struct Port {
     fuelled: bool,
 }
 
+/// One intake port read from outside the plant ([`EngineSim::port_views`]), grams: the fuel the
+/// injector has delivered since the latest charge and the vapour of it (with the film's burning
+/// outflow) waiting for the next charge, the wall film, and the latest charge's injected fuel,
+/// burning vapour and air.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct PortView {
+    pub waiting_g: f64,
+    pub waiting_vapour_g: f64,
+    pub film_g: f64,
+    pub charge_g: f64,
+    pub charge_vapour_g: f64,
+    pub charge_air_g: f64,
+}
+
 /// The film's (v, tau, u) for a step: the engine file's curves at the coolant, or with no film
 /// v = 1 (the film never fills).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -2279,6 +2293,28 @@ impl EngineSim {
     /// The latest step's combustion torque, N·m (0 when nothing burns): what the catch reads.
     pub fn combustion_nm(&self) -> f64 {
         self.combustion_nm
+    }
+
+    /// The intake ports as the plant holds them, one per fuelled cylinder in port order (port p
+    /// feeds cylinder p + 1, [`charge_deg`]). Read-only: a datalogger's view of the plant for
+    /// research experiments (emulator/docs/plans/evidence/cold-start/exit-cold-stall.md); reading
+    /// it changes nothing.
+    pub fn port_views(&self) -> impl Iterator<Item = PortView> + '_ {
+        self.ports.iter().map(|p| PortView {
+            waiting_g: p.fuel,
+            waiting_vapour_g: p.vapour,
+            film_g: p.film,
+            charge_g: p.charge,
+            charge_vapour_g: p.charge_vapour,
+            charge_air_g: p.charge_air,
+        })
+    }
+
+    /// The mixture's share of the best torque over every cylinder as the latest step took it
+    /// (the mean of each cylinder's latest charge's mixture efficiency). Read-only, as
+    /// [`EngineSim::port_views`].
+    pub fn charge_burn(&self) -> f64 {
+        self.charge_burn
     }
 
     /// A host sets the mode (the session's `engine` command, a test). It changes as any other
