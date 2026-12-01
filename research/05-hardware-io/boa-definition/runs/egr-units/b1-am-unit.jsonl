@@ -1,0 +1,51 @@
+{"cmd": "load", "path": "../../../../09-calibrations/GTAS4/roms/1GAA.bin"}
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 40\n", "max_seconds": 80}
+{"cmd": "eval", "expr": "t"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0224]"}
+{"cmd": "eval", "expr": "word[0x0104]"}
+{"cmd": "eval", "expr": "word[0x0720]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "word[0x0418]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 2500, "throttle": 25}
+{"cmd": "run", "seconds": 15}
+{"cmd": "eval", "expr": "t"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0224]"}
+{"cmd": "eval", "expr": "word[0x0104]"}
+{"cmd": "eval", "expr": "word[0x0720]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "word[0x0418]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 3500, "throttle": 45}
+{"cmd": "run", "seconds": 15}
+{"cmd": "eval", "expr": "t"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0224]"}
+{"cmd": "eval", "expr": "word[0x0104]"}
+{"cmd": "eval", "expr": "word[0x0720]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "word[0x0418]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 4500, "throttle": 70}
+{"cmd": "run", "seconds": 15}
+{"cmd": "eval", "expr": "t"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0224]"}
+{"cmd": "eval", "expr": "word[0x0104]"}
+{"cmd": "eval", "expr": "word[0x0720]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "word[0x0418]"}
+{"cmd": "engine"}
+{"cmd": "engine", "hold": true, "rpm": 5500, "throttle": 100}
+{"cmd": "run", "seconds": 15}
+{"cmd": "eval", "expr": "t"}
+{"cmd": "eval", "expr": "word[0x009E]"}
+{"cmd": "eval", "expr": "word[0x0224]"}
+{"cmd": "eval", "expr": "word[0x0104]"}
+{"cmd": "eval", "expr": "word[0x0720]"}
+{"cmd": "eval", "expr": "word[0x0416]"}
+{"cmd": "eval", "expr": "word[0x0418]"}
+{"cmd": "engine"}

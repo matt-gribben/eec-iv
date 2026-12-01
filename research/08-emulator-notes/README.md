@@ -31,6 +31,7 @@ Design and implementation notes for an **8061/8065-oriented EEC-IV emulator** ca
 | [interrupt-and-timer-model.md](interrupt-and-timer-model.md) | HSI/HSO/timer/interrupt model for emulation |
 | [`../05-hardware-io/io-timing.md`](../05-hardware-io/io-timing.md) | Port and timing limits (8061 and 8065), the emulator's I/O model and its timing gaps D1-D19 (§9.2) |
 | [rom-load-and-bin-format.md](rom-load-and-bin-format.md) | Dump formats, load addresses, banking layouts |
+| [egr-and-bob-sensors.md](egr-and-bob-sensors.md) | EGR feedback sensors, back pressure and orifice flow of EXIT and the BOA in SI; Ford's DPFE, PFE, EVR and valve figures; the BOB throttle sensor, idle air and the heated-windscreen search |
 
 ## Related corpus folders
 

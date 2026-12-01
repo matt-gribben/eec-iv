@@ -1823,7 +1823,7 @@ y_decimals = 2
 reference  = [[65535, 6848], [7885, 6848], [7168, 6272], [3584, 2112], [2355, 998], [922, 0], [0, 0]]
 label      = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
-src        = "Ported from GTAS4 (1GAA) by matching code (research/05-hardware-io/boa-definition/BABY.md section 5; tools/port_new.py): the aligned BABY code reads this address; addresses below are BABY's, runs cited are 1GAA's unless under baby/. inline call 0x87B4 (call 0x6292; argument bytes 80 A1 9E 00: Rfa + 0x180, input AM 0x009E, p2-inputs ram.am); upstream pressure R40 = Y x 0xF04C / (function.egr_bp_corr x 128) (0x87BB-0x87C7): twice Y at standard BP, in ram.egr_dp's unit, so Y is 1/128 on that unit (INFERENCE as A9L's 0x9AC6, whose input is AM x KAMRF1; 1GAA's is AM). ANY1 0x8875. Run p4a-egr-purge/city_lookups: 3371 reads, input 446; egr_dyno: AM 6480 gives 5473, R40 10766"
+src        = "Ported from GTAS4 (1GAA) by matching code (research/05-hardware-io/boa-definition/BABY.md section 5; tools/port_new.py): the aligned BABY code reads this address; addresses below are BABY's, runs cited are 1GAA's unless under baby/. inline call 0x87B4 (call 0x6292; argument bytes 80 A1 9E 00: Rfa + 0x180, input AM 0x009E, p2-inputs ram.am); upstream pressure R40 = Y x 0xF04C / (function.egr_bp_corr x 128) (0x87BB-0x87C7): twice Y at standard BP, in ram.egr_dp's unit, so Y is 1/128 on that unit (INFERENCE as A9L's 0x9AC6, whose input is AM x KAMRF1; 1GAA's is AM). ANY1 0x8875. Run p4a-egr-purge/city_lookups: 3371 reads, input 446; egr_dyno: AM 6480 gives 5473, R40 10766. Ford's name FN074, upstream pressure as a function of AM (EEC-IV DAC course text 1988, glossary). In SI (research/08-emulator-notes/egr-and-bob-sensors.md section 2): 0 to 6.8 g/s, 1.94 kPa at 17.4 g/s, 4.11 kPa at 26.5 g/s, 12.2 kPa at 52.9 g/s, 13.3 kPa from 58.2 g/s (Y x 2 at 29.875 inHg)"
 
 [function.egr_bp_density]
 addr       = "0xDABA"
@@ -1858,7 +1858,7 @@ y_decimals = 3
 reference  = [[65535, 27787], [65280, 27787], [30720, 18809], [15360, 13369], [5120, 7700], [3072, 6029], [1536, 4260], [768, 3015], [384, 2294], [256, 1769], [26, 655], [0, 0]]
 label      = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
-src        = "Ported from GTAS4 (1GAA) by matching code (research/05-hardware-io/boa-definition/BABY.md section 5; tools/port_new.py): the aligned BABY code reads this address; addresses below are BABY's, runs cited are 1GAA's unless under baby/. inline call 0x884E (call 0x6292; argument bytes A8 A1 24 02: Rfa + 0x1A8, input ram.egr_dp); x function.egr_bp_density into ram.egr_flow (0x8855-0x8860), so Y is ram.egr_flow's unit at standard BP. Y rises as the square root of X (an orifice). A9L's EGR flow vs Delpr (0x9B6A, A9L 0x52AE) by role; ANY1 0x890F. Run p4a-egr-purge/city_lookups: 812 reads, input 6509"
+src        = "Ported from GTAS4 (1GAA) by matching code (research/05-hardware-io/boa-definition/BABY.md section 5; tools/port_new.py): the aligned BABY code reads this address; addresses below are BABY's, runs cited are 1GAA's unless under baby/. inline call 0x884E (call 0x6292; argument bytes A8 A1 24 02: Rfa + 0x1A8, input ram.egr_dp); x function.egr_bp_density into ram.egr_flow (0x8855-0x8860), so Y is ram.egr_flow's unit at standard BP. Y rises as the square root of X (an orifice). A9L's EGR flow vs Delpr (0x9B6A, A9L 0x52AE) by role; ANY1 0x890F. Run p4a-egr-purge/city_lookups: 812 reads, input 6509. Ford's name FN219, EGR mass flow (EM, lb/min) as a function of DELPR, the drop across the control orifice (EEC-IV DAC course text 1988, glossary). In SI (research/08-emulator-notes/egr-and-bob-sensors.md section 2): flow = 2.53e-5 kg/s per Pa^0.5 x sqrt(drop) within 2 % from 0.25 to 30 kPa (0.41 g/s at 0.25 kPa, 3.08 g/s at 14.9 kPa, 6.41 g/s at 63.5 kPa)"
 
 [function.egr_desired_dp]
 addr       = "0xD70E"
@@ -1876,7 +1876,7 @@ y_decimals = 2
 reference  = [[65535, 65280], [27787, 65280], [18809, 30720], [13369, 15360], [7700, 5120], [6029, 3072], [4260, 1536], [3015, 768], [2294, 384], [1769, 256], [655, 26], [0, 0]]
 label      = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
-src        = "Ported from GTAS4 (1GAA) by matching code (research/05-hardware-io/boa-definition/BABY.md section 5; tools/port_new.py): the aligned BABY code reads this address; addresses below are BABY's, runs cited are 1GAA's unless under baby/. inline call 0x8864 (call 0x6292; argument bytes D8 A1 16 04: Rfa + 0x1D8, input ram.egr_flow_desired); Y x 0xF04C / Bp word (0x886B-0x8878) is the drop subtracted from the upstream pressure for ram.egr_down_target. The inverse of function.egr_flow_dp (the same pairs, X and Y swapped). A9L 0x9B92 by role (A9L 0x5539, input Egrate x Ampem there); ANY1 0x8925. Run p4a-egr-purge/city_lookups: 812 reads, input 7695"
+src        = "Ported from GTAS4 (1GAA) by matching code (research/05-hardware-io/boa-definition/BABY.md section 5; tools/port_new.py): the aligned BABY code reads this address; addresses below are BABY's, runs cited are 1GAA's unless under baby/. inline call 0x8864 (call 0x6292; argument bytes D8 A1 16 04: Rfa + 0x1D8, input ram.egr_flow_desired); Y x 0xF04C / Bp word (0x886B-0x8878) is the drop subtracted from the upstream pressure for ram.egr_down_target. The inverse of function.egr_flow_dp (the same pairs, X and Y swapped). A9L 0x9B92 by role (A9L 0x5539, input Egrate x Ampem there); ANY1 0x8925. Run p4a-egr-purge/city_lookups: 812 reads, input 7695. Ford's name FN221, desired pressure drop as a function of desired EM (EEC-IV DAC course text 1988)"
 
 [function.egr_flow_evp]
 addr       = "0xD73E"
@@ -3982,7 +3982,7 @@ scale        = "1/64"
 unit         = "A/D counts"
 reference    = 37760
 label        = "FACT"
-src          = "Ported from GTAS4 (1GAA) by matching code (research/05-hardware-io/boa-definition/BABY.md section 5; tools/port_new.py): the aligned BABY code reads this address; addresses below are BABY's, runs cited are 1GAA's unless under baby/. A9L's Veptll, aligned at 0x211E and 0x8720 (A9L 0x20FF, 0x86B8): the kept zero 0x0720 at or below it is replaced at start; the zero is learnt only from readings above it; the KOEO window of the PFE step (code 335, GTAS4.md section 7). 590 counts"
+src          = "Ported from GTAS4 (1GAA) by matching code (research/05-hardware-io/boa-definition/BABY.md section 5; tools/port_new.py): the aligned BABY code reads this address; addresses below are BABY's, runs cited are 1GAA's unless under baby/. A9L's Veptll, aligned at 0x211E and 0x8720 (A9L 0x20FF, 0x86B8): the kept zero 0x0720 at or below it is replaced at start; the zero is learnt only from readings above it; the KOEO window of the PFE step (code 335, GTAS4.md section 7). 590 counts = 2.88 V; the window holds the published PFE rest, 3.25 V = 665 counts (Tomco Tech Tips 34: 3.25 +/- 0.25 V KOEO; research/08-emulator-notes/egr-and-bob-sensors.md section 2)"
 
 [scalar.egr_fb_zero_max]
 name         = "EGR feedback closed-valve window, upper"
@@ -3993,7 +3993,7 @@ scale        = "1/64"
 unit         = "A/D counts"
 reference    = 46080
 label        = "FACT"
-src          = "Ported from GTAS4 (1GAA) by matching code (research/05-hardware-io/boa-definition/BABY.md section 5; tools/port_new.py): the aligned BABY code reads this address; addresses below are BABY's, runs cited are 1GAA's unless under baby/. A9L's Vepthl, aligned at 0x2125 and 0x8727: as scalar.egr_fb_zero_min, the upper bound. 720 counts"
+src          = "Ported from GTAS4 (1GAA) by matching code (research/05-hardware-io/boa-definition/BABY.md section 5; tools/port_new.py): the aligned BABY code reads this address; addresses below are BABY's, runs cited are 1GAA's unless under baby/. A9L's Vepthl, aligned at 0x2125 and 0x8727: as scalar.egr_fb_zero_min, the upper bound. 720 counts = 3.52 V (research/08-emulator-notes/egr-and-bob-sensors.md section 2)"
 
 [scalar.evr_period]
 name         = "EGR regulator drive period"
@@ -7742,7 +7742,7 @@ unit      = "inH2O per count"
 reference = 21889
 label     = "FACT"
 field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
-src       = "Ported from GTAS4 (1GAA) by matching code (research/05-hardware-io/boa-definition/BABY.md section 5; tools/port_new.py): the aligned BABY code reads this address; addresses below are BABY's, runs cited are 1GAA's unless under baby/. 0x87F2-0x880B (ANY1 0x88C4): (ram.egr_fb - ram.egr_fb_zero) / 2 x it, high word x 4 (0x88D8), is the feedback pressure in ram.egr_dp's unit: per A/D count that is it / 512 of 1/256 inH2O, it / 131072 inH2O (0.167). A9L's XFREPT 0x99E0 (A9L 0x528E aligned); inH2O is A9L's unit (INFERENCE)"
+src       = "Ported from GTAS4 (1GAA) by matching code (research/05-hardware-io/boa-definition/BABY.md section 5; tools/port_new.py): the aligned BABY code reads this address; addresses below are BABY's, runs cited are 1GAA's unless under baby/. 0x87F2-0x880B (ANY1 0x88C4): (ram.egr_fb - ram.egr_fb_zero) / 2 x it, high word x 4 (0x88D8), is the feedback pressure in ram.egr_dp's unit: per A/D count that is it / 512 of 1/256 inH2O, it / 131072 inH2O (0.167). A9L's XFREPT 0x99E0 (A9L 0x528E aligned); inH2O is A9L's unit (INFERENCE). Cross-check (research/08-emulator-notes/egr-and-bob-sensors.md section 2): 0.167 inH2O a count is 34.2 inH2O (8.51 kPa) a volt at 1023 counts for 5 V; published Ford PFE charts give 33.6 inH2O a volt (3.25 V at 0, 4.75 V at 1.82 psi, 0.25 V at -3.63 psi: Tomco Tech Tips 34, 1997) and 33.2 (SMP Self Test AF8380-4Q98, research/10-sources/pdfs/self_test_standard_motor_1998.pdf p. 4), within 3 %, so the inH2O reading holds (an inHg reading would be 13.6 times off). INFERENCE strong; that the BOA's sensor is that PFE is INFERENCE"
 
 [scalar.egr_fb_counts_per_dp]
 name      = "EGR feedback counts per pressure"

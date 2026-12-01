@@ -4789,15 +4789,15 @@ width        = "word"
 x_signed     = false
 y_signed     = false
 x_name       = "Air charge rate"
-x_scale      = 1
-x_unit       = ""
+x_scale      = "1/1024"
+x_unit       = "lb/min"
 y_scale      = "1/1744"
 y_unit       = "inHg"
 y_decimals   = 3
 reference    = [[65535, 15821], [20480, 15821], [16384, 10150], [12288, 6784], [8192, 3379], [6144, 2202], [4096, 1574], [2048, 691], [1024, 0], [0, 0]]
 label        = "FACT"
-field_labels = { name = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
-src          = "8:6115 (inline 06 A2 02 01 after 8:2821): input 0x0102; Y x 239 / 1:3D1A into 0x131E, which / 218 is added to the manifold vacuum in 1/8 inHg (8:67EF-8:680F). Run w1-egr: 0x131E 0 at idle, about 5000 at 6300 rpm. research/05-hardware-io/abar0-definition/trace/p06.md section 1"
+field_labels = { name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "8:6115 (inline 06 A2 02 01 after 8:2821): input 0x0102; Y x 239 / 1:3D1A into 0x131E, which / 218 is added to the manifold vacuum in 1/8 inHg (8:67EF-8:680F). Run w1-egr: 0x131E 0 at idle, about 5000 at 6300 rpm. Ford's name: FN074A, exhaust pressure as a function of AM (EEC-IV DAC course text, 1988, glossary). In SI: 0 kPa to 7.6 g/s, 6.56 kPa at 60.5 g/s, 30.7 kPa at 151 g/s and above (Y at the barometric pressure where 1:3D1A gives 239, within 2 % at 29.875 inHg). Units (INFERENCE, strong; research/08-emulator-notes/egr-and-bob-sensors.md section 1): 0x0102 is 1/1024 lb/min; the feedback pressure 0x1176 is 1/1744 inHg (1.942 Pa, within 0.2 % of 1/128 inH2O). research/05-hardware-io/abar0-definition/trace/p06.md section 1"
 
 [function.f_3d4c]
 addr         = "1:0x3D4C"
@@ -4807,14 +4807,15 @@ width        = "word"
 x_signed     = false
 y_signed     = false
 x_name       = "EGR feedback pressure x 2"
-x_scale      = 1
-x_unit       = ""
-y_scale      = "1/32"
-y_unit       = ""
-y_decimals   = 1
+x_scale      = "1/3488"
+x_unit       = "inHg"
+y_scale      = "1/32768"
+y_unit       = "lb/min"
+y_decimals   = 3
 reference    = [[65535, 29491], [26880, 29491], [20480, 27853], [15104, 24576], [3328, 11469], [2048, 9830], [1280, 6881], [128, 4096], [0, 0]]
 label        = "FACT"
-src          = "8:61B8 (inline 2E A2 42 00 after 8:2821): input R42 = 2 x feedback pressure 0x1176 (8:61B5); Y x 1:57E2 >> 15 is the measured flow 0x1172, 32 counts a count of air charge rate (8:6283). RUTH's 1:4A6C. 1:3D7C is its exact inverse. Read in engine-purge. research/05-hardware-io/abar0-definition/trace/p06.md section 1"
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "8:61B8 (inline 2E A2 42 00 after 8:2821): input R42 = 2 x feedback pressure 0x1176 (8:61B5); Y x 1:57E2 >> 15 is the measured flow 0x1172, 32 counts a count of air charge rate (8:6283). RUTH's 1:4A6C. 1:3D7C is its exact inverse. Read in engine-purge. Ford's name: FN219, EGR mass flow as a function of DELPR, the pressure drop across the control orifice (EEC-IV DAC course text, 1988, glossary; EM in lb/min). Units (INFERENCE, strong; research/08-emulator-notes/egr-and-bob-sensors.md section 1): 0x0102 is 1/1024 lb/min; the feedback pressure 0x1176 is 1/1744 inHg (1.942 Pa, within 0.2 % of 1/128 inH2O), so X is 1/3488 inHg (0.971 Pa) and Y, at 32 counts an air charge rate count, 1/32768 lb/min (0.2307 mg/s) at 29.875 inHg: 0.95 g/s at 0.12 kPa, 2.27 g/s at 1.99 kPa, 5.67 g/s at 14.7 kPa, 6.80 g/s from 26.1 kPa. research/05-hardware-io/abar0-definition/trace/p06.md section 1"
 
 [function.f_3d7c]
 addr         = "1:0x3D7C"
@@ -4824,14 +4825,15 @@ width        = "word"
 x_signed     = false
 y_signed     = false
 x_name       = "Desired EGR mass"
-x_scale      = 1
-x_unit       = ""
-y_scale      = 1
-y_unit       = ""
-y_decimals   = 0
+x_scale      = "1/32768"
+x_unit       = "lb/min"
+y_scale      = "1/3488"
+y_unit       = "inHg"
+y_decimals   = 3
 reference    = [[65535, 65280], [29491, 65280], [29491, 26880], [27853, 20480], [24576, 15104], [11469, 3328], [9830, 2048], [6881, 1280], [4096, 128], [0, 0]]
 label        = "FACT"
-src          = "8:61D3 (inline 5E A2 64 11 after 8:2821): input the desired EGR mass 0x1164; Y x 0x7780 / barometric word 0x0836 (8:61DA-8:61DE), halved, is the wanted feedback pressure (0x1178 -> 0x1174). The pairs are 1:3D4C's swapped (FACT). RUTH's 1:4A9C. Run d2-egr-drive: desired mass 20344 gave the wanted reading 52520. research/05-hardware-io/abar0-definition/trace/p06.md section 2"
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "8:61D3 (inline 5E A2 64 11 after 8:2821): input the desired EGR mass 0x1164; Y x 0x7780 / barometric word 0x0836 (8:61DA-8:61DE), halved, is the wanted feedback pressure (0x1178 -> 0x1174). The pairs are 1:3D4C's swapped (FACT). RUTH's 1:4A9C. Run d2-egr-drive: desired mass 20344 gave the wanted reading 52520 (1.748 A/D words a Y count over the zero, the inverse of the 0.572 that makes 1:3D4C's X from the reading). Ford's name: FN221, desired pressure drop as a function of desired EM (EEC-IV DAC course text, 1988). Units as 1:3D4C swapped (INFERENCE, research/08-emulator-notes/egr-and-bob-sensors.md section 1). research/05-hardware-io/abar0-definition/trace/p06.md section 2"
 
 [function.f_3dac]
 addr          = "1:0x3DAC"
@@ -14455,7 +14457,7 @@ unit      = "A/D counts"
 reference = 7040
 label     = "FACT"
 field_labels = { name = "INFERENCE" }
-src       = "trace/p01.md section 1: written at power-up to 0x117A (8:21E0-8:21E4), the reading of A/D 12 (word 0x01BE) filtered by 8:60C1-8:60CF; 8:6030-8:603D sets R62 bit 6 when it is below 24000; 8:5FF3 keeps the KAM words 0x08BE / 0x08C0 as filtered copies of the same input, and stores this value into them while the KAM is lost or the input has failed. 110 counts (0.54 V). What A/D 12 senses is not traced (blocker; a rest reading learned with the engine stopped would fit an EGR pressure sensor, unconfirmed)"
+src       = "trace/p01.md section 1: written at power-up to 0x117A (8:21E0-8:21E4), the reading of A/D 12 (word 0x01BE) filtered by 8:60C1-8:60CF; 8:6030-8:603D sets R62 bit 6 when it is below 24000; 8:5FF3 keeps the KAM words 0x08BE / 0x08C0 as filtered copies of the same input, and stores this value into them while the KAM is lost or the input has failed. 110 counts (0.54 V). A/D 12 is the EGR delta-pressure (DPFE) feedback (p06.md section 1; INFERENCE strong): with the slope 1:3B8C the module reads 7.27 kPa (29.2 inH2O) a volt, against 7.47 kPa a volt (0.45 V at 0 to 4.60 V at 4.5 psi) in the DPFE chart of Standard Motor Products' Self Test newsletter AF8380-4Q98 (research/10-sources/pdfs/self_test_standard_motor_1998.pdf p. 4), whose rest is 0.45 V (92 counts) against this default's 0.54 V. research/08-emulator-notes/egr-and-bob-sensors.md section 1"
 
 [scalar.s_30ec]
 name      = "Immobiliser query timer, power-up value"
@@ -17192,7 +17194,7 @@ scale        = 1
 unit         = ""
 reference    = 61
 label        = "FACT"
-src          = "8:60EB-8:60FB: desired EGR mass 0x1164 >> 5 (air charge rate counts) at or above it sets R58 bit 0, which R59 bit 5 (EGR flow measured) needs. 61. research/05-hardware-io/abar0-definition/trace/p06.md section 1"
+src          = "8:60EB-8:60FB: desired EGR mass 0x1164 >> 5 (air charge rate counts) at or above it sets R58 bit 0, which R59 bit 5 (EGR flow measured) needs. 61 = 0.060 lb/min (0.45 g/s) at 0x0102's unit (ram.r_0102, INFERENCE). research/05-hardware-io/abar0-definition/trace/p06.md section 1"
 
 [scalar.s_3b7c]
 name         = "Desired EGR mass that ends the flow measurement"
@@ -17203,7 +17205,7 @@ scale        = 1
 unit         = ""
 reference    = 51
 label        = "FACT"
-src          = "8:60FD-8:6103: 0x1164 >> 5 below it clears R58 bit 0. 51. research/05-hardware-io/abar0-definition/trace/p06.md section 1"
+src          = "8:60FD-8:6103: 0x1164 >> 5 below it clears R58 bit 0. 51 = 0.050 lb/min (0.38 g/s) at 0x0102's unit (ram.r_0102, INFERENCE). research/05-hardware-io/abar0-definition/trace/p06.md section 1"
 
 [scalar.s_3b8c]
 name      = "EGR feedback pressure gain"
@@ -17214,7 +17216,7 @@ scale     = "1/16384"
 unit      = ""
 reference = 46793
 label     = "FACT"
-src       = "8:6145-8:615B: (reading/2 - idle zero/2) x this through 8:6243 (high word << 2): -18743 = -1.144; the minus makes the pressure rise with the reading once subtracted from 0 (8:6165). 1:3B7A is its inverse (-0.874, product 0.9997). research/05-hardware-io/abar0-definition/trace/p06.md section 1"
+src       = "8:6145-8:615B: (reading/2 - idle zero/2) x this through 8:6243 (high word << 2): -18743 = -1.144; the minus makes the pressure rise with the reading once subtracted from 0 (8:6165). 1:3B7A is its inverse (-0.874, product 0.9997). So 0x1176 gains 0.286 x 64 = 18.30 counts of 1/1744 inHg an A/D count: 35.5 Pa (0.143 inH2O) a count, 7.27 kPa (29.2 inH2O) a volt at 1023 counts for 5 V (INFERENCE, the units of research/08-emulator-notes/egr-and-bob-sensors.md section 1); the SMP DPFE chart (research/10-sources/pdfs/self_test_standard_motor_1998.pdf p. 4) gives 7.47 kPa a volt, 3 % more. research/05-hardware-io/abar0-definition/trace/p06.md section 1"
 
 [scalar.s_3b80]
 name         = "EGR feedback pressure filter time constant"
@@ -17470,11 +17472,12 @@ name         = "Highest air charge rate for the hose test"
 addr         = "1:0x3B92"
 width        = "word"
 signed       = false
-scale        = 1
-unit         = ""
+scale        = "1/1024"
+unit         = "lb/min"
 reference    = 6144
 label        = "FACT"
-src          = "8:65B2-8:65B9: the air charge rate 0x0102 above it stops the hose test. 6144. research/05-hardware-io/abar0-definition/trace/p06.md section 3"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src          = "8:65B2-8:65B9: the air charge rate 0x0102 above it stops the hose test. 6144 = 6 lb/min (45.4 g/s), 0x0102's unit (ram.r_0102). research/05-hardware-io/abar0-definition/trace/p06.md section 3"
 
 [scalar.s_3b98]
 name      = "Hose test lead before the EGR start delay"
@@ -17503,22 +17506,24 @@ name         = "Downstream hose test: highest feedback pressure with EGR off"
 addr         = "1:0x55E4"
 width        = "word"
 signed       = false
-scale        = 1
-unit         = ""
+scale        = "1/1744"
+unit         = "inHg"
 reference    = 512
 label        = "FACT"
-src          = "8:661C-8:662A: with EGR off past 1:253C and back pressure present, a feedback pressure 0x1176 above it fails record 0x1578 (P1406). 512. research/05-hardware-io/abar0-definition/trace/p06.md section 3"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src          = "8:661C-8:662A: with EGR off past 1:253C and back pressure present, a feedback pressure 0x1176 above it fails record 0x1578 (P1406). 512 = 0.99 kPa (4.0 inH2O) in 0x1176's unit (ram.r_1176). research/05-hardware-io/abar0-definition/trace/p06.md section 3"
 
 [scalar.s_55e6]
 name         = "Upstream hose test: lowest feedback pressure with EGR off"
 addr         = "1:0x55E6"
 width        = "word"
 signed       = false
-scale        = 1
-unit         = ""
+scale        = "1/1744"
+unit         = "inHg"
 reference    = 512
 label        = "FACT"
-src          = "8:6635-8:6645: the negated feedback pressure at or above it (the pressure at or below -512) fails record 0x1575 (P1405). 512. research/05-hardware-io/abar0-definition/trace/p06.md section 3"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src          = "8:6635-8:6645: the negated feedback pressure at or above it (the pressure at or below -512) fails record 0x1575 (P1405). 512 = 0.99 kPa (4.0 inH2O) in 0x1176's unit (ram.r_1176). research/05-hardware-io/abar0-definition/trace/p06.md section 3"
 
 [scalar.s_3b96]
 name      = "Time before a cold low-flow fault is retested"
@@ -17671,11 +17676,12 @@ name         = "Self-test least EGR feedback pressure"
 addr         = "1:0x55E2"
 width        = "word"
 signed       = true
-scale        = 1
-unit         = ""
+scale        = "1/1744"
+unit         = "inHg"
 reference    = 576
 label        = "FACT"
-src          = "8:6946-8:6954: in the self-test EGR step a feedback pressure 0x1176 below it fails record 0x157B (P1408). 576. research/05-hardware-io/abar0-definition/trace/p06.md section 3"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src          = "8:6946-8:6954: in the self-test EGR step a feedback pressure 0x1176 below it fails record 0x157B (P1408). 576 = 1.12 kPa (4.5 inH2O) in 0x1176's unit (ram.r_1176). research/05-hardware-io/abar0-definition/trace/p06.md section 3"
 
 [scalar.s_2539]
 name      = "EGR test fault clear fraction"
@@ -25755,11 +25761,11 @@ name = "Air charge rate"
 addr = "0x0102"
 width = "word"
 signed = false
-scale = 1
-unit = ""
+scale = "1/1024"
+unit = "lb/min"
 label = "FACT"
-field_labels = { unit = "INFERENCE" }
-src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 9: the word access to R3: cylinders x air per intake event (0x011E) x RPM word >> 15 (8:43AE-8:43C9); 619 at warm idle, 7672 at 3200 rpm (run research/05-hardware-io/abar0-definition/trace/p04-probes/p04-r2-drive.jsonl). The input of the exhaust model curves"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 9: the word access to R3: cylinders x air per intake event (0x011E) x RPM word >> 15 (8:43AE-8:43C9); 619 at warm idle, 7672 at 3200 rpm (run research/05-hardware-io/abar0-definition/trace/p04-probes/p04-r2-drive.jsonl). The input of the exhaust model curves. Unit 1/1024 lb/min (7.383 mg/s), INFERENCE strong, research/08-emulator-notes/egr-and-bob-sensors.md section 1: exact arithmetic from the air charge at 2^-22 lb (p05.md section 1) and the RPM word at rpm x 4 (cylinders x charge x rpm / 8192 counts = lb/min x 1024); and on dyno holds of 2500-5500 rpm at 25-100 % throttle it reads within 1-2 % of the module's own MAF word 0x114A in the J1979 unit (run research/05-hardware-io/abar0-definition/trace/p06-probes/u1-air-rate.jsonl). At warm idle it reads 1.3 times the MAF word, the open air-charge question of p05.md section 1"
 
 [ram.r_00cd_b0]
 name = "Open loop, not ready"
@@ -26723,33 +26729,33 @@ name         = "EGR feedback pressure"
 addr         = "0x1176"
 width        = "word"
 signed       = true
-scale        = 1
-unit         = ""
+scale        = "1/1744"
+unit         = "inHg"
 label        = "FACT"
-field_labels = { scale = "INFERENCE" }
-src          = "8:6145-8:617E: (reading/2 - idle zero/2) x 1:3B8C (-1.144) through 8:6243 (clamped by 1:3B72 / 1:3B70), halved, subtracted from 0x131E (or from 0 while R62 bit 6 is set, as it is here), filtered with 1:3B80: 0.286 x (reading - idle zero) in A/D words with R62 bit 6 set. Twice it is the input of the flow curve 1:3D4C. Run w1-egr: 7360 = 0.286 x (32768 - 7040). The physical pressure unit of the sensor is not traced. research/05-hardware-io/abar0-definition/trace/p06.md section 1"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src          = "8:6145-8:617E: (reading/2 - idle zero/2) x 1:3B8C (-1.144) through 8:6243 (clamped by 1:3B72 / 1:3B70), halved, subtracted from 0x131E (or from 0 while R62 bit 6 is set, as it is here), filtered with 1:3B80: 0.286 x (reading - idle zero) in A/D words with R62 bit 6 set. Twice it is the input of the flow curve 1:3D4C. Run w1-egr: 7360 = 0.286 x (32768 - 7040). Unit 1/1744 inHg (1.942 Pa), INFERENCE strong (research/08-emulator-notes/egr-and-bob-sensors.md section 1): 0x1176 is 0x131E less the sensor term (the same quantity), and 8:67F3 divides 0x131E by 218 to add it to the manifold vacuum in 1/8 inHg; 1744 a inHg is 128.3 a inH2O, the BOA's (and A9L's) 1/128 inH2O within 0.2 %. The sensor then reads 7.27 kPa a volt, within 3 % of the DPFE chart in research/10-sources/pdfs/self_test_standard_motor_1998.pdf. research/05-hardware-io/abar0-definition/trace/p06.md section 1"
 
 [ram.r_1172]
 name         = "Measured EGR flow"
 addr         = "0x1172"
 width        = "word"
 signed       = false
-scale        = "1/32"
-unit         = ""
+scale        = "1/32768"
+unit         = "lb/min"
 label        = "FACT"
-field_labels = { scale = "INFERENCE" }
-src          = "8:6182-8:61CA: 1:3D4C(2 x feedback pressure) x 1:57E2(barometric ratio) >> 15, while Rdb bit 6 is clear, the feedback pressure is above 0 and the timer 0x166E is at most 1:253C (else 0). 32 counts per count of the air charge rate 0x0102: 8:6283 adds 0x1172 / 32 to 0x0102 into 0x1162 (the charge with its EGR) and 8:62A1 makes the EGR share of it. research/05-hardware-io/abar0-definition/trace/p06.md section 1"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src          = "8:6182-8:61CA: 1:3D4C(2 x feedback pressure) x 1:57E2(barometric ratio) >> 15, while Rdb bit 6 is clear, the feedback pressure is above 0 and the timer 0x166E is at most 1:253C (else 0). 32 counts per count of the air charge rate 0x0102: 8:6283 adds 0x1172 / 32 to 0x0102 into 0x1162 (the charge with its EGR) and 8:62A1 makes the EGR share of it. So 1/32768 lb/min (0.2307 mg/s) with 0x0102 at 1/1024 lb/min (ram.r_0102). research/05-hardware-io/abar0-definition/trace/p06.md section 1"
 
 [ram.r_1164]
 name         = "Desired EGR mass"
 addr         = "0x1164"
 width        = "word"
 signed       = false
-scale        = "1/32"
-unit         = ""
+scale        = "1/32768"
+unit         = "lb/min"
 label        = "FACT"
-field_labels = { scale = "INFERENCE" }
-src          = "8:5FDA-8:5FEE (p05's EGR enable task): air charge rate 0x0102 x desired rate D (0x1167) / (400 - D) through 8:5C1A / 8:5C49 with exponent 11, that is x 32 (FACT arithmetic of 8:5C49: result = P / D x 2^(16 - R3d)); compared >> 5 with 1:3B7E / 1:3B7C here (8:60EB-8:6103). Run d1-drive: 18073 with D = 35 and 0x0102 = 5890 (5890 x 35 / 365 = 565 = 18073 / 32). research/05-hardware-io/abar0-definition/trace/p06.md section 1"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src          = "8:5FDA-8:5FEE (p05's EGR enable task): air charge rate 0x0102 x desired rate D (0x1167) / (400 - D) through 8:5C1A / 8:5C49 with exponent 11, that is x 32 (FACT arithmetic of 8:5C49: result = P / D x 2^(16 - R3d)); compared >> 5 with 1:3B7E / 1:3B7C here (8:60EB-8:6103). Run d1-drive: 18073 with D = 35 and 0x0102 = 5890 (5890 x 35 / 365 = 565 = 18073 / 32). So 1/32768 lb/min with 0x0102 at 1/1024 lb/min (ram.r_0102). research/05-hardware-io/abar0-definition/trace/p06.md section 1"
 
 [ram.r_1174]
 name   = "EGR feedback reading wanted"

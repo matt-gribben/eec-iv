@@ -123,7 +123,9 @@ closed throttle, Re3.3, not self-test, ECT >= [0xC567] = 224 F, then either the 
 2. **Fuel-used output meaning**: what one DOL count is in fuel volume to the receiving instrument
    is not traced (scalar.dol_fuel_scale kept as raw counts). Tried: A9L's divisor construction;
    no instrument document in the corpus.
-3. **EGR physical units** rest on A9L's XDF units (1/256 inH2O for the pressure drop, lb/min for
+3. (2026-12-01: strengthened, not closed: the XFREPT slope agrees within 3 % with published Ford PFE
+   charts (3.25 V rest), and Ford's DAC course text names FN074 / FN219 / FN221 with EM in lb/min;
+   `research/08-emulator-notes/egr-and-bob-sensors.md` section 2.) **EGR physical units** rest on A9L's XDF units (1/256 inH2O for the pressure drop, lb/min for
    AM): every ratio between them is FACT in 1GAA's code and the dyno run, the absolute units are
    INFERENCE. Would be confirmed by a BOA PFE sensor transfer (none found) or the plant modelling
    EGR flow (it does not: GTAS4.md section 7).
