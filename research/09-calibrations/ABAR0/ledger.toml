@@ -1312,19 +1312,20 @@ addr         = "1:0x2C1C"
 name         = "Fuel film at steady state"
 group        = "fuel"
 signed       = false
-scale        = 1
-unit         = ""
-decimals     = 0
+scale        = "453.59237/32768"
+unit         = "g"
+decimals     = 3
 rows         = "t_2c1c_rows"
 cols         = "t_2c1c_cols"
 used_when    = "Engine running and past its first second out of underspeed: the transient fuel model's target film for the present charge, by load and coolant"
+note         = "The whole engine's port film (all six ports) at steady state. A cell counts 2 x 2^-16 lb before the steady-state film multiplier and the RPM curve: film = cell x multiplier x 2 x RPM ratio counts of 2^-16 lb (6.92 mg). In this calibration (multiplier 3, RPM ratio 0.125 at or below 800 rpm, 0.15 at 1000, 0.2 at 3000, 0.3 from 5000 rpm) a cell is 5.2 mg at idle speed and 8.3 mg at 3000 rpm. Cold columns: about 285 x (load - 0.2) cells, the same from -34 to +3 degC; 0.56 of that at 53 degC, 0.28 at 69-79 degC, 0.17 at 89-99 degC."
 label        = "FACT"
 field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
-src          = "8:5BB3-8:5BFE: cell (row 1:2B7C(load), column 1:2B70(ECT)) via 8:2918, x the scalar 1:2504 (= 3, 8:5BDD-8:5BE1), x 1:2BC4(RPM) x 2 >> 16 (8:5BE5-8:5BF3) into R24:R26; the high word goes to 0x0126 (8:5B1F), the film the per-event routine 1:7903 drives the film word 0x110A towards (1:7914-1:7932). At steady state 0x0110A equals 0x0126 (run q3-drive: 29 and 29 at 2600 rpm, 30 % throttle in D). Row 0 is all 0 (no film below 0.2 load). 8 rows by the spacing to 1:2C6C (FACT: 0x50 = 10 x 8). Scale: raw film counts; the film is in the transient model's own mass unit, which the trace does not settle (research/05-hardware-io/abar0-definition/trace/p05.md section 4, Blockers). research/05-hardware-io/abar0-definition/trace/p05.md section 4"
+src          = "8:5BB3-8:5BFE: cell (row 1:2B7C(load), column 1:2B70(ECT)) via 8:2918, x the scalar 1:2504 (= 3, 8:5BDD-8:5BE1), x 1:2BC4(RPM) x 2 >> 16 (8:5BE5-8:5BF3) into R24:R26; the high word goes to 0x0126 (8:5B1F), the film the per-event routine 1:7903 drives the film word 0x110A towards (1:7914-1:7932). Row 0 is all 0 (no film below 0.2 load: none at warm idle, run exit-88). 8 rows by the spacing to 1:2C6C (FACT: 0x50 = 10 x 8). Mass unit (INFERENCE, emulator/docs/plans/evidence/cold-start/module-film-models.md, EXIT section): 1:7903 adds rate x 0x012C / 256 counts of 2^-25 lb (the injector mass unit, research/05-hardware-io/abar0-definition/r1-air-charge.md) to each injection and moves the film by rate x PIP period x 0xB2F4 >> 17, so with the gain cells at 64 the fuel added is 512 fuel counts per film count, and the film count is 2^-16 lb when the compensating fuel equals the film's change (a wall-film compensator's definition; the GUFB sibling uses the same 2^-16 lb unit). Run exit-tip (88 degC, dyno 2000 rpm, throttle 8 -> 35 -> 8 %): film 0 -> 132 -> 7 mg, compensating fuel summed +130 and -127 mg (FACT). Runs exit-0 and exit-20: 0x0126 = 221 mg at 0 degC, load 0.36, 865 rpm, and 118 mg at 20 degC, load 0.28, 1090 rpm, as the table predicts. research/05-hardware-io/abar0-definition/trace/p05.md section 4"
 
 [table.t_2c6c]
 addr         = "1:0x2C6C"
-name         = "Fuel film time constant, emptying"
+name         = "Fuel film time constant, filling"
 group        = "fuel"
 signed       = false
 scale        = "1/256"
@@ -1332,14 +1333,15 @@ unit         = "s"
 decimals     = 3
 rows         = "t_2c6c_rows"
 cols         = "t_2c6c_cols"
-used_when    = "Transient fuel while the film is above its target (the charge falling): the time constant the film empties with, by load and coolant"
+used_when    = "Transient fuel while the film is at or below its target (the charge rising): the time constant the film fills with, by load and coolant"
+note         = "In this calibration (multiplier 7, the filling RPM curve 0.25 from 1000 rpm, 0.5 at 800 rpm): 0.24 s cold (-34 to +3 degC) at 1000 rpm and above, 0.48 s at 800 rpm; 0.33 s at 21 degC; 0.11 s at 89-99 degC."
 label        = "FACT"
 field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
-src          = "8:5B46-8:5B56: chosen when the film target R26 is below the film 0x110A (8:5B46-8:5B4A, jnc to the 1:2C6C/1:2D0C pair); byte x 1:2503 (= 7, 8:5B59-8:5B5D) x 1:2BFC(RPM) >> 16 (8:5B6E-8:5B78) into 0x0124. 1:7903 divides (target - film) x 256 by 0x0124 (1:793E-1:7943) and moves the film by that rate x the PIP period x 0xB2F4 >> 17 (1:799E-1:79D6), so 0x0124 is the film time constant in 1/256 s (732.4 ticks of 5.333 us; FACT arithmetic, the tick INFERENCE as README section 2). The table's own unit is 1/256 s before the x 7 multiplier and the RPM factor (y 1/65536). Every row is equal: the load axis is unused in this calibration. research/05-hardware-io/abar0-definition/trace/p05.md section 4"
+src          = "8:5B3C-8:5B56: the pair 1:2C6C / 1:2D0C replaces the default 1:2CBC / 1:2D5C when the film target is at or above the film 0x110A (8:5B46 cmpw, jnc keeps the default); byte x 1:2503 (= 7, 8:5B59-8:5B5D) x 1:2BFC(RPM) >> 16 into 0x0124. Run exit-tip (88 degC, 2000 rpm): 0x0124 = 28 (0.109 s = 16 x 7 x 0.25 / 256) while the film rate is positive after a tip-in, and at a steady idle (runs exit-0, exit-20: 0.383 s at 0 degC, 870 rpm = 32.1 x 7 x 0.4375 / 256), FACT. 1:7903 divides (target - film) x 256 by 0x0124 (1:793E-1:7943) and moves the film by that rate x the PIP period x 0xB2F4 >> 17 (1:799E-1:79D6), so 0x0124 is the film time constant in 1/256 s (732.4 ticks of 5.333 us; FACT arithmetic, the tick INFERENCE as README section 2). The table's own unit is 1/256 s before the x 7 multiplier and the RPM factor (y 1/65536). Every row is equal: the load axis is unused in this calibration. research/05-hardware-io/abar0-definition/trace/p05.md section 4"
 
 [table.t_2cbc]
 addr         = "1:0x2CBC"
-name         = "Fuel film time constant, filling"
+name         = "Fuel film time constant, emptying"
 group        = "fuel"
 signed       = false
 scale        = "1/256"
@@ -1347,14 +1349,15 @@ unit         = "s"
 decimals     = 3
 rows         = "t_2cbc_rows"
 cols         = "t_2cbc_cols"
-used_when    = "Transient fuel while the film is below its target (the charge rising): the time constant the film fills with, by load and coolant"
+used_when    = "Transient fuel while the film is above its target (the charge falling): the time constant the film empties with, by load and coolant"
+note         = "In this calibration (multiplier 7, the emptying RPM curve 0.375 at or below 800 rpm, 0.15 at 1000, 0.075 from 1200 rpm): 2.1 s cold (-34 to +3 degC) at 800 rpm, 0.84 s at 1000 rpm, 0.42 s from 1200 rpm; 0.14 s at 89-99 degC from 1200 rpm."
 label        = "FACT"
 field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
-src          = "8:5B3C-8:5B56: the default of the pair (film target R26 at or above the film 0x110A); byte x 1:2503 (= 7) x 1:2BDC(RPM) >> 16 (8:5B59-8:5B78) into 0x0124, the film time constant as for t_2c6c. Run q3-drive: 0x0124 = 28 (0.11 s) at 2600 rpm hot. Every row is equal. research/05-hardware-io/abar0-definition/trace/p05.md section 4"
+src          = "8:5B3C-8:5B56: the default of the pair, kept when the film target is below the film 0x110A (8:5B46 cmpw, jnc 5B56); byte x 1:2503 (= 7) x 1:2BDC(RPM) >> 16 (8:5B59-8:5B78) into 0x0124, the film time constant as for t_2c6c. Run exit-tip (88 degC, 2000 rpm): 0x0124 = 36 (0.141 s = 70 x 7 x 0.075 / 256) while the film rate is negative after a tip-out, FACT. Every row is equal. research/05-hardware-io/abar0-definition/trace/p05.md section 4"
 
 [table.t_2d0c]
 addr         = "1:0x2D0C"
-name         = "Transient fuel gain, emptying"
+name         = "Transient fuel gain, filling"
 group        = "fuel"
 signed       = false
 scale        = "1/64"
@@ -1362,14 +1365,14 @@ unit         = "ratio"
 decimals     = 2
 rows         = "t_2d0c_rows"
 cols         = "t_2d0c_cols"
-used_when    = "Transient fuel while the film is above its target: the share of the film change taken from the injected fuel, by time since crank exit and coolant"
+used_when    = "Transient fuel while the film is at or below its target: the share of the film change added to the injected fuel, by time since crank exit and coolant"
 label        = "FACT"
 field_labels = { scale = "INFERENCE", unit = "INFERENCE", name = "INFERENCE" }
-src          = "8:5B4C, 8:5B85-8:5B92: chosen with 1:2C6C; row 1:21A4(time since crank exit) << 4, column 0x1388 (1:2B70(ECT)); byte << 8 x (0xB2F4 x PIP period >> 16) << 2 >> 16 into 0x012C (8:5B95-8:5BAF), the gain 1:7963-1:7998 multiplies the film rate by to make the transient fuel R7D:R7F (0x017C:0x017E) that 1:7184-1:71A5 adds to the fuel of each injection. Every cell is 64: 64 = 1.0 INFERENCE (the only value present). research/05-hardware-io/abar0-definition/trace/p05.md section 4"
+src          = "8:5B4C, 8:5B85-8:5B92: chosen with 1:2C6C when the film target is at or above the film (run exit-tip: the fuel added over a tip-in, +130 mg, equals the film's rise, 132 mg, with these cells at 64, FACT); row 1:21A4(time since crank exit) << 4, column 0x1388 (1:2B70(ECT)); byte << 8 x (0xB2F4 x PIP period >> 16) << 2 >> 16 into 0x012C (8:5B95-8:5BAF), the gain 1:7963-1:7998 multiplies the film rate by to make the transient fuel R7D:R7F (0x017C:0x017E) that 1:7184-1:71A5 adds to the fuel of each injection. Every cell is 64: 64 = 1.0 INFERENCE (the only value present). research/05-hardware-io/abar0-definition/trace/p05.md section 4"
 
 [table.t_2d5c]
 addr         = "1:0x2D5C"
-name         = "Transient fuel gain, filling"
+name         = "Transient fuel gain, emptying"
 group        = "fuel"
 signed       = false
 scale        = "1/64"
@@ -1377,10 +1380,10 @@ unit         = "ratio"
 decimals     = 2
 rows         = "t_2d5c_rows"
 cols         = "t_2d5c_cols"
-used_when    = "Transient fuel while the film is below its target: the share of the film change added to the injected fuel, by time since crank exit and coolant"
+used_when    = "Transient fuel while the film is above its target: the share of the film change taken from the injected fuel, by time since crank exit and coolant"
 label        = "FACT"
 field_labels = { scale = "INFERENCE", unit = "INFERENCE", name = "INFERENCE" }
-src          = "8:5B3C, 8:5B85-8:5B92: the default of the pair, used with 1:2CBC; as t_2d0c into 0x012C. Run q3-drive: 0x012C = 1005 at 2600 rpm. Every cell is 64. research/05-hardware-io/abar0-definition/trace/p05.md section 4"
+src          = "8:5B3C, 8:5B85-8:5B92: the default of the pair, kept with 1:2CBC when the film target is below the film; as t_2d0c into 0x012C. Run q3-drive: 0x012C = 1005 at 2600 rpm (64 x 0xB2F4 x 1442 ticks / 2^22 = 1008). Run exit-tip: the fuel taken over a tip-out, -127 mg, equals the film's fall, 125 mg (FACT). Every cell is 64. research/05-hardware-io/abar0-definition/trace/p05.md section 4"
 
 [table.t_2dd6]
 addr         = "1:0x2DD6"
@@ -3274,7 +3277,7 @@ src           = "8:5BE5-8:5BF3: input 0x010C; x the 1:2C1C byte x 1:2504 x 2 int
 
 [function.f_2bdc]
 addr          = "1:0x2BDC"
-name          = "Film time constant multiplier against RPM, filling"
+name          = "Film time constant multiplier against RPM, emptying"
 group         = "fuel"
 width         = "word"
 x_signed      = false
@@ -3288,11 +3291,11 @@ y_decimals    = 3
 reference     = [[65535, 4915], [4800, 4915], [4400, 8192], [4000, 9830], [3800, 14746], [3600, 16384], [3200, 24576], [0, 24576]]
 label         = "FACT"
 field_labels  = { x_scale = "INFERENCE" }
-src           = "8:5B61: input 0x010C (rpm x 4); multiplies the 1:2CBC byte x 1:2503 into the film time constant 0x0124 (8:5B75-8:5B78) when the film is below its target. research/05-hardware-io/abar0-definition/trace/p05.md section 4"
+src           = "8:5B61: input 0x010C (rpm x 4); multiplies the 1:2CBC byte x 1:2503 into the film time constant 0x0124 (8:5B75-8:5B78) when the film is above its target (run exit-tip, tip-out at 2000 rpm: 0x0124 = 70 x 7 x 4915 / 65536 = 36, FACT). research/05-hardware-io/abar0-definition/trace/p05.md section 4"
 
 [function.f_2bfc]
 addr          = "1:0x2BFC"
-name          = "Film time constant multiplier against RPM, emptying"
+name          = "Film time constant multiplier against RPM, filling"
 group         = "fuel"
 width         = "word"
 x_signed      = false
@@ -3306,7 +3309,7 @@ y_decimals    = 3
 reference     = [[65535, 16384], [4000, 16384], [3800, 24576], [3600, 28672], [3400, 28672], [3200, 32768], [0, 49152]]
 label         = "FACT"
 field_labels  = { x_scale = "INFERENCE" }
-src           = "8:5B68-8:5B6E: input 0x010C; replaces 1:2BDC when the film target R26 is below the film 0x110A (8:5B68-8:5B6C); into 0x0124 with the 1:2C6C byte. research/05-hardware-io/abar0-definition/trace/p05.md section 4"
+src           = "8:5B68-8:5B6E: input 0x010C; replaces 1:2BDC when the film target is at or above the film 0x110A (8:5B68-8:5B6C); into 0x0124 with the 1:2C6C byte (run exit-tip, tip-in at 2000 rpm: 0x0124 = 16 x 7 x 16384 / 65536 = 28, FACT). research/05-hardware-io/abar0-definition/trace/p05.md section 4"
 
 [function.f_2dac]
 addr          = "1:0x2DAC"
@@ -13860,12 +13863,12 @@ name         = "Adaptive fuel: transient fuel rate limit"
 addr         = "1:0x2654"
 width        = "word"
 signed       = false
-scale        = 1
-unit         = ""
+scale        = "453.59237/65536"
+unit         = "g/s"
 reference    = 13107
 label        = "FACT"
-field_labels = { unit = "INFERENCE" }
-src          = "Adaptive fuel learning, 8:56C4-8:5961: the keep-alive cells 0x0B00 (bank 1) and 0x0B56 (bank 2), 86 bytes each, 0x80 = no correction, cell = row x 10 + column (rows 0-7 by load and RPM with a random dither of the position, 8:5728-8:575F; row 8 = the idle cells by the idle state byte 0x0282). No learning while the absolute transient film rate 0x029E (written per event at 1:795A) is above this (8:57D8-8:57E6). 13107. The rate's unit is the film model's (research/05-hardware-io/abar0-definition/trace/p05.md section 4). research/05-hardware-io/abar0-definition/trace/p05.md section 8"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src          = "Adaptive fuel learning, 8:56C4-8:5961: the keep-alive cells 0x0B00 (bank 1) and 0x0B56 (bank 2), 86 bytes each, 0x80 = no correction, cell = row x 10 + column (rows 0-7 by load and RPM with a random dither of the position, 8:5728-8:575F; row 8 = the idle cells by the idle state byte 0x0282). No learning while the absolute transient film rate 0x029E (written per event at 1:795A) is above this (8:57D8-8:57E6). 13107 = 90.7 g/s of film change: in practice no limit. The rate is film counts (2^-16 lb) a second, INFERENCE as table t_2c1c (emulator/docs/plans/evidence/cold-start/module-film-models.md, EXIT section). research/05-hardware-io/abar0-definition/trace/p05.md section 8"
 
 [scalar.s_2646]
 name      = "Adaptive fuel: lowest air temperature"
@@ -26050,33 +26053,66 @@ name         = "Fuel film"
 addr         = "0x110A"
 width        = "word"
 signed       = false
-scale        = 1
-unit         = ""
+scale        = "453.59237/65536"
+unit         = "g"
 label        = "FACT"
-field_labels = { unit = "INFERENCE" }
-src          = "High word of the film 0x1108:0x110A, moved per event by 1:7903 (1:79AB-1:79D6) and set by 8:5A71-8:5B05. Unit the film model's, not settled. Run q3-drive: 29 at steady state. research/05-hardware-io/abar0-definition/trace/p05.md section 4"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src          = "High word of the film 0x1108:0x110A, the whole engine's port film, moved per PIP by 1:7903 (1:79AB-1:79D6: film += rate x PIP period x 0xB2F4 >> 17) and set by 8:5A71-8:5B05 (to the steady film on the first pass after the delay, 1:2505 = 1; to 1:2501/128 x the steady film in a decel cut; held at the target in idle control, 1:2500 = 1). 2^-16 lb a count (6.92 mg), INFERENCE as table t_2c1c. Run q3-drive: 29 (201 mg) at steady state; run exit-tip: 0 -> 132 mg over a tip-in at 2000 rpm, 88 degC. research/05-hardware-io/abar0-definition/trace/p05.md section 4"
 
 [ram.r_0126]
 name         = "Fuel film target"
 addr         = "0x0126"
 width        = "word"
 signed       = false
-scale        = 1
-unit         = ""
+scale        = "453.59237/65536"
+unit         = "g"
 label        = "FACT"
-field_labels = { unit = "INFERENCE" }
-src          = "8:5B1F: the steady-state film from 1:2C1C. Run q3-drive: 29. research/05-hardware-io/abar0-definition/trace/p05.md section 4"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src          = "8:5B1F: the steady-state film from 1:2C1C, written each background pass, 2^-16 lb a count (INFERENCE as table t_2c1c). Run q3-drive: 29 (201 mg); runs exit-0 and exit-20: 221 mg at 0 degC idle, 118 mg at 20 degC idle; run exit-88: 0 at warm idle (load below 0.2). research/05-hardware-io/abar0-definition/trace/p05.md section 4"
 
 [ram.r_029e]
 name         = "Fuel film rate"
 addr         = "0x029E"
 width        = "word"
 signed       = true
-scale        = 1
-unit         = ""
+scale        = "453.59237/65536"
+unit         = "g/s"
 label        = "FACT"
-field_labels = { unit = "INFERENCE" }
-src          = "1:793E-1:795A: (film target - film) x 256 / the time constant 0x0124, signed, written per event. Run q3-drive: 0 steady, -7 in the cut. research/05-hardware-io/abar0-definition/trace/p05.md section 4"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src          = "1:793E-1:795A: (film target - film) x 256 / the time constant 0x0124 (1/256 s), signed, written per event: the film's rate of change, film counts (2^-16 lb, INFERENCE as table t_2c1c) a second. Run q3-drive: 0 steady, -7 in the cut; run exit-tip: +36 (0.25 g/s) at a 4-count gap and 0.109 s, FACT. research/05-hardware-io/abar0-definition/trace/p05.md section 4"
+
+[ram.r_0124]
+name         = "Fuel film time constant"
+addr         = "0x0124"
+width        = "word"
+signed       = false
+scale        = "1/256"
+unit         = "s"
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "8:5B78: the filling (1:2C6C x 1:2503 x 1:2BFC(RPM)) or emptying (1:2CBC x 1:2503 x 1:2BDC(RPM)) time constant, chosen each background pass by the film target against the film (8:5B46); 1:7903 divides the gap by it (1:7943). 1/256 s: the film moves by gap / it x the PIP period (5.333 us ticks x 0xB2F4 / 2^33 = 1/256 s a count; tick INFERENCE). Run exit-tip (88 degC, 2000 rpm): 28 (0.109 s) filling, 36 (0.141 s) emptying; run exit-0: 98 (0.383 s) at 0 degC idle. emulator/docs/plans/evidence/cold-start/module-film-models.md, EXIT section"
+
+[ram.r_0128]
+name         = "Fuel film target, anticipated"
+addr         = "0x0128"
+width        = "word"
+signed       = false
+scale        = "453.59237/65536"
+unit         = "g"
+label        = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src          = "1:7907-1:792C, per PIP: the steady film 0x0126 plus the change of the air per intake since the background pass (0x0120 - 0x012A) x 0x012E >> 16, clamped at 0 and 0xFFFF; the target the film rate is taken against (1:7932). 2^-16 lb a count, INFERENCE as table t_2c1c. Run exit-tip: 28 mg on the first PIP of a tip-in while 0x0126 still read 0. emulator/docs/plans/evidence/cold-start/module-film-models.md, EXIT section"
+
+[ram.r_017e]
+name         = "Transient fuel per injection"
+addr         = "0x017E"
+width        = "word"
+signed       = true
+scale        = "453.59237/2097152"
+unit         = "g"
+label        = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src          = "1:7963-1:799B, per PIP: high word of the film rate 0x029E x the gain 0x012C << 4 (0x017C:0x017E), zeroed in a decel cut, in idle control (1:2500 = 1), in underspeed and for 1:2506 s after it, and when its middle word is at or below 1:24FE; 1:7184-1:71A5 adds the double word to the fuel of each injection before the << 4, so the high word is 2^-21 lb of fuel an injection (the injection mass unit 2^-25 lb x 16, INFERENCE as r1-air-charge.md). Run exit-tip (88 degC, 2000 rpm): +5.7 mg an injection at most over a tip-in, summed +130 mg against the film's 132 mg rise. emulator/docs/plans/evidence/cold-start/module-film-models.md, EXIT section"
 
 [ram.r_1167]
 name         = "Desired EGR rate"

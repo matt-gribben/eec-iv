@@ -583,13 +583,14 @@ xdf_title = "Equilibrium Intake Surface Fuel"
 note      = "Target for Aisf (0x0294): target = cell x Mteisf / 2 counts of 2^-16 lb. Aisf moves toward it at Eftr (0x009E) = 2 Kft (target - Aisf) / (T9D38 x Mteftc) counts per second; the fuel added each pass is Eftr x Meftra (or Meftrd) / 128 in the same mass per second, plus Aefuel / 2. With Mteisf = 2 a cell is 6.9 mg."
 label        = "FACT"
 field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
-src          = "listing 4fe1-4ff7, 5029-5049, 50a0-50e9 (rows fn8CFA >> 4, columns fn8CD2, UTabLu16, 10 columns); runs tf/isf40 (Aisf 5 -> 39 of a 45 target, Eftr 7-8 first, predicted 8) and tfcruise/isf40 (Eftr 8, Eftrff 4, Aeftrff 2, Fuelflow1 +72, predicted +72); a9l-definition/trace-2.md B10. Mass unit through Fuelflow = 1/8192 lb/min (a9l-tables-and-idle.md section 4.2, INFERENCE)"
+src          = "listing 4fe1-4ff7, 5029-5049, 50a0-50e9 (rows fn8CFA >> 4, columns fn8CD2, UTabLu16, 10 columns); runs tf/isf40 (Aisf 5 -> 39 of a 45 target, Eftr 7-8 first, predicted 8) and tfcruise/isf40 (Eftr 8, Eftrff 4, Aeftrff 2, Fuelflow1 +72, predicted +72); a9l-definition/trace-2.md B10. Mass unit through Fuelflow = 1/8192 lb/min (a9l-tables-and-idle.md section 4.2), which the key-start runs of emulator/docs/plans/evidence/cold-start/module-film-models.md section 1 confirm: Fuelflow1 equals Archg / (14.64 Lambse1) x 8 cylinders x rpm / 120 to 0.2 % and the plant delivers that fuel. The film it targets is the whole engine's: the fuel it adds goes into the whole-engine Fuelflow1, which 4bb5-4bcf divides over every injection (PIPsC x rpm / 2 a minute), so a port's share is 1/8. In A9L (Mteisf 2/32) a cell is 6.92 mg for the engine, 0.865 mg a port: 0.93-1.77 g (117-221 mg a port) at -30 and 0 degF, 0.84-1.67 g at 30 degF, 0.77-1.57 g at 60 degF, 14-284 mg at 180 degF, across loads 0.05-0.75"
 conflict     = "GUFB.xdf FN1321 gives lb/min; the code uses the cell as a mass (lb), X/4096 at Mteisf = 32"
 evidence  = [
   { kind = "listing", src = "A9L_lst.txt 4fea-4ff7, 50a0-50e9", result = "target = cell x Mteisf / 2; Eftr = Kft x 2 x (target - Aisf) / R40" },
   { kind = "probe", src = "a9l-definition/trace-2.md run tf, arm isf40 (warm idle)", result = "Aisf follows the raised target with time constant about 5.4 s (predicted 4.99 s, integer Eftr)" },
   { kind = "probe", src = "a9l-definition/trace-2.md run tfcruise, arm isf40 (dyno 2000 rpm)", result = "Fuelflow1 2008 -> 2080, predicted +72" },
   { kind = "xdf", src = "GUFB.xdf FN1321", label = "INFERENCE", result = "X/4096 agrees with the code at Mteisf = 32; the XDF unit lb/min is a mass, not a flow" },
+  { kind = "dynamic", src = "emulator/docs/plans/evidence/cold-start/module-film-models.md section 1, runs a9l-module-m7 and a9l-module-m20 (key start from a soak at -7 and -20 degC, engine plant, read-only)", label = "FACT", result = "Aisf 0 until Atmr1 reaches Tfctm, then set to the target in one pass: 1350 mg at -6.2 degC, Load 0.44 (cell 194.7 predicted 1347 mg); 1620 mg at -18.9 degC, Load 0.63; Eftr 0 to -14 mg/s after" },
 ]
 
 [table.tf_time_constant]
@@ -606,11 +607,12 @@ used_when = "Running, after the start delay"
 xdf_title = "Equilibrium Fuel Time Constant"
 note      = "Time constant of Aisf toward the surface-fuel target: tau = cell x Mteftc / (2 Kft) s, which is cell/8 s when Mteftc/32 and Kft/128 are 1. In A9L (Mteftc 16, Kft 77) tau = cell x 0.104 s."
 label        = "FACT"
-src          = "listing 4fd4-4fdc, 5029-5049, 50ac-50c7 (same lookup as 0x9CE8); run tf/isf40_tau2: cells doubled, first Eftr 8 -> 4, the approach about twice as slow; a9l-definition/trace-2.md B10"
+src          = "listing 4fd4-4fdc, 5029-5049, 50ac-50c7 (same lookup as 0x9CE8); run tf/isf40_tau2: cells doubled, first Eftr 8 -> 4, the approach about twice as slow; a9l-definition/trace-2.md B10. The integration step is in seconds: Aisf:Aisfl += Eftr x (IO timer ticks x 0x2844 >> 16), 2.4 us a tick, so 1/65536 s (5029-5049; run tf: 5.4 s seen against 4.99 s predicted). In SI for A9L: 2.49 s from -34 to 49 degC, 3.32 s at 66 degC, 4.99 s from 82 degC (emulator/docs/plans/evidence/cold-start/module-film-models.md section 1)"
 evidence  = [
   { kind = "listing", src = "A9L_lst.txt 4fd4-4fdc, 50ac-50c7", result = "R40 = cell x Mteftc; Eftr = Kft x 2 x diff / R40; Aisf += Eftr x dt (dt in 1/65536 s via x 0x2844)" },
   { kind = "probe", src = "a9l-definition/trace-2.md run tf, arm isf40_tau2", result = "Eftr 4 (predicted 4) and slower approach" },
   { kind = "xdf", src = "GUFB.xdf FN1322", label = "INFERENCE", result = "X/8 s confirmed by the arithmetic; its 'X/32, to be determined' is not" },
+  { kind = "rom", src = "emulator/docs/plans/evidence/cold-start/module-film-models.md section 1", label = "FACT", result = "every row equal: 24 at -30 to 120 degF (2.49 s), 32 at 150 degF (3.32 s), 48 at 180-240 degF (4.99 s); only the cell's whole part enters R40 (ml3b on R3b, 4fdc), so between columns the time constant steps" },
 ]
 
 [table.hego_delay]
@@ -3418,7 +3420,7 @@ field_labels = { scale = "INFERENCE" }
 src          = "listing 4f75-4f88 (ldw: a word; Aefuel = R3e x Gaclmult x 0x222 >> 16); run accel/base Aefuel 5 recomputed from it; scale from GUFB.xdf (8-bit there)"
 
 [scalar.mteisf]
-name         = "Mteisf"
+name         = "Surface-fuel target multiplier (Mteisf)"
 addr         = "0x9011"
 width        = "byte"
 signed       = false
@@ -3428,10 +3430,10 @@ reference    = 2
 xdf_title    = "Equilibrium Intake Surface Fuel Multiplier"
 label        = "FACT"
 field_labels = { scale = "INFERENCE" }
-src          = "listing 4ff2-4ff7: surface-fuel target = T9CE8 x Mteisf / 2; scale from GUFB.xdf"
+src          = "listing 4ff2-4ff7: surface-fuel target = T9CE8 x Mteisf / 2 counts of 2^-16 lb (6.92 mg); scale from GUFB.xdf. A9L 2 = 0.0625: a cell of 0x9CE8 is 6.92 mg of film for the whole engine (emulator/docs/plans/evidence/cold-start/module-film-models.md section 1)"
 
 [scalar.mteftc]
-name         = "Mteftc"
+name         = "Surface-fuel time-constant multiplier (Mteftc)"
 addr         = "0x9012"
 width        = "byte"
 signed       = false
@@ -3441,10 +3443,10 @@ reference    = 16
 xdf_title    = "Equilibrium Fuel Transfer Constant Multiplier"
 label        = "FACT"
 field_labels = { scale = "INFERENCE" }
-src          = "listing 4fdc: R40 = T9D38 x Mteftc; scale from GUFB.xdf"
+src          = "listing 4fdc: R40 = T9D38 x Mteftc (whole part of the cell); scale from GUFB.xdf. With Kft the time constant is cell x Mteftc / (2 Kft) s: A9L 16 = 0.5 gives cell x 0.104 s (emulator/docs/plans/evidence/cold-start/module-film-models.md section 1)"
 
 [scalar.kft]
-name         = "Kft"
+name         = "Surface-fuel rate gain (Kft)"
 addr         = "0x900C"
 width        = "byte"
 signed       = false
@@ -3454,10 +3456,10 @@ reference    = 77
 xdf_title    = "Transient Fuel Multiplier"
 label        = "FACT"
 field_labels = { scale = "INFERENCE" }
-src          = "listing 50ac-50b6: Eftr = Kft x 2 x (target - Aisf) / R40; scale from GUFB.xdf"
+src          = "listing 50ac-50b6: Eftr = Kft x 2 x (target - Aisf) / R40 (counts of 2^-16 lb a second; clamped to 0x7FFF, sign kept); scale from GUFB.xdf. A9L 77 = 0.60 (emulator/docs/plans/evidence/cold-start/module-film-models.md section 1)"
 
 [scalar.meftra]
-name         = "Meftra"
+name         = "Surface-fuel filling multiplier (Meftra)"
 addr         = "0x9014"
 width        = "byte"
 signed       = false
@@ -3467,10 +3469,10 @@ reference    = 154
 xdf_title    = "Transient Fuel Acceleration Multiplier"
 label        = "FACT"
 field_labels = { scale = "INFERENCE" }
-src          = "listing 508c-509c, 50ca-50e9: fuel added = Eftr x Meftra x 120 / 65536 per pass (1/256 lb/min); run tfcruise/isf40 Eftrff 4 and Aeftrff 2 recomputed from it"
+src          = "listing 508c-509c, 50ca-50e9: fuel added = Eftr x Meftra x 120 / 65536 per pass (1/256 lb/min); run tfcruise/isf40 Eftrff 4 and Aeftrff 2 recomputed from it. Used while the target is at or above Aisf (cmpw; jc): the fuel added is 1.20 times the film's gain. Only when Refflg is clear, Iscflg is not positive (and with Iscflg negative, rpm at least Tfsmn above desired idle) and the gap is more than Tfcded of the target; otherwise 0 (emulator/docs/plans/evidence/cold-start/module-film-models.md section 1)"
 
 [scalar.meftrd]
-name         = "Meftrd"
+name         = "Surface-fuel emptying multiplier (Meftrd)"
 addr         = "0x9015"
 width        = "byte"
 signed       = false
@@ -3480,10 +3482,10 @@ reference    = 128
 xdf_title    = "Transient Fuel Deceleration Multiplier"
 label        = "FACT"
 field_labels = { scale = "INFERENCE" }
-src          = "listing 5096-509c (used when the target is below Aisf)"
+src          = "listing 5096-509c (used when the target is below Aisf): the fuel taken off is 1.0 times the film's loss in A9L; same gates as Meftra (emulator/docs/plans/evidence/cold-start/module-film-models.md section 1)"
 
 [scalar.tfctm]
-name      = "Tfctm"
+name      = "Surface-fuel start delay (Tfctm)"
 addr      = "0x9010"
 width     = "byte"
 signed    = false
@@ -3492,7 +3494,48 @@ unit      = "s"
 reference = 3
 xdf_title = "Transient Fuel Compensation Start Delay"
 label     = "FACT"
-src       = "listing 4f97-4fa2: transient fuel off (Eftr 0) until Atmr1 is above Tfctm"
+src       = "listing 4f91-4fa2: transient fuel off (Efflg1 0, Eftr 0) while Cranking or Undsp, and until Atmr1 reaches Tfctm (cmpb; jc: Atmr1 >= Tfctm); runs a9l-module-m7/m20: Efflg1 sets at Atmr1 3, 2.5-3 s after the crank flag clears (emulator/docs/plans/evidence/cold-start/module-film-models.md section 1)"
+
+[flag.tfcisw]
+name      = "Surface fuel starts at its target (Tfcisw)"
+addr      = "0x9013"
+bit       = 0
+reference = 1
+label     = "FACT"
+src       = "listing 4ffa-5027: on the first pass after the start delay (Efflg1 clear) Aisf is set to the target when bit 0 is set, to 0 when it is clear; Aisfl 0, Eftr 0, Efflg1 set. A9L 1: the module takes the film to be at its equilibrium when it starts the model and adds no filling fuel (runs a9l-module-m7/m20, emulator/docs/plans/evidence/cold-start/module-film-models.md section 1)"
+
+[scalar.tfsmn]
+name      = "Surface-fuel minimum speed above desired idle (Tfsmn)"
+addr      = "0x900E"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 800
+label     = "FACT"
+src       = "listing 5058-5069: with Iscflg negative the fuel term is used only while Rpmx4 - Dsdrpm x 64 is at least Tfsmn (Rpmx4 and Dsdrpm x 64 are both rpm x 4). A9L 800 = 200 rpm (emulator/docs/plans/evidence/cold-start/module-film-models.md section 1)"
+
+[scalar.tfcded]
+name      = "Surface-fuel deadband (Tfcded)"
+addr      = "0x9016"
+width     = "word"
+signed    = false
+scale     = "1/256"
+unit      = ""
+reference = 26
+label     = "FACT"
+src       = "listing 506b-5090: the fuel term is used only while |target - Aisf| x 256 / target is above Tfcded (with a zero target the gap / 256 is compared). A9L 26 = 0.102 of the target (emulator/docs/plans/evidence/cold-start/module-film-models.md section 1)"
+
+[scalar.dfso_surface_fuel]
+name      = "Surface fuel during deceleration fuel cut (multiplier)"
+addr      = "0x9AC2"
+width     = "byte"
+signed    = false
+scale     = "1/128"
+unit      = "×"
+reference = 128
+label     = "FACT"
+src       = "listing 4ffd-501e: while Dfsflg is set (the decel fuel multiplier fn9DE8 is 0, 4ee0-4ef0) Aisf is set each pass to target x [0x9AC2] / 128 (0xFFFF on overflow) and Eftr is 0, so no fuel is added or taken off. A9L 128 = 1.0 (emulator/docs/plans/evidence/cold-start/module-film-models.md section 1)"
 
 [scalar.numpr]
 name      = "Numpr"
@@ -4490,6 +4533,100 @@ scale  = 0.0024
 unit   = "ms"
 label  = "FACT"
 src    = "A9L_lst.txt 5881; 2CE1 (subtracted from a PIP-period time in Rba ticks); probe p6"
+
+[ram.aisf]
+name   = "Intake surface fuel (Aisf)"
+addr   = "0x0294"
+width  = "word"
+signed = false
+scale  = "453.59237/65536"
+unit   = "g"
+label  = "FACT"
+src    = "listing 501e, 5041-5049 (high word of Aisf:Aisfl; R74 = 0x27E at 205c, offset +0x16): the module's estimate of the fuel film on the intake surfaces of the whole engine, counts of 2^-16 lb (6.92 mg; one port 1/8). It moves toward the 0x9CE8 target at Eftr; set to the target at the start delay (Tfcisw) and during a deceleration fuel cut. Runs a9l-module-m7/m20/p0/p20/p50/p70/w90: 1620, 1350, 1260, 1059, 706, 277, 35 mg at the start delay from -19, -6, 1, 21, 51, 71, 90 degC (emulator/docs/plans/evidence/cold-start/module-film-models.md section 1)"
+
+[ram.aisfl]
+name   = "Intake surface fuel, fraction (Aisfl)"
+addr   = "0x0292"
+width  = "word"
+signed = false
+scale  = "453.59237/4294967296"
+unit   = "g"
+label  = "FACT"
+src    = "listing 501a, 503d-5045 (low word of Aisf:Aisfl, offset +0x14): the fraction below one Aisf count, so the 32-bit sum keeps small steps of Eftr x dt (emulator/docs/plans/evidence/cold-start/module-film-models.md section 1)"
+
+[ram.surface_fuel_pass_time]
+name   = "Surface-fuel pass time (Deltim)"
+addr   = "0x0296"
+width  = "word"
+signed = false
+scale  = 1
+unit   = "counts"
+label  = "FACT"
+src    = "listing 5029-5032 (offset +0x18): the IO timer at the latest pass; the next pass's step is IO_Timer - Deltim ticks of 2.4 us, times 0x2844 >> 16 to 1/65536 s (emulator/docs/plans/evidence/cold-start/module-film-models.md section 1)"
+
+[ram.eftr]
+name   = "Surface-fuel rate (Eftr)"
+addr   = "0x009E"
+width  = "word"
+signed = true
+scale  = "453.59237/65536"
+unit   = "g/s"
+label  = "FACT"
+src    = "listing 50a0-50c7: Kft x 2 x (target - Aisf) / (T9D38 x Mteftc), counts of 2^-16 lb a second (6.92 mg/s), sign kept, 0x7FFF at most; 0 while the model is off. The run tf (a9l-definition/trace-2.md B10) and runs a9l-module-* (emulator/docs/plans/evidence/cold-start/module-film-models.md section 1) read it"
+
+[ram.eftrff]
+name   = "Surface-fuel flow term (Eftrff)"
+addr   = "0x0188"
+width  = "word"
+signed = true
+scale  = "1/512"
+unit   = "lb/min"
+label  = "FACT"
+src    = "listing 50ca-50d4 (R72 = 0x180, offset +8): Eftr x M x 240 >> 16 with M = Meftra, Meftrd or 0 (504d-509c); 1/512 lb/min (a9l-definition/trace-2.md B8: run tfcruise/isf40 Eftr 8 -> Eftrff 4)"
+
+[ram.aeftrff]
+name   = "Transient fuel flow added (Aeftrff)"
+addr   = "0x03A2"
+width  = "word"
+signed = true
+scale  = "1/256"
+unit   = "lb/min"
+label  = "FACT"
+src    = "listing 50d8-50e9 (R76 = 0x37A, offset +0x28; Aeftrffl at 0x03A4 the low word): Eftrff / 2 + Aefuel / 2, 1/256 lb/min; Sub22 4c7f-4c87 adds it to the whole-engine fuel flow word before Fuelflow1 (4ba7, 4c1b). 1/256 lb/min is 29.5 mg/s (a9l-definition/trace-2.md B8; emulator/docs/plans/evidence/cold-start/module-film-models.md section 1)"
+
+[ram.aefuel]
+name   = "Acceleration enrichment fuel flow (Aefuel)"
+addr   = "0x018C"
+width  = "word"
+signed = false
+scale  = "1/512"
+unit   = "lb/min"
+label  = "INFERENCE"
+src    = "listing 4f75-4f88 (R72 = 0x180, offset +0xC): Aefuel = R3e x Gaclmult x 0x222 >> 16, the throttle-rate enrichment; halved into Aeftrff at 50db-50e5, so 1/512 lb/min (a9l-definition/trace-2.md B8, INFERENCE from the Aeftrff unit)"
+
+[ram.fuelflow1]
+name   = "Fuel flow (Fuelflow1)"
+addr   = "0x0234"
+width  = "word"
+signed = false
+scale  = "1/8192"
+unit   = "lb/min"
+label  = "FACT"
+src    = "listing 4b9d-4bb0 (R16 = 0 for bank 1): AM x 0x117C / Lambse1 x Kamrf1 x 32 (Sub21) plus Aeftrff (Sub22), times the Sub23 multipliers; 4bb5-4bcf divide it by PIPsC x Rpmx4 / 8 (injections a minute for the whole engine) for Lbmf_inj1, so it is the whole engine's fuel flow. Runs a9l-module-m7 (emulator/docs/plans/evidence/cold-start/module-film-models.md section 1): 2268 at 866 rpm against Archg / (14.64 Lambse1) x 8 x rpm / 120 = 2265 (1/8192 lb/min)"
+
+[ram.efflg1]
+name  = "Surface-fuel model running (Efflg1)"
+addr  = "0x0028"
+bit   = 3
+label = "FACT"
+src   = "listing 4f9d (cleared while Cranking or Undsp or before the start delay), 5024 (set on the first pass after it); runs a9l-module-m7/m20 (emulator/docs/plans/evidence/cold-start/module-film-models.md section 1)"
+
+[ram.dfsflg]
+name  = "Deceleration fuel cut (Dfsflg)"
+addr  = "0x0027"
+bit   = 1
+label = "FACT"
+src   = "listing 4ee7-4ef0: set when the deceleration fuel multiplier (fn9DE8 of rpm, R40) is 0, cleared otherwise; 4ffd holds Aisf at its target times [0x9AC2] / 128 while it is set"
 
 # ------------------------------------------------------------------------------------ relations
 

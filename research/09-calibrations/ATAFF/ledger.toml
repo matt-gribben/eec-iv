@@ -160,19 +160,19 @@ src    = "normaliser 1:27B8, breakpoints where its output reaches each column (o
 
 [axis.ax_21be_16]
 name   = "Time since start"
-unit   = ""
+unit   = "s"
 values = [0, 2, 4, 12, 20, 28, 60, 255]
 source = "function.tf_time_scale"
 label  = "INFERENCE"
 src    = "normaliser 1:21BE, breakpoints where its output reaches each row (output / 16), input Rc8 (byte timer), cleared at 0:7113 while the crank flag R5F bit 7 is set (set below 300 rpm, 8:28DD-8:28E3); trace-1.md"
 
 [axis.ax_27e4_16]
-name   = "Selected constant"
+name   = "Stoichiometric ratio"
 unit   = ""
-values = [0, 3584, 7168, 14950, 23859, 32768]
+values = [0, 3.5, 7.0, 14.6, 23.3, 32.0]
 source = "function.tf_row_6b6"
 label  = "INFERENCE"
-src    = "normaliser 1:27E4, breakpoints where its output reaches each row (output / 16), input 0x06B6 = 1:34C4, or 1:34C2 when 0x034F = 1 (9:7673-9:7687); trace-1.md"
+src    = "normaliser 1:27E4, breakpoints where its output reaches each row (output / 16), input 0x06B6 = 1:34C4, or 1:34C2 when 0x034F = 1 (9:7673-9:7687), the stoichiometric ratio x 1024 (r3-fuel-scaling.md section 2): raw 0, 3584, 7168, 14950, 23859, 32768; trace-1.md"
 
 [axis.ax_21e8]
 name   = "Load"
@@ -1035,14 +1035,14 @@ x_signed   = false
 y_signed   = false
 x_name     = "Time since start"
 x_scale    = 1
-x_unit     = ""
+x_unit     = "s"
 y_scale    = "1/16"
 y_unit     = "row"
 y_decimals = 2
 reference  = [[255, 112], [60, 96], [28, 80], [4, 32], [0, 0]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md C2; listing 8:5A91-8:5A9B, 8:5AFB-8:5B05; call sites 8:5a91,8:5afb (census.tsv row 1:21be, 5 pairs, X falls to the type minimum); input Rc8 (byte timer), cleared at 0:7113 while the crank flag R5F bit 7 is set (set below 300 rpm, 8:28DD-8:28E3)"
+src          = "trace-1.md C2; listing 8:5A91-8:5A9B, 8:5AFB-8:5B05; call sites 8:5a91,8:5afb (census.tsv row 1:21be, 5 pairs, X falls to the type minimum); input Rc8 (byte timer), cleared at 0:7113 while the crank flag R5F bit 7 is set (set below 300 rpm, 8:28DD-8:28E3); 1 s a count (ram 0x00C8, r2-fuel-air.md section 2.1; runs ruth-m7: 5 at 6.35 s, 10 at 11.35 s from the key)"
 note         = "Y << 4: rows of 1:2930 and 1:2980 (8:5A91-8:5A9B) and columns of 1:29D0 (8:5AFB-8:5B05)."
 
 [function.f_21cc]
@@ -1543,13 +1543,13 @@ note         = "-> RBF (0x01BE) (8:5AD2-8:5AD9): rows of 1:2840, 1:2890, 1:28E0.
 
 [function.tf_row_6b6]
 addr       = "1:0x27E4"
-name       = "Row scaler"
+name       = "Stoichiometric-ratio row scaler (surface fuel)"
 group      = "fuel"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Selected constant"
-x_scale    = 1
+x_name     = "Stoichiometric ratio"
+x_scale    = "1/1024"
 x_unit     = ""
 y_scale    = "1/16"
 y_unit     = "row"
@@ -1557,8 +1557,8 @@ y_decimals = 2
 reference  = [[65535, 80], [32768, 80], [14950, 48], [7168, 32], [0, 0]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md C2; listing 8:5B08-8:5B12, 9:7673-9:7687; call sites 8:5b08 (census.tsv row 1:27e4, 5 pairs, X falls to the type minimum); input 0x06B6 = 1:34C4, or 1:34C2 when 0x034F = 1 (9:7673-9:7687)"
-note         = "Y << 4: rows of 1:29D0 (8:5B08-8:5B12). Its input is one of two calibration words, so one row position is used at a time. The census name 'Row scaler of 1:29D0'."
+src          = "trace-1.md C2; listing 8:5B08-8:5B12, 9:7673-9:7687; call sites 8:5b08 (census.tsv row 1:27e4, 5 pairs, X falls to the type minimum); input 0x06B6 = 1:34C4, or 1:34C2 when 0x034F = 1 (9:7673-9:7687); 0x06B6 is the stoichiometric air-fuel ratio x 1024 the fuel word divides by (r3-fuel-scaling.md sections 1-2: 0x3A8F = 14.64)"
+note         = "Y << 4: rows of 1:29D0 (8:5B08-8:5B12). Its input is the stoichiometric ratio word, one of two calibration words (both 14.64 here), so one row position (3.0) is used at a time. The census name 'Row scaler of 1:29D0'."
 
 [function.tf_air_gain]
 addr       = "1:0x2800"
@@ -1570,14 +1570,14 @@ y_signed   = false
 x_name     = "ECT"
 x_scale    = 2
 x_unit     = "°F"
-y_scale    = 1
+y_scale    = "1/131072"
 y_unit     = ""
-y_decimals = 0
+y_decimals = 4
 reference  = [[32767, 633], [90, 633], [75, 1299], [60, 2297], [50, 3795], [40, 5330], [30, 6652], [15, 11655], [0, 17152], [32768, 17152]]
 label        = "FACT"
 field_labels = { y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
 src          = "trace-1.md C3; listing 8:5A3F-8:5A4C, 0:35FD-0:363B; call sites 8:5a42 (census.tsv row 1:2800, 10 pairs, X falls to the type minimum); input Rc5 (signed byte): written by the P0117/P0118 path 8:37BA-8:38F6 (fault words 0x0904/0x0906 = P0117/P0118 by the code table at 1:79DE); = 1:20C6(A/D) / 16, clamped; failure value moves toward 90 (1:7849); R3 (r3-fuel-scaling.md section 10): the caller sign-extends the ECT byte into the scratch register (ldsbw from Rc5 at 8:5A3F), and that byte is 2 °F a count (FACT by run: 96 at 89.6 °C, r2-io-monitors.md), so x_scale 2, x_unit °F"
-note         = "0x13C2 = Y x R28 (8:5A3F-8:5A4C). The interrupt code adds (change in air 0x019A) x 0x13C2 to the equilibrium puddle (0:35FD-0:3637). Input is ECT sign-extended."
+note         = "0x13C2 = Y x R28 / 65536 (8:5A3F-8:5A4C; R28 = fn 1:2828 = 16384, so Y / 4; run ruth-m7: 3372 at coolant byte 10, Y 13487). The PIP routine adds (air charge 0x019A - its value at the last background pass 0x13BA) x 0x13C2 to the surface-fuel target before it moves the film (0:35FD-0:3637), so the film follows a change of air at once. y_scale INFERENCE: film (2^-37 lb at unit compensator gain) per air charge (2^-22 lb), Y / 4 x 2^-15: 0.131 at 0 degF and below, 0.005 at 180 degF and above. Input is ECT sign-extended."
 
 [function.tf_rpm_mult]
 addr       = "1:0x2828"
@@ -1589,14 +1589,14 @@ y_signed   = false
 x_name     = "RPM"
 x_scale    = "1/4"
 x_unit     = "rpm"
-y_scale    = 1
-y_unit     = ""
+y_scale    = "1/16384"
+y_unit     = "×"
 y_decimals = 0
 reference  = [[65535, 16384], [0, 16384]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
 src          = "trace-1.md C2; listing 8:5B2A-8:5B3D; call sites 8:5b2a (census.tsv row 1:2828, 2 pairs, X falls to the type minimum); input 0x0176 (R77 word), written 8:4C88 after the period division chosen by 1:3716 = 6 cylinders; RPM x 4 as in A9L"
-note         = "R24:R26 = product x Y (8:5B2A-8:5B3D); flat 16384 here."
+note         = "R24:R26 = product x Y (8:5B2A-8:5B3D), and Y also scales the air-change gain 0x13C2 (8:5B31, 8:5A49); flat 16384 = 1.0 here (the surface-fuel target is cell(1:2840) x 2^17 with it, run ruth-m7)."
 
 [function.air_rpm_ref]
 addr       = "1:0x2ACC"
@@ -9842,96 +9842,279 @@ addr      = "1:0x2840"
 name      = "Equilibrium intake surface fuel"
 group     = "fuel"
 signed    = false
-scale     = 1
-unit      = ""
-decimals  = 0
+scale     = "453.59237/1048576"
+unit      = "mg"
+decimals  = 1
 rows      = "ax_27c4"
 cols      = "ax_27b8_16"
-used_when = "Running, transient fuel enabled"
+used_when = "Running, from the start delay on"
 label        = "FACT"
-field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE", used_when = "INFERENCE" }
-src          = "trace-1.md C1; listing 8:5928-8:5B3D, 0:35F7-0:3712; call site 8:5aea (census.tsv row 1:2840: 10 cols x 8 rows, row-major, 8.8 indexes, unsigned cells)"
-note         = "Cell x 1:27AF x multipliers of 1:29D0 and 1:2828 -> R24:R26 (8:5AEA-8:5B3D), stored as the equilibrium puddle 0x13B2/0x13B4 (8:5A1E-8:5A22). The interrupt code moves the puddle 0x1204/0x1206 toward it at a rate set by 1:2890/1:28E0 and adds the rate x 1:2930/1:2980 to the fuel (0:35F7-0:3711), as A9L Aisf. Same role as GUFB table.tf_surface_fuel."
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src          = "listing 8:5AC5-8:5B48 (cell x 1:27AF x the byte R41 (0x80 at the first pass 8:5967, else the high byte of 0x15C2, the intake-runner multiplier) x cell(1:29D0) x fn 1:2828(RPM), normalised: target = cell x 2^17 at 1:27AF = 4, R41 = 0x80, 1:29D0 = 128, 1:2828 = 16384), stored as the target 0x13B2:0x13B4 (8:5A16-8:5A22); the PIP routine 0:35F7-0:3712 moves the film 0x1204:0x1206 toward it; trace-1.md C1; module-film-models.md (RUTH section). Runs ruth-m7 (key start from a -7 degC soak, coolant byte 10-11, load 0.27-0.53: target / 2^17 = 140-185, the cells read at that column and row) and ruth-s88 (dyno 1500 rpm, 88 degC, throttle step: target 3.51e6 -> 9.29e6 = cells 26.8 -> 70.8)"
+note         = "The module's equilibrium port-wall film, whole engine, in counts of 2^-37 lb at unit compensator gain (scale INFERENCE: the fuel the module injects for a change of the film is the change x the gain table's value, tf_gain_fill or tf_gain_empty, cell / 2, FACT by run). So the fuel it injects to fill this film from empty is cell x 0.4326 mg x gain: at -7 degC and load 0.4 (cell 162, fill gain 24.5) 1.72 g for the engine, 287 mg a port; warm at load 0.29 (cell 22, gain 13) 0.13 g, 21 mg a port. The module sets the film to this target at the first pass after the start delay (1:27B0 = 1), at closed-throttle idle within 50 rpm of the desired speed and in the decel mode (1:27B2), and through the decel fuel cut (x 1:27AD / 128)."
 
 [table.tf_tc_fill]
 addr      = "1:0x2890"
 name      = "Surface-fuel time constant, filling"
 group     = "fuel"
 signed    = false
-scale     = 1
-unit      = ""
-decimals  = 0
+scale     = "14/1024"
+unit      = "s"
+decimals  = 2
 rows      = "ax_27c4"
 cols      = "ax_27b8_16"
-used_when = "Running, puddle below its equilibrium"
+used_when = "Running, film below its equilibrium"
 label        = "FACT"
-field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE", used_when = "INFERENCE" }
-src          = "trace-1.md C3; listing 8:5A64-8:5A78, 0:3642-0:3711; call site 8:5a6e (census.tsv row 1:2890: 10 cols x 8 rows, row-major, 8.8 indexes, unsigned cells)"
-note         = "Cell x 1:27AE >> 2 -> 0x13C6 (8:5A64-8:5A70, 8:5A79-8:5A8E), the divisor of the puddle rate when the equilibrium is at or above the puddle (0:3642-0:3673). Same role as GUFB table.tf_time_constant."
+field_labels = { scale = "INFERENCE" }
+src          = "listing 8:5A64-8:5A8E (round(cell) x 1:27AE >> 2 -> 0x13C6), 0:3642-0:3712 (rate 0x02CC = (target - film) / 256 / 0x13C6; film += rate x ([1:8586] x PIP period >> 17), i.e. rate x 2^16 counts a second: d film / dt = (target - film) x 256 / 0x13C6, a time constant of 0x13C6 / 256 s); trace-1.md C3; module-film-models.md (RUTH section). Runs: ruth-m7 0x13C6 161 at coolant byte 10 (cell 46), ruth-s88 133 (cell 38) with the film rising at 5.8e6 counts a second for a rate of 100 (predicted 6.6e6, the rate falls as the film rises). Scale with 1:27AE = 14; the tick-to-second constant 1:8586 rests on the 187500 Hz tick (INFERENCE, r3-fuel-scaling.md section 3)"
+note         = "The time constant of the module's film toward its equilibrium while the film is below it: 0.30-0.96 s (rows 0-3, loads to 0.4) and 0.44-1.07 s (rows 4-7), longest cold. This is the time constant of the compensated film, which for an x-tau port film is tau x (1 - X) (module-film-models.md, INFERENCE)."
 
 [table.tf_tc_empty]
 addr      = "1:0x28E0"
 name      = "Surface-fuel time constant, emptying"
 group     = "fuel"
 signed    = false
-scale     = 1
-unit      = ""
-decimals  = 0
+scale     = "14/1024"
+unit      = "s"
+decimals  = 2
 rows      = "ax_27c4"
 cols      = "ax_27b8_16"
-used_when = "Running, puddle above its equilibrium"
+used_when = "Running, film above its equilibrium"
 label        = "FACT"
-field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE", used_when = "INFERENCE" }
-src          = "trace-1.md C3; listing 8:5A50-8:5A60, 0:3642-0:3668; call site 8:5a5a (census.tsv row 1:28e0: 10 cols x 8 rows, row-major, 8.8 indexes, unsigned cells)"
-note         = "As 1:2890, into 0x13C8, used when the equilibrium is below the puddle (8:5A50-8:5A5C, 0:3642-0:3656)."
+field_labels = { scale = "INFERENCE" }
+src          = "listing 8:5A50-8:5A5C (round(cell) x 1:27AE >> 2 -> 0x13C8), 0:3642-0:3656 (used when the target is below the film); trace-1.md C3; runs ruth-m7 (0x13C8 336 at coolant byte 10: cell 96) and ruth-s88 (199: cell 57); as tf_tc_fill"
+note         = "The film's time constant while it is above its equilibrium: 1.71 s at -30 degF to 0.70 s at 210 degF, one value at every load. The module empties its film about twice as slowly as it fills it."
 
 [table.tf_gain_fill]
 addr      = "1:0x2930"
-name      = "Transient fuel gain, filling"
+name      = "Surface-fuel compensation gain, filling"
 group     = "fuel"
 signed    = false
-scale     = 1
-unit      = ""
-decimals  = 0
+scale     = 0.5
+unit      = "×"
+decimals  = 1
 rows      = "ax_21be_16"
 cols      = "ax_27b8_16"
-used_when = "Running, puddle below its equilibrium"
+used_when = "Running, film below its equilibrium"
 label        = "FACT"
-field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE", used_when = "INFERENCE" }
-src          = "trace-1.md C3; listing 8:5A79-8:5AC4, 0:3660-0:36D0; call site 8:5aa7 (census.tsv row 1:2930: 10 cols x 8 rows, row-major, 8.8 indexes, unsigned cells)"
-note         = "Cell x period term ([Ree+8] x R67) -> 0x13BE (8:5A79-8:5AC4); 0x13BE multiplies the puddle rate into the fuel adder 0x033A/0x033C (0:3660-0:36D0), as A9L Meftra."
+src          = "listing 8:5A79-8:5AC4 (0x13BE = round(cell) x ([1:8586] x PIP period >> 16) / 64), 0:3691-0:36D0 (adder 0x033A:0x033C = rate x 0x13BE x 16 when its size is above 1:2A00 x 4096), 0:3721-0:3780 (the adder is added to fuel word x air charge, in counts of 2^-37 lb, for the injection of that PIP); 0:36D4-0:3712 (the film moves rate x ([1:8586] x PIP period >> 17) that PIP); so fuel added = cell / 2 x the film's change, each PIP. Run ruth-s88: rate 104, 0x13BE 709 (cell 26 at a 13.33 ms PIP), adder 1179776 = 104 x 709 x 16 exactly, 3.89 mg an injection; fuel word 0x0304 33.13 mg against 29.26 mg from the air and lambda; trace-1.md C3"
+note         = "The fuel the module injects for each count the film rises, as a multiplier on the film's change: 10.5-28.5 (cells 21-57), larger cold. Rows (time since start) all equal in this calibration. Whole engine: one injection a PIP takes the change over that PIP."
 
 [table.tf_gain_empty]
 addr      = "1:0x2980"
-name      = "Transient fuel gain, emptying"
+name      = "Surface-fuel compensation gain, emptying"
 group     = "fuel"
 signed    = false
-scale     = 1
-unit      = ""
-decimals  = 0
+scale     = 0.5
+unit      = "×"
+decimals  = 1
 rows      = "ax_21be_16"
 cols      = "ax_27b8_16"
-used_when = "Running, puddle above its equilibrium"
+used_when = "Running, film above its equilibrium"
 label        = "FACT"
-field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE", used_when = "INFERENCE" }
-src          = "trace-1.md C3; listing 8:5A50-8:5A60, 0:3656-0:36D0; call site 8:5aa7 (census.tsv row 1:2980: 10 cols x 8 rows, row-major, 8.8 indexes, unsigned cells)"
-note         = "As 1:2930, into 0x13C0 (8:5A50-8:5A60), used when the equilibrium is below the puddle, as A9L Meftrd."
+src          = "listing 8:5A50-8:5A60 (0x13C0, as 0x13BE), 0:3656-0:36C8 (the adder's sign is negative when the target is below the film); trace-1.md C3; runs ruth-m7 (0x13C0 1240 at 6.35 s, cell 32 at an 18.9 ms PIP) and ruth-s88 (354, cell 13)"
+note         = "The fuel withheld for each count the film falls: 5-19.5 (cells 10-39). 0.56-0.75 of the filling gain: the module takes back less fuel as its film drains than it adds as it fills."
 
 [table.tf_surface_mult]
 addr      = "1:0x29D0"
-name      = "Surface-fuel multiplier vs time since start"
+name      = "Surface-fuel multiplier vs stoichiometric ratio and time since start"
 group     = "fuel"
+signed    = false
+scale     = "1/128"
+unit      = "×"
+decimals  = 2
+rows      = "ax_27e4_16"
+cols      = "ax_21be_16"
+used_when = "Running, from the start delay on"
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "listing 8:5AFB-8:5B27 (columns fn 1:21BE of the time since start Rc8, rows fn 1:27E4 of 0x06B6, the stoichiometric ratio word 1:34C4 or 1:34C2; cell x the normalised surface-fuel product); every cell 128, so the target is cell(1:2840) x 2^17 (run ruth-m7); trace-1.md C2"
+note         = "Flat 1.0 in this calibration. The rows run on the stoichiometric air-fuel ratio the fuel word uses (14.64 for both words here), the shape a calibration for other fuels would use."
+
+# ------------------------------------------------------------------- surface fuel (port wall film)
+# The module's film model, traced for emulator/docs/plans/evidence/cold-start/module-film-models.md
+# (RUTH section): task 46 8:58DA-8:5B48 sets the target and the per-pass constants, the PIP routine
+# 0:35F7-0:3712 (called from the PIP handler 0:28D5 at 0:2AFB and 0:2C4F) moves the film and sets
+# the per-injection adder that 0:3721-0:3780 adds to the fuel.
+
+[scalar.tf_purge_reduction]
+name         = "Surface-fuel reduction per purge share"
+addr         = "1:0x27AC"
+width        = "byte"
+signed       = false
+scale        = "1/128"
+unit         = "×"
+reference    = 0
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "listing 8:59F4-8:5A14: the target is multiplied by 1 - cell x 0x111A / 2^23 (zero if that passes 1); 0x111A = purge fuel 0x1116:0x1118 << 4 / (the injection's fuel 0x16A4 + its high word), the purge vapour's share of the fuel x 65536 (9:8851-9:886D). 0 here, so the target is not reduced. INFERENCE (name): fuel that arrives as canister vapour does not wet the port"
+
+[scalar.tf_cut_hold]
+name      = "Surface-fuel film held through the fuel cut"
+addr      = "1:0x27AD"
+width     = "byte"
+signed    = false
+scale     = "1/128"
+unit      = "×"
+reference = 128
+label     = "FACT"
+src       = "listing 8:5995-8:59AC, 8:597E-8:5994: with the decel cut flag Rc3 bit 7 set, each pass sets the film 0x1204:0x1206 to cell / 128 x the target's high word and clears the rate and the fuel adder; 128 holds the film at its equilibrium, so no refill fuel follows the cut (r7-decel-stall.md section 2)"
+
+[scalar.tf_tc_mult]
+name         = "Surface-fuel time-constant multiplier"
+addr         = "1:0x27AE"
+width        = "byte"
+signed       = false
+scale        = "1/1024"
+unit         = "s"
+reference    = 14
+label        = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src          = "listing 8:5A85-8:5A8E: divisor 0x13C6 / 0x13C8 = round(cell of 1:2890 / 1:28E0) x this >> 2; the time constant is divisor / 256 s (0:3642-0:3712), so cell x this / 1024 s: 14 gives 0.0137 s a cell (runs ruth-m7, ruth-s88)"
+
+[scalar.tf_target_mult]
+name         = "Surface-fuel target multiplier"
+addr         = "1:0x27AF"
+width        = "byte"
+signed       = false
+scale        = "1/4"
+unit         = "×"
+reference    = 4
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "listing 8:5AED-8:5AF8: this x R41 (0x80 at the first pass, else the high byte of the intake-runner multiplier 0x15C2) x cell(1:2840), normalised to target = cell x 2^17 x this / 4 x R41 / 128 (run ruth-m7)"
+
+[scalar.tf_init_at_target]
+name      = "Surface-fuel film starts at its equilibrium"
+addr      = "1:0x27B0"
+width     = "byte"
 signed    = false
 scale     = 1
 unit      = ""
-decimals  = 0
-rows      = "ax_27e4_16"
-cols      = "ax_21be_16"
-used_when = "Running, transient fuel enabled"
+reference = 1
+label     = "FACT"
+src       = "listing 8:5956-8:5987: at the first pass after the start delay (R58 bit 3 clear) non-zero computes the target and sets the film to it; 0 would start the film at 0. 1 here: the module takes the film as full when its model starts (run ruth-m7: target and film appear together at 6.35 s, coolant byte 10)"
+
+[scalar.tf_start_delay]
+name      = "Surface-fuel start delay"
+addr      = "1:0x27B1"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 5
+label     = "FACT"
+src       = "listing 8:5929-8:593E: the byte timer 0x17BF (1 s, counting always, timer list 1:8394) is cleared while the underspeed flag R5F bit 2 is set; below this the film model is off (adder, rate 0, R61 bit 5 clear). Run ruth-m7: 0x17BF 5 and the target set at 6.35 s from the key, first fire 0.67 s"
+
+[scalar.tf_decel_hold]
+name      = "Surface-fuel hold in the decel mode"
+addr      = "1:0x27B2"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "listing 8:59AE-8:59BC: with the throttle closed (Rca bit 7) and the idle mode 0x0286 negative (the decel mode, r16-overrun-burble.md), non-zero holds the film at its target with the model off"
+
+[scalar.tf_inj_advance]
+name         = "Injection advance per surface fuel"
+addr         = "1:0x27B4"
+width        = "word"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 0
 label        = "FACT"
-field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE", used_when = "INFERENCE" }
-src          = "trace-1.md C2; listing 8:5AFB-8:5B27; call site 8:5b1d (census.tsv row 1:29d0: 8 cols x 6 rows, row-major, 8.8 indexes, unsigned cells)"
-note         = "Cell multiplies the surface-fuel cell (8:5B1D-8:5B27)."
+field_labels = { name = "INFERENCE" }
+src          = "listing 8:5A27-8:5A3B: this x the target's high word, normalised, with the injector slope word 0x032E through 8:5B93 -> 0x03CE, which the injection scheduler reads to start the first pulse earlier (0:3DA2, 0:3E71; r7-decel-stall.md section 2: 0x03CE read 0). 0 here, so it does nothing; 8:5B93 not followed (its unit UNKNOWN)"
+
+[scalar.tf_idle_band]
+name         = "Surface-fuel idle band above the desired speed"
+addr         = "1:0x27B6"
+width        = "word"
+signed       = false
+scale        = 0.25
+unit         = "rpm"
+reference    = 200
+label        = "FACT"
+src          = "listing 8:59BE-8:59D4: at closed throttle in closed-loop idle (0x0286 above 0), RPM x 4 less the desired idle 0x118C's high byte x 64 (rpm x 4) below this holds the film at its target with the model off; 200 = 50 rpm (runs ruth-m7, ruth-t20: the model held through a cold idle at 920-1700 rpm)"
+
+[scalar.tf_adder_min]
+name         = "Surface-fuel adder minimum"
+addr         = "1:0x2A00"
+width        = "word"
+signed       = false
+scale        = "453.59237/33554432"
+unit         = "g"
+reference    = 34
+label        = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src          = "listing 0:36A6-0:36C8: the adder 0x033A:0x033C is used only when its size is above this x 4096 counts of 2^-37 lb (this x 2^-25 lb, the unit of the fuel per injection 0x0304, r3-fuel-scaling.md section 3); 34 = 0.46 mg an injection"
+
+[ram.tf_film]
+name   = "Surface-fuel film"
+addr   = "0x1206"
+width  = "word"
+signed = false
+scale  = 0.216293
+unit   = "mg"
+label  = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src    = "high word of 0x1204:0x1206, written 0:3709 (each PIP while the model runs) and 8:597F (set to the target at the start delay, in the cut and in the held idle); the whole engine's film at unit compensator gain, 2^-21 lb a count (the fuel injected for a change is the change x tf_gain_fill or tf_gain_empty). Runs ruth-m7, ruth-s88"
+
+[ram.tf_target]
+name   = "Surface-fuel equilibrium"
+addr   = "0x13B4"
+width  = "word"
+signed = false
+scale  = 0.216293
+unit   = "mg"
+label  = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src    = "high word of 0x13B2:0x13B4, written 8:5A22 each background pass (cell(1:2840) x 2^17 / 65536 = cell x 2) and 8:5971; the PIP routine adds the air change since the pass (0:35FD-0:3637, into 0x13B6:0x13B8); as tf_film. Run ruth-m7: 280-370 at -7 degC"
+
+[ram.tf_rate]
+name   = "Surface-fuel film rate"
+addr   = "0x02CC"
+width  = "word"
+signed = true
+scale  = 0.216293
+unit   = "mg/s"
+label  = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src    = "0:368B: (target - film) / 256 / the time-constant divisor, signed; the film moves rate x 65536 counts of 2^-37 lb a second (0:36D4-0:3712; run ruth-s88: rate 100, film +5.8e6 counts a second); 0 while the model is off (8:5990)"
+
+[ram.tf_adder]
+name   = "Surface-fuel fuel adder"
+addr   = "0x033C"
+width  = "word"
+signed = true
+scale  = 0.216293
+unit   = "mg"
+label  = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src    = "high word of the signed 0x033A:0x033C, written 0:36D0 each PIP: rate x the gain word x 16, 0 below tf_adder_min; added to the next injection's fuel (0:3721-0:3780, 2^-37 lb a count of the pair). Run ruth-s88: 1179776 = 3.89 mg an injection"
+
+[ram.tf_tc_word]
+name   = "Surface-fuel time constant, filling"
+addr   = "0x13C6"
+width  = "word"
+signed = false
+scale  = "1/256"
+unit   = "s"
+label  = "FACT"
+src    = "8:5A70: round(cell of 1:2890) x 1:27AE >> 2; the rate's divisor while the target is at or above the film (0:3660); time constant = this / 256 s (runs ruth-m7 161, ruth-s88 133). 0x13C8 is the emptying one from 1:28E0"
+
+[ram.tf_delay_timer]
+name   = "Surface-fuel start timer"
+addr   = "0x17BF"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "s"
+label  = "FACT"
+src    = "timer list 1:8394 (1 s base, counting always; research/05-hardware-io/ataff-definition/tools/ruth_timers.py), cleared at 8:592C while the underspeed flag R5F bit 2 is set; compared with tf_start_delay (8:5934). Run ruth-m7: 1 at 2.35 s, 5 at 6.35 s from the key"
 
 [table.t_2a20]
 addr      = "1:0x2A20"
