@@ -2541,7 +2541,7 @@ fn edis_own_engine(kind: ThemeKind, out: &mut Out) {
     s.click(at);
     assert!(s.app(|a, _, _| a.routine_running() && a.tab == BottomTab::Routines), "88: Run KOEO runs the self-test");
     let (status, passed, fails) = routine_to_end(&mut s, 120, "88");
-    assert_eq!((status, passed, fails), (RunStatus::Finished, 0, vec![8]), "88: KOEO as routines_any1_koeo pins it");
+    assert_eq!((status, passed, fails), (RunStatus::Finished, 0, vec![9]), "88: KOEO as routines_any1_koeo pins it (its expect on line 9, after answer prompts)");
     assert_eq!(fast(&mut s), Some(vec![226, 10, 111]), "88");
     println!("88: {:.1} s emulated", emulated_s(&mut s));
     s.shot_main(out, "88-edis-koeo-engine");
