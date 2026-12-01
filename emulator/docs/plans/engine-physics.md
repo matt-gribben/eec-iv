@@ -547,6 +547,12 @@ strategy ledger [engine], [plant] what the strategy believes; I/O map; HSO tick;
 
 With them (and `manifold_volume`, `geometry.compression`) the plant breathes through `induction::Passthrough`; without them, through the PLACEHOLDER divider. All five naturally aspirated engine files carry them.
 
+**Optional `[induction]` curve beside them** (BOB plan B3a, `docs/plans/bob-plant-models.md` 1b):
+
+| Curve | x, y | What |
+|---|---|---|
+| `[induction.throttle_area]` | `x_unit = "1"`: the throttle's travel, 0 at `tp_closed` to 1 at `tp_wot`; `y_unit` an area (`m2`) | The plate's effective area without the closed-plate leak. It replaces `pi/4 x bore^2 x Cd x throttle^1.5`; the leak and the idle valve add to it as without, and its last point is the wide-open area. 2 to 16 points, x ascending from exactly 0 to exactly 1, y at least 0 at x = 0 and above 0 after. Refused beside a `[boost]` and without the intake keys (`induction::ThrottleAreaError` names the rule). Absent, the law is the legacy one bit for bit. The BOB files carry one, from EXIT's throttle air table |
+
 **The engine file's `[plant]`** (boost plan B1: the numbers the engine plant runs the engine on, read with no unit conversion where a golden depends on the bits):
 
 | Key | Unit | Required | What |

@@ -973,3 +973,44 @@ fn the_exhaust_afterfire_lights_only_what_can_burn() {
     let film = air / (afr * 3.0);
     assert!(!x.flammable(film, air, mol(air, 0.0, film)), "a cut cylinder's film vapour is too lean");
 }
+
+/// B3a (`docs/plans/bob-plant-models.md` 1b): `[induction.throttle_area]` reads into the plate's
+/// area against its travel, and is refused, naming the curve with its reason, for: units that
+/// are not a share and an area, travel outside 0-1, not ascending or not running 0 to 1, an area
+/// not above 0 past the closed point, a curve beside a `[boost]` and a curve without the intake
+/// keys.
+#[test]
+fn the_throttle_area_curve_is_read_or_refused() {
+    use eec_emu::induction::{ThrottleArea, ThrottleAreaError};
+    let bob = read("engines/ford-cosworth-bob-2.9-24v.toml");
+    let path = IntakeDef::THROTTLE_AREA;
+    let k = PlantDef::from_doc(&Doc::parse(&bob, "bob").unwrap()).unwrap_or_else(|r| panic!("{r}"));
+    let area = k.intake.unwrap().throttle_area.expect("the BOB file gives its throttle area");
+    let d = IntakeDef::from_doc(&Doc::parse(&bob, "bob").unwrap()).unwrap().unwrap();
+    // The last point is the file's wide-open area, unchanged: pi/4 x bore^2 x Cd.
+    assert_eq!(area.wide_open(), std::f64::consts::PI / 4.0 * d.throttle_bore_m * d.throttle_bore_m * d.throttle_cd);
+    let block_x = "x      = [0, 0.0639, 0.1277, 0.2554, 0.3831, 0.5109, 1]";
+    let block_y = "y      = [0, 1.108e-05, 2.436e-05, 8.855e-05, 1.942e-04, 2.835e-04, 0.002261946710584651]";
+    assert!(bob.contains(block_x) && bob.contains(block_y));
+    let refused = |text: &str, why: &str| {
+        let r = PlantDef::from_doc(&Doc::parse(text, "edited").unwrap()).expect_err(why);
+        assert!(r.problems.iter().any(|p| p.field == path && p.reason.contains(why)), "{why}: {r}");
+    };
+    refused(&bob.replacen("x_unit = \"1\"\ny_unit = \"m2\"", "x_unit = \"1\"\ny_unit = \"m3\"", 1), "y_unit an area");
+    refused(&bob.replacen("x_unit = \"1\"\ny_unit = \"m2\"", "x_unit = \"rpm\"\ny_unit = \"m2\"", 1), "x_unit is 1");
+    refused(&bob.replace(block_x, "x      = [0, 0.0639, 0.1277, 0.2554, 0.3831, 0.5109, 1.2]"), &ThrottleAreaError::TravelOutside(1.2).to_string());
+    refused(&bob.replace(block_x, "x      = [1, 0.5109, 0.3831, 0.2554, 0.1277, 0.0639, 0]"), &ThrottleAreaError::NotAscending.to_string());
+    refused(&bob.replace(block_x, "x      = [0, 0.0639, 0.1277, 0.2554, 0.3831, 0.5109, 0.9]"), &ThrottleAreaError::Ends.to_string());
+    refused(&bob.replace(block_y, "y      = [0, 0, 2.436e-05, 8.855e-05, 1.942e-04, 2.835e-04, 0.002261946710584651]"), &ThrottleAreaError::Area(0.0).to_string());
+    refused(&bob.replace(block_y, "y      = [0, 1.108e-05, -2.436e-05, 8.855e-05, 1.942e-04, 2.835e-04, 0.002261946710584651]"), &ThrottleAreaError::Area(-2.436e-5).to_string());
+    // Beside a [boost]: the charged engines take none yet.
+    let curve: String = bob.lines().skip_while(|l| !l.starts_with("[induction.throttle_area]")).take_while(|l| !l.is_empty()).map(|l| format!("{l}\n")).collect();
+    let sc = read("engines/ford-essex-3.8-sc-1994.toml");
+    refused(&format!("{sc}\n{curve}"), "no throttle-area curve");
+    // Without the intake keys it has nothing to replace.
+    let keys: Vec<&str> = IntakeDef::KEYS.iter().map(|k| k.strip_prefix("induction.").unwrap()).collect();
+    let bare: String = bob.lines().filter(|l| !keys.iter().any(|k| l.starts_with(&format!("{k} ")))).map(|l| format!("{l}\n")).collect();
+    refused(&bare, "needs the [induction] intake keys");
+    // The typed error beside the reader.
+    assert_eq!(ThrottleArea::new(&[(0.0, 0.0), (1.0, 2e-3)]).map(|c| c.at(0.5)), Ok(1e-3));
+}

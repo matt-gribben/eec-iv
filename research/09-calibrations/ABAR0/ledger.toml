@@ -1168,7 +1168,7 @@ cols         = "t_2374_cols"
 used_when    = "Every background pass: the throttle air model behind the inferred barometric pressure and the substitute air charge when the air meter has failed"
 label        = "FACT"
 field_labels = { name = "INFERENCE", scale = "INFERENCE" }
-src          = "trace/p01.md section 7: 8:2AB7-8:2AD0 reads it at the throttle and rpm position (8:2918, 10 columns), less 1:23D8 x the byte 0x1166 / 40, into 0x0246 (cell x 256); with the idle valve term it makes 0x024C (8:2B39-8:2B48), clamped at this table's last row (8:2B26-8:2B35, row 9.0). 8:2BF7-8:2C0A divides the air meter's charge 0x01A4 by 0x024C x the air temperature curve 1:230C and x 0x77AE into the barometric byte 0x0257: at standard pressure the two are equal, so a cell is a charge in 0x01A4's units (0x8000 = 1.0), 1/128 a count; 8:433C uses 0x024C as the charge when R58 bit 1 is set (air meter failed). Run r2-drive: warm idle 0x024C 6153 against 0x01A4 5972; at 30 % throttle the plant gives 0.75-0.77 against this model's 0.43-0.49, so the inferred pressure runs to its limit once its gate opens (run r6-bp, p01.md section 8). 10 rows: the row curve 1:22EC tops out at 9.0 and 1:23D8 follows 100 bytes on"
+src          = "trace/p01.md section 7: 8:2AB7-8:2AD0 reads it at the throttle and rpm position (8:2918, 10 columns), less 1:23D8 x the byte 0x1166 / 40, into 0x0246 (cell x 256); with the idle valve term it makes 0x024C (8:2B39-8:2B48), clamped at this table's last row (8:2B26-8:2B35, row 9.0). 8:2BF7-8:2C0A divides the air meter's charge 0x01A4 by 0x024C x the air temperature curve 1:230C and x 0x77AE into the barometric byte 0x0257: at standard pressure the two are equal, so a cell is a charge in 0x01A4's units (0x8000 = 1.0), 1/128 a count; 8:433C uses 0x024C as the charge when R58 bit 1 is set (air meter failed). Run r2-drive: warm idle 0x024C 6153 against 0x01A4 5972. At standard pressure the cells are at 100 degF: the curve 1:230C is sqrt(310.9 K / T) at every point. The BOB engine files' throttle area is this table inverted through their pumping (emulator/docs/plans/bob-plant-models.md 1b, 2026-12-01; before it the plant gave 0.75-0.77 at 30 % throttle against this model's 0.43-0.49, run r6-bp, p01.md section 8); on r6-bp's drive EXIT still reads 0.57 against 0.52 and its kept pressure runs to its limit, from its unmetered-air term 0x0114 and the shape between rows 200 and 300 (abar0-definition/README.md section 13, open for build B3b). 10 rows: the row curve 1:22EC tops out at 9.0 and 1:23D8 follows 100 bytes on"
 
 [table.t_23d8]
 addr         = "1:0x23D8"
@@ -8420,6 +8420,18 @@ unit      = ""
 reference = 0
 label     = "FACT"
 src       = "trace/p17.md section 2: as scalar.s_249f: row 9 column 4 of table.t_243c (0x243C + 9 x 11 + 4), read with zero weight at the top row and column 4 or 5 (drives in read heat, 21 reads); trace/p16.md took it for a row of the table by inference"
+
+[scalar.s_2fac]
+addr      = "1:0x2FAC"
+name      = "Row read past the HEGO delay table, fixed limit cycle"
+width     = "byte"
+signed    = false
+count     = 2
+scale     = 1
+unit      = ""
+reference = [12, 16]
+label     = "FACT"
+src       = "trace/p17.md section 2: table.t_2fa8 has 2 rows of 2 (trace/p04.md section 6, 8:4F98-8:4FB7 with 0x1529 bit 7); its row curve 1:2F88 on the load reaches its top row (1.0) at a load of 0x4CCD (0.60) and above, where the table routine also reads row 2 with zero weight. First listed by read heat on the automatic drives of emulator/tests/exit_complete.rs once the BOB engine files took EXIT's throttle area (2026-12-01): the routine's bytes, not a value the code weighs"
 
 [scalar.s_37e0]
 addr      = "1:0x37E0"

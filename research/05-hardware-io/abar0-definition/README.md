@@ -223,6 +223,24 @@ so `Rd` as a word is 0x010C, `R9b` 0x019A, `Rb7` 0x01B6 and so on.
   solenoid monitors), expander inputs that follow an output driver inverted, and a gearbox-driven speed on an HSI
   pin. Until then the gearbox's on-board tests (P0750, P0755, P0760, P0743, P1747) fail on the plant.
 - **Done 2026-12-01: the phase profile** (`[phase]`, trace/p17.md section 4), proved by tests/exit_complete.rs.
+- **Done 2026-12-01 (build B3a, `emulator/docs/plans/bob-plant-models.md` 1b and 1d): the throttle.**
+  - `tp_wot` is 959 counts (was the plant's stand-in 900), INFERENCE inside the 938-980 window EXIT's own limits
+    leave (default closed 275 at 1:2062 + 662 at 1:3B2A; P0123 above 980 at 1:5682). The built-in `flood-clear`
+    now passes on EXIT: the clear-flood phase, no crank pulse, not running (tests/exit.rs
+    `exit_clears_a_flood_on_the_bob_engine`); with 900 EXIT fuelled the crank and the engine started.
+  - The files take `[induction.throttle_area]`: table 1:2374 inverted through the file's own pumping at its
+    choked cells (the curve's `src`). The plant's `throttle^1.5` passed about 3 times EXIT's area from 50 to
+    400 counts; the file now gives EXIT's charge within 3 % on the choked cells of each row
+    (`the_bob_files_throttle_passes_exits_own_throttle_air`) and within a few % at most cells of rows 200-400.
+  - Still open (B3b): on r6-bp's drive (235 counts, about 2100 rpm) EXIT reads 0x01A4 0.57 against its model's
+    0x024C 0.52, and the kept pressure still runs to 31.0 inHg. The causes measured: EXIT adds its unmetered-air
+    term 0x0114 (93 counts, 3 %) to the meter's air, which the plant has no path for (R1); and between rows 200
+    and 300 EXIT interpolates the charge linearly where the plant interpolates the area, about 10 % apart at 235
+    counts, some 3 points of it from the file's efficiency curve standing 8 % over EXIT's own wide-open row at
+    2000 rpm (decision 1). `exit_infers_standard_pressure_on_a_drive` is written and ignored until B3b.
+  - The `src` of the curve takes a full cylinder as one of standard air. Run on the plant at the same point,
+    0x0120 less 0x0114 is 3061 counts against the plant's 0.5524 of a standard-air cylinder (3061 / 5541 =
+    0.5524), so the metered part of 0x0120 is in that unit (INFERENCE, one operating point).
 
 ## 14. The complete definition (2026-12-01)
 
@@ -250,8 +268,7 @@ so `Rd` as a word is 0x010C, `R9b` 0x019A, `Rb7` 0x01B6 and so on.
   (fixed generically).
 - Blockers (what the trace could not settle) are listed at the end of each package note and in the report; the
   main ones: the units of the air charge rate 0x0102, the torque model and the line pressure; the load on DCO7,
-  HSO7, HSO14 and what the A/D toggle switches; the DPFE has no plant model; the flood clear needs a TP reading
-  above 937 counts at key-on (the default closed reading 275 + 662), which the engine file's stand-in 900-count wide
-  open throttle does not give; the -7 C start floods on the plant (EXIT commands its calibration's crank pulse,
-  trace/p06.md).
+  HSO7, HSO14 and what the A/D toggle switches; the DPFE has no plant model; the -7 C start floods on the plant
+  (EXIT commands its calibration's crank pulse, trace/p06.md). The flood clear, which needed a TP reading above 937
+  counts at key-on (the default closed reading 275 + 662), passes since the engine file's `tp_wot` is 959 (§13).
 

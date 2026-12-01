@@ -213,6 +213,101 @@ impl VeCurve {
     }
 }
 
+/// Why a [`ThrottleArea`] is refused.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ThrottleAreaError {
+    /// Fewer than 2 or more than [`ThrottleArea::MAX`] points (the count given).
+    Points(usize),
+    /// A travel outside 0-1 (the travel given).
+    TravelOutside(f64),
+    /// The travel does not strictly ascend.
+    NotAscending,
+    /// The travel does not start at 0 (closed) and end at 1 (wide open).
+    Ends,
+    /// An area below 0, 0 past the closed point, or not finite (the area given).
+    Area(f64),
+}
+
+impl std::fmt::Display for ThrottleAreaError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ThrottleAreaError::Points(n) => write!(f, "needs 2 to {} points, not {n}", ThrottleArea::MAX),
+            ThrottleAreaError::TravelOutside(x) => write!(f, "travel {x} is outside 0 to 1"),
+            ThrottleAreaError::NotAscending => write!(f, "the travel must ascend"),
+            ThrottleAreaError::Ends => write!(f, "the travel runs from 0 (closed) to 1 (wide open)"),
+            ThrottleAreaError::Area(a) => write!(f, "area {a} is not above 0 (the closed point's may be 0: the leak is closed_leak_area)"),
+        }
+    }
+}
+
+impl std::error::Error for ThrottleAreaError {}
+
+/// The throttle plate's effective area against its travel (`[induction.throttle_area]`): up to
+/// [`ThrottleArea::MAX`] points, travel ascending from 0 (closed) to 1 (wide open), the area in m²
+/// without the closed-plate leak, linear between the points. Its last point is the wide-open area.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ThrottleArea {
+    n: usize,
+    travel: [f64; ThrottleArea::MAX],
+    area: [f64; ThrottleArea::MAX],
+}
+
+impl ThrottleArea {
+    pub const MAX: usize = 16;
+
+    /// The curve through `points` (travel, m²): 2 to [`ThrottleArea::MAX`] points, travel inside
+    /// 0-1, strictly ascending, from exactly 0 to exactly 1; the area at travel 0 not negative
+    /// (the closed plate, whose leak is apart) and every other area above 0. The first rule
+    /// broken is the error.
+    pub fn new(points: &[(f64, f64)]) -> Result<ThrottleArea, ThrottleAreaError> {
+        if !(2..=ThrottleArea::MAX).contains(&points.len()) {
+            return Err(ThrottleAreaError::Points(points.len()));
+        }
+        if let Some(&(x, _)) = points.iter().find(|p| !(0.0..=1.0).contains(&p.0)) {
+            return Err(ThrottleAreaError::TravelOutside(x));
+        }
+        if !points.windows(2).all(|w| w[1].0 > w[0].0) {
+            return Err(ThrottleAreaError::NotAscending);
+        }
+        if points[0].0 != 0.0 || points[points.len() - 1].0 != 1.0 {
+            return Err(ThrottleAreaError::Ends);
+        }
+        let bad = |(i, p): (usize, &(f64, f64))| !p.1.is_finite() || p.1 < 0.0 || (i > 0 && p.1 == 0.0);
+        if let Some((_, &(_, a))) = points.iter().enumerate().find(|&e| bad(e)) {
+            return Err(ThrottleAreaError::Area(a));
+        }
+        let mut c = ThrottleArea { n: points.len(), travel: [0.0; ThrottleArea::MAX], area: [0.0; ThrottleArea::MAX] };
+        for (i, &(x, a)) in points.iter().enumerate() {
+            c.travel[i] = x;
+            c.area[i] = a;
+        }
+        Ok(c)
+    }
+
+    /// The points, (travel, m²).
+    pub fn points(&self) -> impl Iterator<Item = (f64, f64)> + '_ {
+        (0..self.n).map(|i| (self.travel[i], self.area[i]))
+    }
+
+    /// The area at wide open, m²: the last point's.
+    pub fn wide_open(&self) -> f64 {
+        self.area[self.n - 1]
+    }
+
+    /// The area at `travel` (clamped to 0-1), m².
+    pub fn at(&self, travel: f64) -> f64 {
+        let (x, y) = (&self.travel[..self.n], &self.area[..self.n]);
+        let t = travel.clamp(0.0, 1.0);
+        for i in 1..self.n {
+            if t <= x[i] {
+                let k = (t - x[i - 1]) / (x[i] - x[i - 1]);
+                return y[i - 1] + k * (y[i] - y[i - 1]);
+            }
+        }
+        y[self.n - 1]
+    }
+}
+
 /// The intake with no compressor: air filter, the filter-box volume (where the MAF sits), the
 /// throttle and idle valve, the manifold volume, the cylinders and an exhaust restriction. A
 /// naturally aspirated engine's breathing (`[induction]`), and the charged engines' with the
@@ -243,6 +338,10 @@ pub struct Passthrough {
     pub m_exh_ref: f64,
     /// Linear region of the orifices.
     pub pi_li: f64,
+    /// The plate's area against its travel, where the engine file gives it
+    /// (`[induction.throttle_area]`): it replaces `a_throttle × throttle^1.5`; the leak and the
+    /// idle valve add to it as without.
+    pub throttle_area: Option<ThrottleArea>,
 }
 
 /// What a [`Passthrough`] step works on.
@@ -311,10 +410,15 @@ impl Passthrough {
         VeCurve::new(&points)
     }
 
-    /// The throttle's effective area at `throttle` 0-1 (the plate opening as the legacy plant
-    /// shapes it, `throttle^1.5`; INFERENCE), plus leakage and the idle valve.
+    /// The throttle's effective area at `throttle` 0-1, plus leakage and the idle valve. The plate
+    /// is the engine file's [`ThrottleArea`] where it gives one, else the opening as the legacy
+    /// plant shapes it, `a_throttle × throttle^1.5` (INFERENCE).
     pub fn inlet_area(&self, c: &Conditions) -> f64 {
-        self.a_leak + self.a_idle * c.idle.clamp(0.0, 1.0) + self.a_throttle * c.throttle.clamp(0.0, 1.0).powf(1.5)
+        let plate = match &self.throttle_area {
+            Some(curve) => curve.at(c.throttle),
+            None => self.a_throttle * c.throttle.clamp(0.0, 1.0).powf(1.5),
+        };
+        self.a_leak + self.a_idle * c.idle.clamp(0.0, 1.0) + plate
     }
 
     /// Exhaust manifold pressure for a cylinder flow, Pa (algebraic; INFERENCE quadratic).
@@ -875,7 +979,35 @@ mod tests {
             dp_exh_ref: 15e3,
             m_exh_ref: 0.25,
             pi_li: 0.99,
+            throttle_area: None,
         }
+    }
+
+    /// The throttle-area curve: linear between its points from travel 0 to 1, held at its ends;
+    /// refused unless travel runs from exactly 0 to exactly 1, ascending, with areas above 0 after
+    /// the closed point. In place of the legacy law it sets the plate's area; the leak and valve
+    /// add as before.
+    #[test]
+    fn throttle_area_interpolates_and_replaces_the_legacy_law() {
+        let c = ThrottleArea::new(&[(0.0, 0.0), (0.25, 1e-4), (1.0, 2e-3)]).unwrap();
+        for (x, want) in [(-1.0, 0.0), (0.0, 0.0), (0.125, 0.5e-4), (0.625, 1.05e-3), (1.0, 2e-3), (2.0, 2e-3)] {
+            assert!((c.at(x) - want).abs() < 1e-15, "{x}: {}", c.at(x));
+        }
+        assert_eq!(c.wide_open(), 2e-3);
+        use ThrottleAreaError as E;
+        assert_eq!(ThrottleArea::new(&[(0.0, 0.0)]), Err(E::Points(1)));
+        assert_eq!(ThrottleArea::new(&[(0.0, 0.0), (1.2, 2e-3)]), Err(E::TravelOutside(1.2)));
+        assert_eq!(ThrottleArea::new(&[(-0.1, 0.0), (1.0, 2e-3)]), Err(E::TravelOutside(-0.1)));
+        assert_eq!(ThrottleArea::new(&[(0.0, 0.0), (0.5, 1e-4), (0.5, 2e-4), (1.0, 2e-3)]), Err(E::NotAscending));
+        assert_eq!(ThrottleArea::new(&[(0.1, 1e-5), (1.0, 2e-3)]), Err(E::Ends));
+        assert_eq!(ThrottleArea::new(&[(0.0, 0.0), (0.9, 2e-3)]), Err(E::Ends));
+        assert_eq!(ThrottleArea::new(&[(0.0, 0.0), (0.5, 0.0), (1.0, 2e-3)]), Err(E::Area(0.0)));
+        assert_eq!(ThrottleArea::new(&[(0.0, -1e-6), (1.0, 2e-3)]), Err(E::Area(-1e-6)));
+        let c_ = Conditions { p_amb: 101.3e3, t_amb: 293.15, t_cool: 293.15, throttle: 0.625, idle: 0.5, rpm: 2000.0 };
+        let p = Passthrough { throttle_area: Some(c), ..sample() };
+        assert!((p.inlet_area(&c_) - (2.0e-5 + 1.0e-4 + 1.05e-3)).abs() < 1e-15);
+        let legacy = sample();
+        assert_eq!(legacy.inlet_area(&c_), 2.0e-5 + 2.0e-4 * 0.5 + 0.8 * 3.3e-3 * 0.625f64.powf(1.5));
     }
 
     /// Ψ is continuous where the linear region starts and where the flow chokes.
