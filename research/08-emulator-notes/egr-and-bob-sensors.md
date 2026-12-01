@@ -244,11 +244,14 @@ INFERENCE about the hardware.
   the hold needs: it does not depend on the oversized valve. The full-open area is the largest of
   those, so the module's largest desired flow is reached at full lift, under its cap (INFERENCE: a
   valve sized to the calibration's largest demand; no source excludes a larger one).
-- **EXIT (ABAR0)**, runs `abar0-definition/trace/p06-probes/b2-valve-grid.jsonl` (1750-4000 rpm,
-  10-36 % throttle) and `b2-valve-grid-fine.jsonl` (3000-3300 rpm, 20.5-23 %): the largest area is
-  **69.2 mm2 at 3150 rpm, 22 % throttle**, where EXIT asks for 6.1 g/s (desired share 9.75 %);
-  36 of 36 fine holds closed. DCO1's duty as the plant reads it equals the
-  duty word 0x0164 / 0x8000 at every closed hold (FACT of the runs).
+- **EXIT (ABAR0)**, on the BOB file's throttle-area curve (build B3a, merged before this bound):
+  the sweep holds of `abar0-definition/trace/p06-probes/b2-response/` (2000-4000 rpm at 16-50 %
+  throttle, then 3000-3500 rpm at 40-50 %, the valve oversized at 90 mm2): the largest area is
+  **61.9 mm2 at 3250 rpm, 45 % throttle**; every other hold settles below it. On the plant's earlier
+  throttle^1.5 opening law, which passed about three times the air at part throttle, the same method
+  gave 69.2 mm2 at 3150 rpm and 22 % (runs `b2-valve-grid.jsonl`, `b2-valve-grid-fine.jsonl`, kept
+  as the record). DCO1's duty as the plant reads it equals the duty word 0x0164 / 0x8000 at every
+  closed hold (FACT of the runs).
 - **GTAS4 (1GAA)**, runs `boa-definition/runs/egr-units/b2-valve-grid.jsonl` (1500-4000 rpm, 10-35 %)
   and `b2-valve-grid-fine.jsonl` (2250-4250 rpm, 15-20 %): **36.7 mm2 at 3500 rpm, 18 %**, where
   GTAS4 asks for 3.95 g/s (the largest in these runs is 4.0 g/s, 3000-4000 rpm); 54 of 54 fine
@@ -267,25 +270,27 @@ INFERENCE about the hardware.
   of the orifice, on the cylinders' fresh air; EXIT's times 0.981 (its value at 29.875 inHg). The
   engine's pumping still takes `[induction] exhaust_backpressure` (10 kPa at the peak-power air,
   unsourced), which the BOB curve puts at about 30 kPa: open item for the breathing builds.
-- **Blocker: the valve's lag.** At run d2-egr-drive's 15 % cruise in D (about 84 mph, 3120 rpm)
-  EXIT's regulator limit-cycles between about 15 % and its 90 % cap (period about 0.5 s) with the
-  lag at its 0.2 s PLACEHOLDER. Labelled experiments (the BOB file's `response` changed for one run
-  each, then restored): 0.05 s makes it bang-bang (0 and 90 %), 0.6 s holds it at 54 %. On the
-  dyno holds above it settles. So the cruise's stability rests on a figure with no source; it is
-  not chosen to pass a test (`tests/exit_egr.rs` keeps the cruise check ignored, naming this).
-  What would settle it: the EVR and valve's measured step response, or a trace of what plant EXIT's
-  regulator (1:3B60-1:3B68, a second-order difference equation) was designed against.
-- **Still open:** the valve's lag behind the duty (`[egr] response`, a 0.2 s PLACEHOLDER, above); the
-  EVR's dependence on the manifold vacuum it draws from; the charge heated by the recirculated gas
-  and the exhaust flow it takes from the pipe (not modelled).
+- **The valve's lag, `[egr] response` = 0.14 s (INFERENCE, a module-derived bound; to be replaced
+  by a measured figure for the EVR, its hose and the valve if one turns up).** No source gives it
+  (section 7). It is bounded as the full-open area was: the fastest response at which both modules'
+  own EGR loops settle at their calibrated points. Method: labelled experiments, the engine files'
+  `response` alone changed per run (variant files written and removed by
+  `abar0-definition/trace/p06-probes/b2-response/sweep.py`, scored by `settle.py`); a hold settles
+  when the regulator's duty stays off its cap and within 3 % of its mean over 5 s of reads every
+  0.5 s. Points: EXIT's warm dyno holds over its EGR region (2000-4000 rpm, 16-50 % throttle, 47
+  holds in its loop) and run d2-egr-drive's 15 % and 12 % cruises in D; GTAS4's and BABY's (1500-4000
+  rpm, 10-30 %, 34 holds each). Results: EXIT has 47, 46, 24, 16, 13 and 6 holds unsettled at 0.02,
+  0.05, 0.10, 0.11, 0.12 and 0.13 s (bang-bang or limit cycles to the cap), none from 0.14 to 0.30 s,
+  one drifting (2000 rpm, 22 %) at 0.40 s; its cruises settle from 0.10 s; the BOA modules settle
+  everywhere from 0.05 s. Settling begins at 0.14 s, which is the bound. (On the earlier throttle law
+  the d2 cruise limit-cycled at 0.2 s; it was the throttle law that put that cruise high in the EGR
+  map, and that test is no longer ignored.)
+- **Still open:** the EVR's dependence on the manifold vacuum it draws from; the charge heated by
+  the recirculated gas and the exhaust flow it takes from the pipe (not modelled).
 - **Not exercised: the BOA's KOER EGR step.** In the built-in KOER the BOA never drives its EVR
   (duty 0x00D2 and LSO 2 off throughout, before and after this build), so the step at 0x3F63-0x3F70
   is not reached; its duty is untraced (GTAS4.md section 15). On a dyno hold the module's own drop
   0x0224 rises past the step's 100 PFE counts as its valve opens (tests/boa_egr.rs).
-- **Open, moved test:** tests/exit_trans.rs exit_drives_through_its_gears_and_locks_its_converter
-  now fails: at the 12 % cruise with EGR flowing EXIT's road speed word 0x1312 reads 76.3 mph for
-  single samples (60 and 63 s) against the plant's 70.5, the next read back within 0.1 %. Cause
-  not traced.
 - **Naming conflict found (not changed here):** the ABAR0 ledger names 0x1167 "Canister purge
   request" and table 1:3C62 "Canister purge flow share" (from p05.md section 7), while p06.md section
   2 reads 0x1167 as the desired EGR rate the EGR regulator, its monitor and the spark tables use, and

@@ -8398,18 +8398,6 @@ reference = [0, 128]
 label     = "FACT"
 src       = "trace/p17.md section 2: in P the shift pattern lookup (table.t_213c, 6 columns, 8:2906) lands on row 7 at a whole position; the table routine 8:2919-8:2948 also reads the next row and column with zero weight (trace/p11.md section 7), so these bytes of row 8 are read (read watch at 8:2932 in a warm idle in P, scratch run w1) and never change the result. Not a calibration value of their own"
 
-[scalar.s_2fac]
-addr      = "1:0x2FAC"
-name      = "Cells read past the fixed limit-cycle HEGO delay table at high load"
-width     = "byte"
-signed    = false
-count     = 2
-scale     = 1
-unit      = ""
-reference = [12, 16]
-label     = "FACT"
-src       = "Build B2 (plan bob-plant-models.md piece 2), a drive with a kickdown on the plant's EGR model: table.t_2fa8 (2 columns, 8:4F98-8:4FB7) lands on row 1 at a whole position once its row curve 1:2F88 tops at 256 (load 0.6 and above); the table routine 8:2919-8:2948 also reads the next row and column with zero weight (trace/p11.md section 7), so these two bytes of row 2 are read (read watch: 'Read of 1:2FAD at 8:2932') and never change the result. Not a calibration value of their own; what the 64 bytes 1:2FAC-1:2FEB hold is not traced (nothing else reads them)"
-
 [scalar.s_3f71]
 addr      = "1:0x3F71"
 name      = "Cell read past the purge vapour retention table at its last row"

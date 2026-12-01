@@ -104,14 +104,14 @@ fn assert_loop_settled(s: &mut Session) {
     assert!(s.engine().unwrap().state.egr_flow().unwrap().flow > 0.0);
 }
 
-/// On the dyno, warm, held at 3000 rpm and 20 % throttle (inside the region the valve's area was
+/// On the dyno, warm, held at 3000 rpm and 36 % throttle (inside the region the valve's area was
 /// bounded on, S-EGR-NOTE section 8), in Park: once its EGR delay since the start has run (trace/p06.md section 1) EXIT asks for EGR, its regulator leaves the cap it sat
 /// at with A/D 12 undriven (run d2-egr-drive) and settles, its measured rate meets its desired
 /// one, and back at idle no EGR code is reported.
 #[test]
 fn exit_closes_its_egr_loop() {
     let Some(mut s) = warm_idle() else { return };
-    s.execute(Command::Engine(eec_emu::session::EngineSettings { hold: Some(true), rpm: Some(3000.0), throttle: Some(20.0), ..Default::default() })).unwrap();
+    s.execute(Command::Engine(eec_emu::session::EngineSettings { hold: Some(true), rpm: Some(3000.0), throttle: Some(36.0), ..Default::default() })).unwrap();
     // Wait, as a datalogger would, for EXIT to ask for EGR on two reads in a row (within 120 s),
     // then 15 s for the loop.
     let mut seen = 0;
@@ -122,7 +122,7 @@ fn exit_closes_its_egr_loop() {
             break;
         }
     }
-    assert_eq!(seen, 2, "EXIT did not ask for EGR within 120 s at 3000 rpm and 20 %");
+    assert_eq!(seen, 2, "EXIT did not ask for EGR within 120 s at 3000 rpm and 36 %");
     run(&mut s, 15.0);
     assert_loop_settled(&mut s);
     s.execute(Command::Engine(eec_emu::session::EngineSettings { hold: Some(false), throttle: Some(0.0), ..Default::default() })).unwrap();
@@ -131,13 +131,11 @@ fn exit_closes_its_egr_loop() {
 }
 
 /// Run d2-egr-drive's own conditions (trace/p06-probes/d2-egr-drive.jsonl): D at 30 % for 34 s,
-/// then a 15 % cruise (about 84 mph, 3120 rpm). BLOCKER: there the regulator limit-cycles between
-/// about 15 % and its 90 % cap (period about 0.5 s) with the valve's lag at its 0.2 s
-/// PLACEHOLDER (`[egr] response`, no source). As an experiment, a 0.05 s lag makes it bang-bang
-/// and a 0.6 s lag holds it at 54 %: the cruise's stability rests on the unsourced lag, so it is
-/// not chosen to pass this test. Open until the EVR's and valve's lag is sourced or traced.
+/// then a 15 % cruise. EXIT asks for EGR, its regulator settles off its cap and its measured rate
+/// meets the desired one; back at rest no EGR code is reported. The valve's lag (`[egr]
+/// response`, 0.14 s) is the module-derived bound of S-EGR-NOTE section 8: the fastest at which
+/// EXIT's and the BOA modules' own loops settle, this cruise among the points it was taken on.
 #[test]
-#[ignore = "blocker: the valve's lag ([egr] response) is an unsourced PLACEHOLDER and the d2 cruise's stability rests on it"]
 fn exit_egr_loop_settles_on_the_d2_cruise() {
     let Some(mut s) = warm_idle() else { return };
     routine(&mut s, RoutineSource::Text("brake 100\nlever D\nwait 3\nbrake 0\nthrottle 30\nwait 34\nthrottle 15\nwait 10\n".into()));
