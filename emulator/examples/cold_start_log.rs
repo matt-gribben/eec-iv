@@ -21,7 +21,8 @@
 //! vapour mg (what burns of it, film outflow included), film mg after the draw (that port), air
 //! mg, charge lambda, mixture efficiency (the plant's law), the cylinder's latest advance, its
 //! spark efficiency on the torque map, best torque per gram (N*m/g of air per cycle), the burn
-//! multiplier, combustion N*m and loss N*m (friction, pumping, accessories) of the latest step.
+//! multiplier, combustion N*m and loss N*m (friction, pumping, accessories) of the latest step,
+//! and the fuel the pulse-mass saturation has taken out of that port in all, mg (build B4).
 
 use eec_emu::session::{Command, PlantKind, RoutineSource, RunLength, Session};
 
@@ -70,14 +71,14 @@ fn main() {
         );
         if let Some(f) = &e.cfg.fuel_film {
             let (v, tau, u) = f.at(temp, 250.0);
-            eprintln!("# film at {temp} degC, 250 rpm: v {v:.3}, tau {tau:.2} s, u {u:.3}");
+            eprintln!("# film at {temp} degC, 250 rpm: v {v:.3}, tau {tau:.2} s, u {u:.3}, saturation (gamma g, share acting) {:?}", f.saturation_at(temp));
         }
         if let Some(o) = &e.cfg.oil {
             eprintln!("# oil: ratio {:.2} at {temp} degC, start factor {:.2}", o.ratio(temp), o.start_ratio(temp));
         }
     }
     s.execute(Command::Key { position: eec_emu::power::KeyPosition::Start, hold_s: None, hold: false, release: true, until: false, max_s: Some(10.0) }).unwrap();
-    println!("t_s\tport\trpm\tmode\tcrank\tstarter_nm\tinj_mg\tvap_mg\tfilm_mg\tair_mg\tlambda\tmix_eff\tadv\tspark_eff\ttpg_best\tburn_k\tcomb_nm\tloss_nm");
+    println!("t_s\tport\trpm\tmode\tcrank\tstarter_nm\tinj_mg\tvap_mg\tfilm_mg\tair_mg\tlambda\tmix_eff\tadv\tspark_eff\ttpg_best\tburn_k\tcomb_nm\tloss_nm\tsat_lost_mg");
     let dt = 0.002;
     let mut last: Vec<(f64, f64, f64)> = Vec::new();
     let mut k = 0usize;
@@ -129,13 +130,14 @@ fn main() {
                 _ => f64::NAN,
             };
             println!(
-                "{t:.3}\t{p}\t{rpm:.0}\t{mode}\t{}\t{starter:.0}\t{:.1}\t{:.1}\t{:.0}\t{:.0}\t{lam:.2}\t{:.2}\t{adv:.1}\t{spark_eff:.2}\t{tpg_best:.1}\t{burn_k:.3}\t{comb:.1}\t{loss:.1}",
+                "{t:.3}\t{p}\t{rpm:.0}\t{mode}\t{}\t{starter:.0}\t{:.1}\t{:.1}\t{:.0}\t{:.0}\t{lam:.2}\t{:.2}\t{adv:.1}\t{spark_eff:.2}\t{tpg_best:.1}\t{burn_k:.3}\t{comb:.1}\t{loss:.1}\t{:.0}",
                 u8::from(crank),
                 v.charge_g * 1e3,
                 v.charge_vapour_g * 1e3,
                 v.film_g * 1e3,
                 v.charge_air_g * 1e3,
                 mixture_efficiency(lam),
+                v.saturation_lost_g * 1e3,
             );
         }
     }

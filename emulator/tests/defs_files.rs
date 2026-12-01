@@ -848,6 +848,48 @@ fn the_plant_reads_its_inertia_from_the_engine_file() {
     assert_eq!(eec_emu::engine::INERTIA_STAND_IN_KGM2, 0.25);
 }
 
+/// Build B4 (exit-cold-stall.md section 5): every engine file carries the same pulse-mass
+/// saturation, Qi Ma 2005 Fig. 5.6's gamma (g against degC) acting in full to 25 degC and not
+/// from 30, as `[oil]` is carried, since no engine's own is known. The curve needs its bounds and
+/// the film, and the bounds need the curve, each refusal naming the key.
+#[test]
+fn every_engine_file_carries_mas_pulse_saturation() {
+    let plant = |text: &str, id: &str| Doc::parse(text, id).and_then(|d| PlantDef::from_doc(&d));
+    let ids = ["ford-302-ho-1989", "ford-cologne-4.0-ohv-1993", "ford-cosworth-boa-2.9-24v", "ford-cosworth-bob-2.9-24v", "ford-cosworth-bob-2.9-24v-vis-switch", "ford-cosworth-yb-2.0-turbo", "ford-duratec-2.5-24v-v6", "ford-essex-3.8-sc-1994", "ford-modular-4.6-sohc-2v"];
+    for id in ids {
+        let p = plant(&read(&format!("engines/{id}.toml")), id).unwrap_or_else(|r| panic!("{r}"));
+        let s = p.fuel_film.and_then(|f| f.pulse_saturation).unwrap_or_else(|| panic!("{id} has no pulse saturation"));
+        let g: Vec<f64> = s.gamma.y.iter().map(|y| (y * 1e6).round()).collect();
+        assert_eq!(g, [500.0, 500.0, 500.0, 400.0, 350.0, 300.0, 250.0, 200.0, 200.0, 200.0], "{id}");
+        let c: Vec<f64> = s.gamma.x.iter().map(|x| (x - 273.15).round()).collect();
+        assert_eq!(c, [-30.0, -25.0, -20.0, -15.0, -10.0, -5.0, 0.0, 25.0, 30.0, 40.0], "{id}");
+        assert_eq!((s.full_c, s.none_c), (25.0, 30.0), "{id}");
+    }
+    let base = read("engines/ford-302-ho-1989.toml");
+    let fields = |r: eec_emu::defs::Refusal| r.problems.iter().map(|p| (p.field.clone(), p.reason.clone())).collect::<Vec<_>>();
+    // No bounds: each is missing.
+    let no_bounds: String = base.lines().filter(|l| !l.starts_with("fuel_pulse_saturation_")).collect::<Vec<_>>().join("\n");
+    let r = fields(plant(&no_bounds, "x").unwrap_err());
+    assert!(r.iter().any(|(f, _)| f == "plant.fuel_pulse_saturation_full") && r.iter().any(|(f, _)| f == "plant.fuel_pulse_saturation_none"), "{r:?}");
+    // The bounds the wrong way round.
+    let swapped = base.replace("fuel_pulse_saturation_none = { v = 30", "fuel_pulse_saturation_none = { v = 20");
+    assert_eq!(fields(plant(&swapped, "x").unwrap_err()), [("plant.fuel_pulse_saturation_none".to_string(), "must be above plant.fuel_pulse_saturation_full".to_string())]);
+    // The curve without the film.
+    let no_film = ["[plant.fuel_vapour_share]", "[plant.fuel_film_tau]", "[plant.fuel_film_unburned]"].iter().fold(base.clone(), |t, h| {
+        let i = t.find(&format!("\n{h}\n")).unwrap() + 1;
+        let j = i + t[i..].find("\n\n").unwrap();
+        format!("{}{}", &t[..i], &t[j + 2..])
+    });
+    let r = fields(plant(&no_film, "x").unwrap_err());
+    assert!(r.iter().any(|(f, why)| f == "plant.fuel_pulse_saturation" && why.contains("needs the film")), "{r:?}");
+    // Bounds without the curve.
+    let i = base.find("\n[plant.fuel_pulse_saturation]\n").unwrap() + 1;
+    let j = i + base[i..].find("\n\n").unwrap();
+    let no_curve = format!("{}{}", &base[..i], &base[j + 2..]);
+    let r = fields(plant(&no_curve, "x").unwrap_err());
+    assert!(r.iter().any(|(f, _)| f == "plant.fuel_pulse_saturation"), "{r:?}");
+}
+
 /// RUTH full build R11 (r11-plant-physics.md sections 2 and 3). The plant's rubbing friction is
 /// the engine file's Chen-Flynn set where the file gives all four coefficients (the 5.0, the
 /// Duratec), and none where `a` is UNKNOWN or the set is absent (the 4.0, the 3.8 SC, the YB, the

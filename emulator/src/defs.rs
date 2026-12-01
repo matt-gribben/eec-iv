@@ -1588,6 +1588,9 @@ pub struct FuelFilm {
     /// constant in seconds from 700 to 4000 rpm (cold-start-fixes.md F1). Without it, tau(T)
     /// seconds at every speed.
     pub ref_rpm: Option<f64>,
+    /// `[plant.fuel_pulse_saturation]` with its warm bounds: the share of a large cold pulse that
+    /// the port uses at all (Qi Ma 2005 Eq. 2.18). `None`: every gram injected is used.
+    pub pulse_saturation: Option<PulseSaturation>,
 }
 
 impl FuelFilm {
@@ -1596,6 +1599,78 @@ impl FuelFilm {
         let k = c + 273.15;
         let tau = self.tau.eval(k) * self.ref_rpm.map_or(1.0, |r| r / rpm.max(r));
         (self.vapour_share.eval(k).clamp(0.0, 1.0), tau.max(1e-3), self.unburned.eval(k).clamp(0.0, 1.0))
+    }
+
+    /// The pulse-mass saturation at coolant `c` degC ([`PulseSaturation::at`]): `None` where the
+    /// file gives none or the coolant is at or above its warm bound.
+    pub fn saturation_at(&self, c: f64) -> Option<(f64, f64)> {
+        self.pulse_saturation.as_ref().and_then(|p| p.at(c))
+    }
+}
+
+/// Pulse-mass saturation (Qi Ma, *Model based control and efficient calibration for crank-to-run
+/// transition in SI engines*, PhD, Ohio State, 2005, p. 54 Eq. 2.18; exit-cold-stall.md sections
+/// 4.1 and 5): of the mass `m` a port receives between two charges only
+/// U(m) = m (1 - (2/pi) atan(m / gamma(T))) is used, so however much is injected a cold port
+/// uses at most (2/pi) gamma. The rest does not burn, join the film or leave as vapour (Ma p. 49:
+/// stored in the engine's subsystems or lost through the exhaust; within his 20-cycle balance it
+/// is gone). T is the coolant, Ma's ECT (his gamma and UFF20 are "ECT dependent scalar
+/// functions", p. 54). The term acts in full at and below `full_c` and fades in a straight line
+/// to nothing at `none_c` (Ma p. 129: negligible where his UFF20 reaches 1), so at and above
+/// `none_c` a port receives exactly as without it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PulseSaturation {
+    /// gamma(T): the saturating mass, kg, against coolant in kelvin (the file writes g against
+    /// degC).
+    pub gamma: Curve,
+    /// `plant.fuel_pulse_saturation_full`, degC: at and below it the term acts in full.
+    pub full_c: f64,
+    /// `plant.fuel_pulse_saturation_none`, degC: at and above it the term does not act.
+    pub none_c: f64,
+}
+
+impl PulseSaturation {
+    /// The curve's key.
+    pub const CURVE: &'static str = "plant.fuel_pulse_saturation";
+    /// The keys of its two warm bounds.
+    pub const BOUNDS: [&'static str; 2] = ["plant.fuel_pulse_saturation_full", "plant.fuel_pulse_saturation_none"];
+
+    /// (gamma in grams, the share of the term that acts) at coolant `c` degC; `None` at and above
+    /// `none_c`, where the term does not act.
+    pub fn at(&self, c: f64) -> Option<(f64, f64)> {
+        if c.is_nan() || c >= self.none_c {
+            return None;
+        }
+        let w = if c <= self.full_c { 1.0 } else { (self.none_c - c) / (self.none_c - self.full_c) };
+        Some((self.gamma.eval(c + 273.15) * 1e3, w))
+    }
+
+    /// `[plant.fuel_pulse_saturation]` (degC to g) and its two warm bounds, all three or none.
+    fn read(n: &mut Need, doc: &Doc) -> Option<PulseSaturation> {
+        let has_curve = doc.curve_def(Self::CURVE).is_some();
+        let bounds = Self::BOUNDS.iter().filter(|p| doc.field(p).is_some()).count();
+        if !has_curve && bounds == 0 {
+            return None;
+        }
+        if !has_curve {
+            n.pr.add(Self::CURVE, "its warm bounds are given without it: give the curve or neither bound");
+            return None;
+        }
+        let gamma = n.file_curve(Self::CURVE, "K", "kg");
+        let full_c = n.verbatim(Self::BOUNDS[0], Some("degC"));
+        let none_c = n.verbatim(Self::BOUNDS[1], Some("degC"));
+        if let Some(g) = &gamma {
+            if g.x.len() < 2 || g.x.len() != g.y.len() || !g.x.windows(2).all(|w| w[1] > w[0]) {
+                n.pr.add(Self::CURVE, "needs 2 or more points, degC ascending");
+            }
+            if g.y.iter().any(|&y| y.is_nan() || y <= 0.0) {
+                n.pr.add(Self::CURVE, "gamma must be positive");
+            }
+        }
+        if full_c.is_finite() && none_c.is_finite() && none_c <= full_c {
+            n.pr.add(Self::BOUNDS[1], "must be above plant.fuel_pulse_saturation_full");
+        }
+        Some(PulseSaturation { gamma: gamma?, full_c, none_c })
     }
 }
 
@@ -2064,6 +2139,11 @@ impl PlantDef {
         // The port fuel film: three curves against coolant, all or none.
         let film_paths = ["plant.fuel_vapour_share", "plant.fuel_film_tau", "plant.fuel_film_unburned"];
         let given = film_paths.iter().filter(|p| doc.curve_def(p).is_some()).count();
+        // The pulse-mass saturation acts on the film's input: only with the film.
+        let mut saturation = PulseSaturation::read(&mut n, doc);
+        if given == 0 && saturation.is_some() {
+            n.pr.add(PulseSaturation::CURVE, "the pulse-mass saturation acts on the port fuel film: it needs the film's three curves");
+        }
         let fuel_film = match given {
             0 => None,
             3 => {
@@ -2087,7 +2167,7 @@ impl PlantDef {
                         if ref_rpm.is_some_and(|r| r <= 0.0) {
                             n.pr.add("plant.fuel_film_ref_rpm", "must be positive");
                         }
-                        Some(FuelFilm { vapour_share, tau, unburned, ref_rpm })
+                        Some(FuelFilm { vapour_share, tau, unburned, ref_rpm, pulse_saturation: saturation.take() })
                     }
                     _ => None,
                 }
@@ -3728,11 +3808,31 @@ S-A = "x"
     #[test]
     fn the_film_is_held_in_cycles_only_from_its_reference_speed() {
         let flat = |y: f64| Curve { origin: Origin::Part, label: Label::Inference, x_unit: "K".into(), y_unit: "s".into(), x: vec![243.15, 353.15], y: vec![y, y] };
-        let film = FuelFilm { vapour_share: flat(0.47), tau: flat(0.6), unburned: flat(0.0), ref_rpm: Some(1000.0) };
+        let film = FuelFilm { vapour_share: flat(0.47), tau: flat(0.6), unburned: flat(0.0), ref_rpm: Some(1000.0), pulse_saturation: None };
         let tau = |rpm: f64| film.at(80.0, rpm).1;
         assert_eq!((tau(0.0), tau(200.0), tau(800.0), tau(1000.0)), (0.6, 0.6, 0.6, 0.6));
         assert!((tau(2000.0) - 0.3).abs() < 1e-12 && (tau(5000.0) - 0.12).abs() < 1e-12);
         let seconds = FuelFilm { ref_rpm: None, ..film.clone() };
         assert_eq!((seconds.at(80.0, 200.0).1, seconds.at(80.0, 5000.0).1), (0.6, 0.6));
+    }
+
+    /// The pulse-mass saturation's gamma against coolant (g in the file, kg held), in full at and
+    /// below its `full` bound, fading in a straight line to nothing at `none`, and absent from
+    /// there up; and absent where the file gives none.
+    #[test]
+    fn the_pulse_saturation_fades_out_at_its_warm_bounds() {
+        let gamma = Curve { origin: Origin::Model, label: Label::Inference, x_unit: "K".into(), y_unit: "kg".into(), x: vec![263.15, 268.15, 298.15], y: vec![3.5e-4, 3.0e-4, 2.0e-4] };
+        let sat = PulseSaturation { gamma, full_c: 25.0, none_c: 30.0 };
+        let at = |c: f64| sat.at(c).map(|(g, w)| ((g * 1e3).round() / 1e3, w));
+        assert_eq!(at(-30.0), Some((0.35, 1.0)), "held past the coldest point");
+        assert_eq!(at(-7.0), Some((0.32, 1.0)));
+        assert_eq!(at(25.0), Some((0.2, 1.0)));
+        assert_eq!(at(27.5), Some((0.2, 0.5)));
+        assert_eq!((at(30.0), at(31.0), at(88.0), at(f64::NAN)), (None, None, None, None));
+        let flat = |y: f64| Curve { origin: Origin::Part, label: Label::Inference, x_unit: "K".into(), y_unit: "1".into(), x: vec![243.15, 353.15], y: vec![y, y] };
+        let film = FuelFilm { vapour_share: flat(0.47), tau: flat(0.6), unburned: flat(0.0), ref_rpm: None, pulse_saturation: None };
+        assert_eq!(film.saturation_at(-30.0), None);
+        let film = FuelFilm { pulse_saturation: Some(sat), ..film };
+        assert_eq!(film.saturation_at(-7.0).map(|(_, w)| w), Some(1.0));
     }
 }

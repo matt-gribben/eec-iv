@@ -347,3 +347,86 @@ alone.**
   4.6's own friction fit is the open item that would make it a like-for-like control.
 - The A9L tests need a crank above 171 rpm at 20 °C; neither the sourced starter nor this
   mechanism reaches it (4.4).
+
+## 6. Build B4: the term and the refit in the plant (2026-12-01)
+
+### 6.1 What was built
+
+- `[plant.fuel_pulse_saturation]` (degC to g) with `fuel_pulse_saturation_full` and
+  `fuel_pulse_saturation_none` (degC): all three or none, and only with the film's three curves;
+  each refusal names its key (`defs.rs` `PulseSaturation::read`). γ from Ma Fig. 5.6: 500 mg at
+  −30 to −20 °C, 400 at −15, 350 at −10, 300 at −5, 250 at 0, 200 at 25, 30 and 40 °C (Table 5.3's
+  450 at −20 °C noted in `src` as the alternative). The same figures in all nine engine files.
+- `Port::receive` (`engine.rs`): of the mass delivered since the port's latest charge the port
+  uses U(m + g) − U(m), U(m) = m (1 − (2/π) atan(m / γ)); the rest goes to `Port::lost`, which no
+  charge, film or exhaust slug reads (`PortView::saturation_lost_g`, logged as `sat_lost_mg` by
+  `examples/cold_start_log.rs`). T is the coolant (Ma's ECT). Full at and below 25 °C, a straight
+  fade to none at 30 °C (the fade is INFERENCE); at and above 30 °C the receive path is the one
+  before the term, so every warm run is bit-identical.
+
+### 6.2 The refit (INFERENCE; script `exit-cold-stall/refit_ma05_b4.py`)
+
+The 4.3 method, with both coarse Fig. 2.12 traces added (−15 °C second test, 25 °C) and one N
+pooled over −25 to −15 °C as the no-term curve was pooled (film-sources.md 6.6):
+
+| | −25 °C | −20 °C | −15 °C | 25 °C |
+|---|---|---|---|---|
+| v, per temperature fit | 0.123 | 0.163 | 0.208 | 0.504 |
+| v, with the pooled N | **0.106** | **0.189** | **0.206** | **0.504** |
+| N cycles (tau s at 1000 rpm) | 37 (**4.44**) pooled, rms 3.3 mg | | | 10.5 (**1.26**) |
+
+- In the files: v x = [−25, −20, −15, 25, 30, ...], tau x = [−25, −15, 25, 30, ...]; held below
+  −25 °C; straight between −15 and 25 °C, since Ma printed no traces there (the −30, −10, −7, 0
+  and 16 °C breakpoints are gone). 25 to 30 °C runs to S-COL96's 0.25 and 0.87 s.
+- At −7 °C the plant now reads v 0.266, tau 3.80 s (before: 0.13, 4.3 s).
+- OPEN: u (`[plant.fuel_film_unburned]`) was derived by dividing DAR's unaccounted share by
+  (1 − v) of the old v, and that share now also holds the saturation's loss. u is unchanged; its
+  `src` says so.
+
+### 6.3 Runs (FACT, `cold_start_log`, key held from a soak, 6 s)
+
+| Run | Charge λ, fuelled charges 1-6 | Leaves crank | Outcome | Idle λ / film, 4.4-5.0 s |
+|---|---|---|---|---|
+| EXIT −7 °C (`exit-m7-b4.tsv`) | 8.42 0.79 0.62 0.59 0.57 0.54 | 0.922 s @ 769 rpm | runs, 841 rpm | 0.55 / 595 mg |
+| EXIT −20 °C | 10.9 0.89 0.64 0.56 0.53 0.50 | 1.076 s @ 733 | runs, 681 rpm | 0.48 / 1084 |
+| FTE1 −7 °C (`fte1-m7-b4.tsv`) | 1.85 0.97 0.84 0.81 0.78 0.74 | 0.820 s @ 1101 | runs, 1648 rpm | 0.81 / 341 |
+| FTE1 −20 °C | 2.55 1.17 0.89 0.77 0.70 0.67 | 0.814 s @ 1124 | runs, 1902 rpm | 0.73 / 580 |
+| FTE1 −30 °C | 4.67 2.10 1.55 1.31 1.17 1.07 | 0.920 s @ 1290 | runs, 2078 rpm | 0.56 / 1017 |
+| A9L −7 °C | 4.24 2.21 1.54 1.21 1.01 0.89 | (Ra1.7) | **stalls 1.97 s** | – |
+| A9L −20 °C | 3.51 1.81 1.25 0.98 0.82 0.73 | (Ra1.7) | **stalls 2.47 s** | – |
+
+- EXIT's crank charges now burn (λ 0.54-0.79 against 0.28-0.43 before); its after-start mixture
+  stays rich (λ 0.48-0.55), the air-charge mismatch of R1/B3b, as section 3.4 item 5 said.
+- **EXIT's run-up (FACT, `tests/exit_cold_start.rs`):** from the −7 °C soak Rdd bit 7 clears 7
+  firing events after the first that burns, and 1000 rpm comes after 11. Ma Fig. 2.9's 3 to 8
+  (an I-4: 8 events are two engine cycles; EXIT's 11 are 1.8) is not met. Spark efficiency is
+  1.00; the mixture efficiency in the run-up is 0.82-0.98 (λ 0.5-0.8, rich); the loss is 80-92 N·m
+  against 140-160 N·m of combustion (cold oil ratio 2.22, start factor 1.77; inertia the 0.25
+  stand-in). The friction, injectors and VE are B3b's and the plan puts this proof after B3b.
+  Blocker for this proof until then; nothing was tuned.
+
+### 6.4 A9L (the 5.0) now stalls cold: cause (FACT unless marked)
+
+- A9L −7 °C, routine and log: it fires and runs to 890 rpm, but its after-start pulses (40-50 mg
+  a charge into 320 mg of air) burn at λ 1.2-1.25 while the refitted film fills (300 mg a port,
+  against 830 mg before), the speed falls, and when the module's sequential fuel comes into sync
+  (R2E bit 6 then bit 7, the ledger's `synced` and `fuel_in_sync`; at −20 °C at 2.154 and
+  2.170 s) the next charges of several ports get no new fuel (0.1 mg) for about one cycle while
+  Fuelpw1 stays 48-50 ms: λ 2.0-2.4, misfire, stall. Before B4 the same sync gap happened (10-30 mg
+  charges, base run at 2.45-2.62 s at −20 °C) and the 1.2 g film bridged it.
+- INFERENCE: what bridged it was the crank pulses' excess, which before the term flooded the
+  film and which Ma's term takes away. Ma p. 49 calls most of the missing fuel "stored temporally
+  in engine subsystems"; a slow return of the sink would feed exactly this window, but no rate is
+  sourced, and the build follows the plan's non-returning sink. Not tuned; reported as a blocker.
+
+### 6.5 Tests that moved
+
+| Test | Before | With B4 | Why |
+|---|---|---|---|
+| `exit_cold_start_routine_passes` (new) | – | passes | the crank charges burn |
+| `exit_leaves_crank_within_the_measured_run_up` (new) | – | **fails**: 7 / 11 events | 6.3 |
+| `a9l_starts_on_combustion_from_the_key_at_minus_20` | passes | **fails**: stalls 2.47 s | 6.4 |
+| `routines_a9l` `cold_start`, `cold_start_key` | pass | **fail**: stall at −7 °C | 6.4 |
+| `key_a9l` `phase_follows_a9l_flags_through_a_cold_start` | fails (crank flicker) | fails: also stalls 4.0 s | 6.4 |
+| `fte1_closes_a_crank_pulse_longer_than_a_timer_turn` | passes | passes after the check reads each pin | the long pulse closes on the retry in both (all eight close at 0.884 s before, 0.926 s with B4); the old check needed one 20 ms sample to land in the all-closed gap, 50 ms long before and 2 ms with B4 |
+| `ledger_gufb` `engine_config_matches_the_golden` | – | golden rewritten | the film curves and the new field only |

@@ -1415,12 +1415,16 @@ struct Port {
     charge_air: f64,
     /// It has drawn a charge with fuel in it since the crank last started turning.
     fuelled: bool,
+    /// The fuel the pulse-mass saturation has taken out of this port's deliveries since the plant
+    /// was built, g ([`crate::defs::PulseSaturation`]): it never burns, joins the film or reaches
+    /// the exhaust as vapour. Kept only to be read.
+    lost: f64,
 }
 
 /// One intake port read from outside the plant ([`EngineSim::port_views`]), grams: the fuel the
 /// injector has delivered since the latest charge and the vapour of it (with the film's burning
-/// outflow) waiting for the next charge, the wall film, and the latest charge's injected fuel,
-/// burning vapour and air.
+/// outflow) waiting for the next charge, the wall film, the latest charge's injected fuel,
+/// burning vapour and air, and the fuel the pulse-mass saturation has taken out in all.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct PortView {
     pub waiting_g: f64,
@@ -1429,15 +1433,25 @@ pub struct PortView {
     pub charge_g: f64,
     pub charge_vapour_g: f64,
     pub charge_air_g: f64,
+    pub saturation_lost_g: f64,
 }
 
 /// The film's (v, tau, u) for a step: the engine file's curves at the coolant, or with no film
-/// v = 1 (the film never fills).
+/// v = 1 (the film never fills); and the pulse-mass saturation's (gamma in grams, the share of
+/// it that acts) where it acts at the coolant.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct FilmNow {
     v: f64,
     tau: f64,
     u: f64,
+    saturation: Option<(f64, f64)>,
+}
+
+/// The share of `m` grams delivered to a port between two charges that the port uses, Ma 2005
+/// Eq. 2.18 without its UFF20 (whose part the vapour share and the film play here):
+/// U(m) = m (1 - (2/pi) atan(m / gamma)).
+fn pulse_used(m: f64, gamma: f64) -> f64 {
+    m * (1.0 - std::f64::consts::FRAC_2_PI * (m / gamma).atan())
 }
 
 impl Port {
@@ -1453,11 +1467,24 @@ impl Port {
         }
     }
 
-    /// `g` grams arrive from the injector.
+    /// `g` grams arrive from the injector. Where the pulse-mass saturation acts, the port uses
+    /// U(m + g) - U(m) of them, m being what it has received since the latest charge, so a pulse
+    /// split over steps is used as the whole pulse (`m` counts from the charge, Ma's per-cycle
+    /// RINJ); the share `w` of the term that acts takes that much of the excess away. Where it
+    /// does not act every gram is used, by the same arithmetic as before the term.
     fn receive(&mut self, g: f64, f: FilmNow) {
+        let Some((gamma, w)) = f.saturation else {
+            self.fuel += g;
+            self.vapour += f.v * g;
+            self.film += (1.0 - f.v) * g;
+            return;
+        };
+        let lost = w * (g - (pulse_used(self.fuel + g, gamma) - pulse_used(self.fuel, gamma))).max(0.0);
+        let used = g - lost;
         self.fuel += g;
-        self.vapour += f.v * g;
-        self.film += (1.0 - f.v) * g;
+        self.lost += lost;
+        self.vapour += f.v * used;
+        self.film += (1.0 - f.v) * used;
     }
 
     /// The cylinder takes its charge, with `air` grams of air.
@@ -2307,6 +2334,7 @@ impl EngineSim {
             charge_g: p.charge,
             charge_vapour_g: p.charge_vapour,
             charge_air_g: p.charge_air,
+            saturation_lost_g: p.lost,
         })
     }
 
@@ -2858,15 +2886,16 @@ impl EngineSim {
             }
             self.port_events.sort_by_key(|&(t, _)| t);
         }
-        // The film's values for this step, at the coolant.
+        // The film's values for this step, at the coolant (the pulse-mass saturation's too: Ma's
+        // gamma runs against the coolant, his ECT).
         let film = match &cfg.fuel_film {
             Some(f) => {
                 let (v, tau, u) = f.at(self.state.ect_c, self.state.rpm);
-                FilmNow { v, tau, u }
+                FilmNow { v, tau, u, saturation: f.saturation_at(self.state.ect_c) }
             }
             // No film: every gram is the next charge's, and a film left from before (the curves
             // removed while running) goes at once.
-            None => FilmNow { v: 1.0, tau: 1e-3, u: 0.0 },
+            None => FilmNow { v: 1.0, tau: 1e-3, u: 0.0, saturation: None },
         };
         // The air each cylinder draws at its intake: the engine's air per cycle shared over the
         // fuelled cylinders, as the latest physics step left it.
@@ -4093,13 +4122,13 @@ mod tests {
     /// a steady run the burned share settles at 1 - (1 - v) u.
     #[test]
     fn the_port_film_holds_fuel_back_and_returns_it() {
-        let none = super::FilmNow { v: 1.0, tau: 1.0, u: 0.0 };
+        let none = super::FilmNow { v: 1.0, tau: 1.0, u: 0.0, saturation: None };
         let mut p = super::Port::default();
         p.receive(0.1, none);
         p.flow(1_000_000, WSPS, none, true);
         p.draw(1.0);
         assert_eq!((p.charge, p.charge_vapour, p.film), (0.1, 0.1, 0.0));
-        let f = super::FilmNow { v: 0.25, tau: 1.0, u: 0.2 };
+        let f = super::FilmNow { v: 0.25, tau: 1.0, u: 0.2, saturation: None };
         let mut p = super::Port::default();
         p.receive(0.1, f);
         p.draw(1.0);
@@ -4114,6 +4143,54 @@ mod tests {
             p.draw(1.0);
         }
         assert!((p.charge_vapour / 0.1 - (1.0 - 0.75 * 0.2)).abs() < 1e-3, "{}", p.charge_vapour / 0.1);
+    }
+
+    /// Pulse-mass saturation (Ma 2005 Eq. 2.18, exit-cold-stall.md section 5): a cold port uses
+    /// m (1 - (2/pi) atan(m / gamma)) of the m grams it receives between charges, the film law
+    /// sharing what it uses as before, and the rest goes to a sink that is never burned or
+    /// returned. A pulse delivered in 1 ms parts is used as the whole pulse. Where the term does
+    /// not act (warm), a port receives every gram, bit for bit as without the term.
+    #[test]
+    fn a_cold_ports_use_of_a_pulse_saturates() {
+        let cold = |w: f64| super::FilmNow { v: 0.13, tau: 4.3, u: 0.29, saturation: Some((0.32, w)) };
+        // Shares of the mass used at gamma 320 mg (exit-cold-stall.md section 4.1, arithmetic):
+        // EXIT's 530 mg crank pulse 0.35, FTE1's 351 mg 0.47, an 18.5 mg run pulse 0.96.
+        for (m, share) in [(0.530, 0.34581), (0.351, 0.47061), (0.0185, 0.96324)] {
+            let mut p = super::Port::default();
+            p.receive(m, cold(1.0));
+            let used = m * (1.0 - 2.0 / std::f64::consts::PI * (m / 0.32f64).atan());
+            assert!((used / m - share).abs() < 1e-5, "{m}: {}", used / m);
+            assert!((p.vapour - 0.13 * used).abs() < 1e-15 && (p.film - 0.87 * used).abs() < 1e-15, "{p:?}");
+            assert!((p.lost - (m - used)).abs() < 1e-15 && p.fuel == m, "{p:?}");
+        }
+        // The same 530 mg in 1 ms parts (a 202 ms pulse): the same use.
+        let mut whole = super::Port::default();
+        whole.receive(0.530, cold(1.0));
+        let mut parts = super::Port::default();
+        for _ in 0..202 {
+            parts.receive(0.530 / 202.0, cold(1.0));
+        }
+        assert!((parts.vapour - whole.vapour).abs() < 1e-12 && (parts.film - whole.film).abs() < 1e-12 && (parts.lost - whole.lost).abs() < 1e-12, "{parts:?} {whole:?}");
+        // The use counts from the charge: after a draw the next pulse is used afresh.
+        let lost = whole.lost;
+        whole.draw(0.47);
+        whole.receive(0.530, cold(1.0));
+        assert!((whole.lost - 2.0 * lost).abs() < 1e-15);
+        // The sink is never burned or returned: the film's outflow and the charges leave it.
+        for k in 1..=100u64 {
+            whole.flow(k * 100_000, WSPS, cold(1.0), true);
+            whole.draw(0.47);
+        }
+        assert!((whole.lost - 2.0 * lost).abs() < 1e-15);
+        // Half the term (inside the warm fade): half the excess is taken.
+        let mut half = super::Port::default();
+        half.receive(0.530, cold(0.5));
+        assert!((half.lost - lost / 2.0).abs() < 1e-15, "{half:?}");
+        // Warm (the term does not act): every gram, with the arithmetic of no term.
+        let warm = super::FilmNow { v: 0.47, tau: 0.57, u: 0.0, saturation: None };
+        let mut p = super::Port::default();
+        p.receive(0.040, warm);
+        assert_eq!((p.fuel, p.vapour, p.film, p.lost), (0.040, 0.47 * 0.040, (1.0 - 0.47) * 0.040, 0.0));
     }
 
     use super::*;
