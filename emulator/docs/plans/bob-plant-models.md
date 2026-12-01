@@ -450,7 +450,12 @@ Experiments on the engine file (friction and leak values tried, then restored) a
 8. **RUTH on BOB** (`plant_files.rs`): RUTH's `imrc` output energises the BOB's VIS solenoid, so with
    the switch it closes the ducts from about 3275 rpm (EXIT closes them at 2000-3400 and 5025-6100);
    without it its fault path drops the command and they rest open. The torque expectation is
-   re-derived from the file's curves (Ford x the state's efficiency over the replaced fit, less the
-   friction's 4.67 N m); the bands hold but for 0.955 (was 0.965) with the ducts closed above 3500
-   rpm, where the air is 8-17 % below the fit's and torque in proportion to air holds to about 1 %
-   (INFERENCE). Whether the swaps wired RUTH's output straight to the solenoid is UNKNOWN.
+   re-derived: where the ducts rest open, Ford x the state's efficiency over the replaced fit, less
+   the friction's 4.67 N m; with them closed (above 3500 rpm, switched; owner, 2026-12-01) the
+   plant's own closed-cycle model at the run's air, best-torque spark and best mixture, less the
+   running loss it charged: 247.1 / 240.0 / 232.3 / 219.7 / 232.2 N m at 3500 / 4000 / 4300 / 5000 /
+   6000 rpm (scaling Ford gave 246.2 / 244.0 / 238.4 / 225.0 / 232.1). RUTH makes 0.975 / 0.985 /
+   0.986 / 0.985 / 0.978 of it: the bands unchanged (0.965 above 3500 rpm). Whether the swaps wired
+   RUTH's output straight to the solenoid is UNKNOWN.
+9. **Owner's answers (2026-12-01)**: the leak 1.32e-5 m2 accepted (INFERENCE); open item: 1:3166 stands
+   14 % over it. No idle measurement exists: `exit_trims_its_idle_air_inside_its_range` stays a blocker.

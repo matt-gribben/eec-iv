@@ -96,7 +96,11 @@ fn ruth_runs_zero_to_sixty_in_the_capri() {
 /// - the friction's `a` rose 0.20 bar (0.50 to 0.70), 4.67 N m off the brake torque at every
 ///   speed (0.2e5 Pa x 2.935e-3 m3 / 4 pi);
 /// - the exhaust's back-pressure (now EXIT's 1:3D24) moves the air the plant's own intake
-///   conversion already allows for, and the natural plant charges no exhaust pumping.
+///   conversion already allows for, and the natural plant charges no exhaust pumping;
+/// - with the ducts closed (above 3500 rpm with the switch) the air falls 8-17 % below the fit's
+///   state, where scaling Ford's curve by the air ignores how the map's best torque per gram moves
+///   with load: there the best is the plant's own closed-cycle model at the run's air, best-torque
+///   spark and the burn's best mixture, less the running loss it charged.
 ///
 /// RUTH's runner command reaches the BOB's VIS solenoid (its `imrc` output, the swap's wiring as
 /// the ledger and the engine file give it): energised, the solenoid feeds the actuator the
@@ -123,7 +127,19 @@ fn ruth_on_the_bob_makes_fords_curve_with_the_runner_switch() {
     let d = IntakeDef::from_doc(&Doc::parse(&std::fs::read_to_string(path).unwrap(), "bob").unwrap()).unwrap().unwrap();
     let (rest, moved) = (d.volumetric_efficiency_curve.unwrap(), d.volumetric_efficiency_curve_moved.unwrap());
     let friction_nm = 0.20e5 * 2.935e-3 / (4.0 * std::f64::consts::PI);
-    let sweep = |engine: &str| -> Vec<(f64, f64, f64, f64)> {
+    // The engine's best through the plant's own torque model at the air the run took: the
+    // closed-cycle map's torque per gram at its best-torque spark for this speed, load and burn,
+    // times the air of a cycle, less the running loss the plant charged (combustion less brake
+    // torque: rubbing friction and throttle pumping, no belt load on the dyno).
+    let model_best = |e: &eec_emu::engine::EngineSim| -> f64 {
+        let st = &e.state;
+        let load = st.cyl_air_kgh / 3.6 / (st.rpm / 120.0) / (eec_emu::cycle::TorqueMap::RHO_STD * e.cfg.geometry.displacement_l);
+        let burn = e.cfg.cold_burn.map_or(1.0, |c| c.k(st.ect_c, st.intake_c));
+        let m = e.cfg.torque_map.as_deref().expect("the BOB file has its torque model");
+        let tpg = m.torque_per_gram(st.rpm, load, m.mbt(st.rpm, load, burn), burn);
+        tpg * st.cyl_air_kgh / 3.6 * 120.0 / st.rpm - (e.combustion_nm() - st.torque_nm)
+    };
+    let sweep = |engine: &str| -> Vec<(f64, f64, f64, f64, f64)> {
         let mut s = ruth().unwrap();
         s.execute(files(Some(engine), Some("ford-scorpio-24v-mt75-1995"))).unwrap();
         s.execute(Command::Plant(PlantKind::Engine)).unwrap();
@@ -133,12 +149,12 @@ fn ruth_on_the_bob_makes_fords_curve_with_the_runner_switch() {
             .map(|&(rpm, _)| {
                 s.execute(Command::Engine(EngineSettings { hold: Some(true), rpm: Some(rpm), throttle: Some(100.0), ..Default::default() })).unwrap();
                 s.execute(Command::Run(RunLength::Seconds(4.0))).unwrap();
-                let (torque, spark, position) = {
+                let (torque, spark, position, model) = {
                     let e = s.engine().unwrap();
-                    (e.state.torque_nm, e.out.spark_landed.unwrap_or(f64::NAN), e.state.runner_position)
+                    (e.state.torque_nm, e.out.spark_landed.unwrap_or(f64::NAN), e.state.runner_position, model_best(e))
                 };
                 let lambda = s.execute(Command::Engine(EngineSettings::default())).unwrap().get("lambda").and_then(Value::as_list).and_then(|l| l.first().and_then(Value::as_f64)).unwrap_or(f64::NAN);
-                (torque, spark, lambda, position)
+                (torque, spark, lambda, position, model)
             })
             .collect()
     };
@@ -148,25 +164,24 @@ fn ruth_on_the_bob_makes_fords_curve_with_the_runner_switch() {
     let switched = sweep("ford-cosworth-bob-2.9-24v-vis-switch");
     let stock = sweep("ford-cosworth-bob-2.9-24v");
     for (k, &(rpm, ford)) in curve.iter().enumerate() {
-        let ((t, spark, lambda, pos), (t0, spark0, _, pos0)) = (switched[k], stock[k]);
+        let ((t, spark, lambda, pos, model), (t0, spark0, _, pos0, _)) = (switched[k], stock[k]);
         // RUTH closes the ducts from about 3275 rpm with the switch; without it its runner fault
         // path drops the command and they rest open (2026-12-01 run; the command's path through
         // the fault is not traced here).
         let closed = rpm >= 3500.0;
         assert_eq!((pos, pos0), (if closed { 1.0 } else { 0.0 }, 0.0), "{rpm} rpm: runner position");
         let best = |p: f64| ford * (rest.at(rpm) + p * (moved.at(rpm) - rest.at(rpm))) / fit.at(rpm) - friction_nm;
-        let (b, b0) = (best(pos), best(pos0));
-        eprintln!("{rpm} rpm: Ford {ford}; switched {t:.1} N m at {spark:.1} deg, lambda {lambda:.3}, runners {pos}, the engine's best {b:.1}; stock {t0:.1} at {spark0:.1}, runners {pos0}, best {b0:.1}");
+        // With the ducts closed (above 3500 rpm, switched) the air is 8-17 % below the state the
+        // fit was made in, so the best is the plant's own torque model at that air, not Ford's
+        // curve scaled by it; elsewhere Ford's curve through the fit.
+        let (b, b0) = (if closed { model } else { best(pos) }, best(pos0));
+        eprintln!("{rpm} rpm: Ford {ford}; switched {t:.1} N m at {spark:.1} deg, lambda {lambda:.3}, runners {pos}, the engine's best {b:.1} (scaled {:.1}, model {model:.1}); stock {t0:.1} at {spark0:.1}, runners {pos0}, best {b0:.1}", best(pos));
         // RUTH's full-throttle mixture on the BOB's injectors: rich of the burn's best.
         assert!((0.76..0.82).contains(&lambda), "{rpm} rpm: lambda {lambda:.3}");
         // At 3500 rpm RUTH has just closed the ducts (about 3275 rpm): the low band holds there
         // too. Above, RUTH's spark is within 0.7 % of best torque (0.994 at 6000 rpm), its mixture
-        // costs about 2 % and one run differs from the next by about 0.3 %. With the ducts closed
-        // above 3500 rpm the engine takes 8-17 % less air than the open curve the fit was made in,
-        // and the derivation's torque in proportion to air holds to about 1 % across that change
-        // (INFERENCE: the closed-cycle map's best torque per gram moves with the load):
-        // 0.955 there.
-        let low = if rpm <= 3500.0 { 0.95 } else if pos > 0.5 { 0.955 } else { 0.965 };
+        // costs about 2 % and one run differs from the next by about 0.3 %.
+        let low = if rpm <= 3500.0 { 0.95 } else { 0.965 };
         assert!((low..1.01).contains(&(t / b)), "{rpm} rpm: switched {t:.1} N m against the engine's best {b:.1}");
         if rpm >= 3500.0 {
             assert!(spark - spark0 >= 6.0, "{rpm} rpm: the runner fault path's spark, {spark0:.1} against {spark:.1}");
