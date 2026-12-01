@@ -17,7 +17,7 @@ fn parts(id: &str) -> ChargedParts {
 }
 
 fn at(rpm: f64, throttle: f64, idle: f64) -> Conditions {
-    Conditions { p_amb: 101_325.0, t_amb: 300.0, t_cool: 300.0, throttle, idle, rpm }
+    Conditions { p_amb: 101_325.0, t_amb: 300.0, t_cool: 300.0, throttle, idle, rpm, runner: 0.0 }
 }
 
 /// Idle 2 s, a tip-in to full throttle for 3 s, a tip-out for 2 s, at `rpm`; the throttle and the

@@ -396,3 +396,61 @@ Paths are under `/Users/matthew/Development/Personal/eec-iv/`. "BOB file" means 
 7. **VIS:** fold it into the breathing build. Trace EXIT's VIS first (which state opens the ducts; the 3000-3375 rpm window; any runner-dependent air table, as RUTH's 1:41CA / 1:249A pair). Then an output-only runner row, and a second VE curve for the runners moved, blended by position. Per-state curves come from EXIT's calibration or published figures only; otherwise the split stays UNKNOWN. The VE curve is re-derived once, per state.
 8. **VIS as a vacuum system, with a bypass condition** (owner, 2026-12-01): the BOB's VIS is vacuum-operated: the module switches an air solenoid that opens or closes the vacuum feed to the actuator. The plant models that chain generically: module output, solenoid (its normal state and the level that energises it), vacuum supply (manifold vacuum, through a check valve and reservoir where the car has one), actuator (its sense and the vacuum where it starts and finishes its stroke, its travel), then runner position and breathing. A new faults-panel condition holds the solenoid open, so the actuator is fed vacuum regardless of the module. This is how engine conversions often run the VIS. The condition sits with the other plant conditions (`ignition::Faults`, beside `gearbox_unplugged`; UI `controls.rs`), with generic names (runner solenoid held open), never VIS- or BOB-specific ones. A "hose off" condition (no vacuum, actuator at its spring position) follows from the same chain at no extra cost. Every actuator figure comes from R5's sources or is a labelled PLACEHOLDER. Under the bypass, the module's own commands and any runner monitor see what a real car would.
 9. **VIS breathing split** (owner, after R5, `trace/r5-vis.md`): EXIT carries no per-state air (FACT), and its wide-open row is the engine under its own VIS schedule. The second state comes from the one published open/closed chart (passionford 2016, robrs2: a BOB on a BOA EEC-IV in a Sierra, three rolling-road runs), as its open/closed torque ratio at each rpm, applied about EXIT's row and its schedule. Label it INFERENCE (one owner's chart, a different module and car, read by eye), and replace it if a better source turns up. R5's sense: energised = vacuum = secondary ducts closed (INFERENCE strong); spring = open. Placeholders: actuator thresholds, travel, check valve.
+
+## Build B3b record (2026-12-01)
+
+Runs: `research/05-hardware-io/abar0-definition/trace/b3b-probes/` (`idle`, `vis_sweep`, `vis_held`,
+`vis_hose`; run from that folder with `../../../../../emulator/target/release/eec-bench --script X.jsonl`).
+Experiments on the engine file (friction and leak values tried, then restored) are labelled as such.
+
+1. **Injectors and unmetered air** (R1). Injector keys 3.761 / 2.557 g/s and 3.47 mg (1:2514, 1:2512,
+   1:24B8, unit INFERENCE strong). New generic `[induction] unmetered_air_area` (`Passthrough::a_unmetered`,
+   ambient into the manifold past the meter), the BOB's 4.43e-6 m2 from 1:24BA (0.140 lb/min), its path
+   UNKNOWN. Warm idle (run `idle`, 120 s, before the friction fit): lambda command 0x1112 = 32596 (0.995),
+   adaptive word 0x082E = 256 (1.000), as R1 predicted; but 969 rpm against EXIT's 720 with the valve air
+   0x114C = 0.
+   - EXIT's table 1:2374 is the charge its load 0x01A4 reads, meter plus 0x0114, so the throttle-area
+     curve and the closed-plate leak are its inverted totals less the unmetered area. Row 0 then gives
+     the leak 1.32e-5 m2 (0.42 lb/min), where 1:3166 says 0.48: the two EXIT figures agreed only while
+     the unmetered air was missing. The leak moved to row 0's figure (see 5).
+   - Coordinator's note: `exhaust_backpressure` 30.1 kPa at 0.1512 kg/s from EXIT's 1:3D24
+     (INFERENCE); the quadratic is low by up to 2.1 kPa at 30-90 g/s and exact from 121 g/s.
+2. **VE from EXIT's row 9.** Less EXIT's unmetered term (0.0354 x 1000 / rpm of load), x 310.93 / 288.15
+   from the table's 100 degF to standard air by the plant's density law. The plan's 5-9 % shortfall was
+   that reference: converted, the scheduled row is 0.763 0.775 0.782 0.828 0.915 0.874 0.968 1.020 0.953
+   0.904, within -4.4 to +2.3 % of the torque fit it replaces. Open: EXIT's own temperature law is
+   sqrt(310.93 / T), which would put the curve 3.7 % lower; the plant's charge temperature law.
+3. **VIS vacuum chain** (generic): `runner_actuator = "vacuum"`, `runner_solenoid`,
+   `runner_vacuum_position`, `runner_vacuum_start` / `_full`, `runner_reservoir_volume`,
+   `runner_check_valve`, `runner_actuator_volume` (`defs::VacuumRunner`; `engine::runner_vacuum`). Ledger
+   `runner` takes an output-only row (`ledger::RunnerRow`); ABAR0 `runner = [["vis"]]`. Plant conditions
+   `Faults::runner_solenoid_held_open` and `runner_vacuum_hose_off` through the session, eec-bench and the
+   UI's engine switches. Run `vis_sweep`: closed 2250-3250 and 5250-6000 rpm, open elsewhere, the
+   canister at 63 kPa vacuum after the first stroke and 52.6 after the second. `vis_held`: closed at every
+   speed (74 kPa). `vis_hose`: open at every speed.
+4. **Breathing per runner state**: `[induction.volumetric_efficiency_curve_moved]`, blended linearly by
+   the runners' position. The BOB's split: EXIT's row where its schedule puts that state, the other by
+   S-PF-VIS's open / closed torque ratio (INFERENCE). Below 2500 rpm the split is UNKNOWN (the chart's
+   first ratio held). Torque on the dyno against Ford's curve: 4500 rpm 280.5 N m; 5250-6000 rpm
+   225-228 N m (Ford 247-241.5): the shortfall is open (EXIT's 6000 rpm column, its rich 0.73 lambda
+   there, and the tripled back-pressure).
+5. **Friction**: with the leak at 1.52e-5 m2 the plate alone metered 0.469 lb/min at the plant's 37 degC
+   intake air, above the log's whole band, so no friction could fit (experiments: 0.70 / 0.90 / 1.10 bar
+   gave 912 / 880 / 842 rpm on 0.469). With the leak at row 0's 1.32e-5 m2: 0.50 / 0.70 / 0.90 bar gave
+   894 / 858 / 822 rpm on 0.407 lb/min. `a` = 0.70 bar (INFERENCE). The VE conversion does not depend on
+   friction.
+6. **Blocker**: `exit_trims_its_idle_air_inside_its_range` (ignored): EXIT asks 720 rpm and the plate and
+   unmetered air alone idle the engine at 858 rpm with EXIT's spark held to 5.5 degrees, valve air 0.
+7. **Blocker**: `exit_infers_standard_pressure_on_a_drive` (still ignored; runs `bp_drive`, `bp_drive15`):
+   at 235 counts and 2068-2105 rpm EXIT's load 0x01A4 stands 5.9-7.8 % over its model 0x024C (was about
+   10 %), 0x0257 at 31.25-31.875 inHg. The valve is not the excess; the throttle curve's choked-cell
+   means sit 3.4-4.5 % over EXIT's unchoked cells at 2000 rpm and the plant's area-linear interpolation
+   adds a few %. More travel points have no physical source (the other rpm columns repeat each row's
+   travel); the plate's area against its angle, or the plant's part-load breathing, would settle it.
+8. **RUTH on BOB** (`plant_files.rs`): RUTH's `imrc` output energises the BOB's VIS solenoid, so with
+   the switch it closes the ducts from about 3275 rpm (EXIT closes them at 2000-3400 and 5025-6100);
+   without it its fault path drops the command and they rest open. The torque expectation is
+   re-derived from the file's curves (Ford x the state's efficiency over the replaced fit, less the
+   friction's 4.67 N m); the bands hold but for 0.955 (was 0.965) with the ducts closed above 3500
+   rpm, where the air is 8-17 % below the fit's and torque in proportion to air holds to about 1 %
+   (INFERENCE). Whether the swaps wired RUTH's output straight to the solenoid is UNKNOWN.

@@ -2606,3 +2606,27 @@ fn plant_transmission_keys_load() {
     refused(&format!("{t}reference = {{ v = 5, label = \"FACT\", src = \"x\" }}\n"), "plant.transmission.reference", "");
     refused(&edit(text(), "vss      = { pin = \"hsi:6\"", "vss      = { pin = \"ad:12\""), "capability.engine", "engine needs signal.vss on an hsi or cap pin");
 }
+
+/// B3b: `runner` takes a row with the feedback input (`[input, output, open-line counts]`) or an
+/// output-only row (`[output]`, a module that reads no position back). Refused: a row of another
+/// shape, an output-only row naming an input, a second row, and a feedback input the plant drives
+/// already.
+#[test]
+fn the_runner_row_may_be_output_only() {
+    use eec_emu::ledger::{Pin, RunnerRow};
+    let with = |body: &str| edit(text(), "[plant.inputs]\n", &format!("[plant.inputs]\n{body}\n"));
+    let row = |v: &str| format!("runner = {{ v = {v}, label = \"INFERENCE\", src = \"x\" }}");
+    let inputs = |v: &str| parse(&with(&row(v))).unwrap_or_else(|r| panic!("{r}")).profile.engine.unwrap().inputs;
+    assert_eq!(inputs("[[\"acc_wd\"]]").runner, Some(RunnerRow { output: Pin::Lso(6), feedback: None }));
+    assert_eq!(inputs("[[\"occ\", \"acc_wd\", 1000]]").runner.map(|r| r.feedback.map(|f| f.1)), Some(Some(1000)));
+    let shape = "[feedback input signal, output signal, open-line counts] or [output signal]";
+    for (v, reason) in [
+        ("[[\"acc_wd\", 1]]", shape),
+        ("[[\"occ\", \"acc_wd\"]]", shape),
+        ("[[\"occ\"]]", "occ, an output signal (a row with no feedback input)"),
+        ("[[\"acc_wd\"], [\"sto\"]]", "one row"),
+        ("[[\"tp\", \"acc_wd\", 1000]]", "the plant does not drive already"),
+    ] {
+        refused(&with(&row(v)), "plant.inputs.runner", reason);
+    }
+}

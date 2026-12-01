@@ -388,6 +388,12 @@ pub fn engine_switches(e: &EngineSim) -> Vec<(String, String, bool)> {
     if !e.gearbox_connector().is_empty() {
         v.push(("gearbox-unplugged".into(), "Gearbox unplugged".into(), e.ctl.faults.gearbox_unplugged));
     }
+    // The runners' vacuum chain, on an engine whose runners have a vacuum actuator: the solenoid
+    // held open (as engine conversions run it) and the actuator's hose off.
+    if e.runner().is_some_and(|r| r.vacuum.is_some()) {
+        v.push(("runner-solenoid-open".into(), "Runner solenoid held open".into(), e.ctl.faults.runner_solenoid_held_open));
+        v.push(("runner-hose-off".into(), "Runner vacuum hose off".into(), e.ctl.faults.runner_vacuum_hose_off));
+    }
     if tfi {
         v.push(("sig-pip".into(), "Signature PIP".into(), e.ctl.signature_pip));
     }
