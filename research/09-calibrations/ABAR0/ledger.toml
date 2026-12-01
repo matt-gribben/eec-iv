@@ -1180,10 +1180,10 @@ unit         = ""
 decimals     = 3
 rows         = "t_23d8_rows"
 cols         = "t_23d8_cols"
-used_when    = "Every background pass; it takes effect in proportion to the EGR share, all of it at forty percent"
+used_when    = "Every background pass; it takes effect in proportion to the EGR share, all of it at a 10 % EGR share (40 counts of the measured rate)"
 label        = "FACT"
 field_labels = { name = "INFERENCE" }
-src          = "trace/p01.md section 7: 8:2A9D-8:2AB4 reads it at the same position as 1:2374 (8:2918, 10 columns), multiplies by the byte 0x1166 and divides by 40 (clamped at 255); 8:2AC7 subtracts the result from 1:2374's cell, floor 0. 0x1166 is filtered 100 x [0x1172] / ([0x1172] / 32 + air charge) (8:6283-8:62BD), the EGR share (INFERENCE); it read 0 in every run, so the table has not acted on the plant. Same units as 1:2374 (FACT: subtracted from it)"
+src          = "trace/p01.md section 7: 8:2A9D-8:2AB4 reads it at the same position as 1:2374 (8:2918, 10 columns), multiplies by the byte 0x1166 and divides by 40 (clamped at 255); 8:2AC7 subtracts the result from 1:2374's cell, floor 0. 0x1166 is filtered 100 x [0x1172] / ([0x1172] / 32 + air charge) (8:6283-8:62BD), 0x1166 is the measured EGR rate, 400 x the EGR share, 0.25 % a count (ram.r_1166, from the code 8:6283-8:62BD); it read 0 in every run before build B2. Same units as 1:2374 (FACT: subtracted from it)"
 
 [table.t_243c]
 addr         = "1:0x243C"
@@ -3746,7 +3746,7 @@ width = "byte"
 x_signed = false
 y_signed = false
 x_name = "EGR share of the charge"
-x_scale = 1
+x_scale = 0.25
 x_unit = "%"
 y_scale = "1/128"
 y_unit = "×"
@@ -3754,7 +3754,7 @@ y_decimals = 3
 reference = [[255, 124], [80, 124], [20, 125], [0, 128]]
 label = "FACT"
 field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_unit = "INFERENCE" }
-src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 9: 8:4CB1 (stub 8:27BE, input 0x1166) x the exhaust temperature (8:4CB8-8:4CC5). 0x1166 is filtered (8:62B2-8:62BD) from 100 x 0x1172 / (0x1172 / 32 + air charge rate) (8:6283-8:62AB); 0x1172 comes from curve 1:3D4C at 8:61B8; 0 in every run (INFERENCE: the EGR share in percent)"
+src = "trace research/05-hardware-io/abar0-definition/trace/p04.md section 9: 8:4CB1 (stub 8:27BE, input 0x1166) x the exhaust temperature (8:4CB8-8:4CC5). 0x1166 is filtered (8:62B2-8:62BD) from 100 x 0x1172 / (0x1172 / 32 + air charge rate) (8:6283-8:62AB); 0x1172 comes from curve 1:3D4C at 8:61B8; 0 in every run before build B2. 0x1166 is the measured EGR rate, 400 x the EGR share, 0.25 % a count (ram.r_1166, from the code 8:6283-8:62BD)"
 
 [function.f_328c]
 addr = "1:0x328C"
@@ -4317,13 +4317,13 @@ y_signed     = false
 x_name       = "Corrected load"
 x_scale      = "1/128"
 x_unit       = ""
-y_scale      = "1/128"
+y_scale      = "1/32"
 y_unit       = "° per %"
 y_decimals   = 3
 reference    = [[255, 0], [0, 0]]
 label        = "FACT"
 field_labels = { y_unit = "INFERENCE", x_scale = "INFERENCE" }
-src          = "Rf8 + 0x10E, inline after 8:27BE at 1:A143 (input 0x01A9, the high byte of the corrected load 0x01A8): its byte times the byte 0x1166 is added to the borderline sum (1:A14C-1:A153, 1/128 degree a count). 0x1166 is 100 x one word over another (8:6283-8:62BD) and scales the air charge at 8:4424: INFERENCE the EGR percent. Flat 0 (trace/p15.md section 9)"
+src          = "Rf8 + 0x10E, inline after 8:27BE at 1:A143 (input 0x01A9, the high byte of the corrected load 0x01A8): its byte times the byte 0x1166 is added to the borderline sum (1:A14C-1:A153, 1/128 degree a count). 0x1166 is 100 x one word over another (8:6283-8:62BD) and scales the air charge at 8:4424: 0x1166 is the measured EGR rate, 400 x the EGR share, 0.25 % a count (ram.r_1166, from the code 8:6283-8:62BD), so a cell is 1/128 degree a count of it, 1/32 degree a percent. Flat 0 (trace/p15.md section 9)"
 
 [function.f_36d4]
 addr       = "1:0x36D4"
@@ -4352,13 +4352,13 @@ y_signed     = false
 x_name       = "Corrected load"
 x_scale      = "1/128"
 x_unit       = ""
-y_scale      = "1/128"
+y_scale      = "1/32"
 y_unit       = "° per %"
 y_decimals   = 3
 reference    = [[255, 26], [0, 26]]
 label        = "FACT"
 field_labels = { y_unit = "INFERENCE", x_scale = "INFERENCE" }
-src          = "Rf8 + 0x242, inline after 8:27BE at 1:A1AF (input 0x01A9): its byte times the byte 0x1166 is added to the base spark sum (1:A1B8-1:A1BF, 1/128 degree); flat 26, 0.2 degree per percent. 0x1166 as 1:36CA (EGR percent, INFERENCE); 0 on the plant (run m8-spark) (trace/p15.md section 9)"
+src          = "Rf8 + 0x242, inline after 8:27BE at 1:A1AF (input 0x01A9): its byte times the byte 0x1166 is added to the base spark sum (1:A1B8-1:A1BF, 1/128 degree); flat 26, 0.8 degree per percent of EGR. 0x1166 is the measured EGR rate, 400 x the EGR share, 0.25 % a count (ram.r_1166, from the code 8:6283-8:62BD); 0 on the plant before build B2 (run m8-spark) (trace/p15.md section 9)"
 
 [function.f_380a]
 addr       = "1:0x380A"
@@ -8400,6 +8400,17 @@ unit      = ""
 reference = [0, 128]
 label     = "FACT"
 src       = "trace/p17.md section 2: in P the shift pattern lookup (table.t_213c, 6 columns, 8:2906) lands on row 7 at a whole position; the table routine 8:2919-8:2948 also reads the next row and column with zero weight (trace/p11.md section 7), so these bytes of row 8 are read (read watch at 8:2932 in a warm idle in P, scratch run w1) and never change the result. Not a calibration value of their own"
+
+[scalar.s_3f71]
+addr      = "1:0x3F71"
+name      = "Cell read past the purge vapour retention table at its last row"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 85
+label     = "FACT"
+src       = "Build B2 (plan bob-plant-models.md piece 2), the automatic drive of tests/exit_complete.rs on the plant's EGR model: table.t_3f30 (8 x 8, 8:AC2B) lands on row 7 at a whole position (its row curve 1:3E50 tops at 1792) between columns 1 and 2; the table routine 8:2919-8:2948 also reads the next row with zero weight (trace/p11.md section 7), so row 8's column 1 is read (read heat: 1:3F69-1:3F6A and this byte, with scalar.s_3f72 the column 2 neighbour) and never changes the result. Not a calibration value of its own"
 
 [scalar.s_249f]
 addr      = "1:0x249F"
@@ -24826,15 +24837,15 @@ label  = "FACT"
 src    = "a 1/8 s timer of the table 1:5FE3, up while Reb bit 7 and down while Reb bit 6 (section 2); held at 1:35C0 by 1:8C36; the inline input of 1:3812. Run m8-spark: 2 (trace/p15.md)"
 
 [ram.r_1166]
-name         = "EGR percent"
+name         = "Measured EGR rate"
 addr         = "0x1166"
 width        = "byte"
 signed       = false
-scale        = 1
+scale        = 0.25
 unit         = "%"
 label        = "FACT"
-field_labels = { name = "INFERENCE", unit = "INFERENCE" }
-src          = "written at 8:62BD: a filter of 100 x one word over another (8:6283-8:62B6); multiplies 1:37FE and 1:36CA in the spark sums and scales the air charge at 8:4424. The EGR reading is INFERENCE; 0 on the plant (run m8-spark) (trace/p15.md)"
+field_labels = { unit = "INFERENCE" }
+src          = "8:6283-8:62BD (trace/p06.md section 2): 0x1162 = the measured EGR flow 0x1172 >> 5 plus the air charge rate (saturating), then 0x1172 x 100 (R36 = 0x64, 8:5C1A) / 0x1162 with R3d = 11 (8:5C49: x 32), + 0x80, the high byte (ldzbw R38,R35): 100 x 32 x 32 x EGR / (air + EGR) / 256 = 400 x the EGR share, so 0.25 % a count, the scale of the desired rate 0x1167 it is filtered toward (1:3B6C, 8:28A8) and the regulator compares it with (FACT, code). Build B2 runs on the plant's EGR model: 38-39 counts where the plant's manifold burned-gas share is 10.1-10.4 % (research/08-emulator-notes/egr-and-bob-sensors.md section 8). Multiplies 1:37FE and 1:36CA in the spark sums and scales the air charge at 8:4424 (trace/p15.md); 0 with EGR off"
 
 [ram.r_01e2]
 name         = "MBT spark"
@@ -28005,7 +28016,7 @@ koeo_ad_counts = { v = [["tp", 176], ["ect", 623], ["act", 623], ["vcal", 512], 
 injector_banks = { v = [0, 0, 0, 1, 1, 1], label = "INFERENCE", src = "research/05-hardware-io/abar0-definition/README.md section 3: bank bytes 1:2E3F = 00 00 00 02 02 02 (FACT bytes, FTE1's layout just before the firing table 1:2E47); one fuel bank per group is INFERENCE" }
 isc_flow       = { v = [[0.1992, 0.0], [0.3906, 0.0224], [0.4492, 0.1044], [0.5117, 0.2762], [0.6406, 0.5522], [0.6992, 0.7388], [0.7383, 0.8431], [0.8086, 0.888], [0.9102, 1.0], [0.9883, 1.0]], label = "INFERENCE", src = "ROM bytes (FACT): table 1:3550 row 0 (duty x 256: the byte x 256 x 1:263A = 0x8000 >> 16 plus 1:263C = 0 into the duty word 0x0104, 0x8000 = 100 %, 8:A092-8:A0C8) at the valve air of its columns, function 1:341E = 0, 123, 573, 1516, 3031, 4055, 4628, 4874, 5489, then 65535 for the last column (a cap, not a valve air: taken as the full flow of column 8). INFERENCE: the valve passes what the module takes it to pass, so the flow share at each duty is the column air over column 8's (RUTH's method)" }
 driven_hsi     = { v = ["pip", "cid", "idm", "vss", "tss"], label = "INFERENCE", src = "HSI mask 0xFD (8:22E6): the plant drives PIP, the cam signal, IDM, the road speed on HSI5 (the sensor's square wave, counted on its rising edges: 0x1A = 0x20 at 8:22E9) and the turbine speed on HSI3 from the gearbox" }
-driven_ad      = { v = ["vcal", "vpwr", "tp", "maf", "ect", "act", "ego1", "ego2", "ego3", "ego4", "range", "tft", "epc_monitor"], label = "INFERENCE", src = "the inputs above; the rear oxygen sensors from the plant's downstream lambda (plant.inputs ego_post_tau_s); the range sensor, oil temperature and EPC monitor from the gearbox ([plant.transmission]). Not driven: A/D 12, the EGR feedback (signal.dpfe): the plant has no EGR flow model (blocker), so it reads the undriven 512 counts" }
+driven_ad      = { v = ["vcal", "vpwr", "tp", "maf", "ect", "act", "ego1", "ego2", "ego3", "ego4", "range", "tft", "epc_monitor", "dpfe"], label = "INFERENCE", src = "the inputs above; the rear oxygen sensors from the plant's downstream lambda (plant.inputs ego_post_tau_s); the range sensor, oil temperature and EPC monitor from the gearbox ([plant.transmission]); A/D 12, the EGR feedback (signal.dpfe), from the engine's EGR model and its DPFE ([egr] of the engine file, plant.inputs egr)" }
 pips_per_rev   = { v = 3, label = "INFERENCE", src = "one PIP per cylinder event (scalar.pipsc): 6 per cycle" }
 
 [plant.inputs]
@@ -28022,6 +28033,7 @@ states               = { v = [["fan_switch", "ac_high_pressure", 1, 0]], label =
 ac_clutch            = { v = [["ac_clutch", 0]], label = "INFERENCE", src = "FACT (code, trace/p13.md section 11): 8:E84A-8:E853 load HSO command 0x2D while Rc9 bit 6 is set (the clutch off) and 0x0D otherwise, and call 0x279E; the command's bit 5 is the level the channel takes (set high, clear low), so HSO 13 is low with the clutch engaged. FACT (run trace/b1-probes/b1-ac-hot-day): with Re8 bit 3 set (engaged, 8:E6D7) the command is 0x0D (log point at 8:E853: R34 = 13, Rc9 = 0). FACT (run trace/b1-probes/b1-ac-idle): at a warm idle in P the driver's request sets Re8 bit 2 27 ms later (8:E570), Re8 bit 3 2.22 s later (8:E6D7; 1:31B6 = 2253 ms), and the plant's clutch, reading HSO 13 low as engaged, engages then; the A/C idle air 0x1184 reads 246 and the idle error -1.2 rpm with the compressor's load; the request off releases it. INFERENCE: the A/C clutch relay, energised with the pin low" }
 fans                 = { v = [["fan_low", 1], ["fan_high", 1]], label = "INFERENCE", src = "FACT (code, trace/p13.md section 12): R64 bit 4 goes to 0x0F52 (DCO 4's width) and bit 3 to 0x0F56 (DCO 5's) as 0 or 0xFFFF with period 0 (8:E802-8:E833): a width of 0xFFFF holds the output on. FACT (run trace/b1-probes/b1-ac-idle): R64 0 and both widths 0 at a warm idle with the A/C off and the fan switch open; with the A/C on, R64 0x10 and 0x0F52 = 0xFFFF (the low fan for the A/C below 75 mph, 1:31E5); run trace/b1-probes/b1-ac-hot-day: with the pressure switch closed R64 0x18 and both widths 0xFFFF. INFERENCE for the pins (the low and high cooling fans) and that a full width is the fan running" }
 runner               = { v = [["vis"]], label = "INFERENCE", src = "trace/r5-vis.md: the variable intake solenoid on LSO A bit 4 (signal.vis), set in the intake tuning task's state 2 (8:6DE9; FACT, code and runs r5 v2, v4); EXIT reads no position back (no LSI bit, no monitor, no code: r5-vis.md section 3, FACT), so the row has no feedback input. What the output moves and how (the solenoid, the vacuum supply, the actuator, the ducts) is the engine file's ([induction] runner_*: emulator/definitions/engines/ford-cosworth-bob-2.9-24v.toml); that on means vacuum and the secondary ducts closed is INFERENCE strong (r5-vis.md section 2)" }
+egr                  = { v = [["dpfe", "egr_vr"]], label = "INFERENCE", src = "trace/p06.md sections 1-2: A/D 12 (signal.dpfe) is the EGR system's delta-pressure feedback and DCO1 (signal.egr_vr, the duty word 0x0164 through 8:E8BF, capped at 1:3B66 = 90 %) its vacuum regulator; the plant recirculates exhaust through the engine file's [egr] at the regulator's duty and drives A/D 12 with its DPFE. Run in tests/exit_egr.rs" }
 ego_post_tau_s       = { v = 2.0, label = "INFERENCE", src = "a catalyst holding the upstream limit cycle to a small swing about lambda 1: FTE1's figure (CDAN4-1ade4466 ledger), EXIT being CDAN lineage; not measured for the BOB's catalysts (PLACEHOLDER for the time constant)" }
 
 [plant.transmission]

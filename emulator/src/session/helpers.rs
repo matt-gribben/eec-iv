@@ -430,5 +430,22 @@ pub(super) fn engine_status(e: &EngineSim, commanded: Option<f64>) -> Value {
         ("gearbox", gearbox_status(e)),
         ("gearbox_unplugged", e.ctl.faults.gearbox_unplugged.into()),
         ("gearbox_connector", gearbox_connector_status(e)),
+        ("egr", egr_status(e)),
+    ])
+}
+
+/// The exhaust recirculated through the engine's `[egr]` (null where it has none): the
+/// regulator's duty as the valve's vacuum follows it, the valve's area, the flow, the manifold's
+/// burned-gas share, and the exhaust's and the tube's pressures above ambient.
+fn egr_status(e: &EngineSim) -> Value {
+    let (Some(def), Some(flow), crate::engine::InductionState::Charged(c)) = (e.cfg.egr.as_ref(), e.state.egr_flow(), &e.state.induction) else { return Value::Null };
+    let p_amb = e.cfg.baro_kpa * 1e3;
+    map([
+        ("duty", (c.egr.duty * 100.0).into()),
+        ("valve_mm2", (def.valve_area_at(c.egr.duty) * 1e6).into()),
+        ("flow_gps", (flow.flow * 1e3).into()),
+        ("share", (c.egr.share * 100.0).into()),
+        ("exhaust_kpa", ((flow.p_exhaust - p_amb) / 1e3).into()),
+        ("tube_kpa", ((flow.p_tube - p_amb) / 1e3).into()),
     ])
 }

@@ -418,3 +418,25 @@ fn bench_event_cost_at_2_deg() {
     println!("cycle at 2°: {best:.0} ns per event ({} steps)", pre.steps());
     assert!(best <= 20_000.0, "{best:.0} ns per event at 2° exceeds the 20 µs budget");
 }
+
+/// Recirculated exhaust dilutes the charge and slows its burn, so best spark comes earlier: in
+/// the cycle itself (2000 rpm part load, 10 % more burned gas than the 10 % residual), and in the
+/// engine plant's torque map read at the dilution's burn multiplier (`dilution_burn`, the flame
+/// speed's `1 - 2.06 x^0.77` term) at the loads where engines recirculate.
+#[test]
+fn dilution_moves_best_spark_earlier() {
+    let pre = calibrated_50();
+    let op = |xr: f64| CycleIn { rpm: 2000.0, m_air: pre.fresh_air_kg(0.8, 60e3, T_MAN), lambda: 1.0, xr, t_fresh: 330.0, t_res: 900.0, spark_btdc: 0.0, octane: 91.0, t_wall: 450.0, fuel: FuelProps::gasoline() };
+    let ((s0, o0), (s1, o1)) = (mbt(&pre, &op(0.10)), mbt(&pre, &op(0.20)));
+    assert!(s1 > s0 && o1.burn_deg > o0.burn_deg, "cycle: MBT {s0} -> {s1}, burn {} -> {}", o0.burn_deg, o1.burn_deg);
+    // The multiplier: 1 with nothing added, rising with the share.
+    assert_eq!(dilution_burn(0.1, 0.0), 1.0);
+    assert!(dilution_burn(0.1, 0.05) > 1.0 && dilution_burn(0.1, 0.10) > dilution_burn(0.1, 0.05));
+    let map = TorqueMap::of(&engine_50(), (0.15, 0.05), true);
+    for (rpm, load) in [(1500.0, 0.3), (2000.0, 0.4), (3000.0, 0.5)] {
+        let k = map.egr_burn(load, 0.10);
+        assert!(k > 1.0, "{rpm} rpm load {load}: k {k}");
+        let (dry, wet) = (map.mbt(rpm, load, 1.0), map.mbt(rpm, load, k));
+        assert!(wet > dry + 1.0, "{rpm} rpm load {load}: MBT {dry:.1} dry, {wet:.1} with 10 % EGR (k {k:.3})");
+    }
+}
