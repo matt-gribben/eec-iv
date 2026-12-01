@@ -1,0 +1,18 @@
+{"cmd":"plant","plant":"engine"}
+{"cmd":"key","position":"off"}
+{"cmd":"engine","temperature":20,"ambient":20}
+{"cmd":"run","seconds":0.5}
+{"cmd":"key","position":"on"}
+{"cmd":"break","addr":"0x27E8","log":"FIRST_PIP SET t={t} r2d={byte[0x2d]} rpmx4={word[0xae]} tslpip={word[0x13e]}"}
+{"cmd":"break","addr":"0x3DB8","log":"STALL CLEARS FIRST_PIP t={t} r2d={byte[0x2d]} rpmx4={word[0xae]} tslpip={word[0x13e]}"}
+{"cmd":"run","seconds":1.0}
+{"cmd":"eval","expr":"byte[0x2d] & 0x10"}
+{"cmd":"eval","expr":"word[0xae]"}
+{"cmd":"eval","expr":"byte[0xa1]"}
+{"cmd":"engine","throttle":100}
+{"cmd":"break","addr":"0x3DAC","condition":"word[0x13e] > 0x5A","log":"tslpip>vpiptm t={t} tslpip={word[0x13e]} rpmx4={word[0xae]} first_pip={(byte[0x2d]>>4)&1} ra1={byte[0xa1]}"}
+{"cmd":"key","position":"start","hold":true}
+{"cmd":"run","seconds":1.5}
+{"cmd":"engine"}
+{"cmd":"debug_log","last":300}
+{"cmd":"phase","history":true}

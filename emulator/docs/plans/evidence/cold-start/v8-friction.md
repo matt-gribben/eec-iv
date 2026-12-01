@@ -266,7 +266,7 @@ not committed): the three A9L cold starts still fail.
 
 ## 7. Blockers
 
-1. **The `key_a9l` pair: the phase reader's "no PIP" test**, not friction (section 5). Needed: a
+1. **Closed 2026-12-01 (`phase-no-pip.md`): the reader now reads First_pip, R2D.4.** **The `key_a9l` pair: the phase reader's "no PIP" test**, not friction (section 5). Needed: a
    signal traced in A9L for "no PIP since power-up" (or a crank test the strategy itself makes), so
    the reader does not depend on the crank being above 171 rpm. Tried: every sourced friction and
    grade figure; none brings the −7 °C crank above 171 rpm, and the 20 °C one reaches 162.

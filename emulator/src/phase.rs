@@ -919,9 +919,11 @@ pub fn read(profile: Option<&PhaseProfile>, cpu: &Cpu, power: &ModulePower, plan
     } else if p.tkyon2.as_ref().is_some_and(|t| putmr < t.value(cpu)) {
         StartPhase::PowerUp
     } else if p.cranking.read(cpu) {
-        // No PIP yet: the profile's `no_pip` test (A9L: Rpmx4 is 0, or no PIP came within the
-        // strategy's own PIP timeout Vpiptm; the second is needed at key-on, where the reset init
-        // list starts Rpmx4 at 400 RPM and only the stall rule clears it, 0.8 s later).
+        // No PIP yet: the profile's `no_pip` test, the strategy's own "not turned since power-up
+        // or the stall" (A9L: Rpmx4 is 0, or First_pip R2D.4 clear; the second is needed at
+        // key-on, where the reset init list starts Rpmx4 at 400 RPM and only the stall rule clears
+        // it, 0.8 s later). A PIP-gap timeout is not this test: a slow crank exceeds it between
+        // PIPs.
         if p.holds("no_pip", cpu) {
             let timeout = p.pump_timeout.value(cpu);
             if r.pump_on && putmr < timeout {
