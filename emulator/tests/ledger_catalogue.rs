@@ -118,8 +118,9 @@ fn catalogue_ledgers_load() {
             // Its stored codes, dashboard and phase profile since R4 (r4-profile.md); its scan
             // requests since scan-tool SC3.
             "ATAFF" => &["definition", "dashboard", "bench", "engine", "phase", "pats", "key_cycle", "obd", "scan", "faults"],
-            // EXIT's profile (research/05-hardware-io/abar0-definition/, 2026-11-30): no phase yet.
-            "ABAR0" => &["definition", "dashboard", "bench", "engine", "pats", "key_cycle", "obd", "scan", "faults"],
+            // EXIT's profile (research/05-hardware-io/abar0-definition/): its phase, cal, labels
+            // and limp-home since the complete definition of 2026-12-01 (README section 14).
+            "ABAR0" => &["definition", "cal", "labels", "dashboard", "bench", "engine", "phase", "pats", "key_cycle", "obd", "scan", "faults", "hlos"],
             // FTE1's limp-home since V4e.
             "CDAN4-1ade4466" => &["bench", "engine", "hlos", "obd"],
             // and their stored codes since V4f.
@@ -251,7 +252,7 @@ fn catalogue_ledgers_load() {
     // Registry order: the folders in name order (upper case first).
     assert_eq!(reg.list_with(Capability::Dcl), "CBAZA (CBAZA) or b35a6967 (X1L)");
     assert_eq!(common::gufb_only().list_with(Capability::Dcl), "");
-    assert_eq!(reg.cal_ledgers().len(), 7, "GUFB, ANY1, VET1, T4J1, ANTI, GTAS4 and 7af4e252");
+    assert_eq!(reg.cal_ledgers().len(), 8, "GUFB, ANY1, VET1, T4J1, ANTI, GTAS4, 7af4e252 and ABAR0");
 
     // Members: exactly the golden rows of the key, with their calibration and fingerprint; size
     // and sha256 checked against the image when the corpus is present. An EEC-V ledger's members
