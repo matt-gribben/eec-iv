@@ -24842,7 +24842,7 @@ scale        = 0.25
 unit         = "%"
 label        = "FACT"
 field_labels = { unit = "INFERENCE" }
-src          = "8:6283-8:62BD (trace/p06.md section 2): 0x1162 = the measured EGR flow 0x1172 >> 5 plus the air charge rate (saturating), then 0x1172 x 100 (R36 = 0x64, 8:5C1A) / 0x1162 with R3d = 11 (8:5C49: x 32), + 0x80, the high byte (ldzbw R38,R35): 100 x 32 x 32 x EGR / (air + EGR) / 256 = 400 x the EGR share, so 0.25 % a count, the scale of the desired rate 0x1167 it is filtered toward (1:3B6C, 8:28A8) and the regulator compares it with (FACT, code). Build B2 runs on the plant's EGR model: 38-39 counts where the plant's manifold burned-gas share is 10.1-10.4 % (S-EGR-NOTE section 8). Multiplies 1:37FE and 1:36CA in the spark sums and scales the air charge at 8:4424 (trace/p15.md); 0 with EGR off"
+src          = "8:6283-8:62BD (trace/p06.md section 2): 0x1162 = the measured EGR flow 0x1172 >> 5 plus the air charge rate (saturating), then 0x1172 x 100 (R36 = 0x64, 8:5C1A) / 0x1162 with R3d = 11 (8:5C49: x 32), + 0x80, the high byte (ldzbw R38,R35): 100 x 32 x 32 x EGR / (air + EGR) / 256 = 400 x the EGR share, so 0.25 % a count, the scale of the desired rate 0x1167 it is filtered toward (1:3B6C, 8:28A8) and the regulator compares it with (FACT, code). Build B2 runs on the plant's EGR model: 38-39 counts where the plant's manifold burned-gas share is 10.1-10.4 % (research/08-emulator-notes/egr-and-bob-sensors.md section 8). Multiplies 1:37FE and 1:36CA in the spark sums and scales the air charge at 8:4424 (trace/p15.md); 0 with EGR off"
 
 [ram.r_01e2]
 name         = "MBT spark"
