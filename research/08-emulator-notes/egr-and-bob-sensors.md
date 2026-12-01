@@ -484,6 +484,80 @@ With (a) and (b) on runs flips-τ: unsettled holds with a steady setpoint and an
 missing source-vacuum dependence (9.4). Until the owner adopts a criterion the files keep 0.14 s
 labelled PLACEHOLDER.
 
+### 9.6 The owner's criterion applied (2026-12-01)
+
+The owner adopted (a) and (b). A hold is scored only over 5 s in which the desired rate is steady,
+read at every pass, and only once the loop has been closed for at least 5 s. A hold whose rate never
+steadies is listed as "setpoint dithering". Script `b2-wander/criterion.py` (labelled experiment,
+variant files with `response` alone changed, removed after).
+- Each hold is 30 s, and reads begin 10 s in. A log point reads the rate, the duty word and the
+  loop-closed bit at every pass of the module's desired-rate code: EXIT 8:5FD6 (0x1167, 0x0164,
+  0x0059 bit 5); GTAS4 0x836F and BABY 0x84B3 (0x0229 read back after its write at 0x8368 /
+  0x84AC, xrefs; duty 0x00D2; ram.egr_on 0x0098 bit 1).
+- The first qualifying window is scored as settle.py scores: the duty at 0.5 s steps off its cap
+  and within 3 % of its mean.
+- The grids are EXIT 2000-4500 rpm by 16-60 % (77 holds, section 9 runs), EXIT's d2 cruises, and
+  GTAS4 and BABY 1500-4000 rpm by 10-30 % (36 holds each).
+- The pass logs are complete: the largest gap between passes is 0.07 s on EXIT and 0.033 s on the
+  BOA.
+
+| response, s | GTAS4 | BABY | EXIT grid: settled / unsettled / dithering (of 45-53 in loop) | EXIT d2 cruises |
+|---|---|---|---|---|
+| 0.10 | 34 settled | 34 | 27 / 18 / 0 | both dithering |
+| 0.12 | 34 | 34 | 39 / 12 / 1 | both dithering |
+| 0.13 | 34 | 34 | 47 / 3 / 2 | both dithering |
+| 0.14 | 34 | 34 | 50 / **1** / 1 | both dithering |
+| 0.15 | 34 | 34 | 50 / **1** / 1 | both dithering |
+| 0.20 | 34 | 34 | 51 / 0 / 1 | both dithering |
+| 0.30 | 34 | 34 | 52 / 0 / 0 | both dithering |
+| 0.50 | 34 | 34 | 51 / 0 / 1 | both dithering |
+| 1.2 | 34 | 34 | 51 / 0 / 1 | both dithering |
+
+(GTAS4 and BABY have 2 holds each with the loop not engaged; EXIT has 25, 32 at 0.10 s, at closed or wide
+throttle and low rpm.)
+
+- **The BOA does not change the answer.** GTAS4 and BABY settle at every hold from 0.10 s up
+  (FACT, these runs).
+- **EXIT, 0.10-0.13 s:** the unsettled holds have a steady rate and their duty runs to the 90 %
+  cap: the two-pass mode is unstable (9.3).
+- **EXIT, 0.14 s and 0.15 s:** one hold each, and in both the window opens on the pass after a
+  one-count step of the rate.
+  - At 0.14 s, 3500 rpm 45 %: the rate steps 28 → 26 at 9.99 s, the window opens at 10.0 s, and the
+    duty falls from 63 % to 56.5 % over 1.5 s, then holds within ±0.5 %.
+  - At 0.15 s, 3250 rpm 50 %: a one-pass step 30 → 31 → 30 at 12.2 s; the duty dips 63.5 → 59.9 %
+    and is back by 13.3 s.
+  - With the rate required steady for 1 s before the window opens (`LEAD=1`, rescored from the same
+    runs), both settle and 0.12 / 0.13 are unchanged (12 and 3 unsettled, duty to the cap).
+- **Dithering:**
+  - 4000 rpm 32 %: D 4-5, over 100 changes, kick 6.
+  - 3250 rpm 48 % at 0.13 s: D 32-37.
+  - The d2 cruises: D 11-39, 43-68 changes. The car in D is still gathering speed on the road,
+    so its load and rate move; they are not steady holds.
+
+**Result.**
+- Under the criterion as written, the fastest response at which every scored hold settles is
+  **0.20 s**. The holds at 0.14 s and 0.15 s that fail are the loop answering a rate step at the
+  window's first pass.
+- If the window also waits 1 s after the rate's last change, the bound is **0.14 s**.
+- Which reading the owner meant is the owner's call. The criterion says "5 s in which the rate is
+  steady", which both readings satisfy. Until then `[egr] response` stays 0.14 s, labelled
+  PLACEHOLDER.
+- Either bound rests on the valve-area slope (61 mm2 over 32.9 % duty, the EVR's nominal line and
+  a linear area against vacuum) and on the EVR's dependence on its source vacuum, which is not
+  modelled (9.4).
+
+### 9.7 Open items
+
+- **EXIT's DPFE idle zero is never learned on the plant.** 0x083E stays at its KAM default 7040
+  (110 counts, 0.538 V) in every run above, against the plant sensor's 0.50 V rest (102.3 counts).
+  The module therefore reads the drop 7.7 counts (about 275 Pa) low and passes slightly more than
+  it wants (FACT, the runs). The warm-idle learn needs the idle conditions of p06.md section 1,
+  including the time since start, which the routines' 40 s idle does not reach (INFERENCE, not
+  traced to the learn's write).
+  - To close it: run an idle long enough for the learn, `watch` 0x083E for its writer, and confirm
+    the learned zero matches the sensor's rest.
+  - Until then, every EGR run starts from the KAM default, as a module after a KAM loss would.
+
 ## Sources read
 
 | Id | Source | Notes |
