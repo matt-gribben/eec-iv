@@ -169,6 +169,9 @@ Everything below is on `main`, except where marked.
    - **NGVC0 and NGVB5 full ledgers** (`ngv-ledgers.md`, written 2026-12-01): the AU2 Falcon XR8
      5.0 modules 22NA (automatic) and 22CA (manual), filed as stubs, traced into full ledgers with
      the forum definitions (`defs/`) as leads only. Neither image passes its own ROM checksum.
+   - **Open issues after the Cosworth 24V plant work** (`open-issues-2026-12-01.md`, written
+     2026-12-01): what the BOB engine, EGR, A/C, VIS and cold-start work left open, each with its
+     evidence and what would settle it. First: the held cold-start build (A9L still stalls cold).
    - **Tool-gap audit** (`tool-gap-audit.md`, written 2026-12-01, owner): agents keep writing their
      own Rust and Python to drive the emulator and examine ROMs. Audit every such script, rank the
      missing `eec-bench` tools (sweeps and batch runs, plant-parameter overrides, plant-state
