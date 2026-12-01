@@ -174,8 +174,12 @@ so `Rd` as a word is 0x010C, `R9b` 0x019A, `Rb7` 0x01B6 and so on.
 
 ## 12. Road speed and the range sensor (with r-transmission.md)
 
-- FACT: the HSI handler counts a road-speed pulse for every capture taken while HSI5 reads high (1:616E-1:61A2),
-  whichever pin moved. The emulator's HSI pins rest high, so with nothing on HSI5 every PIP capture counted as road
+- Corrected 2026-12-01 (section 12.1): the handler counts a road-speed pulse for every capture whose data byte has
+  bit 5 set (1:616E, `jnb B5,R79`; R79 is the 0x0D byte read at 1:612F). HSI5 is in rising-edge mode (0x1A = 0x20,
+  8:22E9), and in that mode the 8065 stores 1 only in the capture of the pin's own rise (HWREF 6-5.8.2, Table 6-9):
+  one count a rise, whatever the waveform. The emulator stored the pin levels in every capture until then, which the
+  first bullet below describes. Superseded: the HSI handler counts a road-speed pulse for every capture taken while
+  HSI5 reads high (1:616E-1:61A2), whichever pin moved. The emulator's HSI pins rest high, so with nothing on HSI5 every PIP capture counted as road
   speed: the speed byte 0x1313 rose with engine speed and above 1:3B3C = 150 (hysteresis 145) EXIT set R55 bit 6,
   Re1 bit 6 (8:450F-8:456B) and the fuel-cut bit Rec bit 2 (1:6891-1:68A0): the surging idle with lambda 4 cuts of
   the first runs and the cut in every hold above about 1500 rpm (runs i18-cut, i19-cut). INFERENCE: the conditioned
@@ -188,6 +192,41 @@ so `Rd` as a word is 0x010C, `R9b` 0x019A, `Rb7` 0x01B6 and so on.
   gearbox's lever (the `held` Park stand-in is gone), and the plant drives HSI5 as a short pulse resting low
   (`[plant] vss_pulse_us`, r-transmission.md section 4), so the engine plant no longer needs
   `bench.koeo_hsi_low`; the bench (no engine) still holds the line low with it, a car standing still.
+  Since section 12.1 the plant drives the sensor's square wave (no `vss_pulse_us`).
+
+### 12.1 The road-speed word's single-read steps (2026-12-01)
+
+Seen by two builders: 0x1312 stepped up 1-8 % for one read and was back a second later, in the 12 % cruise of
+`tests/exit_trans.rs` while the converter clutch slipped (lock 0.88-0.97), and with EGR flowing.
+
+- FACT (code): the HSI loop 1:6116-1:61AF reads the time 0x0E (1:6121), then the data byte 0x0D into R79
+  (1:612F, the read that pops the FIFO), takes the changed enabled pins as (old R79 XOR R79) AND 0x0C into R7D
+  (1:6132-1:6135) and dispatches on R7D bits 6, 0, 7, 2 and 3 (HSI3, the turbine, at 1:61A9). For road speed it
+  tests R79 bit 5 itself (1:616E): set, it stamps the capture time ([R96+84] / [R96+88], 0x1304 / 0x1308) and adds
+  one to R6E (1:619D). The speed task 8:3CAD takes R6E and the span since its last stamp (8:3CF2-8:3D10), makes the
+  raw speed 0x130E = count / span (8:3E10, written 8:3E4A) and filters it into 0x1312 (written 8:3DA7). EXIT writes
+  0x1A = 0x20 (8:22E9) and the mask 0x0C = 0xFD (8:22E6).
+- FACT (run, the drive of the test, logpoints at 1:6171 and 8:3D14, `last_writer`): every step came with a capture
+  that had R79 bit 5 set and R7D bit 5 clear, made by another pin while the plant's 1 us road-speed pulse was high:
+  13 in 100 s: 9 HSI3 (turbine) edges, 3 HSI0 and 1 HSI7. Each one added a count: the task read
+  n = 6 over a 5-pulse span (8889 ticks) against n = 5 steady, so 0x130E (8:3E4A) rose 20 % for one pass and the
+  filtered 0x1312 (8:3DA7) 1.6-4 % (samples 46, 65, 77, 80). The slip moves the turbine edges against the road speed
+  edges; locked, their phase is fixed and they rarely coincide.
+- FACT (HWREF 6-5.8.2, PDF 161, Table 6-9): the FIFO's data byte stores 0 for a masked channel, the level for an
+  either-edge channel, and for a rising-edge channel 1 only when a rising transition was detected in that capture's
+  sample window. So on the module a capture made by HSI3 while HSI5 is held high has bit 5 = 0. The emulator stored
+  the raw pin levels in every capture (`Hsi65::edge`): an emulator bug, not EXIT's behaviour.
+- INFERENCE (C23, strengthened): the edge/mode polarity is the pocket guide's (1 = rising). With HWREF's figure
+  (1 = either edge) EXIT's 0x20 would make HSI5 either-edge and the other pins rising-only, and its XOR dispatch
+  would run the PIP handler twice a rise; with 1 = rising both of its tests work.
+- Fix (2026-12-01): `Hsi65::edge` stores the data byte by mask and edge mode (unit tests
+  `a_rising_edge_channel_reads_1_only_in_its_own_capture`, `coincident_edges_count_a_rising_edge_channel_once` in
+  `tests/eec_v_ios.rs`). On the same drive no capture is miscounted and 0x1312 stays within 1 % of the plant from
+  25 mph and 0.1 % in the cruise. The ledger's `[plant] vss_pulse_us = 1` PLACEHOLDER (a pulse shorter than the
+  8065's 32-state minimum, HWREF 6-5.8.7, that only hid the bug) is gone: the plant drives the sensor's square wave.
+- Remaining difference (INFERENCE, no effect on counts): the 8065 samples once per 32-state window and merges the
+  edges of one window into one capture; the emulator makes one capture an edge. A rising-edge channel's 1 still goes
+  to one capture.
 
 ## 13. Open items for the owner
 
