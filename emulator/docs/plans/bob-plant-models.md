@@ -384,3 +384,11 @@ Paths are under `/Users/matthew/Development/Personal/eec-iv/`. "BOB file" means 
 - /Users/matthew/Development/Personal/eec-iv/emulator/src/ledger.rs
 - /Users/matthew/Development/Personal/eec-iv/emulator/src/induction.rs
 - /Users/matthew/Development/Personal/eec-iv/emulator/definitions/engines/ford-cosworth-bob-2.9-24v.toml
+
+## Owner's answers (2026-12-01)
+
+1. **Breathing source:** EXIT's own wide-open row (1:2374 row 9). Record the 5-9 % shortfall against the torque model as an open item; the RUTH-on-BOB torque test is re-derived or reported, not widened.
+2. **Friction:** fit `[friction] a` to EXIT's base idle air once R1 is in (INFERENCE, the Duratec method); re-derive the VE curve after it.
+3. **Throttle area and `tp_wot`:** yes to both: the area curve from EXIT's 1:2374 (INFERENCE), and `tp_wot` inside the 938-980 count window if R4 finds no sensor figure.
+4. **Cold start:** Ma's pulse-mass saturation as the generic term, bounded to his measured range; if EXIT still stalls, report a blocker, never tune.
+5. Decisions 6-9 not asked: the plan's defaults stand (heated windscreen only if its circuit is found; A9L's EVP left as it is; RUTH's DPFE keeps its `follows` row until its feedback block is traced; no analogue A/C transducer until a strategy reads one).
