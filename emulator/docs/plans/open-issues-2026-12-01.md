@@ -20,7 +20,7 @@ State on main: `72939bea`. Every suite passes, with no known failures. Five test
 
 ## 1. Cold start (highest priority)
 
-The cold-start plant code is held on branch `worktree-agent-a2181282392c835ee` (B5, a4116a11). It supersedes B4. Its evidence is on main, in `evidence/cold-start/exit-cold-stall.md` §6 and `module-film-models.md` §6. Plan record: `bob-plant-models.md` answers 10-14.
+The cold-start plant code is held on branch **`cold-start-b5`** on origin (a4116a11, local name `worktree-agent-a2181282392c835ee`). It contains B4 and the stored-fuel research, and is behind main. When you merge main into it, expect a conflict in the `tests/data/a9l-config.txt` golden, which needs re-recording, and take main's 5W-30 oil and A9L phase-reader fix. Its evidence is on main, in `evidence/cold-start/exit-cold-stall.md` §6 and `module-film-models.md` §6. Plan record: `bob-plant-models.md` answers 10-14.
 
 With B5, EXIT, RUTH and FTE1 start from -7 and -20 °C soaks. Main today: A9L starts cold, and EXIT stalls at -7 °C.
 
@@ -108,7 +108,7 @@ These have their own plans:
 
 ## 9. Housekeeping
 
-- About 30 agent worktrees remain under `.claude/worktrees/`. Their build folders were deleted on 2026-12-01. Two hold the cold-start branches and must stay until those are merged or dropped: `agent-a2181282392c835ee` (B5) and `agent-a5f1f3f4a7aea60cc` (B4). The rest can be removed.
+- About 30 agent worktrees remain under `.claude/worktrees/`, local to this machine; their build folders were deleted on 2026-12-01. All their work is on main or in `cold-start-b5` on origin, so all of them can be removed.
 
 ## Suggested order
 
