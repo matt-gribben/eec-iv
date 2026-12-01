@@ -164,16 +164,20 @@ fn exit_drives_through_its_gears_and_locks_its_converter() {
         assert!((x.tss / x.turbine - 1.0).abs() < 0.03, "TSS {:.0} against the turbine's {:.0} at {:.0} mph", x.tss, x.turbine, x.mph);
     }
     // The filtered road speed lags a hard acceleration (about 7 % at 13 mph a second after the
-    // pull starts), so it is read once the car gathers speed more slowly. A departure counts when
-    // the next second's reading departs too, as a datalogger confirms one: in the light cruise
-    // the word steps up for a single read (1-4 %) in the seconds the converter clutch slips
-    // (lock 0.88-0.97 in run 2026-12-01, samples 46, 65, 77 and 80 of 100) and is back on the
-    // car's speed a second later. INFERENCE: EXIT counts a capture on another pin as a road-speed
-    // pulse while HSI5 reads high (README section 12, 1:616E-1:61A2), which a turbine edge
-    // moved by the slip can give.
-    let off = |x: &Sample| (x.vss / x.mph - 1.0).abs() >= 0.03;
-    for w in seen.windows(2).filter(|w| w[0].mph > 25.0) {
-        assert!(!(off(&w[0]) && off(&w[1])), "VSS {:.1} and {:.1} against {:.1} and {:.1} mph", w[0].vss, w[1].vss, w[0].mph, w[1].mph);
+    // pull starts), so it is read once the car gathers speed more slowly.
+    for x in seen.iter().filter(|x| x.mph > 25.0) {
+        assert!((x.vss / x.mph - 1.0).abs() < 0.03, "VSS {:.1} against {:.1} mph", x.vss, x.mph);
+    }
+    // In the light cruise every read is on the car's speed, the seconds the converter clutch
+    // slips too. Before 2026-12-01 the word stepped up 1-4 % for a single read there: the
+    // emulator's HSI stored HSI5's level in every capture, so a turbine edge inside the road
+    // speed pulse counted as a pulse. The 8065 stores a rising-edge channel's 1 only in the
+    // capture of its own rise (HWREF 6-5.8.2, Table 6-9; EXIT sets HSI5 rising-edge, 0x1A = 0x20
+    // at 8:22E9), so EXIT counts one pulse a rise (README section 12, 1:616E-1:61A2).
+    let cruise: Vec<&Sample> = seen.iter().skip_while(|x| x.mph < 50.0).skip(1).collect();
+    assert!(cruise.len() > 60, "{} cruise seconds", cruise.len());
+    for x in cruise {
+        assert!((x.vss / x.mph - 1.0).abs() < 0.01, "VSS {:.2} against {:.2} mph (lock {:.2})", x.vss, x.mph, x.lock);
     }
     // Locked in 4th at light throttle: EXIT's duty high, the clutch applied, no slip.
     let last = seen.last().unwrap();
@@ -223,15 +227,20 @@ fn exits_monitor_and_pulse_keys_are_checked() {
     // The five gearbox lines and, since 2026-12-01, the pump relay and feed, the purge valve and
     // the four HEGO heater lines.
     assert_eq!(e.inputs.monitors.len(), 12);
-    assert_eq!(e.vss_pulse_us, Some(1.0));
+    // The road speed is the sensor's square wave (the HSI's rising-edge mode counts it); the
+    // pulse key is checked on a copy that gives it.
+    assert_eq!(e.vss_pulse_us, None);
+    let pulse = |v: &str| format!("\nvss_pulse_us   = {{ v = {v}, label = \"INFERENCE\", src = \"a test\" }}\npips_per_rev   = ");
+    let with_pulse = text.replacen("\npips_per_rev   = ", &pulse("1"), 1);
+    assert_eq!(parse(&with_pulse).expect("a 1 us pulse loads").profile.engine.unwrap().vss_pulse_us, Some(1.0));
     for (from, to, field) in [
-        (r#"["ss1_monitor", "ss1", 0, 0]"#, r#"["ss1_monitor", "ss1", 2, 0]"#, "plant.inputs.monitors"),
-        (r#"["ss1_monitor", "ss1", 0, 0]"#, r#"["range", "ss1", 0, 0]"#, "plant.inputs.monitors"),
-        (r#"["ss1_monitor", "ss1", 0, 0]"#, r#"["ss1_monitor", "range", 0, 0]"#, "plant.inputs.monitors"),
-        ("vss_pulse_us   = { v = 1,", "vss_pulse_us   = { v = 0,", "plant.vss_pulse_us"),
+        (r#"["ss1_monitor", "ss1", 0, 0]"#, r#"["ss1_monitor", "ss1", 2, 0]"#.to_string(), "plant.inputs.monitors"),
+        (r#"["ss1_monitor", "ss1", 0, 0]"#, r#"["range", "ss1", 0, 0]"#.to_string(), "plant.inputs.monitors"),
+        (r#"["ss1_monitor", "ss1", 0, 0]"#, r#"["ss1_monitor", "range", 0, 0]"#.to_string(), "plant.inputs.monitors"),
+        ("\npips_per_rev   = ", pulse("0"), "plant.vss_pulse_us"),
     ] {
         assert_eq!(text.matches(from).count(), 1, "{from}");
-        let r = parse(&text.replacen(from, to, 1)).err().unwrap_or_else(|| panic!("{to}: loaded"));
+        let r = parse(&text.replacen(from, &to, 1)).err().unwrap_or_else(|| panic!("{to}: loaded"));
         assert!(r.problems.iter().any(|p| p.field == field), "{to}: {r}");
     }
 }

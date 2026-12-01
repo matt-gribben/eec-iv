@@ -382,8 +382,9 @@ pub const HSI_FIFO_DEPTH: usize = 15;
 /// Machine states an 8065 A/D conversion takes (FACT: io-timing.md §2.6).
 pub const AD_STATES: u32 = 174;
 
-/// The 8065 HSI unit: a 15-deep FIFO of captures, each the eight pin levels and a time tag of
-/// the master timer's low word (32-state counts), and the holding registers 0x0D (pins) and
+/// The 8065 HSI unit: a 15-deep FIFO of captures, each a data byte (per channel its mask and
+/// edge mode decide: [`Hsi65::edge`]) and a time tag of the master timer's low word (32-state
+/// counts), and the holding registers 0x0D (data) and
 /// 0x0E/0x0F (time). Edges come from `Periph`'s pins and generators through its capture queue
 /// (D3), drained each clock by [`crate::bus65::Ext65::tick`].
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -400,9 +401,17 @@ pub struct Hsi65 {
 impl Hsi65 {
     /// An edge on the pins in `changed` (new levels `pins`) at timer count `time`, with the
     /// transition mask `mask` (0x0C). Returns whether a capture was made.
+    ///
+    /// The capture's data byte is not the pin levels (FACT: HWREF 6-5.8.2, PDF 161, Table 6-9):
+    /// a masked channel stores 0, an either-edge channel its level, and a rising-edge channel 1
+    /// only when it rose in this capture's window, so a rising-edge pin held high reads 0 in the
+    /// captures other pins make. An edge is one capture here (the 8065 samples once per 32-state
+    /// window and merges the edges of one window: a rising-edge channel's 1 then still goes to
+    /// one capture, the window's).
     pub fn edge(&mut self, pins: u8, changed: u8, mask: u8, time: u16) -> bool {
         let rising_only = self.edge_mode;
-        let counts = (0..8).any(|p| changed >> p & 1 == 1 && mask >> p & 1 == 1 && (rising_only >> p & 1 == 0 || pins >> p & 1 == 1));
+        let rose = changed & pins;
+        let counts = changed & mask & (!rising_only | rose) != 0;
         if !counts {
             return false;
         }
@@ -410,7 +419,8 @@ impl Hsi65 {
             self.lost += 1;
             return false;
         }
-        self.fifo.push_back(HsiEvent { pins, time });
+        let data = mask & ((pins & !rising_only) | (rose & rising_only));
+        self.fifo.push_back(HsiEvent { pins: data, time });
         true
     }
 

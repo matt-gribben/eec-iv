@@ -83,7 +83,8 @@ impl HsoEvent {
     }
 }
 
-/// One HSI capture: the state of all 8 pins and the master-timer tag.
+/// One HSI capture: its data byte (on an 8061 the state of all 8 pins; on an 8065 per channel
+/// as its mask and edge mode say, [`crate::periph65::Hsi65::edge`]) and the master-timer tag.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct HsiEvent {
     pub pins: u8,
