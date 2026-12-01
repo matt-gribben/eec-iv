@@ -142,6 +142,13 @@ pub struct Faults {
     /// The gearbox's connector unplugged (automatics plan §6): every signal it carries is open
     /// ([`crate::trans_connector`]).
     pub gearbox_unplugged: bool,
+    /// The switched runners' vacuum solenoid held open: the actuator is fed the supply's vacuum
+    /// whatever the module commands, as an engine conversion often runs it (an engine whose
+    /// runners have a vacuum actuator, [`crate::defs::VacuumRunner`]).
+    pub runner_solenoid_held_open: bool,
+    /// The runners' vacuum hose off at the actuator: no vacuum reaches it, so it rests where its
+    /// spring holds it.
+    pub runner_vacuum_hose_off: bool,
 }
 
 // ------------------------------------------------------------------------------ crank

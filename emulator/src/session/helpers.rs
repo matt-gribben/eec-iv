@@ -244,6 +244,11 @@ pub fn apply_engine_settings(e: &mut EngineSim, cpu: &Cpu, s: &EngineSettings) -
     if s.gearbox_unplugged == Some(true) {
         check(!e.gearbox_connector().is_empty(), || "gearbox_unplugged: this strategy's ledger names no gearbox signals".to_string())?;
     }
+    for (key, on) in [("runner_solenoid_held_open", s.runner_solenoid_held_open), ("runner_vacuum_hose_off", s.runner_vacuum_hose_off)] {
+        if on == Some(true) {
+            check(e.runner().is_some_and(|r| r.vacuum.is_some()), || format!("{key}: this engine's runners have no vacuum actuator"))?;
+        }
+    }
     if let Some(m) = s.mode {
         e.set_mode(m);
     }
@@ -316,6 +321,12 @@ pub fn apply_engine_settings(e: &mut EngineSim, cpu: &Cpu, s: &EngineSettings) -
     if let Some(u) = s.gearbox_unplugged {
         e.ctl.faults.gearbox_unplugged = u;
     }
+    if let Some(u) = s.runner_solenoid_held_open {
+        e.ctl.faults.runner_solenoid_held_open = u;
+    }
+    if let Some(u) = s.runner_vacuum_hose_off {
+        e.ctl.faults.runner_vacuum_hose_off = u;
+    }
     if let Some(p) = s.signature_pip {
         e.ctl.signature_pip = p;
     }
@@ -380,6 +391,11 @@ pub(super) fn engine_status(e: &EngineSim, commanded: Option<f64>) -> Value {
         ("ac_head_kpa", (s.ac_head_pa / 1e3).into()),
         ("fan_on", s.fan_on.into()),
         ("runner_position", s.runner_position.into()),
+        // A vacuum runner actuator's chamber and reservoir, kPa below ambient (null without one).
+        ("runner_vacuum_kpa", e.runner().and_then(|r| r.vacuum).map(|_| s.runner_chamber_vac_pa / 1e3).into()),
+        ("runner_reservoir_kpa", e.runner().and_then(|r| r.vacuum?.reservoir).map(|_| s.runner_reservoir_vac_pa / 1e3).into()),
+        ("runner_solenoid_held_open", e.ctl.faults.runner_solenoid_held_open.into()),
+        ("runner_vacuum_hose_off", e.ctl.faults.runner_vacuum_hose_off.into()),
         ("gear", e.ctl.gear.into()),
         ("ambient", e.ctl.ambient_c.into()),
         ("warmup_rate", e.ctl.warmup_rate.into()),

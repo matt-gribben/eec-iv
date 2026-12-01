@@ -1335,10 +1335,11 @@ pub struct PlantInputs {
     /// with the state off, level with it on. An analogue input (`ad`, `ext`) reads counts; a
     /// digital one (`port_in`, `lsi_x`, `hsi`) reads 0 or 1.
     pub states: Vec<(Pin, PlantState, u16, u16)>,
-    /// The module's runner output and the input its position feedback comes back on (`runner`),
-    /// with the counts the input rests at with nothing connected. What the runners are, how fast
-    /// they move and whether they report their position is the engine's (`[induction] runner_*`).
-    pub runner: Option<(Pin, Pin, u16)>,
+    /// The module's runner output, and the input its position feedback comes back on where the
+    /// module reads one (`runner`). What the runners are, how fast they move, how the output
+    /// reaches them and whether they report their position is the engine's
+    /// (`[induction] runner_*`).
+    pub runner: Option<RunnerRow>,
     /// The module's A/C clutch output and the level at which the clutch is engaged (`ac_clutch`).
     pub ac_clutch: Option<(Pin, bool)>,
     /// The module's A/C cut-out output and the level at which it cuts the compressor
@@ -1528,6 +1529,15 @@ pub const MAX_PROMPT_HOLD_S: f64 = 60.0;
 
 /// One row of a `[plant.inputs]` list as read: its names, its numbers and its line.
 type InputRow = (Vec<String>, Vec<f64>, usize);
+
+/// The module's switched-runner wiring (`[plant.inputs] runner`): its output, and the feedback
+/// input with the counts that input rests at with nothing connected, where the module reads the
+/// runners' position (a row `[input, output, counts]`; an output-only row `[output]` has none).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RunnerRow {
+    pub output: Pin,
+    pub feedback: Option<(Pin, u16)>,
+}
 
 /// The most entries `[plant.inputs] held` or `held_running` may hold.
 pub const MAX_HELD_INPUTS: usize = 32;
@@ -6441,14 +6451,16 @@ impl<'t> Walker<'t> {
         self.keys("plant.inputs", pit, &["tar_counts", "vcal_counts", "vpwr_volts_per_count", "sccs_counts", "nds_neutral_counts", "nds_in_gear_counts", "maf_vcal_ratio", "ego_inverted", "maf_zero_flow_counts", "ego_zero_counts", "ego_counts_per_volt", "ego_word_step", "held", "held_running", "ego_post_tau_s", "follows", "follows_supply", "switches", "states", "runner", "ac_clutch", "ac_cutout", "fans", "monitors", "egr"], false);
         // Rows of `follows` ([input, output, off, on]), `follows_supply` ([input, output, ratio])
         // and `switches` ([input, control]): names first, numbers after, checked when resolved.
-        let rows = |w: &mut Walker, key: &str, names: usize, numbers: usize, shape: &str| -> Option<Vec<InputRow>> {
+        // A row may take one of several shapes (`[names, numbers]` pairs); most take one.
+        let rows_of = |w: &mut Walker, key: &str, shapes: &[(usize, usize)], shape: &str| -> Option<Vec<InputRow>> {
             let f = w.field("plant.inputs", pit, piline, key, false)?;
             let at = line_of(pit, key).unwrap_or(piline);
             let rows: Option<Vec<InputRow>> = match &f.v {
                 Some(Value::Array(a)) if !a.is_empty() && a.len() <= MAX_HELD_INPUTS => a
                     .iter()
                     .map(|r| match r {
-                        Value::Array(x) if x.len() == names + numbers => {
+                        Value::Array(x) => {
+                            let &(names, _) = shapes.iter().find(|(n, m)| x.len() == n + m && x[..*n].iter().all(|v| v.as_str().is_some()))?;
                             let n: Option<Vec<String>> = x[..names].iter().map(|v| v.as_str().map(str::to_string)).collect();
                             let v: Option<Vec<f64>> = x[names..].iter().map(Value::as_f64).collect();
                             Some((n?, v?, at))
@@ -6463,11 +6475,12 @@ impl<'t> Walker<'t> {
             }
             rows
         };
+        let rows = |w: &mut Walker, key: &str, names: usize, numbers: usize, shape: &str| rows_of(w, key, &[(names, numbers)], shape);
         let i_follows = rows(self, "follows", 2, 2, "[input signal, output signal, counts off, counts on]");
         let i_follows_supply = rows(self, "follows_supply", 2, 1, "[input signal, output signal, ratio]");
         let i_switches = rows(self, "switches", 2, 0, "[input signal, control]");
         let i_states = rows(self, "states", 2, 2, "[input signal, state, level off, level on]");
-        let i_runner = rows(self, "runner", 2, 1, "[feedback input signal, output signal, open-line counts]");
+        let i_runner = rows_of(self, "runner", &[(2, 1), (1, 0)], "[feedback input signal, output signal, open-line counts] or [output signal]");
         let i_egr = rows(self, "egr", 2, 0, "[feedback input signal, regulator output signal]");
         let i_ac_clutch = rows(self, "ac_clutch", 1, 1, "[output signal, engaged level 0 or 1]");
         let i_ac_cutout = rows(self, "ac_cutout", 1, 1, "[output signal, level 0 or 1 at which it cuts the compressor]");
@@ -7263,10 +7276,17 @@ impl<'t> Walker<'t> {
             }
             let mut runner = None;
             for (names, nums, at) in i_runner.iter().flatten() {
+                if let [output] = names.as_slice() {
+                    match out_pin(output) {
+                        Some(output) if runner.is_none() => runner = Some(RunnerRow { output, feedback: None }),
+                        _ => self.add("plant.inputs.runner", *at, format!("one row: {output}, an output signal (a row with no feedback input)")),
+                    }
+                    continue;
+                }
                 match (free_input(&names[0], &seen_held), out_pin(&names[1]), counts(nums[0])) {
                     (Some(input), Some(output), Some(open)) if runner.is_none() => {
                         seen_held.push(names[0].clone());
-                        runner = Some((input, output, open));
+                        runner = Some(RunnerRow { output, feedback: Some((input, open)) });
                     }
                     _ => self.add("plant.inputs.runner", *at, format!("one row: {}, an ad or ext signal named in plant.driven_ad that the plant does not drive already, {}, an output signal, and the open line's whole counts 0-1023", names[0], names[1])),
                 }

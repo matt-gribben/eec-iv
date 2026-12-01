@@ -80,7 +80,7 @@ the rules are these):
 | 4.0 OHV | 57 mm | 0.80 | 2.40 lb/min, 7.60e-5 m2 | 0.50 lb/min, 1.59e-5 m2 | Bore INFERENCE: owners' estimates 56 to 58 mm, unmeasured. VE PLACEHOLDER (bottom of Heywood's 0.80 to 0.90). Valve and leak INFERENCE from VET1's idle-air demand and [0xCA7E] (ROM FACT); ANY1 says 2.22 lb/min (CONFLICT, 8 %) |
 | Duratec 2.5 | 58 mm | 0.90 | 2.40 lb/min, 7.60e-5 m2 | 0.17 lb/min, 5.38e-6 m2 | Bore PLACEHOLDER (no figure found; sized by the rule below). VE INFERENCE (top of Heywood's band; checked on RUTH, section 6). Valve INFERENCE: RUTH's valve-air axis tops at 9830 (ROM FACT; unit INFERENCE). Leak INFERENCE: RUTH's 1:37AC = 696 (ROM FACT), its load term not evaluated |
 | 4.6 SOHC 2V | 65 mm | 0.80 | 2.37 lb/min, 7.50e-5 m2 | 0.45 lb/min, 1.42e-5 m2 | Bore INFERENCE: Mustang 4.6 2V 65 mm (vendor guide), a Crown Victoria owner's 65 mm; the Thunderbird's own not found. VE PLACEHOLDER. Valve and leak INFERENCE from FTE1's 1:361C / 1:3494 and 0x0733 (ROM FACT; unit INFERENCE) |
-| BOB 2.9 24V | 60 mm | 0.88 | 1.34 lb/min, 4.24e-5 m2 | 0.48 lb/min, 1.52e-5 m2 | Valve and leak INFERENCE from EXIT's (ABAR0) own 1:341E / 1:3550 (column 8, 91 % duty) and 1:3166 = 1966 (ROM FACT; unit INFERENCE), 2026-12-01; bore and VE as the file says. The plate's part-throttle area is `[induction.throttle_area]` (below) |
+| BOB 2.9 24V | 60 mm | EXIT's row 9 per runner state (below) | 1.34 lb/min, 4.24e-5 m2 | 0.42 lb/min, 1.32e-5 m2 | Valve INFERENCE from EXIT's (ABAR0) own 1:341E / 1:3550 (column 8, 91 % duty), 2026-12-01. Leak INFERENCE from EXIT's 1:2374 row 0 less its unmetered air (B3b, below; 1:3166 = 1966 says 0.48). Bore as the file says. The plate's part-throttle area is `[induction.throttle_area]` (below) |
 | BOA 2.9 24V | 60 mm | 0.90 | 2.38 lb/min, 7.53e-5 m2 | 0.29 lb/min, 9.09e-6 m2 | All PLACEHOLDER or INFERENCE: no strategy on this engine is in the corpus. Valve: the mean of the four above (the valve does not grow with the engine). Leak: their mean per litre (0.098 lb/min per litre) |
 
 - **The BOB's throttle against its travel** (build B3a, `bob-plant-models.md` 1b and 1d, 2026-12-01).
@@ -103,6 +103,25 @@ the rules are these):
   above 980), so the travel's span is 783 counts. Wide-open air and torque do not move. Open (B3b): on a
   part-throttle drive EXIT still reads about 10 % more air than its model between rows (its unmetered-air
   term, which the plant lacks, and the efficiency curve above its own wide-open row).
+- **The BOB's unmetered air, runners and breathing** (build B3b, `bob-plant-models.md` owner's answers
+  1, 6-9, 2026-12-01).
+  - `[induction] unmetered_air_area` (generic, optional): an orifice from ambient into the manifold that
+    the meter does not see. The BOB's 4.43e-6 m2 is EXIT's 1:24BA, 0.140 lb/min, by the area rule above
+    (INFERENCE; its path UNKNOWN). EXIT's table 1:2374 is the charge its load reads (the meter plus that
+    term), so the throttle-area curve and the closed-plate leak are its totals less the unmetered area:
+    the leak 1.32e-5 m2 (0.42 lb/min) is row 0's 1.76e-5 less it.
+  - `[induction.volumetric_efficiency_curve_moved]` (generic, optional, beside the curve and switched
+    runners): the efficiency with the runners moved, blended with the curve by the runners' position.
+    The BOB's two curves are EXIT's row 9 less its unmetered term, carried from the table's 100 degF to
+    standard air by the plant's own density law (x 310.93 / 288.15), split by EXIT's VIS schedule and the
+    one published open / closed chart's torque ratio (INFERENCE). The plan's 5-9 % shortfall against
+    Ford's torque curve was the table's 100 degF reference; converted, EXIT's row is within -4.4 to +2.3 %
+    of the fit it replaces.
+  - `[induction] runner_actuator = "vacuum"` and its keys: the module's output, a solenoid, the manifold's
+    vacuum through a reservoir and check valve, the actuator against its spring (`defs::VacuumRunner`).
+    The BOB's thresholds, travel, reservoir and actuator volumes are PLACEHOLDERs.
+  - `[friction] a` 0.70 bar: EXIT idles the plant at 858 rpm on 0.407 lb/min metered, inside the
+    published log's 0.38-0.42 at 857-872 rpm (INFERENCE).
 - **Bore rule for the two engines with no figure** (Duratec, BOA): the open plate's area per
   kg/s of peak-power air is the mean of the two engines with a published bore (5.0: 1.66e-2,
   4.6: 2.00e-2, mean 1.83e-2 m2 per kg/s). PLACEHOLDER until a bore is measured or found.

@@ -207,11 +207,13 @@ fn exit_idles_warm_in_closed_loop_and_its_readings_follow_the_plant() {
     assert!((num("maf") * 0.14257 - st.num("airflow_kgh")).abs() < 0.1 * st.num("airflow_kgh"), "MAF {} counts against {} kg/h", num("maf"), st.num("airflow_kgh"));
     assert!((num("spark_adv") - st.num("spark_adv")).abs() < 1.0, "spark {} against {} fired", num("spark_adv"), st.num("spark_adv"));
     assert_eq!(num("bp_inhg"), 29.875);
-    // Since TP is read on its own channel (A/D 7, 2026-12-01) EXIT idles at closed throttle and
-    // its closed loop holds the exhaust at 1 with a command near 1.06-1.10: the plant gives about
-    // 8 % more fuel than EXIT expects at this small pulse, an open item for the engine file's
-    // idle fuelling (README section 13), not the module.
-    assert!((0.9..1.15).contains(&num("lambse1")), "{r:?}");
+    // EXIT's closed loop holds the exhaust at 1 with its command near 1 (0.98 at 120 s, B3b):
+    // the BOB file's injectors are EXIT's own two slopes and the plant passes the 0.140 lb/min
+    // EXIT adds for air its meter does not see (research trace/r1-air-charge.md sections 2-3,
+    // which predicted about 1.0; before B3b the one-slope injector and the missing air cancelled
+    // to a command of 1.06-1.10). The adaptive word 0x082E stays near its 256 (1.0).
+    assert!((0.95..1.05).contains(&num("lambse1")), "{r:?}");
+    assert!((240..=272).contains(&word(&s, 0x082E)), "adaptive word {}", word(&s, 0x082E));
     assert!((0.05..0.5).contains(&num("load")), "{r:?}");
     assert!(!flag("cranking") && !flag("underspeed") && flag("synced"), "{r:?}");
     let lambda = st.0.get("lambda").and_then(Value::as_list).unwrap().iter().filter_map(Value::as_f64).collect::<Vec<_>>();
@@ -241,11 +243,10 @@ fn wire_faults_on_the_thermistors_record_their_codes() {
 
 /// A warm start on the BOB engine file: EXIT cranks, sends the SAW its EDIS stage accepts, fuels
 /// sequentially, runs on its own and keeps running. Its desired idle is 720-736 rpm (0x0280 =
-/// 0x2D-0x2E, the BOB's 730 in neutral); on the plant's BOB file, in Park, it holds about 840 rpm
-/// since its throttle is read on A/D 7 (r-transmission.md section 8; about 1230 before, with a
-/// half-open throttle on an undriven channel). The file's idle valve, closed-plate leak and
-/// injector flow are EXIT's own figures since 2026-12-01; its friction is still a placeholder
-/// (README section 13: an open item for the engine file, not the module).
+/// 0x2D-0x2E, the BOB's 730 in neutral); on the plant's BOB file, in Park, it holds about 860 rpm
+/// with its valve at its floor (`exit_trims_its_idle_air_inside_its_range`, a blocker). The file's
+/// idle valve, closed-plate leak, unmetered air and injectors are EXIT's own figures and its
+/// friction is fitted to a published idle log (build B3b, 2026-12-01).
 #[test]
 fn exit_starts_and_runs_on_the_bob_engine() {
     let Some(mut s) = exit() else { return };
@@ -310,7 +311,7 @@ fn the_bob_files_throttle_passes_exits_own_throttle_air() {
     for (row, counts) in [(1, 50.0), (2, 100.0), (3, 200.0), (4, 300.0), (5, 400.0)] {
         let mut ratios = Vec::new();
         for (col, rpm) in [1000.0, 1500.0, 2000.0, 2500.0, 3000.0, 3500.0, 4000.0, 4500.0, 5000.0, 6000.0].into_iter().enumerate() {
-            let c = Conditions { p_amb, t_amb: t, t_cool: t, throttle: counts / span, idle: 0.0, rpm };
+            let c = Conditions { p_amb, t_amb: t, t_cool: t, throttle: counts / span, idle: 0.0, rpm, runner: 0.0 };
             let p = parts.steady(&c);
             if p[1] / p[0] < 0.528 {
                 let charge = parts.flows(&c, &p).cylinders / (full * rpm / 120.0);
@@ -340,6 +341,34 @@ fn exit_clears_a_flood_on_the_bob_engine() {
     assert!(st.num("rpm") < 400.0, "{:?}", st.0);
 }
 
+/// EXIT trims its idle air inside its range, warm in Park: its desired valve air 0x114C above its
+/// floor (0), Ra3 bit 7 clear and the speed within 50 rpm of its desired idle (0x0280 x 16).
+///
+/// BLOCKED (build B3b, 2026-12-01). On the BOB file the closed plate (1.32e-5 m2, EXIT's 1:2374
+/// row 0 less its unmetered air) and the unmetered path (EXIT's 0.140 lb/min) alone pass 0.41 +
+/// 0.14 lb/min, choked, and with the friction fitted to the published idle log (0.70 bar) the
+/// engine runs 858 rpm on that air with EXIT's spark held back to 5.5 degrees, against EXIT's
+/// 720: 0x114C reads 0 and the valve sits at its 20 % floor. At the plate leak EXIT's own 1:3166
+/// gives (1.52e-5) it was 969 rpm at 0.50 bar, 842 rpm at 1.10 bar (labelled experiments), so no
+/// friction in a sourced range brings the idle to 720 rpm on the plate's air. EXIT's base idle
+/// demand (0.61-0.64 lb/min through the throttle body at 720-736 rpm, r1-air-charge.md section 4)
+/// and the published log (0.38-0.42 metered at 857-872 rpm) disagree by half: which one the BOB
+/// on EXIT truly idles at is open, and a datalog of a car on EXIT itself would settle it.
+#[test]
+#[ignore = "blocked: the BOB plant idles 858 rpm on its closed plate's air against EXIT's 720 rpm (B3b report)"]
+fn exit_trims_its_idle_air_inside_its_range() {
+    let Some(mut s) = exit() else { return };
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    routine(&mut s, "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 3\n");
+    run(&mut s, 90.0);
+    let trimmed = wait_for(&mut s, 60.0, |s| {
+        let desired = f64::from(byte(s, 0x0280)) * 16.0;
+        let rpm = f64::from(word(s, 0x010C)) / 4.0;
+        word(s, 0x114C) > 0 && byte(s, 0xA3) & 0x80 == 0 && (rpm - desired).abs() < 50.0
+    });
+    assert!(trimmed.is_some(), "valve air {}, Ra3 {:02X}, rpm {} against {}", word(&s, 0x114C), byte(&s, 0xA3), word(&s, 0x010C) / 4, u32::from(byte(&s, 0x0280)) * 16);
+}
+
 /// Run r6-bp's conditions (`p01.md` section 8): warm idle in Park past EXIT's 100 s gate on its
 /// barometric inference, then D and 30 % throttle (235 counts above closed, about 2100 rpm,
 /// inside the gate's 200-600 counts and 1000-4500 rpm). EXIT infers the pressure from the air
@@ -347,18 +376,27 @@ fn exit_clears_a_flood_on_the_bob_engine() {
 /// 0x0257 stays within 1 inHg of 29.9 and the kept word 0x0836 off its limits (22.0 and 31.0
 /// inHg, 1:22B6 / 1:22B4) for 15 s of the drive.
 ///
-/// BLOCKED on build B3b (`docs/plans/bob-plant-models.md` piece 1, R1 and decision 1). With the
-/// throttle area from 1:2374 the plant matches EXIT's table at its rows (within 3 % on the choked
-/// cells, the test above; 51.2 / 49 and 78.6 / 76 at 200 and 300 counts, 2000 rpm), but here
-/// EXIT reads 0x01A4 = 0.57 against its model's 0x024C = 0.52 and its kept word runs to 31.0:
-/// - EXIT adds its unmetered-air term 0x0114 (93 counts, 3 % of the charge here) to the meter's
-///   air, and the plant has no air that bypasses the meter (R1);
-/// - between rows 200 and 300 EXIT interpolates the charge linearly, the plant the area: at
-///   235 counts and 2100 rpm the plant's charge is about 10 % over EXIT's interpolation, about
-///   3 points of it from the file's efficiency curve standing 8 % over EXIT's own wide-open row
-///   at 2000 rpm (decision 1).
+/// BLOCKED (build B3b, 2026-12-01; runs `trace/b3b-probes/bp_drive` and `bp_drive15`). B3b
+/// gave the plant EXIT's unmetered air (so EXIT's load 0x01A4, the meter plus 0x0114, is the
+/// plant's whole charge) and EXIT's own wide-open row for the efficiency, and took the
+/// unmetered area out of the throttle-area totals. The excess fell from 10 % to 6-8 %, still
+/// over the 3.3 % the 1 inHg asks: at 235 counts, 2068 / 2105 rpm, 74.5-75.3 kPa, EXIT reads
+/// 0x01A4 = 18096 / 17906 against its model 0x024C = 16784 / 16910 (throttle part 0x0246 =
+/// 14592, its valve part 0x0248 = 2192 / 2318 with the valve at 62 % in D), and 0x0257 runs to
+/// 31.25-31.875 inHg within 2 s.
+/// - The valve is not the excess: the plant's valve is 14 % of its throttle-body area here and
+///   EXIT's valve part is 13-14 % of its model.
+/// - The throttle-area curve is the mean of the choked cells of each row; at 2000 rpm, where the
+///   manifold is not choked, the plant's charge at rows 200 and 300 stands 3.4-4.5 % over EXIT's
+///   cells (the test above's B3a figures). Between the rows EXIT interpolates the charge
+///   linearly and the plant the area, and its subsonic flow is concave in the area: a few % more.
+/// - More points cannot come from the other rpm columns, which give each row's area again (the
+///   same travel); a point between rows would have to be EXIT's own linear interpolation taken
+///   as the plate's area, which is the module's arithmetic, not the hardware's. What would settle
+///   it: the plate's area against its angle (a flow bench or a drawing of the body), or the
+///   plant's part-load breathing (its efficiency held at the wide-open curve at every load).
 #[test]
-#[ignore = "blocked on B3b: EXIT's unmetered-air term and the efficiency curve (docs/plans/bob-plant-models.md piece 1)"]
+#[ignore = "blocked: EXIT reads 6-8 % more charge than its throttle model at 235 counts, 2100 rpm (B3b report)"]
 fn exit_infers_standard_pressure_on_a_drive() {
     let Some(mut s) = exit() else { return };
     s.execute(Command::Plant(PlantKind::Engine)).unwrap();

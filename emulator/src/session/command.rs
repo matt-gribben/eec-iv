@@ -84,6 +84,11 @@ pub struct EngineSettings {
     /// The gearbox's connector unplugged: every signal it carries open (automatics plan §6;
     /// refused for a strategy whose ledger names no gearbox signals). Any car, on the dyno too.
     pub gearbox_unplugged: Option<bool>,
+    /// The switched runners' vacuum solenoid held open, and their vacuum hose off at the
+    /// actuator (refused on an engine whose runners have no vacuum actuator). Any car, on the
+    /// dyno too.
+    pub runner_solenoid_held_open: Option<bool>,
+    pub runner_vacuum_hose_off: Option<bool>,
     /// The signature PIP: cylinder 1's PIP narrow (35 %), once per engine cycle. Without it
     /// the module never synchronises fuel.
     pub signature_pip: Option<bool>,
@@ -767,6 +772,12 @@ impl Command {
                 }
                 if let Some(u) = s.gearbox_unplugged {
                     put("gearbox_unplugged", u.into());
+                }
+                if let Some(u) = s.runner_solenoid_held_open {
+                    put("runner_solenoid_held_open", u.into());
+                }
+                if let Some(u) = s.runner_vacuum_hose_off {
+                    put("runner_vacuum_hose_off", u.into());
                 }
                 if let Some(p) = s.signature_pip {
                     put("signature_pip", p.into());

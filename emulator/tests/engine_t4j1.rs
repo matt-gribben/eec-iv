@@ -1001,7 +1001,7 @@ fn t4j1_charged_path_idles_where_the_na_plant_did() {
         a / (a + 1.6e-4 * rpm) * 101.3
     };
     let steady = |throttle: f64, rpm: f64| {
-        let c = Conditions { p_amb: 101.3e3, t_amb: 300.0, t_cool: 300.0, throttle, idle: 0.3, rpm };
+        let c = Conditions { p_amb: 101.3e3, t_amb: 300.0, t_cool: 300.0, throttle, idle: 0.3, rpm, runner: 0.0 };
         let mut p = [c.p_amb; 2];
         for _ in 0..5000 {
             p = pass.step(&c, p, 1e-3);
@@ -1038,7 +1038,7 @@ fn t4j1_blower_temperatures_stay_bounded_on_a_tip_out() {
     let Some(ChargedParts::Roots { parts, .. }) = e.charged() else { panic!("the 3.8 SC is a Roots engine") };
     assert!(parts.heat_loss.is_some(), "the Essex file's blower_heat_loss");
     for rpm in [3000.0, 5000.0] {
-        let wot = Conditions { p_amb: 101.3e3, t_amb: 300.0, t_cool: 300.0, throttle: 1.0, idle: 0.3, rpm };
+        let wot = Conditions { p_amb: 101.3e3, t_amb: 300.0, t_cool: 300.0, throttle: 1.0, idle: 0.3, rpm, runner: 0.0 };
         let mut st = Roots::at_rest(&wot);
         for _ in 0..5000 {
             parts.step(&wot, &mut st, true, 1e-3);

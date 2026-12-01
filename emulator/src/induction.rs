@@ -331,8 +331,12 @@ pub struct Passthrough {
     pub vd: f64,
     pub ve0: f64,
     /// The efficiency against engine speed, where the engine file gives it; `ve0` at every
-    /// speed without.
+    /// speed without. With switched runners and [`Passthrough::ve_moved`] it is the runners'
+    /// rest position's.
     pub ve_curve: Option<VeCurve>,
+    /// The efficiency with the runners moved (`[induction.volumetric_efficiency_curve_moved]`),
+    /// where the engine file gives one: blended with `ve_curve` by the runners' position.
+    pub ve_moved: Option<VeCurve>,
     pub rc: f64,
     /// Exhaust back-pressure above ambient at `m_exh_ref` kg/s (quadratic in flow), Pa.
     pub dp_exh_ref: f64,
@@ -343,6 +347,9 @@ pub struct Passthrough {
     /// (`[induction.throttle_area]`): it replaces `a_throttle × throttle^1.5`; the leak and the
     /// idle valve add to it as without.
     pub throttle_area: Option<ThrottleArea>,
+    /// An effective area, m², from ambient into the manifold that bypasses the air meter
+    /// (`[induction] unmetered_air_area`); 0: none.
+    pub a_unmetered: f64,
 }
 
 /// What a [`Passthrough`] step works on.
@@ -358,6 +365,9 @@ pub struct Conditions {
     pub throttle: f64,
     pub idle: f64,
     pub rpm: f64,
+    /// The switched runners' position, 0 at rest to 1 moved (0 for an engine with fixed
+    /// runners): it blends the efficiency curves where the engine file gives one for each.
+    pub runner: f64,
 }
 
 /// Flows through a [`Passthrough`] at one set of pressures, kg/s.
@@ -365,14 +375,22 @@ pub struct Conditions {
 pub struct PassFlows {
     pub filter: f64,
     pub throttle: f64,
+    /// Into the manifold past the air meter ([`Passthrough::a_unmetered`]).
+    pub unmetered: f64,
     pub cylinders: f64,
     pub p_em: f64,
 }
 
 impl Passthrough {
-    /// The volumetric efficiency at `rpm`: the curve's, else `ve0`.
-    pub fn ve(&self, rpm: f64) -> f64 {
-        self.ve_curve.map_or(self.ve0, |c| c.at(rpm))
+    /// The volumetric efficiency at `rpm` with the runners at `runner` (0 rest to 1 moved): the
+    /// curve's, else `ve0`; with a curve for the runners moved, the two blended linearly by the
+    /// position (INFERENCE: the runners' share of the breathing taken as their share of travel).
+    pub fn ve(&self, rpm: f64, runner: f64) -> f64 {
+        let rest = self.ve_curve.map_or(self.ve0, |c| c.at(rpm));
+        match self.ve_moved {
+            Some(m) if runner > 0.0 => rest + runner.min(1.0) * (m.at(rpm) - rest),
+            _ => rest,
+        }
     }
 
     /// The steady pressures (filter box, manifold) at `c`, Pa: 2 s of 1 ms steps from ambient.
@@ -396,10 +414,10 @@ impl Passthrough {
             .points()
             .map(|(rpm, y)| {
                 let target = y * P_STD / (gas::R * T_STD) * self.vd * rpm / 120.0;
-                let c = Conditions { p_amb: P_STD, t_amb: T_STD, t_cool: T_STD, throttle: 1.0, idle: 0.0, rpm };
+                let c = Conditions { p_amb: P_STD, t_amb: T_STD, t_cool: T_STD, throttle: 1.0, idle: 0.0, rpm, runner: 0.0 };
                 let mut ve = y;
                 for _ in 0..6 {
-                    let parts = Passthrough { ve0: ve, ve_curve: None, ..*self };
+                    let parts = Passthrough { ve0: ve, ve_curve: None, ve_moved: None, ..*self };
                     let flow = parts.flows(&c, &parts.steady(&c)).cylinders;
                     if flow > 0.0 {
                         ve *= target / flow;
@@ -433,16 +451,20 @@ impl Passthrough {
         let throttle = orifice(self.inlet_area(c), p_af, c.t_amb, p_im, self.pi_li);
         // p_em from an estimate of the cylinder flow at the reference VE, then the flow with the
         // pressure-ratio term (as the prototype; no previous-step value).
-        let m_est = self.ve(c.rpm) * self.vd * c.rpm / 120.0 * p_im / (gas::R * c.t_amb);
+        // Air past the meter: ambient straight into the manifold (none without the key).
+        let unmetered = orifice(self.a_unmetered, c.p_amb, c.t_amb, p_im, self.pi_li);
+        let ve = self.ve(c.rpm, c.runner);
+        let m_est = ve * self.vd * c.rpm / 120.0 * p_im / (gas::R * c.t_amb);
         let p_em = self.p_em(c, m_est);
-        let cylinders = if c.rpm > 0.0 { cylinder_flow(self.ve(c.rpm), self.rc, self.vd, c.rpm, p_im, c.t_amb, p_em) } else { 0.0 };
-        PassFlows { filter, throttle, cylinders, p_em }
+        let cylinders = if c.rpm > 0.0 { cylinder_flow(ve, self.rc, self.vd, c.rpm, p_im, c.t_amb, p_em) } else { 0.0 };
+        PassFlows { filter, throttle, unmetered, cylinders, p_em }
     }
 
     /// dp/dt of (p_af, p_im), Pa/s.
     pub fn derivative(&self, c: &Conditions, p: &[f64; 2]) -> [f64; 2] {
         let f = self.flows(c, p);
-        [gas::R * c.t_amb / self.v_af * (f.filter - f.throttle), gas::R * c.t_amb / self.v_im * (f.throttle - f.cylinders)]
+        let inflow = if self.a_unmetered > 0.0 { f.throttle + f.unmetered } else { f.throttle };
+        [gas::R * c.t_amb / self.v_af * (f.filter - f.throttle), gas::R * c.t_amb / self.v_im * (inflow - f.cylinders)]
     }
 
     /// One linearised-implicit step of `dt` s.
@@ -726,9 +748,9 @@ impl Roots {
         let bypass = orifice(self.a_bypass * st.x_bp, p_b, t_bo, p_bi, i.pi_li);
         let core = restriction_incompressible(self.c_ic, p_b, t_bo, p_im, 1000.0);
         let t_im = t_bo - self.ic_eff * (t_bo - c.t_cool);
-        let m_est = i.ve(c.rpm) * i.vd * c.rpm / 120.0 * p_im / (gas::R * t_im);
+        let m_est = i.ve(c.rpm, c.runner) * i.vd * c.rpm / 120.0 * p_im / (gas::R * t_im);
         let p_em = i.p_em(c, m_est);
-        let cylinders = if c.rpm > 0.0 { cylinder_flow(i.ve(c.rpm), i.rc, i.vd, c.rpm, p_im, t_im, p_em) } else { 0.0 };
+        let cylinders = if c.rpm > 0.0 { cylinder_flow(i.ve(c.rpm, c.runner), i.rc, i.vd, c.rpm, p_im, t_im, p_em) } else { 0.0 };
         // The blower heats everything its rotors carry: the net flow and the leakage it
         // re-compresses, i.e. the geometric flow (model.md 5.10: m_b + m_leak).
         let power = geometric.max(0.0) * gas::CP * (t_b - st.t_bi);
@@ -987,7 +1009,7 @@ impl Turbo {
         let core = restriction_incompressible(self.c_ic, p_c, t_c, p_ic, 1000.0);
         let t_ic = t_c - self.ic_eff * (t_c - c.t_cool);
         let throttle = orifice(i.inlet_area(c), p_ic, t_ic, p_im, i.pi_li);
-        let cylinders = if c.rpm > 0.0 { cylinder_flow(i.ve(c.rpm), i.rc, i.vd, c.rpm, p_im, t_ic, p_em) } else { 0.0 };
+        let cylinders = if c.rpm > 0.0 { cylinder_flow(i.ve(c.rpm, c.runner), i.rc, i.vd, c.rpm, p_im, t_ic, p_em) } else { 0.0 };
         let t_fired = self.t_em_idle + (self.t_em_full - self.t_em_idle) * (1.0 - (-cylinders.max(0.0) / self.m_t_ref).exp());
         let heat = if self.tau_heat.is_some() { st.heat.clamp(0.0, 1.0) } else { 1.0 };
         let t_motored = self.t_em_motored.unwrap_or(t_ic).min(t_fired);
@@ -1106,7 +1128,7 @@ mod tests {
         assert!(VeCurve::new(&[(1000.0, 0.7)]).is_none());
         assert!(VeCurve::new(&[(2000.0, 0.7), (1000.0, 0.8)]).is_none());
         let p = Passthrough { ve_curve: Some(c), ..sample() };
-        assert_eq!((p.ve(3000.0), Passthrough { ve_curve: None, ..sample() }.ve(3000.0)), (0.9, 0.85));
+        assert_eq!((p.ve(3000.0, 0.0), Passthrough { ve_curve: None, ..sample() }.ve(3000.0, 0.0)), (0.9, 0.85));
     }
 
     use super::*;
@@ -1122,12 +1144,57 @@ mod tests {
             vd: 4.94e-3,
             ve0: 0.85,
             ve_curve: None,
+            ve_moved: None,
             rc: 9.0,
             dp_exh_ref: 15e3,
             m_exh_ref: 0.25,
             pi_li: 0.99,
             throttle_area: None,
+            a_unmetered: 0.0,
         }
+    }
+
+    /// The unmetered path: an orifice from ambient into the manifold whose flow reaches the
+    /// cylinders and not the meter. At a closed-throttle idle (manifold choked) it passes what its
+    /// area passes choked from ambient, the steady cylinder flow is the meter's plus it, and with
+    /// no area every pressure and flow is the same bits as before.
+    #[test]
+    fn unmetered_air_reaches_the_cylinders_and_not_the_meter() {
+        let c = Conditions { p_amb: 101.3e3, t_amb: 293.15, t_cool: 293.15, throttle: 0.0, idle: 0.1, rpm: 800.0, runner: 0.0 };
+        let base = sample();
+        let with = Passthrough { a_unmetered: 4.43e-6, ..base };
+        let (p0, p1) = (base.steady(&c), with.steady(&c));
+        let (f0, f1) = (base.flows(&c, &p0), with.flows(&c, &p1));
+        assert_eq!(f0.unmetered, 0.0);
+        let choked = 4.43e-6 * c.p_amb / (gas::R * c.t_amb).sqrt() * psi0(0.0, gas::GAMMA);
+        assert!((f1.unmetered - choked).abs() < 1e-9 * choked.max(1.0), "{} against {choked}", f1.unmetered);
+        assert!((f1.cylinders - (f1.filter + f1.unmetered)).abs() < 1e-4 * f1.cylinders, "steady: cylinders = meter + unmetered");
+        // The throttle stays choked: the meter reads what it did, and the cylinders take the
+        // unmetered air on top.
+        assert!((f1.filter / f0.filter - 1.0).abs() < 1e-3, "the meter: {} against {}", f1.filter, f0.filter);
+        assert!((f1.cylinders - f0.cylinders - f1.unmetered).abs() < 1e-3 * f1.cylinders, "the cylinders: {} against {} + {}", f1.cylinders, f0.cylinders, f1.unmetered);
+        // Bit-identical without the path.
+        let mut a = [c.p_amb, c.p_amb];
+        let mut b = a;
+        let none = Passthrough { a_unmetered: 0.0, ..base };
+        for _ in 0..500 {
+            a = base.step(&c, a, 1e-3);
+            b = none.step(&c, b, 1e-3);
+        }
+        assert_eq!(a.map(f64::to_bits), b.map(f64::to_bits));
+    }
+
+    /// The runners' second efficiency curve: blended by the position, the rest curve at 0 (bit
+    /// for bit as a file with one curve), the moved curve at 1.
+    #[test]
+    fn the_moved_curve_blends_by_runner_position() {
+        let rest = VeCurve::new(&[(1000.0, 0.8), (5000.0, 0.9)]).unwrap();
+        let moved = VeCurve::new(&[(1000.0, 0.7), (5000.0, 1.0)]).unwrap();
+        let one = Passthrough { ve_curve: Some(rest), ..sample() };
+        let two = Passthrough { ve_moved: Some(moved), ..one };
+        assert_eq!(two.ve(3000.0, 0.0).to_bits(), one.ve(3000.0, 0.7).to_bits());
+        assert!((two.ve(3000.0, 1.0) - 0.85).abs() < 1e-12 && (two.ve(1000.0, 1.0) - 0.7).abs() < 1e-12);
+        assert!((two.ve(1000.0, 0.5) - 0.75).abs() < 1e-12);
     }
 
     /// The throttle-area curve: linear between its points from travel 0 to 1, held at its ends;
@@ -1150,7 +1217,7 @@ mod tests {
         assert_eq!(ThrottleArea::new(&[(0.0, 0.0), (0.9, 2e-3)]), Err(E::Ends));
         assert_eq!(ThrottleArea::new(&[(0.0, 0.0), (0.5, 0.0), (1.0, 2e-3)]), Err(E::Area(0.0)));
         assert_eq!(ThrottleArea::new(&[(0.0, -1e-6), (1.0, 2e-3)]), Err(E::Area(-1e-6)));
-        let c_ = Conditions { p_amb: 101.3e3, t_amb: 293.15, t_cool: 293.15, throttle: 0.625, idle: 0.5, rpm: 2000.0 };
+        let c_ = Conditions { p_amb: 101.3e3, t_amb: 293.15, t_cool: 293.15, throttle: 0.625, idle: 0.5, rpm: 2000.0, runner: 0.0 };
         let p = Passthrough { throttle_area: Some(c), ..sample() };
         assert!((p.inlet_area(&c_) - (2.0e-5 + 1.0e-4 + 1.05e-3)).abs() < 1e-15);
         let legacy = sample();
@@ -1231,7 +1298,7 @@ mod tests {
     fn passthrough_matches_a_20us_reference() {
         for vd in [4.94e-3, 4.0e-3] {
             let m = Passthrough { vd, ..sample() };
-            let cond = |t: f64| Conditions { p_amb: 101.3e3, t_amb: 300.0, t_cool: 300.0, throttle: if (1.0..3.0).contains(&t) { 1.0 } else { 0.05 }, idle: 0.3, rpm: 3000.0 };
+            let cond = |t: f64| Conditions { p_amb: 101.3e3, t_amb: 300.0, t_cool: 300.0, throttle: if (1.0..3.0).contains(&t) { 1.0 } else { 0.05 }, idle: 0.3, rpm: 3000.0, runner: 0.0 };
             let (mut imp, mut fine, mut sub) = ([101.3e3; 2], [101.3e3; 2], [101.3e3; 2]);
             let (mut worst, mut worst_sub, mut steady) = (0.0f64, 0.0f64, 0.0f64);
             for k in 0..4000 {
@@ -1280,7 +1347,7 @@ mod tests {
         let valve = 0.3;
         for vd in [3.797e-3, 1.993e-3] {
             let base = Passthrough { vd, ..sample() };
-            let cond = |rpm: f64| Conditions { p_amb: 101.3e3, t_amb: 300.0, t_cool: 300.0, throttle: 0.0, idle: valve, rpm };
+            let cond = |rpm: f64| Conditions { p_amb: 101.3e3, t_amb: 300.0, t_cool: 300.0, throttle: 0.0, idle: valve, rpm, runner: 0.0 };
             let want = divider(valve, 800.0) * 101.3e3;
             // Leakage a tenth of the idle valve's area; bisect the idle valve.
             let (mut lo, mut hi) = (1e-6, 2e-3);
@@ -1338,7 +1405,7 @@ mod tests {
     #[test]
     fn egr_shut_is_bit_identical_and_open_balances_the_manifold() {
         let m = sample();
-        let c = Conditions { p_amb: 101.3e3, t_amb: 300.0, t_cool: 300.0, throttle: 0.12, idle: 0.2, rpm: 2500.0 };
+        let c = Conditions { p_amb: 101.3e3, t_amb: 300.0, t_cool: 300.0, throttle: 0.12, idle: 0.2, rpm: 2500.0, runner: 0.0 };
         let shut = EgrDrive { path: egr_path(), valve_area: 0.0, share: 0.0 };
         let (mut a, mut b) = ([101.3e3; 2], [101.3e3; 2]);
         for _ in 0..3000 {

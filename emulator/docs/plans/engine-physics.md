@@ -552,6 +552,11 @@ With them (and `manifold_volume`, `geometry.compression`) the plant breathes thr
 | Curve | x, y | What |
 |---|---|---|
 | `[induction.throttle_area]` | `x_unit = "1"`: the throttle's travel, 0 at `tp_closed` to 1 at `tp_wot`; `y_unit` an area (`m2`) | The plate's effective area without the closed-plate leak. It replaces `pi/4 x bore^2 x Cd x throttle^1.5`; the leak and the idle valve add to it as without, and its last point is the wide-open area. 2 to 16 points, x ascending from exactly 0 to exactly 1, y at least 0 at x = 0 and above 0 after. Refused beside a `[boost]` and without the intake keys (`induction::ThrottleAreaError` names the rule). Absent, the law is the legacy one bit for bit. The BOB files carry one, from EXIT's throttle air table |
+| `[induction.volumetric_efficiency_curve_moved]` | as `[induction.volumetric_efficiency_curve]` (rpm, 1), on its reference | The efficiency with the switched runners moved; the first curve is then the rest position's, and the plant blends the two linearly by the runners' position (`Passthrough::ve(rpm, runner)`). Needs the first curve and `runner_kind`; refused beside a `[boost]`. Absent, the breathing is the first curve's bit for bit (B3b) |
+
+**Optional `[induction]` key** (B3b): `unmetered_air_area` (m2), an orifice from ambient into the
+manifold that bypasses the air meter (`Passthrough::a_unmetered`; the same compressible law as the
+throttle). Refused beside a `[boost]` and without the intake keys; absent, nothing changes.
 
 **The engine file's `[plant]`** (boost plan B1: the numbers the engine plant runs the engine on, read with no unit conversion where a golden depends on the bits):
 
@@ -583,8 +588,16 @@ routines read (`rated-pct`, `rpm rated`, `hold rated`).
 | `runner_kind` | (text) | What switches the runners (IMRC, VIS, ...) |
 | `runner_travel` | s | The actuator's travel from rest to moved |
 | `runner_feedback_rest`, `runner_feedback_moved` | V | The position switch's levels at rest and moved; absent where the actuator has no switch, and the feedback input then rests where an open line rests |
+| `runner_actuator` | (text) | `vacuum`: the vacuum chain below. Absent: the runners follow the module's output directly over `runner_travel` |
+| `runner_solenoid` | (text) | `normally-closed` (passes vacuum energised, the output on) or `normally-open`; shut, it vents the actuator |
+| `runner_vacuum_position` | (text) | Where vacuum pulls the actuator, `moved` or `rest`; its spring returns it to the other |
+| `runner_vacuum_start`, `runner_vacuum_full` | pressure | Vacuum below ambient where the stroke starts and ends (linear between) |
+| `runner_reservoir_volume`, `runner_check_valve`, `runner_actuator_volume` | volume, true/false, volume | All three or none: a reservoir on the supply, whether a check valve holds its vacuum when the manifold's falls, and the actuator's chamber that shares its air each stroke. None: the actuator draws on the manifold |
 
-The runners' effect on breathing is not modelled (no sourced VE against rpm for either position).
+The ledger's `runner` row may be output-only (`[output]`) for a module that reads no position.
+The plant's conditions `runner_solenoid_held_open` and `runner_vacuum_hose_off` (`ignition::Faults`)
+act on the vacuum chain. The runners' breathing is `[induction.volumetric_efficiency_curve_moved]`
+where the file gives it.
 
 **The engine file's `[egr]`** (plan `bob-plant-models.md` piece 2; all four keys and three curves or
 none; it needs the file's `[induction]` and is refused beside a `[boost]`; the ledger's

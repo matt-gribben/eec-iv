@@ -230,6 +230,13 @@ Seen by two builders: 0x1312 stepped up 1-8 % for one read and was back a second
 
 ## 13. Open items for the owner
 
+- **2026-12-01, build B3b (`emulator/docs/plans/bob-plant-models.md`, "Build B3b record"; runs
+  `trace/b3b-probes/`):** the BOB files take EXIT's two injector slopes, its unmetered air as an orifice
+  (`unmetered_air_area`, 4.43e-6 m2), its closed plate from 1:2374 row 0 less that air (1.32e-5 m2; 1:3166's
+  0.48 lb/min stands 14 % over it), its exhaust back-pressure 1:3D24, its wide-open row 9 split by the VIS's
+  state, and the VIS as a vacuum chain driven by the ledger's output-only `runner` row; friction 0.70 bar from the
+  published idle log. Warm idle in P: 858 rpm on 0.407 lb/min metered, lambda command 0.98, adaptive word 256,
+  the valve at its floor against the desired 720 rpm (open). The paragraphs below are the state before.
 - **2026-12-01, `trace/r1-air-charge.md`:** the injector slope below was read on the wrong unit and slope: 1:2514 =
   3.761 g/s below the breakpoint 1:24B8 (3.47 mg), 1:2512 = 2.557 g/s above it, 2^-21 lb/s. Its effect cancelled
   EXIT's unmetered air (1:24BA, 0.140 lb/min, 23 % of the charge at warm idle) that the plant does not pass.
