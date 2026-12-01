@@ -281,6 +281,36 @@ fn the_engine_off_self_test_runs_over_the_bus() {
     assert_eq!(physical(&mut s, &[0x33, 0x81]), [vec![0x7F, 0x33, 0x81, 0x00, 0x00, 0x22]], "a second read is refused");
 }
 
+/// The engine-off self-test's codes over the bus, once ready, with the driver's A/C switch on or
+/// off throughout.
+fn self_test_codes(ac: bool) -> Option<Vec<u16>> {
+    let mut s = exit()?;
+    routine(&mut s, "ambient 20\nengine-temp 88\nwait 0.5\n");
+    s.execute(Command::Engine(EngineSettings { ac: Some(ac), ..EngineSettings::default() })).unwrap();
+    s.execute(Command::Run(RunLength::Seconds(5.0))).unwrap();
+    assert_eq!(byte(&s, 0x00E8) & 0x04 != 0, ac, "Re8 bit 2 follows the A/C switch");
+    assert_eq!(physical(&mut s, &[0x31, 0x81]), [vec![0x7F, 0x31, 0x81, 0x00, 0x00, 0x00]]);
+    for _ in 0..60 {
+        s.execute(Command::Run(RunLength::Seconds(1.0))).unwrap();
+        let r = physical(&mut s, &[0x33, 0x81]);
+        if r.first().is_some_and(|f| f[0] == 0x73) {
+            return Some(codes(&r, 0x73));
+        }
+    }
+    panic!("no self-test results in 60 s");
+}
+
+/// The A/C left on through the engine-off self-test: the A/C request (LSI B bit 4, Re8 bit 2)
+/// active for longer than 1:572F (5 s) reports P1464 (trace/p13.md section 11); with it off the
+/// test does not.
+#[test]
+fn the_ac_on_through_the_self_test_reports_p1464() {
+    let Some(on) = self_test_codes(true) else { return };
+    assert!(on.contains(&0x1464), "A/C on: {:?}", on.iter().map(|&c| name(c)).collect::<Vec<_>>());
+    let off = self_test_codes(false).unwrap();
+    assert!(!off.contains(&0x1464), "A/C off: {:?}", off.iter().map(|&c| name(c)).collect::<Vec<_>>());
+}
+
 /// Every code of EXIT's table is described by its families but these, which neither the Ford nor
 /// the SAE file holds (r-obd.md section 7): the gaps to close or to add to
 /// `tests/code_descriptions.rs`.

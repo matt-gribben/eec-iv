@@ -99,6 +99,9 @@ fn routines() -> Vec<(String, Json)> {
     }
     v.push(("purge".into(), json!({"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nhold 2500\nstart\nwait 3\nthrottle 25\nwait 240\n", "max_seconds": 900})));
     v.push(("idle-gear".into(), json!({"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nlever P\nstart\nwait 8\nbrake 100\nlever OD\nwait 20\n", "max_seconds": 900})));
+    // The driver's A/C (B1): at idle in P and in OD, away at part throttle, a full-throttle burst
+    // that cuts it and the return that re-engages it.
+    v.push(("ac".into(), json!({"cmd": "routine", "text": "ambient 25\nwarmup 1\nengine-temp 88\nlever P\nstart\nwait 8\nac on\nwait 15\nbrake 100\nlever OD\nwait 10\nbrake 0\nthrottle 15\nwait 10\nthrottle 100\nwait 4\nthrottle 15\nwait 5\nac off\nwait 5\n", "max_seconds": 900})));
     v
 }
 

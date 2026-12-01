@@ -89,7 +89,15 @@ nothing_undefined! {
     nothing_undefined_after_scan_codes => builtin("scan-codes");
     nothing_undefined_after_an_automatic_drive => RoutineSource::Text(AUTO_DRIVE.into());
     nothing_undefined_after_a_kickdown => RoutineSource::Text(AUTO_KICKDOWN.into());
+    nothing_undefined_after_the_ac => RoutineSource::Text(AUTO_AC.into());
+    nothing_undefined_after_the_ac_on_a_hot_day => RoutineSource::Text(AUTO_AC_HOT.into());
 }
+
+/// The driver's A/C (B1): at idle in P, then in D away at part throttle, a full-throttle burst
+/// that cuts it, the return, a stop and the A/C off.
+const AUTO_AC: &str = "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 30\nac on\nwait 20\nbrake 100\nlever D\nwait 5\nbrake 0\nthrottle 20\nwait 20\nthrottle 100\nwait 5\nthrottle 15\nwait 15\nthrottle 0\nbrake 100\nwait 10\nac off\nwait 5\n";
+/// The A/C at idle on a hot day (43 degC): the high side closes the pressure switch.
+const AUTO_AC_HOT: &str = "ambient 43\nwarmup 1\nengine-temp 88\nstart\nwait 30\nac on\nwait 90\n";
 
 /// Every analogue signal but the internal reference carries its wiring.
 #[test]
@@ -294,4 +302,64 @@ fn the_switch_inputs_follow_the_driver() {
     assert!(byte(&s, 0x00E8) & 0x02 != 0, "brake on");
     routine(&mut s, RoutineSource::Text("brake 0\nwait 1\n".into()));
     assert!(byte(&s, 0x00E8) & 0x02 == 0, "brake off");
+}
+
+/// Runs in 10 ms steps until `done` holds on two reads in a row; the seconds it took.
+fn wait_for(s: &mut Session, max: f64, what: &str, done: impl Fn(&Session) -> bool) -> f64 {
+    let mut seen = false;
+    for n in 0..(max * 100.0) as u32 {
+        if done(s) {
+            if seen {
+                return f64::from(n) / 100.0;
+            }
+            seen = true;
+        } else {
+            seen = false;
+        }
+        run(s, 0.01);
+    }
+    panic!("{what}: not within {max} s");
+}
+
+/// The A/C at a warm idle in P (trace/p13.md sections 11 and 12, runs trace/b1-probes): the
+/// driver's request reaches Re8 bit 2, the clutch request engages after 1:31B6 (Re8 bit 3), HSO 13
+/// goes low and the plant's compressor engages; the module adds its A/C idle air (0x1184) and holds
+/// the idle within 60 rpm against the compressor; the low fan follows the A/C. On a hot day (43
+/// degC, a real summer condition) the high side closes the pressure switch (LSI B bit 1, R67 bit
+/// 4), which brings the high fan with the coolant below its own high-fan threshold. Request off:
+/// HSO 13 high and the compressor stops.
+#[test]
+fn exit_engages_its_ac_clutch() {
+    let byte = |s: &Session, a: u16| s.cpu().unwrap().bus.peek8(a);
+    let word = |s: &Session, a: u16| u16::from(byte(s, a)) | u16::from(byte(s, a + 1)) << 8;
+    let hso13_low = |s: &Session| eec_emu::ledger::Pin::Hso(13).reading(&s.cpu().unwrap().bus) == eec_emu::ledger::PinReading::Level(false);
+    let clutch = |s: &Session| s.engine().unwrap().state.ac_clutch;
+    let ac = |s: &mut Session, on: bool| {
+        s.execute(Command::Engine(eec_emu::session::EngineSettings { ac: Some(on), ..Default::default() })).unwrap();
+    };
+    let Some(mut s) = exit() else { return };
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    routine(&mut s, RoutineSource::Text("ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 30\n".into()));
+    assert!(byte(&s, 0x00E8) & 0x0C == 0 && !hso13_low(&s) && !clutch(&s), "no request, no clutch");
+    assert!(!s.engine().unwrap().state.fan_on && byte(&s, 0x0067) & 0x10 == 0, "fans off, the pressure switch open");
+    ac(&mut s, true);
+    let seen = wait_for(&mut s, 1.0, "the request", |s| byte(s, 0x00E8) & 0x04 != 0);
+    assert!(seen < 0.1, "Re8 bit 2 after {seen} s");
+    let engaged = wait_for(&mut s, 5.0, "the clutch", |s| byte(s, 0x00E8) & 0x08 != 0 && hso13_low(s) && clutch(s));
+    assert!((1.9..2.6).contains(&engaged), "engaged {engaged} s after the request (1:31B6, 2253 ms)");
+    routine(&mut s, RoutineSource::Text("wait 20\nexpect ac-clutch\nexpect not stalled\nexpect idle-error -60..60\nexpect fan\n".into()));
+    assert!(word(&s, 0x1184) > 0, "the A/C idle air 0x1184");
+    assert_eq!((byte(&s, 0x0064) & 0x10, word(&s, 0x0F52)), (0x10, 0xFFFF), "the low fan for the A/C");
+    assert_eq!(byte(&s, 0x0067) & 0x10, 0, "the pressure switch still open at 20 degC");
+    ac(&mut s, false);
+    wait_for(&mut s, 1.0, "the clutch released", |s| !hso13_low(s) && !clutch(s));
+
+    let Some(mut s) = exit() else { return };
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    routine(&mut s, RoutineSource::Text("ambient 43\nwarmup 1\nengine-temp 88\nstart\nwait 30\n".into()));
+    ac(&mut s, true);
+    wait_for(&mut s, 180.0, "the pressure switch", |s| byte(s, 0x0067) & 0x10 != 0 && s.engine().unwrap().state.ac_high_pressure);
+    wait_for(&mut s, 10.0, "the high fan", |s| byte(s, 0x0064) & 0x08 != 0 && word(s, 0x0F56) == 0xFFFF);
+    // Coolant (0x006A, 2 degF a count) below 1:31DC (224 degF): the switch brought the fan.
+    assert!(byte(&s, 0x006A) < 112, "coolant {} degF", u16::from(byte(&s, 0x006A)) * 2);
 }

@@ -92,6 +92,8 @@ pub struct BenchPlant {
     occ_ports: Vec<(u16, u8)>,
     /// The profile's `koeo_hsi_low` lines as a mask (bit n = HSIn).
     rest_low: u8,
+    /// Lines an operator has closed a switch on (bit n = HSIn): held high ([`BenchPlant::work_line`]).
+    held_high: u8,
     /// Outputs whose load is not there (a gearbox's connector unplugged): left out of OCC.
     disconnected: Vec<Pin>,
 }
@@ -100,7 +102,7 @@ impl BenchPlant {
     /// Both models on, as `p` describes them.
     pub fn from_profile(p: &BenchProfile) -> BenchPlant {
         let rest_low = p.koeo_hsi_low.iter().fold(0u8, |m, &pin| m | 1 << pin);
-        let mut b = BenchPlant { occ: true, fpm: true, idm: true, profile: std::sync::Arc::new(p.clone()), occ_lso: 0, occ_bidi: 0, occ_dco: 0, occ_hso: 0, occ_ports: Vec::new(), rest_low, disconnected: Vec::new() };
+        let mut b = BenchPlant { occ: true, fpm: true, idm: true, profile: std::sync::Arc::new(p.clone()), occ_lso: 0, occ_bidi: 0, occ_dco: 0, occ_hso: 0, occ_ports: Vec::new(), rest_low, held_high: 0, disconnected: Vec::new() };
         b.occ_masks();
         b
     }
@@ -148,6 +150,20 @@ impl BenchPlant {
     /// road and gearbox speed sensors) takes them over.
     pub fn release_hsi(&mut self, mask: u8) {
         self.rest_low &= !mask;
+    }
+
+    /// An operator works a switch on the HSI lines in `mask` (a driver's switch the profile maps,
+    /// `[plant.inputs] switches`): closed, the bench holds them high; open, they go back to the
+    /// rest the profile gives them (low for a `koeo_hsi_low` line).
+    pub fn work_line(&mut self, mask: u8, on: bool) {
+        let profile_low = self.profile.koeo_hsi_low.iter().fold(0u8, |m, &pin| m | 1 << pin);
+        if on {
+            self.rest_low &= !mask;
+            self.held_high |= mask;
+        } else {
+            self.held_high &= !mask;
+            self.rest_low |= mask & profile_low;
+        }
     }
 
     /// The IDM heartbeat as the bench drives it: (HSI pin, half period in states, low time in
@@ -206,6 +222,9 @@ impl InputModel for BenchPlant {
             // FACT (ANY1 run koeo_ac_on): 539 with HSI 4 high; INFERENCE: the bench's A/C is off.
             periph.set_hsi_pins(periph.hsi_pins() & !self.rest_low);
         }
+        if !periph.hsi_pins() & self.held_high != 0 {
+            periph.set_hsi_pins(periph.hsi_pins() | self.held_high);
+        }
         if let Some((pin, half, low)) = self.idm_wave() {
             // FACT (ANY1 runs koeo_pass, koeo_idm_1k): a 2 kHz square wave is inside the
             // heartbeat window 130 ± 127 µs; the module's real heartbeat is UNKNOWN (hardware).
@@ -228,7 +247,7 @@ impl InputModel for BenchPlant {
     }
 
     fn owned_hsi(&self) -> u8 {
-        self.rest_low | self.idm_wave().map_or(0, |(pin, _, _)| 1 << pin)
+        self.rest_low | self.held_high | self.idm_wave().map_or(0, |(pin, _, _)| 1 << pin)
     }
 }
 

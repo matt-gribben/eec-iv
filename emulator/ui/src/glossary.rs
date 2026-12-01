@@ -984,7 +984,7 @@ pub const TERMS: &[(&str, &str)] = &[
     ("bay.Crank sensor", "Crank position sensor"),
     ("bay.Cam sensor", "Cam position sensor"),
     ("bay.Intake runners", "Intake runners\nThe switched runners in the intake, moved by the ECU."),
-    ("bay.A/C compressor", "A/C compressor\nDriven by the engine while the ECU engages its clutch."),
+    ("bay.A/C compressor", "A/C compressor\nDriven by the engine while its clutch is engaged."),
     ("bay.A/C pressure switch", "A/C pressure switch\nCloses when the refrigerant pressure is high."),
     ("bay.EDIS", "Electronic distributorless ignition"),
     ("bay.Distributor", "Distributor"),

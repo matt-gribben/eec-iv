@@ -2316,6 +2316,40 @@ fn harness_pins() {
     refused(&with("21 = { label = \"INFERENCE\", src = \"x\" }"), "connector.21.function", "");
 }
 
+/// B1: a switch or a two-level state may be an HSI line the plant does not drive (GUFB's unused KI
+/// and CID pins stand in for an A/C request and a pressure switch), a state on a digital pin
+/// takes levels 0 or 1, and `ac_cutout` names one output and its cutting level, needs the
+/// driver's request among the switches and never comes with `ac_clutch`. An HSI line in
+/// `driven_hsi` or the self-test input is refused as a switch, and so is a digital state with a
+/// count for a level.
+#[test]
+fn hsi_switches_digital_states_and_the_ac_cutout() {
+    use eec_emu::ledger::{DriverControl, Pin, PlantState};
+    let with = |body: &str| edit(text(), "[plant.inputs]\n", &format!("[plant.inputs]\n{body}\n"));
+    let row = |k: &str, v: &str| format!("{k} = {{ v = {v}, label = \"INFERENCE\", src = \"x\" }}");
+    let good = [row("switches", "[[\"ki\", \"ac\"]]"), row("states", "[[\"cid\", \"ac_high_pressure\", 1, 0]]"), row("ac_cutout", "[[\"acc_wd\", 1]]")].join("\n");
+    let l = parse(&with(&good)).unwrap_or_else(|r| panic!("{r}"));
+    let inp = &l.profile.engine.as_ref().expect("engine").inputs;
+    assert_eq!(inp.switches, [(Pin::Hsi(1), DriverControl::Ac)]);
+    assert_eq!(inp.states, [(Pin::Hsi(5), PlantState::AcHighPressure, 1, 0)]);
+    assert_eq!((inp.ac_cutout, inp.ac_clutch), (Some((Pin::Lso(6), true)), None));
+    assert_eq!(inp.hsi_lines(), 1 << 1 | 1 << 5, "the plant owns both lines");
+    let switch = row("switches", "[[\"ki\", \"ac\"]]");
+    for (body, field, reason) in [
+        (row("switches", "[[\"pip\", \"ac\"]]"), "plant.inputs.switches", "pip: a port_in, lsi_x or hsi signal the plant does not drive already"),
+        (row("switches", "[[\"sti\", \"ac\"]]"), "plant.inputs.switches", "not the self-test input"),
+        (row("states", "[[\"cid\", \"ac_high_pressure\", 2, 0]]"), "plant.inputs.states", "levels 0 or 1"),
+        (row("states", "[[\"idm\", \"steering\", 0, 1]]"), "plant.inputs.states", "an hsi pin not in plant.driven_hsi"),
+        (format!("{switch}\n{}", row("ac_cutout", "[[\"acc_wd\", 2]]")), "plant.inputs.ac_cutout", "an output signal and its level 0 or 1"),
+        (format!("{switch}\n{}", row("ac_cutout", "[[\"ki\", 1]]")), "plant.inputs.ac_cutout", "ki: an output signal"),
+        (format!("{switch}\n{}", row("ac_cutout", "[[\"acc_wd\", 1], [\"sto\", 1]]")), "plant.inputs.ac_cutout", "one cut-out output"),
+        (format!("{switch}\n{}\n{}", row("ac_cutout", "[[\"acc_wd\", 1]]"), row("ac_clutch", "[[\"sto\", 1]]")), "plant.inputs.ac_cutout", "not with ac_clutch"),
+        (row("ac_cutout", "[[\"acc_wd\", 1]]"), "plant.inputs.ac_cutout", "needs the driver's request in plant.inputs.switches"),
+    ] {
+        refused(&with(&body), field, reason);
+    }
+}
+
 /// V4g: held inputs. A signal on an ad pin named in driven_ad loads; a modelled role, a signal held
 /// twice, one not driven, and ego_post_tau_s without downstream sensors are refused.
 #[test]
