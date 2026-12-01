@@ -27987,6 +27987,8 @@ states_per_second = { v = 6000000, label = "INFERENCE", src = "research/05-hardw
 controller = { v = "ebc", label = "INFERENCE", src = "research/05-hardware-io/abar0-definition/README.md section 8: EXIT drives a bus controller through 0x0F00-0x0F01 (helper 1:8A83, transmit builder 1:7DAE) and takes it as present after the probe 1:7AE6 ((register & 0x70) = 0x70 sets Re0 bit 5 and unmasks INT, 1:7B1B-1:7B20), CCAQA's probe; the chip is the 81C66's EBC by INFERENCE, as RUTH's" }
 interrupt  = { v = 17, label = "FACT", src = "research/05-hardware-io/abar0-definition/README.md section 8: the INT vector 8:2032 -> 8:20A5 (jb B5,Re0) -> 1:6E47; the I/O mask 0x06 once Re0 bit 5 is set (8:22EF, 1:7B20)" }
 
+# No mil: the 1995-98 Scorpio has no engine lamp (FACT, research/05-hardware-io/boards/scorpio-24v-lamp-wiring.md section 4.1), and this calibration
+# never requests one (1:577A = 0). signal.mil names the module's output for completeness.
 [self_test]
 code_table          = "scalar.code_table"
 stored_codes        = "ram.stored_codes"
