@@ -1,0 +1,27 @@
+ford-302-ho-1989 (A9L)
+   -25 degC: v 0.850 tau 2.94 s (N 24.5) | gamma 57 mg rms 1.79 mg, cycles 1-2 [[30.7, 30.9]] | Ma gamma 500 with L 0.710: rms 9.31, cycles 1-2 [[60.7, 61.4]] | measured [[13, 18]]
+   -20 degC: v 0.850 tau 2.94 s (N 24.5) | gamma 65 mg rms 1.89 mg, cycles 1-2 [[35.1, 35.3], [35.1, 35.1], [35.1, 35.2], [35.0, 35.2]] | Ma gamma 500 with L 0.674: rms 7.06, cycles 1-2 [[75.5, 76.5], [75.7, 64.1], [80.2, 66.5], [73.0, 67.5]] | measured [[32, 40.8], [22, 38.5], [31, 37.6], [27, 38.4]]
+   -15 degC: v 0.840 tau 2.98 s (N 24.8) | gamma 77 mg rms 3.15 mg, cycles 1-2 [[41.1, 41.3], [41.0, 41.3]] | Ma gamma 400 with L 0.618: rms 8.56, cycles 1-2 [[77.4, 72.6], [74.1, 74.7]] | measured [[30, 30], [45, 46]]
+    25 degC: v 0.573 tau 2.54 s (N 21.2) | gamma 963 mg rms 1.14 mg, cycles 1-2 [[55.0, 45.3]] | Ma gamma 200 with L 0.000: rms 1.86, cycles 1-2 [[41.1, 36.2]] | measured [[21, 28]]
+ford-duratec-2.5-24v-v6 (RUTH)
+   -25 degC: v 0.535 tau 1.93 s (N 16.1) | gamma 71 mg rms 2.70 mg, cycles 1-2 [[24.0, 25.3]] | Ma gamma 500 with L 0.654: rms 5.37, cycles 1-2 [[45.6, 48.2]] | measured [[13, 18]]
+   -20 degC: v 0.535 tau 1.93 s (N 16.1) | gamma 90 mg rms 2.94 mg, cycles 1-2 [[30.5, 32.1], [30.5, 31.8], [30.5, 31.9], [30.4, 31.9]] | Ma gamma 500 with L 0.593: rms 4.00, cycles 1-2 [[59.3, 62.9], [59.5, 53.2], [63.1, 55.2], [57.4, 55.7]] | measured [[32, 40.8], [22, 38.5], [31, 37.6], [27, 38.4]]
+   -15 degC: v 0.507 tau 1.96 s (N 16.3) | gamma 99 mg rms 5.43 mg, cycles 1-2 [[31.9, 33.6], [31.8, 33.6]] | Ma gamma 400 with L 0.542: rms 3.95, cycles 1-2 [[56.0, 55.4], [53.6, 56.8]] | measured [[30, 30], [45, 46]]
+    25 degC: v 0.275 tau 1.43 s (N 11.9) | gamma 349 mg rms 1.55 mg, cycles 1-2 [[23.2, 24.0]] | Ma gamma 200 with L 0.000: rms 1.89, cycles 1-2 [[19.8, 21.1]] | measured [[21, 28]]
+10 degC from UFF20 0.65:
+  ford-302-ho-1989 (A9L): v 0.766 N 27.8 f_dry 0.883; (m20, gamma with f_dry, gamma with f 1): [(30, 68, 49), (45, 102, 73), (60, 136, 98)]; mid at 45 mg 88
+  ford-duratec-2.5-24v-v6 (RUTH): v 0.337 N 15.8 f_dry 0.809; (m20, gamma with f_dry, gamma with f 1): [(30, 94, 49), (45, 141, 73), (60, 188, 98)]; mid at 45 mg 107
+
+# placements (refit_gamma_b5_law.py)
+ford-302-ho-1989 (A9L)
+   -25 degC: v 0.850 tau 2.94 s (N 24.5) | delivery: gamma 57 mg, rms 1.79 mg, cycles 1-2 [[31, 31]] | charge: gamma 51 mg, rms 1.96 mg, cycles 1-2 [[32, 32]] | Ma gamma 500 + L 0.710: rms 9.31 | measured cycles 1-2 [[13, 18]]
+   -20 degC: v 0.850 tau 2.94 s (N 24.5) | delivery: gamma 65 mg, rms 1.89 mg, cycles 1-2 [[35, 35], [35, 35], [35, 35], [35, 35]] | charge: gamma 56 mg, rms 1.77 mg, cycles 1-2 [[36, 36], [36, 35], [36, 35], [36, 35]] | Ma gamma 500 + L 0.674: rms 7.06 | measured cycles 1-2 [[32, 40.8], [22, 38.5], [31, 37.6], [27, 38.4]]
+   -15 degC: v 0.840 tau 2.98 s (N 24.8) | delivery: gamma 77 mg, rms 3.15 mg, cycles 1-2 [[41, 41], [41, 41]] | charge: gamma 67 mg, rms 3.13 mg, cycles 1-2 [[43, 42], [42, 42]] | Ma gamma 400 + L 0.618: rms 8.56 | measured cycles 1-2 [[30, 30], [45, 46]]
+    25 degC: v 0.573 tau 2.54 s (N 21.2) | delivery: gamma 963 mg, rms 1.14 mg, cycles 1-2 [[55, 45]] | charge: gamma 535 mg, rms 1.14 mg, cycles 1-2 [[55, 45]] | Ma gamma 200 + L 0.000: rms 1.86 | measured cycles 1-2 [[21, 28]]
+    10 degC, charge: v 0.766 N 27.8 f_dry 0.883; (m20, gamma at f_dry, gamma at f 1) [(30, 60, 49), (45, 90, 73), (60, 120, 98)]; mid at 45 mg 82
+ford-duratec-2.5-24v-v6 (RUTH)
+   -25 degC: v 0.535 tau 1.93 s (N 16.1) | delivery: gamma 71 mg, rms 2.70 mg, cycles 1-2 [[24, 25]] | charge: gamma 51 mg, rms 1.90 mg, cycles 1-2 [[32, 32]] | Ma gamma 500 + L 0.654: rms 5.37 | measured cycles 1-2 [[13, 18]]
+   -20 degC: v 0.535 tau 1.93 s (N 16.1) | delivery: gamma 90 mg, rms 2.94 mg, cycles 1-2 [[30, 32], [30, 32], [31, 32], [30, 32]] | charge: gamma 57 mg, rms 1.84 mg, cycles 1-2 [[36, 36], [36, 36], [36, 36], [36, 36]] | Ma gamma 500 + L 0.593: rms 4.00 | measured cycles 1-2 [[32, 40.8], [22, 38.5], [31, 37.6], [27, 38.4]]
+   -15 degC: v 0.507 tau 1.96 s (N 16.3) | delivery: gamma 99 mg, rms 5.43 mg, cycles 1-2 [[32, 34], [32, 34]] | charge: gamma 65 mg, rms 3.77 mg, cycles 1-2 [[41, 41], [41, 41]] | Ma gamma 400 + L 0.542: rms 3.95 | measured cycles 1-2 [[30, 30], [45, 46]]
+    25 degC: v 0.275 tau 1.43 s (N 11.9) | delivery: gamma 349 mg, rms 1.55 mg, cycles 1-2 [[23, 24]] | charge: gamma 136 mg, rms 1.36 mg, cycles 1-2 [[25, 25]] | Ma gamma 200 + L 0.000: rms 1.89 | measured cycles 1-2 [[21, 28]]
+    10 degC, charge: v 0.337 N 15.8 f_dry 0.809; (m20, gamma at f_dry, gamma at f 1) [(30, 76, 49), (45, 114, 73), (60, 152, 98)]; mid at 45 mg 94

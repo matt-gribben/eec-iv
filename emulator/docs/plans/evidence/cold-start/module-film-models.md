@@ -811,3 +811,154 @@ loss: the module has no unburned share), on the fuel and air the plant logged:
 - For every engine: a measured cold port film or burned-against-injected trace on that engine
   (`stored-fuel-return.md` §6 lists the measurements).
 
+
+
+## 6. Build B5: the module films and the cold loss in the plant (2026-12-01)
+
+> **Held off main (owner, 2026-12-01).** The plant code and engine-file values this section describes are on branch `worktree-agent-a2181282392c835ee (B5)`, not on main: they start EXIT, RUTH and FTE1 cold but leave the 5.0 (A9L) stalling at -7 and -20 °C (`bob-plant-models.md` answers 10-14). The findings and runs here stand as evidence.
+
+
+The owner's answer 13 (`bob-plant-models.md`): one generic step, (1) a cold loss on all the fuel
+reaching the cylinder and (2) each engine's cold port film from its own module where the trace
+supports it. Built on `ledgers-complete` with build B4 merged (branch `worktree-agent-a5f1f3f4a7aea60cc`).
+
+### 6.1 The mechanism chosen, and why (INFERENCE on FACT fits)
+
+Three placements of the cold loss were fitted to Ma's printed traces (cycles 3 on, as B4's refit) with
+each engine's module film fixed and u 0, the loss's one parameter free
+(`exit-cold-stall/refit_gamma_b5_law.py`, output `refit_gamma_b5.txt`):
+
+| Placement | A9L film: gamma or L at -25 / -20 / -15 °C, rms mg | RUTH film | Ma's first two cycles (measured 13-46 mg) |
+|---|---|---|---|
+| Saturation on the delivery (B4's place) | 57 / 65 / 77 mg; 1.8 / 1.9 / 3.2 | 71 / 90 / 99 mg; 2.7 / 2.9 / 5.4 | 24-41 mg |
+| **Saturation on the charge** (what reaches the cylinder) | **51 / 56 / 67 mg; 2.0 / 1.8 / 3.1** | **51 / 57 / 65 mg; 1.9 / 1.8 / 3.8** | 32-43 mg |
+| Ma's gamma (500/500/400 mg) on the delivery with a constant share L lost at the cylinder (Eq. 2.18's UFF20) | L 0.71 / 0.67 / 0.62; 9.3 / 7.1 / 8.6 | L 0.65 / 0.59 / 0.54; 5.4 / 4.0 / 4.0 | 45-80 mg |
+
+- **Taken: the saturation on the charge** (`fuel_pulse_saturation_on = "charge"`, a generic key): of the
+  c grams reaching the cylinder in a charge (the deliveries' vapour share and the film's outflow) it burns
+  U(c) = c (1 − (2/π) atan(c / γ)); the rest goes to the non-returning sink (Ma p. 49). It is the loss on
+  all fuel reaching the cylinder that answer 13 asks for, in the held B4 term's form, refitted.
+- Why: (a) it fits Ma's data as well as or better than either other placement with both films; (b) it
+  gives **the same γ with either film** (51-57 mg at −25 to −20 °C, 65-67 at −15 °C), which the other two
+  do not, so it describes Ma's burned mass and not the film split; (c) its asymptote (2/π) γ, 36 mg at
+  −20 °C, is Ma's own observation that 585-882 mg first pulses burn 27-32 mg (pp. 52-54); (d) the film
+  then fills from every gram injected, as all three modules assume when they set their film to its target
+  at the model's start (A9L Tfcisw, RUTH 1:27B0, EXIT 1:2505): with the saturation on the delivery A9L's
+  film was 15-35 mg a port at 1.6-2.2 s, against the module's 170-205 mg; on the charge it is 110-170 mg.
+- A constant share (Ma's UFF20 factor) was built first and rejected: it fits Ma's traces 2-4 times worse
+  with these films, over-predicts his first cycles 2-3 times, and left A9L's −20 °C crank charges at λ 0.45
+  (too rich to run up against the cold friction) while its −7 °C after-start ran at λ 1.2-1.3.
+- Overlap removed: in the two files the saturation carries the whole cold loss, so u is 0 below 16 °C
+  (u stays the line to its 31 °C point from 16 to 30 °C so warm runs do not move: at most 0.06 of the
+  outflow there). Ma's model has no u (his film conserves mass).
+
+### 6.2 Values (all INFERENCE unless marked; each in its file's `src`)
+
+| File | v below 30 °C | tau (s) | γ (mg) on the charge | u |
+|---|---|---|---|---|
+| `ford-302-ho-1989` (A9L) | 0.85 at −17.5, 0.80 at −4.4, 0.77 at 2.3, 0.76 at 22.1 °C | 2.94, 3.14, 3.22, 3.51 (3.28 s at 1071 rpm, in cycles) | 51 at −25, 56 at −20, 67 at −15, 82 at 10, 535 at 25 °C | 0 below 16 °C |
+| `ford-duratec-2.5-24v-v6` (RUTH) | 0.535 at −17.6, 0.405 at −5.4, 0.37 at 1.4, 0.295 at 21.1 °C | 1.93, 2.07, 1.92, 1.86 (the mapped 1.56-1.70 s at its 1178-1237 rpm idles) | 51, 57, 65, 94, 136 | 0 below 16 °C |
+
+- v and tau: §1.4 and §3.3's mapping (R = M_eq / (ṁ τ_m), X = R/(1+R), v = 1 − X, tau = τ_m (1+R)) at
+  **the module's own after-start idle**: A9L the runs' 10 s point (604-1071 rpm, injected flow from its
+  RAM); RUTH the 6-12 s mean of its key starts, v and tau the mean of the fill-gain and empty-gain
+  readings. Held below the coldest point; the line to S-COL96's 0.25 / 0.87 s at 30 °C, which both files
+  keep, so every value at and above 30 °C is as before.
+- γ at 10 °C (no trace printed): Ma's measured UFF20 0.65 there, with the cycle-20 pulse on the line
+  between his −15 and 25 °C ones (45 mg; 30-60 mg gives 49-120 mg for A9L, 49-152 for RUTH). At 25 °C one
+  coarse trace that wants almost no loss (flat from about 300 mg up for A9L).
+- RUTH's warm values (35-100 °C) are unchanged and re-cited to §3.3-3.4.
+- The BOB (EXIT's cold cells are extrapolated, §2.3), the BOA 2.9, 4.0, 3.8 SC, YB and 4.6 keep B4's film,
+  Ma's γ on the delivery and B4's u (their files say so through the unchanged `src`).
+
+### 6.3 The modules' commands as a check (INFERENCE, arithmetic; FACT runs)
+
+| | Crank: not burned / λ burned | After start: not burned / λ burned | Ford's calibration needs (§1.5, §3.5) |
+|---|---|---|---|
+| A9L −7 °C (285 mg charges, 45 mg pulses) | 92 % / 0.8 | 36 % / 0.8-1.0 | 85 % and 40 % |
+| A9L −20 °C (505 mg, 111 mg) | 94 % / 1.1 | 70 % / 0.9-1.0 | 91 % and 69 % |
+| RUTH −7 °C (256 mg, 36 mg) | about 0.65 burned λ | 29 % / 0.5 | 50-65 % after start |
+| RUTH −20 °C (391 mg, 77 mg) | about 0.8 | 59 % / 0.5-0.75 | 65-80 % |
+
+Runs (FACT, `cold_start_log`, logs `module-film-models/b5-*.tsv`): A9L's charges burn at λ 0.64-0.99
+through crank and run-up at −7 °C, 0.88-1.21 at −20 °C, and λ 0.80-0.91 after start at both, mixture
+efficiency 0.92-1.00. The lean after-start of B4 (λ 1.2-1.3, §6.9 of `exit-cold-stall.md`) is gone. RUTH
+burns at λ 0.5-0.83 at −7 °C and 0.6-0.74 at −20 °C: rich, as its smaller after-start loss says.
+
+### 6.4 Starts (FACT, runs and tests)
+
+| Engine | −7 °C | −20 °C |
+|---|---|---|
+| A9L (5.0) | **stalls 1.89 s** | **stalls 2.35 s** (also stalls at 0 °C, 1.69 s; runs at 20 °C, 1104 rpm) |
+| EXIT (BOB, film unchanged) | runs (914 rpm at 10 s; built-in routine passes) | runs (886 rpm at 10 s) |
+| RUTH (Duratec) | runs (1215 rpm at 10 s; routine passes) | runs (1497 rpm at 10 s) |
+| FTE1 (4.6, unchanged) | runs | runs (−30 to 90 °C test passes) |
+
+**A9L: the cause (FACT, runs `b5-a9l-m7`, `b5-a9l-m20`, `b5-a9l-0`).** The mixture is right, and two
+things the film and the loss do not decide stop it:
+1. After the crank flare the speed falls at best mixture: at −7 °C from 906 to 730 rpm at λ 0.80-0.82
+   (mixture efficiency 0.99), combustion 190-200 N·m against 205-214 N·m of loss on 300-330 mg of air a
+   charge. At −20 °C it holds about 600 rpm (combustion 270-277 against 275-281 N·m).
+2. A9L's sequential-sync gap (`exit-cold-stall.md` §6.5: the module's own scheduling, FACT) then gives 4-6
+   successive charges 0-21 mg of new fuel (at 1.68-1.86 s at −7 °C, 2.18-2.26 s at −20 °C, 1.43-1.56 s at
+   0 °C). The film, now near the module's own size (110-120 mg a port at −7 °C, 150-170 at −20 °C), returns
+   6-10 mg a charge: λ 3.1-4.1, misfire, stall within 0.2 s.
+- INFERENCE: Ford's own film estimate (170-205 mg a port, τ_module 2.49 s) would return at most about
+  9-14 mg a charge at those speeds, so no film of the size the module believes bridges the gap. Before B4
+  the 0.6-1.2 g film bridged it, a film all three modules say is not there.
+- Open, and what would settle it: why the 5.0 loses speed after the flare at a mixture that burns fully
+  (its cold friction at 700-900 rpm, 205-214 N·m, against the idle air A9L sets), and whether the sync gap
+  happens on a real 5.0 at that point of a cold start (a scope on the injectors of a cold-soaked 5.0
+  through the first 3 s) or the real engine rides through a cycle of misfires. Neither is a film or loss
+  question, and nothing was tuned.
+
+### 6.5 RUTH's cold tip-in (FACT, `module_film_starts::ruths_cold_tip_in_follows_its_command`)
+
+From a −7 °C soak, an 8 s idle, the dyno holding 1500 rpm at 6 % throttle, then 20 %: λ peaks 1.32 and
+falls to 0.95, against a command of 0.59-0.62 (the ratio settles at 1.55-1.56, the cold loss the command
+carries). The ratio is back within 10 % of its settled value at **1.12 s** after the step; the band set
+before the run was 1 s (the module's filling τ_m at load, 0.77-0.88 s from −1 to −18 °C, §3.2; 10 % of λ
+costs under 1 % of torque on the plant's law). Main's film peaked at λ 1.38 and was 0.97 at 1.4 s (§3.3).
+Cause (INFERENCE): the file's v is the module's at its idle point (0.42 at −7 °C), while at this load
+the module implies 0.58-0.68 (§3.3, the dyno rows): the plant's film takes more of the tip-in than the
+module compensates and gives it back over the plant's tau. A single v(T) cannot carry the module's
+flow-dependent law (§2.5 item 3, §2.3). The test stays failing as the blocker; the band was not widened.
+
+### 6.6 Tests that moved
+
+`cargo test --release -p eec-emu --no-fail-fast`: 1460 passed, 7 failed; `-p eec-bench` and `-p eec-ui`
+pass. Every failure:
+
+| Test | On the merged B4 baseline | With B5 | Why |
+|---|---|---|---|
+| `engine_a9l::a9l_starts_on_combustion_from_the_key_at_minus_20` | fails (lean after-start, stall 2.47 s) | **fails**, stalls 2.35 s | §6.4: sync gap; the mixture is now λ 0.9 |
+| `routines_a9l::cold_start`, `cold_start_key` | fail (−7 °C stall) | **fail**, stall 1.89 s | §6.4 |
+| `key_a9l::clear_flood_at_wot_cranking`, `phase_follows_a9l_flags_through_a_cold_start` | fail (crank 161 rpm < 171 at 20 °C) | fail, same flicker | not this build's (`exit-cold-stall.md` §4.4) |
+| `exit_cold_start::exit_leaves_crank_within_the_measured_run_up` | fails, 8 / 15 events (breathing build) | fails, 8 / 15 | EXIT's file is unchanged; re-checked on the breathing build's friction: leaves crank after 8 events (inside Ma's 3-8), 1000 rpm after 15 |
+| `module_film_starts::ruths_cold_tip_in_follows_its_command` (new) | – | **fails**, 1.12 s against 1 s | §6.5 |
+
+Moved and passing: `defs_files::every_engine_file_carries_mas_pulse_saturation` (A9L and RUTH carry
+the refit), `every_engine_files_steady_cold_loss_is_darntons` (now the seven files that keep B4's
+film; DAR's figures against the refit: A9L 31 / 28 / 9 % at −15 / 1 / 16 °C on 36 mg pulses, RUTH
+32 / 26 / 20 %, against DAR's 33 / 19 / 9.5 %), `ledger_gufb::engine_config_matches_the_golden`
+(golden rewritten: the 5.0's film curves and `on_charge`). New and passing:
+`defs_files::module_film_engines_take_their_cold_film_from_their_module`,
+`engine::tests::on_the_charge_the_cylinder_burns_a_saturated_share`,
+`module_film_starts::exit_starts_from_a_minus_20_soak`, `ruth_starts_from_a_minus_20_soak`. Warm: every
+value at and above 30 °C is unchanged in both files (asserted), the delivery path is bit for bit
+B4's, and the `engine_natural` pins, VET1, ANY1, T4J1, ANTI, the BOA, RUTH's routines and FTE1's
+−30 to 90 °C starts all pass.
+
+### 6.7 Still open
+
+- A9L's start at −20, −7 and 0 °C: the post-flare speed loss at best mixture and the sequential-sync
+  gap (§6.4). Blocker for `a9l_starts_on_combustion_from_the_key_at_minus_20` and `routines_a9l`
+  `cold_start` / `cold_start_key`.
+- RUTH's tip-in: a film law with the module's M_eq(T, load) in place of one v(T) (§2.5 item 3).
+  Blocker for `ruths_cold_tip_in_follows_its_command`.
+- RUTH's after-start loss (29 % at −7 °C) is below what its calibration implies (50-65 %): its
+  after-start runs rich (λ 0.5-0.8). Whether γ scales with the port (both fits are Ma's I-4) is UNKNOWN.
+- γ between −15 and 10 °C and from 10 to 25 °C is a straight line; Ma's −10, −5 and 0 °C starts
+  are not printed.
+- The BOB (EXIT's cold cells extrapolated), the BOA 2.9, 4.0, 3.8 SC, YB and 4.6 have no module film
+  trace and keep B4's film; all that run cold tests start.

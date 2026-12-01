@@ -400,6 +400,8 @@ Paths are under `/Users/matthew/Development/Personal/eec-iv/`. "BOB file" means 
 11. **EGR valve response** (owner): bounded as the valve area was: the fastest response at which each module's own loop settles at its calibrated cruise points. INFERENCE, a module-derived bound, until a measured figure turns up.
 12. **Cold start, after the A9L trace** (owner): B4 stays on branch `worktree-agent-a5f1f3f4a7aea60cc` (f4c8c172). The cause is traced (`exit-cold-stall.md` §6.9): A9L commands lambda about 0.5 with its film compensation off; Ma's term discards about half of its crank fuel, which used to become port film and carry it through the module's own sync gap. Whether a large V8 port really loses that fuel is UNKNOWN (Ma's gamma is from one I-4). It waits for a source: large-port film data near -7 °C, Ma's unprinted -10/-5/0 °C runs, or SAE 950067.
 
+14. **Held on branches** (2026-12-01): the cold-start builds are not on main. B4 (`worktree-agent-a5f1f3f4a7aea60cc`) is superseded by B5 (`worktree-agent-a2181282392c835ee`, a4116a11): the cold loss on the charge and the 5.0's and Duratec's cold film from their own modules (`evidence/cold-start/module-film-models.md` §6). EXIT, RUTH and FTE1 start at -7 and -20 °C with it; A9L stalls in its own sequential-sync gap and RUTH's cold tip-in misses its band (1.12 s against 1 s). Open: A9L's cold excess at cranking speed (`v8-friction.md`), a film equilibrium against load for the tip-in. A9L's crank-phase tests were the phase reader, now fixed on main (`phase-no-pip.md`).
+
 ## Build B3b record (2026-12-01)
 
 Runs: `research/05-hardware-io/abar0-definition/trace/b3b-probes/` (`idle`, `vis_sweep`, `vis_held`,
