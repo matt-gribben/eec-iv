@@ -117,8 +117,9 @@ fn sample(s: &mut Session) -> Sample {
 }
 
 /// EXIT drives its car from rest: idling in P, D on the brake, then 30 % throttle to 50 mph and
-/// 12 % for the rest of 100 s. It commands 2nd, 3rd and 4th in order (its 2nd-gear start is
-/// traced, r-transmission.md section 9: an expander switch input under the loopback rule), the
+/// 12 % for the rest of 100 s. It commands 1st, 2nd, 3rd and 4th in order (with its mode switch
+/// at rest in Normal, `[plant.inputs] held`; before 2026-12-01 the expander's loopback read the
+/// winter contact closed and EXIT started in 2nd, r-transmission.md section 9, trace/p10.md), the
 /// plant follows its solenoids through the A4LDE's table, each upshift drops the turbine speed by
 /// the ratio step as EXIT's own TSS reading shows, and in 4th at light throttle it applies the
 /// converter clutch and the slip goes to nothing. Its TSS and road speed words follow the plant
@@ -139,7 +140,7 @@ fn exit_drives_through_its_gears_and_locks_its_converter() {
     }
     let mut gears: Vec<u8> = seen.iter().map(|x| x.gear).collect();
     gears.dedup();
-    assert_eq!(gears, [0x04, 0x06, 0x08], "commanded gears");
+    assert_eq!(gears, [0x02, 0x04, 0x06, 0x08], "commanded gears");
     // The plant is in the commanded gear once a second has passed since the command.
     for w in seen.windows(2) {
         if w[0].gear == w[1].gear {
@@ -210,7 +211,9 @@ fn exits_monitor_and_pulse_keys_are_checked() {
     let parse = |t: &str| eec_emu::ledger::StrategyLedger::parse(t, &held.source, &sig);
     let l = parse(&text).expect("the ledger loads");
     let e = l.profile.engine.as_ref().expect("engine profile");
-    assert_eq!(e.inputs.monitors.len(), 5);
+    // The five gearbox lines and, since 2026-12-01, the pump relay and feed, the purge valve and
+    // the four HEGO heater lines.
+    assert_eq!(e.inputs.monitors.len(), 12);
     assert_eq!(e.vss_pulse_us, Some(1.0));
     for (from, to, field) in [
         (r#"["ss1_monitor", "ss1", 0, 0]"#, r#"["ss1_monitor", "ss1", 2, 0]"#, "plant.inputs.monitors"),
@@ -252,9 +255,13 @@ fn exit_in_a_manual_car_finds_no_solenoids() {
 /// module does, not a target: it starts and idles as plugged in, and no fuel, spark or idle
 /// change is made, but it finds every solenoid's driver line open and the turbine speed gone and
 /// stores those codes; with every solenoid off the box sits in its all-off failsafe, 3rd, so in D
-/// it never leaves 3rd. The range and oil temperature inputs stay as the plant drives them: their
-/// open-wire levels are not traced (with the range held at either rail EXIT still starts and
-/// stores P0707 or P0708, run in the same note).
+/// it never leaves 3rd. Since 2026-12-01 the ledger gives the gearbox's analogue lines their
+/// open-wire levels (`[signals]`: the range sensor and the oil temperature pulled up, the EPC
+/// monitor reading its divider's low leg), so the connector pulled also opens them: EXIT records
+/// P0708 (range out of its windows), P0713 (oil temperature) and P1747 (the EPC line below what its
+/// command expects), and with the EPC failed (Rdc bit 4) it cuts every other injection while the
+/// input torque is above 1:413E (trace/p15.md: its own torque protection), so the car is slower
+/// than plugged in.
 #[test]
 fn exit_with_its_gearbox_unplugged_stores_the_solenoids_and_holds_3rd() {
     let Some(mut s) = exit() else { return };
@@ -269,9 +276,12 @@ fn exit_with_its_gearbox_unplugged_stores_the_solenoids_and_holds_3rd() {
     routine(&mut s, "fault gearbox-unplugged on\nlever D\nwait 2\nthrottle 30 over 1\nwait 40\n");
     let gb = s.engine().unwrap().gearbox.as_ref().unwrap();
     assert_eq!(gb.ratio, 1.0, "3rd, the all-off failsafe, at {} mph", s.engine().unwrap().state.mph);
-    assert!(s.engine().unwrap().state.mph > 60.0);
+    assert!(s.engine().unwrap().state.mph > 20.0, "it drives in 3rd: {} mph", s.engine().unwrap().state.mph);
+    assert!(byte(&s, 0x00DC) & 0x10 != 0, "the EPC failed (Rdc bit 4)");
     let set = codes_set(&s);
-    for code in ["P0715", "P0743", "P0750", "P0755", "P0760", "P1754"] {
+    // P0715 (no turbine speed) is tested only in a drive range (0x00E4 bit 0, trace/p03.md), which
+    // a range input out of its windows does not give.
+    for code in ["P0743", "P0750", "P0755", "P0760", "P1754", "P0708", "P0713", "P1747"] {
         assert!(set.iter().any(|c| c == code), "{code} in {set:?}");
     }
 }

@@ -225,3 +225,73 @@ fn reverify_passes() {
     assert_eq!(r.get("passed"), Some(&Value::Bool(true)), "{:?}", r.get("failed"));
     assert!(r.get("checks").and_then(Value::as_f64).unwrap() > 1500.0);
 }
+
+/// The profiles section 6.3 asks for, beyond those exit.rs, exit_obd.rs and exit_trans.rs prove:
+/// the capability list, `cal` (the plant's curves by role from the definition) and `labels`.
+#[test]
+fn the_profile_declares_every_capability_the_code_supports() {
+    let Some(mut s) = exit() else { return };
+    let info = s.execute(Command::Info).unwrap();
+    let caps: Vec<&str> = info.get("capabilities").and_then(Value::as_list).unwrap().iter().filter_map(Value::as_str).collect();
+    for c in ["definition", "cal", "labels", "dashboard", "bench", "engine", "phase", "pats", "key_cycle", "obd", "scan", "faults", "hlos"] {
+        assert!(caps.contains(&c), "{c} in {caps:?}");
+    }
+    let views = common::library().cal_ledgers();
+    let v = views.iter().find(|v| v.strategy == "ABAR0").expect("EXIT's cal view");
+    assert_eq!(v.catch, "EXIT");
+    assert!(v.curves.len() >= 3, "the MAF, thermistor and injector offset curves by role");
+}
+
+/// The phase profile (trace/p17.md section 4): the key turned on shows power-up (0x1618 below
+/// 1:30DE), then the pump's prime (R60 bit 3 with no PIP, 1 s), then key-on; the start cranks and
+/// runs, and the after-start enrichment follows (1:29EC by the seconds since start): the built-in
+/// key-start routine's own checks.
+#[test]
+fn the_key_start_routine_follows_exits_phases() {
+    let Some(mut s) = exit() else { return };
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    let r = routine(&mut s, builtin("key-start"));
+    assert_eq!((r.get("failed").and_then(Value::as_f64), r.get("passed").and_then(Value::as_f64)), (Some(0.0), Some(5.0)), "{r:?}");
+}
+
+/// A 20 C start: after-start (the enrichment 1:29EC by the seconds since start, whose all-zero
+/// row is reached at 255 s through 1:21A4), with the chain giving the oxygen sensor wait as the
+/// open-loop reason, then closed loop (Rcd bit 1) once Re7 bit 5 sets by the start coolant through
+/// 1:24CA (about 110 s, trace/p03.md section 8), before the enrichment has run out: EXIT goes from
+/// after-start straight to closed loop.
+#[test]
+fn a_cool_start_goes_from_after_start_to_closed_loop() {
+    let Some(mut s) = exit() else { return };
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    let text = "ambient 20\nwarmup 1\nengine-temp 20\nstart\nwait until phase after-start timeout 10\nexpect phase after-start\nwait 30\nexpect phase after-start\nwait until phase closed-loop timeout 300\nexpect phase closed-loop\n";
+    let r = routine(&mut s, RoutineSource::Text(text.into()));
+    assert_eq!(r.get("failed").and_then(Value::as_f64), Some(0.0), "{r:?}");
+}
+
+/// The limp-home (HLOS) profile: with the module's count writes to the DUCE stopped (what a stalled
+/// processor gives) the DUCE runs out and takes over.
+#[test]
+fn stopping_the_hlos_writes_enters_limp_home() {
+    let Some(mut s) = exit() else { return };
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    routine(&mut s, RoutineSource::Text("ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 5\n".into()));
+    assert_eq!(s.hlos(), Some((false, false)));
+    s.execute(Command::StopHlosWrites { on: true }).unwrap();
+    run(&mut s, 0.2);
+    assert_eq!(s.hlos(), Some((true, true)), "the countdown ran out");
+}
+
+/// The mode switch at rest and the driver's switches: with the winter contact open EXIT starts in
+/// 1st (code 2) at rest in D, and the brake pedal reaches its input (Re8 bit 1 from LSI B bit 0,
+/// trace/p13.md).
+#[test]
+fn the_switch_inputs_follow_the_driver() {
+    let Some(mut s) = exit() else { return };
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    routine(&mut s, RoutineSource::Text("ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 20\nbrake 100\nlever D\nwait 3\n".into()));
+    let byte = |s: &Session, a: u16| s.cpu().unwrap().bus.peek8(a);
+    assert_eq!(byte(&s, 0x1201), 0x02, "1st at rest in D");
+    assert!(byte(&s, 0x00E8) & 0x02 != 0, "brake on");
+    routine(&mut s, RoutineSource::Text("brake 0\nwait 1\n".into()));
+    assert!(byte(&s, 0x00E8) & 0x02 == 0, "brake off");
+}

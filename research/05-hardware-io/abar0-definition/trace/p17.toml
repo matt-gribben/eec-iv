@@ -126,3 +126,64 @@ unit      = ""
 reference = [0, 0]
 label     = "FACT"
 src       = "trace/p17.md section 2 and trace/p10.md section 13: table.t_3cb2 (10 columns by 8 rows, 1:3CB2-1:3D01) at its top row (load 0.8 and above through 1:21FA) makes the table routine read the next row with zero weight; at column 8 that is 1:3D02 + 8 and + 9, past the curve 1:3D02 that sits there (its slot repeats its last pair to 1:3D19, INFERENCE)"
+
+[ram.r_00a6]
+name   = "Throttle mode"
+addr   = "0x00A6"
+width  = "byte"
+signed = true
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "trace/p17.md section 4 and trace/p15.md: Ra6, written at 8:2A71-8:2A7F from the throttle word Ra4 against 1:3B26-1:3B2A: 0xFF (-1) closed, 0 part, 1 wide open (run m1-flags), so signed (the phase reader's closed and wide-open tests compare its sign); R54 bit 0 set with 1"
+
+[ram.r_1618]
+name   = "Time since power-up"
+addr   = "0x1618"
+width  = "word"
+signed = false
+scale  = "1/1024"
+unit   = "s"
+label  = "FACT"
+src    = "trace/p01.md sections 1 and 11, trace/p14.md section 11: a word timer of the timer table 1:5FE3 counting up at the 1/1024 s tick (trace/p16.md section 7), preset from 1:30EC at power-up (8:222E) and never cleared after; the bus task (1:7B3C) and the PATS machine (8:70A5, 8:70FB) wait for it to pass 1:30DE (0.34 s); run r3-timers. The phase profile's power-up timer (trace/p17.md section 4)"
+
+[ram.r_00db]
+name   = "Sensor fault flags"
+addr   = "0x00DB"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "trace/p02.md section 1: Rdb bit 7 ECT, bit 5 ACT, bit 4 TP, bit 3 MAF, bit 2 TOT, each set with its range records while the sensor is failed and its substitute in use; bits 0 and 1 the fuel system faults that refill the adaptive tables (trace/p14.md section 14)"
+
+[ram.r_0054_b3]
+name  = "Warm-up cycle counted"
+addr  = "0x0054"
+bit   = 3
+label = "FACT"
+src   = "trace/p17.md section 4: 8:56C4-8:56E6: once per power-up (R54 bit 3 clear, not underspeed) a start coolant 0x0069 below 1:574F and a coolant 0x006A at or above 1:574E set R54 bit 3 and add one to the warm-up count 0x0844 (trace/p05.md; the OBD warm-up cycle by INFERENCE)"
+
+[scalar.s_8_4072]
+name      = "Time with no PIP before a stall is declared"
+addr      = "8:0x4072"
+region    = "code"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 819
+label     = "FACT"
+src       = "trace/p17.md section 4: the immediate of `cmpw R26,333` at 8:4071 against the time since the last PIP 0x1608 ([R9c+88], 1/1024 s, cleared by the PIP handler 1:6816); at or past it 8:4077-8:4091 clears the rpm word Rd and the engine state flags: 0.8 s"
+
+[scalar.s_8_8d5a]
+name      = "Fuel pump prime time with no PIP"
+addr      = "8:0x8D5A"
+region    = "code"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 1024
+label     = "FACT"
+src       = "trace/p17.md section 4 and trace/p08.md section 2: the immediate of `cmpw R24,400` at 8:8D59 against the time since the last PIP 0x1608: below it (and R68 bit 1 clear, PATS) the pump stays on (8:8D62 into R60 bit 3), so 1 s of prime at key-on and 1 s of run-on after the last PIP (r-obd.md section 3: off about 1.2 s after key-on with no engine)"

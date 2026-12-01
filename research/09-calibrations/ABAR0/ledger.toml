@@ -73,7 +73,7 @@ row = 81
 section = "eecv"
 strategy_name = { v = "ABAR0 (VID 'ABAR0G6.HEX')", label = "FACT", src = "S-ROM, S-ET20345, S-FSOBD" }
 catch_codes = { v = "EXIT", label = "FACT", src = "S-OWN30, S-ATP" }
-emulator_support = { v = "runs on the engine plant (BOB engine file): starts, idles in closed loop, PATS on the bus, definition, dashboard, key cycle, stored codes and the scan link, and drives its A4LDE automatic (range, shifts 2nd-4th, converter lock-up, solenoid and EPC monitors); no phase profile", label = "FACT", src = "S-ROM", note = "research/05-hardware-io/abar0-definition/README.md, r-transmission.md; emulator/tests/exit.rs, exit_trans.rs, exit_obd.rs, exit_definition.rs" }
+emulator_support = { v = "runs on the engine plant (BOB engine file): starts, idles in closed loop, PATS on the bus, the complete traced definition (every table, curve, scalar and flag its code reads), dashboard, phase, key cycle, stored codes and the scan link, every analogue input wired for faults, limp-home, and drives its A4LDE automatic (range, shifts 1st-4th, converter lock-up, solenoid, pump, purge, heater and EPC monitors); blockers in research/05-hardware-io/abar0-definition/README.md section 14", label = "FACT", src = "S-ROM", note = "research/05-hardware-io/abar0-definition/README.md, r-transmission.md, trace/; emulator/tests/exit.rs, exit_trans.rs, exit_obd.rs, exit_definition.rs, exit_complete.rs, program_exit.rs" }
 notes = [
   "Added 2026-11-30 from an owner-supplied image [OWN30]; the first public-corpus BOB image.",
 ]
@@ -8473,6 +8473,30 @@ unit      = ""
 reference = [0, 0]
 label     = "FACT"
 src       = "trace/p17.md section 2 and trace/p10.md section 13: table.t_3cb2 (10 columns by 8 rows, 1:3CB2-1:3D01) at its top row (load 0.8 and above through 1:21FA) makes the table routine read the next row with zero weight; at column 8 that is 1:3D02 + 8 and + 9, past the curve 1:3D02 that sits there (its slot repeats its last pair to 1:3D19, INFERENCE)"
+
+[scalar.s_8_4072]
+name      = "Time with no PIP before a stall is declared"
+addr      = "8:0x4072"
+region    = "code"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 819
+label     = "FACT"
+src       = "trace/p17.md section 4: the immediate of `cmpw R26,333` at 8:4071 against the time since the last PIP 0x1608 ([R9c+88], 1/1024 s, cleared by the PIP handler 1:6816); at or past it 8:4077-8:4091 clears the rpm word Rd and the engine state flags: 0.8 s"
+
+[scalar.s_8_8d5a]
+name      = "Fuel pump prime time with no PIP"
+addr      = "8:0x8D5A"
+region    = "code"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 1024
+label     = "FACT"
+src       = "trace/p17.md section 4 and trace/p08.md section 2: the immediate of `cmpw R24,400` at 8:8D59 against the time since the last PIP 0x1608: below it (and R68 bit 1 clear, PATS) the pump stays on (8:8D62 into R60 bit 3), so 1 s of prime at key-on and 1 s of run-on after the last PIP (r-obd.md section 3: off about 1.2 s after key-on with no engine)"
 
 [scalar.s_4161]
 name   = "Converter clutch release hold-offs"
@@ -23952,6 +23976,43 @@ unit   = "inHg"
 label  = "INFERENCE"
 src    = "research/05-hardware-io/abar0-definition/README.md section 11: the kept byte (default 1:31F0 when out of range at power-up, 8:21BF-8:21D4) copied to the working byte 0x0257 (8:21DC); 239 = 29.875 inHg at 8 a count (A9L's and FTE1's reference; no pressure sensor)"
 
+[ram.r_00a6]
+name   = "Throttle mode"
+addr   = "0x00A6"
+width  = "byte"
+signed = true
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "trace/p17.md section 4 and trace/p15.md: Ra6, written at 8:2A71-8:2A7F from the throttle word Ra4 against 1:3B26-1:3B2A: 0xFF (-1) closed, 0 part, 1 wide open (run m1-flags), so signed (the phase reader's closed and wide-open tests compare its sign); R54 bit 0 set with 1"
+
+[ram.r_1618]
+name   = "Time since power-up"
+addr   = "0x1618"
+width  = "word"
+signed = false
+scale  = "1/1024"
+unit   = "s"
+label  = "FACT"
+src    = "trace/p01.md sections 1 and 11, trace/p14.md section 11: a word timer of the timer table 1:5FE3 counting up at the 1/1024 s tick (trace/p16.md section 7), preset from 1:30EC at power-up (8:222E) and never cleared after; the bus task (1:7B3C) and the PATS machine (8:70A5, 8:70FB) wait for it to pass 1:30DE (0.34 s); run r3-timers. The phase profile's power-up timer (trace/p17.md section 4)"
+
+[ram.r_00db]
+name   = "Sensor fault flags"
+addr   = "0x00DB"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "trace/p02.md section 1: Rdb bit 7 ECT, bit 5 ACT, bit 4 TP, bit 3 MAF, bit 2 TOT, each set with its range records while the sensor is failed and its substitute in use; bits 0 and 1 the fuel system faults that refill the adaptive tables (trace/p14.md section 14)"
+
+[ram.r_0054_b3]
+name  = "Warm-up cycle counted"
+addr  = "0x0054"
+bit   = 3
+label = "FACT"
+src   = "trace/p17.md section 4: 8:56C4-8:56E6: once per power-up (R54 bit 3 clear, not underspeed) a start coolant 0x0069 below 1:574F and a coolant 0x006A at or above 1:574E set R54 bit 3 and add one to the warm-up count 0x0844 (trace/p05.md; the OBD warm-up cycle by INFERENCE)"
+
 [ram.r_00a4]
 name         = "Throttle above closed"
 addr         = "0x00A4"
@@ -24800,16 +24861,6 @@ scale  = "1/128"
 unit   = "° BTDC"
 label  = "FACT"
 src    = "word Rdd: run m8-spark: the lower of 0x01DA and 0x01D8 at four holds; the spark word 0x0110 = it / 32 at 2000 and 3500 rpm (trace/p15.md)"
-
-[ram.r_00a6]
-name   = "Throttle mode"
-addr   = "0x00A6"
-width  = "byte"
-signed = false
-scale  = 1
-unit   = ""
-label  = "FACT"
-src    = "Ra6, written at 8:2A71-8:2A7F from the throttle word Ra4 against 1:3B26-1:3B2A: 0xFF closed, 0 part, 1 wide open (run m1-flags); bit 7 closed throttle, R54 bit 0 set with 1 (trace/p15.md)"
 
 [ram.r_1298]
 name         = "Turbine speed"
@@ -26176,16 +26227,6 @@ addr  = "0x00D9"
 bit   = 2
 label = "INFERENCE"
 src   = "trace/p01.md section 9: set a coolant-dependent time after the range change, or early on a speed drop and charge rise (8:2EAD-8:2EFA); run r2-drive set 3.5 s after D"
-
-[ram.r_1618]
-name   = "Time since power-up for the immobiliser query"
-addr   = "0x1618"
-width  = "word"
-signed = false
-scale  = 1
-unit   = "ms"
-label  = "FACT"
-src    = "trace/p01.md sections 1 and 11: 1:30EC at power-up, counts milliseconds (run r3-timers)"
 
 [ram.r_117a]
 name   = "A/D 12 reading, filtered"
@@ -27966,8 +28007,54 @@ physical = { v = [19, 20, 34, 35, 49, 51, 63], label = "FACT", src = "research/0
 [codes]
 families = { v = ["ford-obd2", "sae-obd2-generic"], label = "INFERENCE", src = "research/06-diagnostics/code-descriptions.md sections 3 and 4: the code table holds OBD-II words; Ford's DTC definitions (a US book) for a European 1994 module are INFERENCE, as the families' own sources are" }
 
+[phase]
+# research/05-hardware-io/abar0-definition/trace/p17.md section 4, from p01, p03, p04, p06, p08, p09 and p14.
+cranking      = "ram.cranking"            # FACT   8:2A03 / 8:29EF
+underspeed    = "ram.underspeed"          # FACT   8:2A3F / 8:2A3B
+rpmx4         = "ram.rpmx4"               # FACT   0x010C, cleared at the stall 8:4091
+putmr         = "ram.r_1618"              # FACT   0x1618 ms since power-up (preset by 1:30EC)
+tkyon2        = "scalar.s_30de"           # FACT   1:30DE against 0x1618 (1:7B3C, 8:70A5)
+tslpip        = "ram.r_1608"              # FACT   0x1608, cleared by the PIP handler 1:6816
+pump_timeout  = "scalar.s_8_8d5a"         # FACT   8:8D59 cmpw R24,400
+pump          = "ram.r_0060_b3"           # FACT   R60 bit 3 (8:8D78-8:8D7D)
+vpiptm        = "scalar.s_8_4072"         # FACT   8:4071 cmpw R26,333
+apt           = "ram.r_00a6"              # FACT   Ra6: -1 closed, 0 part, 1 wide open (8:2A43-8:2A84)
+wot           = "ram.r_0054_b0"           # FACT   R54 bit 0, also the crank flood clear (8:548B)
+atmr1         = "ram.r_00b1"              # FACT   Rb1, s since start
+atmr2         = "ram.r_00b2"              # FACT   Rb2, s since the coolant passed 1:30D6
+tcstrt        = "ram.r_0069"              # FACT   0x0069, the coolant byte at start
+olflg         = "ram.r_00de_b4"           # FACT   Rde bit 4, open-loop lambda this pass
+clflg         = "ram.cl_on"               # INFERENCE (strong) Rcd bit 1, J1979 fuel status 2
+wrmego        = "ram.r_00e7_b5"           # FACT   Re7 bit 5, the oxygen sensor wait over (8:462B-8:464B, 8:297F)
+cthigh        = "scalar.s_30cf"           # FACT   1:30CF (100 F)
+ctlow         = "scalar.s_30d0"           # FACT   1:30D0 (60 F)
+cl_timers     = "scalar.s_24ca"           # FACT   1:24CA, 5 bytes (8:297F)
+fn018         = "function.f_21a4"         # FACT   row of 1:29EC by Rb1 (8:48FD-8:4927)
+startup_table = "table.t_29ec"            # FACT   the after-start enrichment; row 7 (30 s on) all zero
+iscflg        = "ram.r_0281"              # FACT   0x0281, the idle speed control state
+fmem          = "ram.r_00db"              # FACT   Rdb, the sensor fault flags
+warm_up       = "ram.r_0054_b3"           # FACT   R54 bit 3 (8:56C4-8:56E6)
+kam_error     = "ram.kam_lost"            # FACT   R58 bit 7
+chain = [
+  { reason = "other",           clear = "ram.r_00e2_b2" },                                   # 8:46F6 the coil fault keeps the loop open
+  { reason = "warm_up",         need = "ram.r_00e7_b5" },                                    # 8:4714 the oxygen sensor wait
+  { reason = "limiter",         clear = "ram.r_00eb_b4" },                                   # 8:472B the rev or speed limit
+  { reason = "limiter",         clear = "ram.r_00e5_b2" },                                   # above 160 mph
+  { reason = "other",           clear = "ram.r_00ec_b2" },                                   # the all-cylinder fuel cut
+  { reason = "pips",            a = "ram.r_006c", cmp = "ge", b = "scalar.s_252c" },         # PIPs since the fuel shut-off
+]
+predicates = [
+  { test = "no_pip",          a = "ram.rpmx4", cmp = "eq", b = 0 },                          # 8:4091 clears it at the stall
+  { test = "no_pip",          a = "ram.r_1608", cmp = "ge", b = "scalar.s_8_4072" },         # 8:4071 (jnc)
+  { test = "stalling",        a = "ram.r_1608", cmp = "ge", b = "scalar.s_8_4072" },         # 8:4071
+  { test = "closed_throttle", a = "ram.r_00a6", cmp = "lt", b = 0 },                         # Ra6 = 0xFF
+  { test = "wide_open",       a = "ram.r_00a6", cmp = "gt", b = 0 },                         # Ra6 = 1
+  { test = "koeo",            need = "ram.r_00c6_b7" },                                      # the engine-off self-test running (trace/p02.md)
+  { test = "koer",            need = "ram.r_00c0_b0" },                                      # the engine-running self-test running
+]
+
 [profile]
-capabilities = ["definition", "dashboard", "bench", "engine", "pats", "key_cycle", "obd", "scan", "faults"]
+capabilities = ["definition", "cal", "labels", "dashboard", "bench", "engine", "phase", "pats", "key_cycle", "obd", "scan", "faults", "hlos"]
 kam = { v = ["0x0715..0x071D", "0x0737..0x073F", "0x0744..0x0BFF"], label = "INFERENCE", src = "research/05-hardware-io/abar0-definition/r-obd.md section 4: the boot clears 0x0034-0x0363, 0x0366-0x06FF, 0x0700-0x0714, 0x071E-0x0736, 0x0740-0x0743 and 0x1000-0x17FF (8:20CC-8:2107, 8:232B) and nothing else below 0x0C00; the signature bytes 0x0829, 0x0866 and 0x0A4C guard it (8:2724-8:2754). That the board keeps exactly these is a hardware fact; run o9-twotrip: a key cycle keeps the signatures and the pending P0340 record" }
 
 [profile.pats]
