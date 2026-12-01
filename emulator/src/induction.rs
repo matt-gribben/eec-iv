@@ -493,7 +493,9 @@ impl Passthrough {
     /// modelled).
     pub fn derivative_egr(&self, c: &Conditions, p: &[f64; 2], egr: &EgrDrive) -> [f64; 2] {
         let (f, e) = self.flows_egr(c, p, egr);
-        [gas::R * c.t_amb / self.v_af * (f.filter - f.throttle), gas::R * c.t_amb / self.v_im * (f.throttle + e.flow - f.cylinders)]
+        // The air past the meter as [`Passthrough::derivative`] takes it, then the exhaust.
+        let inflow = if self.a_unmetered > 0.0 { f.throttle + f.unmetered } else { f.throttle };
+        [gas::R * c.t_amb / self.v_af * (f.filter - f.throttle), gas::R * c.t_amb / self.v_im * (inflow + e.flow - f.cylinders)]
     }
 
     /// One linearised-implicit step of `dt` s with exhaust recirculated through `egr`. With the

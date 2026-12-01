@@ -1072,7 +1072,7 @@ fn breathe_charged(cfg: &EngineConfig, throttle: f64, valve: f64, parts: &crate:
     c.p_im = p[1];
     let (f, e) = parts.flows_egr(&cond, &p, &drive);
     let mass = c.p_im * parts.v_im / (crate::induction::gas::R * t_amb);
-    c.egr.share = crate::induction::EgrPath::mix(c.egr.share, e.flow, f.throttle, mass, dt);
+    c.egr.share = crate::induction::EgrPath::mix(c.egr.share, e.flow, f.throttle + f.unmetered, mass, dt);
     c.egr.last = e;
     *a.map_ratio = c.p_im / p_amb;
     *a.cyl_air_kgh = f.cylinders * (1.0 - drive.share) * 3600.0;
