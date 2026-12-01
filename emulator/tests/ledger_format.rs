@@ -1451,7 +1451,7 @@ fn a_self_test_prompt_names_its_form_control_and_hold() {
     for (inner, field, reason) in [
         ("v = \"two_pulses\", control = \"brake\", hold_s = 1, label = \"FACT\"", "self_test.prompt", "v is how the prompt shows, one of slow_pulse, not \"two_pulses\""),
         ("v = 1, control = \"brake\", hold_s = 1, label = \"FACT\"", "self_test.prompt", "one of slow_pulse, not a"),
-        ("v = \"slow_pulse\", control = \"horn\", hold_s = 1, label = \"FACT\"", "self_test.prompt.control", "one of brake, ac, kickdown, not \"horn\""),
+        ("v = \"slow_pulse\", control = \"horn\", hold_s = 1, label = \"FACT\"", "self_test.prompt.control", "one of brake, ac, kickdown, steering, not \"horn\""),
         ("v = \"slow_pulse\", hold_s = 1, label = \"FACT\"", "self_test.prompt.control", "missing"),
         ("v = \"slow_pulse\", control = \"brake\", label = \"FACT\"", "self_test.prompt.hold_s", "missing"),
         ("v = \"slow_pulse\", control = \"brake\", hold_s = 0, label = \"FACT\"", "self_test.prompt.hold_s", "above 0 and at most 60"),
