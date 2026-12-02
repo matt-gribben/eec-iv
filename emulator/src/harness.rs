@@ -259,6 +259,16 @@ pub fn key_cycle(cpu: &mut Cpu, kam: &crate::ledger::Kam) {
     cpu.reset();
 }
 
+/// The RAM addresses a power loss keeps, ascending: what [`lose_ram`] leaves alone with `kam`
+/// kept. On an 8065 the on-chip register file 0x0024-0x03FF (KAVDD) and `kam`; on an 8061 `kam`
+/// only. These are what the module finds again at its next power-up while the battery stays
+/// connected (the session's `kam_read` / `kam_restore`).
+pub fn kept_addrs(cpu: &Cpu, kam: &crate::ledger::Kam) -> Vec<u16> {
+    let end = if cpu.bus.x65.is_some() { 0x2000 } else { cpu.bus.rom_start };
+    let file = |a: u16| cpu.bus.x65.is_some() && (0x0024..0x0400).contains(&a);
+    (0x0002..end).filter(|&a| file(a) || kam.contains(a)).collect()
+}
+
 /// What a power loss leaves of RAM, `kam` kept (D14, X6). An 8061 loses everything from 0x0002
 /// to the ROM. An 8065 keeps its on-chip register file 0x0024-0x03FF (the four register banks,
 /// held by KAVDD) and `kam`, and loses the rest of the external RAM and the data-bank-1 RAM

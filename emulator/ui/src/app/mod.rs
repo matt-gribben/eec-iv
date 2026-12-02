@@ -32,7 +32,7 @@ mod run_loop;
 mod save;
 pub(crate) use save::{quit, Leave};
 
-actions!(eec_ui, [RunPause, StepOnce, StepOver, StepOut, ResetMachine, KeyCycle, OpenRom, OpenInstruments, OpenHex, OpenAuthoring, OpenProgram, ToggleBreakpoint, Quit]);
+actions!(eec_ui, [RunPause, StepOnce, StepOver, StepOut, ResetMachine, KeyCycle, ClearKam, OpenRom, OpenInstruments, OpenHex, OpenAuthoring, OpenProgram, ToggleBreakpoint, Quit]);
 // The ignition key: its positions, a step either way, the starter held while C is down, and a
 // crank until the engine runs (the Run menu's, which cannot be held).
 actions!(eec_ui, [KeyOff, KeyAcc, KeyOn, KeyNext, KeyPrev, StarterPress, CrankHold]);
@@ -201,6 +201,7 @@ pub fn forward_app_actions(el: Stateful<Div>, app: &WeakEntity<EecApp>) -> State
         .on_action(on::<StepOut>(app, |a, _| a.step_goal(true)))
         .on_action(on::<ResetMachine>(app, |a, _| a.reset()))
         .on_action(on::<KeyCycle>(app, |a, _| a.key_cycle()))
+        .on_action(on::<ClearKam>(app, |a, _| a.clear_kam()))
         .on_action(on::<KeyOff>(app, |a, _| a.set_key(KeyPosition::Off)))
         .on_action(on::<KeyAcc>(app, |a, _| a.set_key(KeyPosition::Acc)))
         .on_action(on::<KeyOn>(app, |a, _| a.set_key(KeyPosition::On)))
@@ -813,6 +814,11 @@ impl EecApp {
         }
 
         // A window that loses focus lets the starter go: no blur leaves it engaged.
+        // The module's kept memory outlives the app as a car's outlives a drive (kam_store.rs).
+        subs.push(cx.on_app_quit(|this: &mut EecApp, _| {
+            this.save_kam();
+            async {}
+        }));
         subs.push(cx.observe_window_activation(window, |this: &mut EecApp, window, cx| {
             if !window.is_window_active() {
                 this.starter_let(Let::Blur);

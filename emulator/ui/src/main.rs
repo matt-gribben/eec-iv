@@ -35,6 +35,7 @@ mod glossary;
 mod hex_window;
 mod hexmodel;
 mod instruments;
+mod kam_store;
 mod hsi_inputs;
 mod key_switch;
 mod labels;

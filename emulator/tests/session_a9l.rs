@@ -1171,3 +1171,28 @@ fn session_info_names_the_ledger_source() {
     assert_eq!(field(&i, "ledger"), Value::Str(common::gufb_key().to_string()), "the library's ledger of the key is used");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The bytes a power loss keeps survive a new session: `kam_read` after a warm run gives the
+/// 256 bytes of A9L's 0x0700-0x07FF (an 8061 keeps its Keep-Alive Memory only), and a fresh load
+/// with `kam_restore` of them powers up holding exactly those bytes, with the RAM outside them as
+/// a power loss leaves it. A count that does not match is refused before anything changes.
+#[test]
+fn kept_memory_restores_into_a_new_session() {
+    let Some(rom) = common::a9l_image() else { return };
+    let mut s = load(&rom);
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    s.execute(Command::Routine { source: RoutineSource::Text("ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 20\n".into()), max_seconds: Some(60.0) }).unwrap();
+    let read = s.execute(Command::KamRead).unwrap();
+    assert_eq!(read.get("count").and_then(Value::as_f64), Some(256.0));
+    assert_eq!(read.get("ranges"), Some(&Value::List(vec![Value::from("0x0700..0x07FF")])));
+    let hex = read.get("bytes").and_then(Value::as_str).unwrap().to_string();
+    let bytes: Vec<u8> = (0..hex.len()).step_by(2).map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap()).collect();
+    assert!(bytes.iter().any(|&b| b != 0), "a warm run writes its Keep-Alive Memory");
+    let mut fresh = load(&rom);
+    assert!(fresh.execute(Command::KamRestore { bytes: bytes[1..].to_vec() }).is_err(), "255 bytes for 256 addresses");
+    fresh.execute(Command::KamRestore { bytes: bytes.clone() }).unwrap();
+    assert_eq!(fresh.execute(Command::KamRead).unwrap().get("bytes"), read.get("bytes"));
+    let cpu = fresh.cpu().unwrap();
+    assert_eq!(&ram(cpu)[0x0700..0x0800], &bytes[..]);
+    assert!(ram(cpu)[0x0100..0x0700].iter().all(|&b| b == 0), "outside the kept range the RAM is a power loss's");
+}

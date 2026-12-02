@@ -22,8 +22,11 @@ impl EecApp {
             return;
         }
         self.cancel_routine("ROM opened");
+        // The outgoing image's kept memory is saved before the new image replaces it.
+        self.save_kam();
         match self.machine.load(rom) {
             Ok(()) => {
+                self.restore_kam();
                 self.labels = self.machine.labels.clone();
                 self.ad_sliders_stale = true; // the bench may have set sensor values
                 self.run = RunState::Paused;
@@ -187,6 +190,7 @@ impl EecApp {
             has_rom: self.has_rom(),
             unsaved: self.unsaved_now(),
             can_key_cycle: self.machine.enabled(Command::KeyCycle),
+            can_clear_kam: self.machine.kam_key().is_some() && self.machine.enabled(Command::Reset),
             can_key_off: self.key_gate(KeyPosition::Off).is_ok(),
             can_key_on: self.key_gate(KeyPosition::On).is_ok(),
             can_crank: self.key_gate(KeyPosition::Start).is_ok(),
@@ -261,6 +265,41 @@ impl EecApp {
         match self.machine.key_cycle() {
             Ok(()) => self.after_key_cycle(),
             Err(e) => self.toast(BannerKind::Error, e),
+        }
+    }
+
+    /// Saves the module's kept memory for the image open now (kam_store.rs); quietly nothing for
+    /// a strategy with no key-cycle profile.
+    pub(crate) fn save_kam(&mut self) {
+        let (Some(key), Some(bytes)) = (self.machine.kam_key(), self.machine.kam_bytes()) else { return };
+        if let Err(e) = crate::kam_store::save(&key, &bytes) {
+            eprintln!("Can't save KAM: {e}");
+        }
+    }
+
+    /// Puts back the kept memory saved for the image just opened, if there is one: the module
+    /// powers up on it as in a car whose battery stayed connected. A file that no longer fits the
+    /// strategy (its kept range changed) is left unused.
+    fn restore_kam(&mut self) {
+        let Some(key) = self.machine.kam_key() else { return };
+        let Some(bytes) = crate::kam_store::load(&key) else { return };
+        match self.machine.kam_restore(bytes) {
+            Ok(()) => self.after_key_cycle(),
+            Err(e) => eprintln!("Can't restore KAM for {key}: {e}"),
+        }
+    }
+
+    /// Clear KAM: the battery disconnected. A power-on reset (the module keeps nothing), and the
+    /// copy saved for this image between launches is deleted.
+    pub(crate) fn clear_kam(&mut self) {
+        // Gate: CONSUMERS[key_cycle] "ui Clear KAM".
+        let Some(key) = self.machine.kam_key() else { return };
+        if !self.machine.enabled(Command::Reset) {
+            return;
+        }
+        self.reset();
+        if let Err(e) = crate::kam_store::clear(&key) {
+            self.toast(BannerKind::Error, format!("Can't delete the saved KAM: {e}"));
         }
     }
 

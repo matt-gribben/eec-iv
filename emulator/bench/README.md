@@ -303,6 +303,24 @@ first, so that the strategy finds a valid Keep-Alive Memory signature.
 
 Refused with `Ignition off` while the key (see `key`) is off or at acc.
 
+### kam_read, kam_restore
+
+`kam_read` gives the bytes a power loss keeps, in address order as hex: the key-cycle profile's
+Keep-Alive Memory range and, on an 8065, its on-chip register file 0x0024-0x03FF (held by KAVDD).
+They are what the module finds again at its next power-up while the battery stays connected.
+`kam_restore` puts such bytes back (exactly `count` of them, for the same strategy) and then turns
+the key off and on as `key_cycle` does, so the module starts on them: a car whose battery stayed
+connected since they were read. The desktop app saves them when it quits and restores them when it
+opens the same image again (strategy and calibration). Both need a key-cycle profile;
+`kam_restore` is refused with `Ignition off` while the key is off or at acc.
+
+```json
+{"cmd":"kam_read"}
+{"ok":true,"cmd":"kam_read","count":2218,"ranges":["0x0024..0x03FF","0x0715..0x071D","0x0737..0x073F","0x0744..0x0BFF"],"bytes":"00 ..."}
+{"cmd":"kam_restore","bytes":"..."}
+{"ok":true,"cmd":"kam_restore","count":2218,"time_s":0.0}
+```
+
 ### key
 
 Turns the ignition key: `off`, `acc`, `on` (or `run`) or `start` (also `i`, `ii`, `iii`). The key

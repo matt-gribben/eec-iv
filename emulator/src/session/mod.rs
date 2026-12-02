@@ -630,7 +630,7 @@ impl Session {
         let logged = cmd.changes_state().then(|| cmd.to_value());
         let measure = matches!(cmd, Command::Probe { .. } | Command::Sweep { .. } | Command::Axis { .. }).then(|| cmd.to_value());
         let is_load = matches!(cmd, Command::Load { .. });
-        let rebuilds = matches!(cmd, Command::Load { .. } | Command::Reset | Command::KeyCycle | Command::Restore { .. });
+        let rebuilds = matches!(cmd, Command::Load { .. } | Command::Reset | Command::KeyCycle | Command::KamRestore { .. } | Command::Restore { .. });
         let r = self.dispatch(cmd);
         if rebuilds && r.is_ok() {
             self.debug.machine_changed();
@@ -688,6 +688,8 @@ impl Session {
             Command::Info => Ok(self.info()),
             Command::Reset => self.reset(),
             Command::KeyCycle => self.key_cycle().map(|()| map([("time_s", self.now_s().into())])),
+            Command::KamRead => self.kam_read(),
+            Command::KamRestore { bytes } => self.kam_restore(bytes),
             Command::Key { position, hold_s, hold, release, until, max_s } => self.key_cmd(position, hold_s, hold, release, until, max_s),
             Command::Phase { history } => self.phase_cmd(history),
             Command::Run(len) => self.run(len),
@@ -1183,6 +1185,32 @@ impl Session {
         after_power(st);
         self.restarts += 1;
         Ok(())
+    }
+
+    /// The bytes a power loss keeps ([`crate::harness::kept_addrs`]), as a hex string in address
+    /// order, with the ranges they come from.
+    fn kam_read(&self) -> Response {
+        let kam = self.kam()?;
+        let cpu = &self.st().cpu;
+        let addrs = crate::harness::kept_addrs(cpu, &kam);
+        let bytes: String = addrs.iter().map(|&a| format!("{:02X}", cpu.bus.mem[a as usize])).collect();
+        let ranges = runs(&addrs).into_iter().map(|(a, b)| Value::from(format!("0x{a:04X}..0x{b:04X}"))).collect();
+        Ok(map([("count", addrs.len().into()), ("ranges", Value::List(ranges)), ("bytes", bytes.into())]))
+    }
+
+    /// Puts back the kept bytes `kam_read` gave and powers the module off and on keeping them
+    /// (the key cycle), so it starts on them as a module whose battery stayed connected.
+    fn kam_restore(&mut self, bytes: Vec<u8>) -> Response {
+        let kam = self.kam()?;
+        let addrs = crate::harness::kept_addrs(&self.st().cpu, &kam);
+        check(bytes.len() == addrs.len(), || format!("kam_restore: {} bytes for the {} addresses this strategy keeps (read them with kam_read)", bytes.len(), addrs.len()))?;
+        check(self.st().power.key().vpwr(), || "Ignition off".into())?;
+        let mem = &mut self.st_mut().cpu.bus.mem;
+        for (&a, &b) in addrs.iter().zip(&bytes) {
+            mem[a as usize] = b;
+        }
+        self.key_cycle()?;
+        Ok(map([("count", addrs.len().into()), ("time_s", self.now_s().into())]))
     }
 
     fn info(&self) -> Value {
@@ -2172,3 +2200,15 @@ impl RoutineHost for Session {
 
 #[cfg(test)]
 mod tests;
+
+/// Ascending addresses as their runs of consecutive values, each (first, last).
+fn runs(addrs: &[u16]) -> Vec<(u16, u16)> {
+    let mut out: Vec<(u16, u16)> = Vec::new();
+    for &a in addrs {
+        match out.last_mut() {
+            Some((_, last)) if a.checked_sub(1) == Some(*last) => *last = a,
+            _ => out.push((a, a)),
+        }
+    }
+    out
+}

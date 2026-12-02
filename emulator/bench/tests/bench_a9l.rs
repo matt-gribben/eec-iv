@@ -172,6 +172,8 @@ fn every_command_round_trips_through_json() {
             C::Info => "info",
             C::Reset => "reset",
             C::KeyCycle => "key_cycle",
+            C::KamRead => "kam_read",
+            C::KamRestore { .. } => "kam_restore",
             C::Key { .. } => "key",
             C::Phase { .. } => "phase",
             C::Run(eec_emu::session::RunLength::Seconds(_)) => "run seconds",
@@ -301,6 +303,8 @@ fn every_command_round_trips_through_json() {
         json!({"cmd":"info"}),
         json!({"cmd":"reset"}),
         json!({"cmd":"key_cycle"}),
+        json!({"cmd":"kam_read"}),
+        json!({"cmd":"kam_restore","bytes":[0, 255]}),
         json!({"cmd":"key","position":"off"}),
         json!({"cmd":"key","position":"run"}),
         json!({"cmd":"key","position":"start","hold_s":1.5}),
@@ -511,7 +515,7 @@ fn every_command_round_trips_through_json() {
         // Canonical: writing it again gives the same JSON.
         assert_eq!(command_json(&c2), back);
     }
-    assert_eq!(seen.len(), 122, "a sample for every command variant: {seen:?}");
+    assert_eq!(seen.len(), 124, "a sample for every command variant: {seen:?}");
     // Every command in the table has a sample, and the samples use every field it lists.
     for spec in COMMANDS.iter().filter(|c| c.name != "help") {
         for f in spec.fields {

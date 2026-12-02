@@ -1,7 +1,7 @@
 //! Toolbar (ROM, run control, speed, Instruments, the ROM chip) and the status bar at the bottom
 //! edge.
 
-use crate::app::{BannerKind, EecApp, KeyCycle, OpenRom, ResetMachine, RunPause, StepOnce, StepOut, StepOver};
+use crate::app::{BannerKind, ClearKam, EecApp, KeyCycle, OpenRom, ResetMachine, RunPause, StepOnce, StepOut, StepOver};
 use crate::glossary;
 use crate::key_switch::{self, Let, Press};
 use crate::machine::{Command, MilLamp, Plant};
@@ -73,6 +73,8 @@ impl EecApp {
         let card_open = self.identity_open;
         // Gate: CONSUMERS[key_cycle] "ui toolbar Key cycle" (and the key, which must give VPWR).
         let key_gate = self.machine.key_cycle_gate();
+        // Gate: CONSUMERS[key_cycle] "ui Clear KAM".
+        let has_kam = self.machine.kam_key().is_some();
         let rom_path: Option<SharedString> =
             self.machine.rom().and_then(|r| r.path.as_ref()).map(|p| p.display().to_string().into());
         // gpui-component buttons and checkboxes prevent the root's focus-on-mouse-down, so each
@@ -184,6 +186,19 @@ impl EecApp {
                     None => d.tooltip(theme::tip_action(glossary::text("tb.Key cycle"), Box::new(KeyCycle))),
                 }),
                 "@tb-key-cycle",
+            ))
+            .child(theme::tipped(
+                "clear-kam-tip",
+                theme::button(Button::new("clear-kam")
+                    .xsmall()
+                    .label("Clear KAM")
+                    .tab_stop(false)
+                    .disabled(!(has_kam && self.machine.enabled(Command::Reset)))
+                    .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                        this.clear_kam();
+                        refocus(this, window, cx);
+                    })), false),
+                theme::tip_action(glossary::text("tb.Clear KAM"), Box::new(ClearKam)),
             ))
             // The ignition key; Start is held while the pointer is down on it. A pointer coming up
             // anywhere lets go only the starter a pointer pressed, and takes no focus.

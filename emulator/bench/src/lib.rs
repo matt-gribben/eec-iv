@@ -107,6 +107,12 @@ pub const COMMANDS: &[CommandSpec] = &[
     CommandSpec { name: "info", about: "The image (identity, definition, hooks) and the machine.", fields: &[] },
     CommandSpec { name: "reset", about: "Power-on reset: rebuilt from the image with the edits re-applied; inputs and plant stay.", fields: &[] },
     CommandSpec { name: "key_cycle", about: "Key off and on keeping Keep-Alive Memory (needs a key-cycle profile).", fields: &[] },
+    CommandSpec { name: "kam_read", about: "The bytes a power loss keeps (Keep-Alive Memory, and on an 8065 its register file) in address order, as hex, with their ranges (needs a key-cycle profile).", fields: &[] },
+    CommandSpec {
+        name: "kam_restore",
+        about: "Puts back bytes kam_read gave for the same strategy and powers the module off and on keeping them, as a car whose battery stayed connected (needs a key-cycle profile and the key giving power).",
+        fields: &[f("bytes", BYTES, Required, "exactly kam_read's count")],
+    },
     CommandSpec {
         name: "key",
         about: "Turns the ignition key. Start springs back to on, so it takes one of hold_s, hold, release or until, and needs the engine plant; off and acc power the module off (they need a key-cycle profile).",
@@ -1196,6 +1202,8 @@ pub fn parse_command(request: &Json, base: &Path) -> Result<Command, String> {
         "info" => Command::Info,
         "reset" => Command::Reset,
         "key_cycle" => Command::KeyCycle,
+        "kam_read" => Command::KamRead,
+        "kam_restore" => Command::KamRestore { bytes: a.req("bytes", bytes)? },
         "key" => Command::Key {
             position: a.req("position", key_position)?,
             hold_s: a.opt("hold_s", num)?,
@@ -1894,6 +1902,9 @@ mod tests {
         assert!(parse(json!({"cmd":"read","addr":"16:0x2000"})).unwrap_err().contains("bank \"16\" must be 0-15"));
         assert!(parse(json!({"cmd":"remap","order":[8,16]})).is_err());
         assert_eq!(parse(json!({"cmd":"write_ram","addr":"0x300","bytes":[1,"0x02"]})), Ok(Command::WriteRam { addr: 0x300, bytes: vec![1, 2] }));
+        assert_eq!(parse(json!({"cmd":"kam_read"})), Ok(Command::KamRead));
+        assert_eq!(parse(json!({"cmd":"kam_restore","bytes":"00 FF"})), Ok(Command::KamRestore { bytes: vec![0, 0xFF] }));
+        assert!(parse(json!({"cmd":"kam_restore"})).is_err(), "bytes are required");
         assert_eq!(parse(json!({"cmd":"diff","a":"x","b":"current"})), Ok(Command::Diff { a: "x".into(), b: None }));
         assert_eq!(parse(json!({"cmd":"set_hsi","pins":"0xF7"})), Ok(Command::SetHsi { pins: 0xF7 }));
         assert_eq!(parse(json!({"cmd":"set_pip_rpm","rpm":800})), Ok(Command::SetPipRpm { rpm: 800.0, pips_per_rev: None }));

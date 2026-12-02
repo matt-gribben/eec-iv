@@ -455,6 +455,36 @@ impl Machine {
         Ok(())
     }
 
+    /// The name the loaded image's kept memory is saved under between launches: its strategy and
+    /// calibration as identified at load (an edited calibration is another module's memory).
+    /// `None` without an image or without a key-cycle profile (nothing says which RAM is kept).
+    pub fn kam_key(&self) -> Option<String> {
+        // Gate: CONSUMERS[key_cycle] "ui KAM between launches".
+        self.gate(Control::KeyCycle).ok()?;
+        self.loaded.as_ref()?;
+        let id = self.session.identity()?;
+        Some(format!("{}-{}", id.strategy, id.calibration))
+    }
+
+    /// The bytes a power loss keeps now (the session's `kam_read`), or `None` where the strategy
+    /// has no key-cycle profile.
+    pub fn kam_bytes(&mut self) -> Option<Vec<u8>> {
+        self.kam_key()?;
+        let v = self.session.execute(SessionCommand::KamRead).ok()?;
+        let hex = v.get("bytes")?.as_str()?;
+        (0..hex.len()).step_by(2).map(|i| u8::from_str_radix(hex.get(i..i + 2)?, 16).ok()).collect()
+    }
+
+    /// Puts back kept bytes from an earlier launch and powers the module off and on keeping them
+    /// (the session's `kam_restore`): the car's battery stayed connected in between.
+    pub fn kam_restore(&mut self, bytes: Vec<u8>) -> Result<(), String> {
+        // Gate: CONSUMERS[key_cycle] "ui KAM between launches".
+        self.gate(Control::KeyCycle)?;
+        self.session.execute(SessionCommand::KamRestore { bytes }).map_err(|e| e.to_string())?;
+        self.after_swap();
+        Ok(())
+    }
+
     /// After a load, reset or key cycle (the session has restarted its records): the window's
     /// own records restart too.
     fn after_swap(&mut self) {

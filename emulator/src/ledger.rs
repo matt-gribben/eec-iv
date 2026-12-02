@@ -123,7 +123,7 @@ pub const CONSUMERS: &[(Capability, &[&str])] = &[
     (Capability::Definition, &["tables::match_definition", "tables::definition_for", "session info.definition", "session definition", "session lookups", "session undefined", "ui instruments tables and curves"]),
     (Capability::Cal, &["defs::DefSet::build through Registry::cal_ledgers"]),
     (Capability::Labels, &["ui Labels"]),
-    (Capability::KeyCycle, &["session key_cycle", "session key", "RoutineHost::key_cycle", "RoutineHost::set_key", "ui toolbar Key cycle", "ui routine key cycle", "ui key switch", "eec-run --prerun"]),
+    (Capability::KeyCycle, &["session key_cycle", "session key", "RoutineHost::key_cycle", "RoutineHost::set_key", "ui toolbar Key cycle", "ui routine key cycle", "ui key switch", "ui Clear KAM", "ui KAM between launches", "eec-run --prerun"]),
     (
         Capability::SelfTest,
         &["session codes", "session sto_blocks", "session STO harvest", "RoutineHost::set_sti", "RoutineHost::codes", "RoutineHost::self_test_prompt", "ui Codes", "ui Run KOEO", "ui Run KOER", "ui STI switch", "ui CHECK ENGINE lamp", "session scan_links", "eec-run --sto-bit", "eec-run --koeo"],

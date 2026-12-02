@@ -17,6 +17,8 @@ pub struct MenuState {
     /// The image differs from its file (File > Save).
     pub unsaved: bool,
     pub can_key_cycle: bool,
+    /// The strategy has KAM to clear (a key-cycle profile) and a ROM is open.
+    pub can_clear_kam: bool,
     /// The key may go to Off and Acc (the key-cycle profile, no routine running).
     pub can_key_off: bool,
     /// The key may go to On (a ROM, no routine running).
@@ -65,6 +67,7 @@ pub fn menus(s: &MenuState) -> Vec<Menu> {
             item("Step out", StepOut).disabled(!s.has_rom),
             item("Reset", ResetMachine).disabled(!s.has_rom),
             item("Key cycle", KeyCycle).disabled(!s.can_key_cycle),
+            item("Clear KAM", ClearKam).disabled(!s.can_clear_kam),
             MenuItem::separator(),
             item("Key off", KeyOff).disabled(!s.can_key_off),
             item("Key acc", KeyAcc).disabled(!s.can_key_off),
@@ -146,7 +149,7 @@ mod tests {
     }
 
     fn state() -> MenuState {
-        MenuState { has_rom: true, unsaved: true, can_key_cycle: true, can_key_off: true, can_key_on: true, can_crank: true, speed: Speed::X10, break_on: BreakOn { breakpoints: true, illegal: false, watchdog: true, ..BreakOn::default() }, trace: true, coverage: false, theme: ThemeKind::Retro, cluster: crate::cluster::ClusterKind::Digital, units: UnitSystem::Uk, library: vec!["ledgers".into(), "mine".into()], torn: Vec::new() }
+        MenuState { has_rom: true, unsaved: true, can_key_cycle: true, can_clear_kam: true, can_key_off: true, can_key_on: true, can_crank: true, speed: Speed::X10, break_on: BreakOn { breakpoints: true, illegal: false, watchdog: true, ..BreakOn::default() }, trace: true, coverage: false, theme: ThemeKind::Retro, cluster: crate::cluster::ClusterKind::Digital, units: UnitSystem::Uk, library: vec!["ledgers".into(), "mine".into()], torn: Vec::new() }
     }
 
     /// L10: the menus as the spec lists them, each item with the binding the spec gives it. macOS
@@ -169,6 +172,7 @@ mod tests {
             ("Run > Step out", Some("shift-f11")),
             ("Run > Reset", Some("cmd-r")),
             ("Run > Key cycle", Some("cmd-k")),
+            ("Run > Clear KAM", None),
             ("Run > Key off", None),
             ("Run > Key acc", None),
             ("Run > Key on", None),
@@ -285,8 +289,8 @@ mod tests {
         assert_eq!(find(&on, "View > Cluster > Standard"), (false, false));
         assert_eq!(find(&on, "View > Units > UK"), (true, false));
         assert_eq!(find(&on, "View > Units > Imperial"), (false, false));
-        let off = marks(&MenuState { library: Vec::new(), has_rom: false, can_key_cycle: false, can_key_off: false, can_key_on: false, can_crank: false, speed: Speed::Max, trace: false, theme: ThemeKind::Modern, units: UnitSystem::Metric, ..state() });
-        for p in ["Run > Run/Pause", "Run > Step", "Run > Step over", "Run > Step out", "Run > Reset", "Run > Key cycle", "Run > Key off", "Run > Key acc", "Run > Key on", "Run > Crank (hold)", "View > Go to address", "View > Toggle breakpoint", "View > Instruments", "View > Hex", "View > Authoring", "View > Program", "View > Coverage"] {
+        let off = marks(&MenuState { library: Vec::new(), has_rom: false, can_key_cycle: false, can_clear_kam: false, can_key_off: false, can_key_on: false, can_crank: false, speed: Speed::Max, trace: false, theme: ThemeKind::Modern, units: UnitSystem::Metric, ..state() });
+        for p in ["Run > Run/Pause", "Run > Step", "Run > Step over", "Run > Step out", "Run > Reset", "Run > Key cycle", "Run > Clear KAM", "Run > Key off", "Run > Key acc", "Run > Key on", "Run > Crank (hold)", "View > Go to address", "View > Toggle breakpoint", "View > Instruments", "View > Hex", "View > Authoring", "View > Program", "View > Coverage"] {
             assert!(find(&off, p).1, "{p} is disabled with no ROM");
         }
         assert_eq!(find(&off, "File > Open ROM…"), (false, false));
@@ -295,10 +299,13 @@ mod tests {
         let saved = marks(&MenuState { unsaved: false, ..state() });
         assert!(find(&saved, "File > Save").1 && !find(&saved, "File > Save As…").1);
         assert!(!find(&on, "File > Save").1);
-        // A ROM whose strategy has no key-cycle profile: only Key cycle is disabled.
-        let no_kam = marks(&MenuState { can_key_cycle: false, ..state() });
+        // A ROM whose strategy has no key-cycle profile: only Key cycle and Clear KAM are disabled.
+        let no_kam = marks(&MenuState { can_key_cycle: false, can_clear_kam: false, ..state() });
         assert!(!off.iter().any(|(p, _, _)| p.starts_with("File > Library Folders >")), "no folder, no item");
         assert!(find(&no_kam, "Run > Key cycle").1, "Key cycle follows its own gate");
+        assert!(find(&no_kam, "Run > Clear KAM").1, "no KAM to clear");
+        // Clear KAM needs no power: it is a reset, and the key may be off.
+        assert!(!find(&marks(&MenuState { can_key_cycle: false, ..state() }), "Run > Clear KAM").1);
         for p in ["Run > Run/Pause", "Run > Step", "Run > Reset", "View > Instruments"] {
             assert!(!find(&no_kam, p).1, "{p} stays enabled with a ROM");
         }

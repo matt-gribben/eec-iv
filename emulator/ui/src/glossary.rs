@@ -269,6 +269,7 @@ pub const TERMS: &[(&str, &str)] = &[
     ("tb.Reset", "Reset\nRestarts the CPU and clears KAM, the keep-alive memory of learned values and stored codes."),
     // 00-index/GLOSSARY.md (KAM, KAPWR)
     ("tb.Key cycle", "Key cycle\nIgnition off and on: restarts the CPU and keeps KAM, the keep-alive memory."),
+    ("tb.Clear KAM", "Clear KAM\nDisconnects the battery: clears KAM, including the copy kept for this ROM between launches."),
     // emulator/src/power.rs (KeyPosition: no VPWR, no ignition; KAM is kept on KAPWR)
     ("key.Off", "Off\nNo VPWR and no ignition: the ECU is unpowered and keeps only KAM."),
     // emulator/src/power.rs (KeyPosition::accessory; no VPWR)
@@ -1664,6 +1665,7 @@ mod tests {
         ("toolbar", "Step", "tb.Step"),
         ("toolbar", "Reset", "tb.Reset"),
         ("toolbar", "Key cycle", "tb.Key cycle"),
+        ("toolbar", "Clear KAM", "tb.Clear KAM"),
         ("toolbar", "Off", "key.Off"),
         ("toolbar", "Acc", "key.Acc"),
         ("toolbar", "On", "key.On"),

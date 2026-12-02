@@ -182,6 +182,14 @@ pub enum Command {
     Reset,
     /// Power off and on keeping Keep-Alive Memory (the key-cycle profile's range).
     KeyCycle,
+    /// The bytes a power loss keeps (the Keep-Alive Memory range, and on an 8065 its register
+    /// file), in address order: what the module would find at its next power-up with the battery
+    /// connected. Needs a key-cycle profile.
+    KamRead,
+    /// Puts back bytes `kam_read` gave (the same strategy's kept addresses, in their order) and
+    /// powers the module off and on keeping them, as a car whose battery stayed connected since
+    /// they were read. Needs a key-cycle profile and the key giving power.
+    KamRestore { bytes: Vec<u8> },
     /// Turn the ignition key (`off`, `acc`, `on`, `start`). START springs back to On, so it needs
     /// exactly one release: `hold_s` (back after that many emulated seconds), `hold` (held until
     /// the next key command), `release` ("running": back when the engine runs, or after `max_s`)
@@ -560,6 +568,7 @@ impl Command {
             Command::Info
             | Command::Reset
             | Command::KeyCycle
+            | Command::KamRead
             | Command::Inputs
             | Command::Edits
             | Command::Snapshots
@@ -797,6 +806,7 @@ impl Command {
                 put("addr", hex(*addr));
                 put("bytes", byte_list(bytes));
             }
+            Command::KamRestore { bytes } => put("bytes", byte_list(bytes)),
             Command::PokeCal { addr, bytes } => {
                 put("addr", addr.to_string().into());
                 put("bytes", byte_list(bytes));
@@ -1148,10 +1158,12 @@ impl Command {
             | Command::ScpFrames { .. }
             | Command::ScanLinks
             | Command::ScanState
-            | Command::DclFrames { .. } => false,
+            | Command::DclFrames { .. }
+            | Command::KamRead => false,
             Command::Load { .. }
             | Command::Reset
             | Command::KeyCycle
+            | Command::KamRestore { .. }
             | Command::Key { .. }
             | Command::Run(_)
             | Command::SetAd { .. }
@@ -1212,6 +1224,8 @@ impl Command {
             Command::Info => "info",
             Command::Reset => "reset",
             Command::KeyCycle => "key_cycle",
+            Command::KamRead => "kam_read",
+            Command::KamRestore { .. } => "kam_restore",
             Command::Key { .. } => "key",
             Command::Phase { .. } => "phase",
             Command::Run(_) => "run",
