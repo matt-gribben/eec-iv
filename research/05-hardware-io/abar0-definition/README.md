@@ -237,8 +237,13 @@ Seen by two builders: 0x1312 stepped up 1-8 % for one read and was back a second
   alternator, gearbox pump or converter drag load in P; the friction fit of B3b was made at that 5.5
   degrees, so it carries both. Open, no plant change yet. The owner's 4500 rpm wide-open stutter is
   the converter clutch hunting for about 3 s after the 3-4 shift at 116 mph (EXIT's lock-up duty
-  steps 79 -> 31 -> 52 -> 39 %, the rpm surging 4340-4615); no misfire. Open: EXIT's lock-up logic
-  against the plant's clutch.
+  steps 79 -> 31 -> 52 -> 39 %, the rpm surging 4340-4615); no misfire. Traced (`i1.md` section 4):
+  after an upshift EXIT's slip target is the road-speed-predicted turbine speed less the measured one.
+  Until it has learned a ratio in every gear it predicts on its nominal 1:3FE0, 4.8 % high on this car,
+  and slips the clutch about 210 rpm on purpose; once all four are learned (a gentle drive and a
+  wide-open launch) it adopts 0x0826 = 15608 (in KAM) and the same 3-4 stays locked. The app now keeps
+  KAM from one launch to the next (Clear KAM disconnects the battery). Open: whether the tyre radius or the VSS count should match the
+  nominal; the plant clutch's placeholders, not needed to explain it.
 - **2026-12-01, build B3b (`emulator/docs/plans/bob-plant-models.md`, "Build B3b record"; runs
   `trace/b3b-probes/`):** the BOB files take EXIT's two injector slopes, its unmetered air as an orifice
   (`unmetered_air_area`, 4.43e-6 m2), its closed plate from 1:2374 row 0 less that air (1.32e-5 m2; 1:3166's
