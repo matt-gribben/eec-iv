@@ -3,8 +3,8 @@
 //!
 //! - **Nothing undefined.** After each built-in routine, run from a fresh load, `undefined` lists
 //!   no lookup and read heat lists no calibration byte the ledger does not define; the same after
-//!   two automatic drives (the built-in drives are written for a manual gearbox: their `gear`
-//!   steps refuse an automatic, so these drive EXIT's own car through its lever).
+//!   two automatic drives through EXIT's own lever (the built-in drives, written for a manual
+//!   gearbox, run on it too: their `gear` steps put the lever in D or N).
 //! - **Every analogue input wired.** Each analogue signal has its class and its open,
 //!   short-to-ground and short-to-reference levels; the module's internal reference (VCAL, A/D 1),
 //!   which has no wire, is the one exception.
@@ -260,6 +260,19 @@ fn the_key_start_routine_follows_exits_phases() {
     s.execute(Command::Plant(PlantKind::Engine)).unwrap();
     let r = routine(&mut s, builtin("key-start"));
     assert_eq!((r.get("failed").and_then(Value::as_f64), r.get("passed").and_then(Value::as_f64)), (Some(0.0), Some(5.0)), "{r:?}");
+}
+
+/// The built-in 0-60 run, written for a manual, on EXIT's automatic: its `launch` is only noted
+/// (no clutch to slip), its `gear` steps put the lever in D and then N, the box shifts itself and
+/// the timer stops at 60 mph inside the routine's 30 s.
+#[test]
+fn the_built_in_zero_to_sixty_runs_on_the_automatic() {
+    let Some(mut s) = exit() else { return };
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    let r = routine(&mut s, builtin("zero-to-sixty"));
+    assert_eq!((r.get("failed").and_then(Value::as_f64), r.get("passed").and_then(Value::as_f64)), (Some(0.0), Some(2.0)), "{r:?}");
+    let log = format!("{:?}", r.get("log"));
+    assert!(log.contains("gear 1: lever D") && log.contains("gear N: lever N"), "{log}");
 }
 
 /// A 20 C start: after-start (the enrichment 1:29EC by the seconds since start, whose all-zero

@@ -191,11 +191,13 @@ fn fte1_holds_on_the_brake_creeps_and_reverses() {
     routine(&mut s, "wait 10
 ");
     assert_eq!(s.engine().unwrap().state.mph, 0.0, "stopped and held");
-    // A gear step on an automatic is refused, as an unknown lever position is.
-    for step in ["gear 2\n", "lever D\n"] {
-        let run = s.execute(Command::Routine { source: RoutineSource::Text(step.into()), max_seconds: Some(5.0) }).unwrap();
-        assert!(run.get("failed").and_then(Value::as_f64).unwrap_or(0.0) >= 1.0 || run.get("status").and_then(Value::as_str) != Some("finished"), "{step}: {run:?}");
-    }
+    // A gear step on an automatic is its drive position (OD on this box: emissions-cycles plan
+    // E1a, so a drive written for a manual runs here); an unknown lever position is refused.
+    let run = s.execute(Command::Routine { source: RoutineSource::Text("gear 2\n".into()), max_seconds: Some(5.0) }).unwrap();
+    assert_eq!(run.get("failed").and_then(Value::as_f64), Some(0.0), "gear 2: {run:?}");
+    assert_eq!(s.engine().unwrap().gearbox.as_ref().unwrap().lever_name(), "OD", "gear 2 is the drive position");
+    let run = s.execute(Command::Routine { source: RoutineSource::Text("lever D\n".into()), max_seconds: Some(5.0) }).unwrap();
+    assert!(run.get("failed").and_then(Value::as_f64).unwrap_or(0.0) >= 1.0 || run.get("status").and_then(Value::as_str) != Some("finished"), "lever D: {run:?}");
 }
 
 /// Held-inputs trace (research/05-hardware-io/boards/eec-v/fte1-held-inputs-v4r.md §3): the

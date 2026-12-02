@@ -97,6 +97,13 @@ from the latched channel only.
 - T8: routine `lever NAME`, `hold-speed MPH|off`; session and eec-bench `lever`, `hold_speed`;
   the engine status carries `gearbox` (lever, range, ratio, output and turbine rpm, slip, lock-up,
   duty, fluid temperature, solenoids).
+  - Changed 2026-12-02 (the emissions-cycles plan's E1a rule, brought forward so the built-in drives
+    written for a manual run on an automatic): in a routine, `gear N` on an automatic puts the lever
+    in its neutral position and any forward gear or `gear top` in its drive position (the
+    transmission file's first forward position with no gear held or capped: D, or OD), where the box
+    picks its own gear; `launch` is only noted, as an automatic has no clutch to slip. Before, both
+    were refused. The session's and eec-bench's `gear` and `launch_rpm` fields still refuse an
+    automatic (use `lever`).
 - T9: on an automatic the Vehicle tab's Gear choice is the lever (its file's names), usable on the
   dyno; Lock-up stands beside it; Gear shows the range with the lever; Turbine speed and Lock-up
   readouts (disabled with the reason on a manual car).

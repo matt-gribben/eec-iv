@@ -3153,6 +3153,12 @@ impl TransmissionDef {
         self.lever.iter().position(|p| p.drive == Drive::Forward && p.hold_gear.is_none() && p.max_gear.is_none())
     }
 
+    /// The neutral position: the first position where nothing drives the output and no pawl
+    /// holds it (N).
+    pub fn neutral_position(&self) -> Option<usize> {
+        self.lever.iter().position(|p| p.drive == Drive::None && !p.park)
+    }
+
     pub fn solenoid(&self, role: &str) -> Option<&SolenoidDef> {
         self.solenoids.iter().find(|s| s.role == role)
     }

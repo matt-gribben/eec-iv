@@ -21,7 +21,9 @@
 //! ```
 //!
 //! Steps: `start`, `stop`, `throttle P [over S]`, `brake P [over S]`, `gear N|0|n|top` (n up to the vehicle's gears;
-//! `top` its highest), `hold RPM|idle|rated` / `hold off` (dyno), `rpm R|idle|rated [over S]` (`idle`: the
+//! `top` its highest; on an automatic `gear N` is its neutral position and any forward gear or
+//! `top` its drive position, where the box picks its own gear, so a drive written for a manual
+//! runs on either), `hold RPM|idle|rated` / `hold off` (dyno), `rpm R|idle|rated [over S]` (`idle`: the
 //! strategy's desired idle at the step, `[readings] idle_rpm`; `rated`: the engine file's rated power
 //! speed, `ratings.peak_power`'s rpm), `rollers MPH`, `lever NAME` (an automatic's
 //! lever position by its transmission file's name: P, R, N, OD, ...), `hold-speed MPH` /
@@ -42,7 +44,9 @@
 //! and `clear faults`, `ac on|off` (the driver's air-conditioning request) and
 //! `steer on|off` (the driver steers against a load), both put back when the routine ends,
 //! `launch RPM|N%|off` (a manual car's launch: the driver slips the clutch to hold the engine at
-//! that speed, or N% of the engine file's rated speed, on a take-off; put back when it ends), `wait S`,
+//! that speed, or N% of the engine file's rated speed, on a take-off; put back when it ends; an
+//! automatic has no clutch to slip and pulls away through its converter, so there the step only
+//! notes it), `wait S`,
 //! `wait until SIGNAL OP VALUE [timeout S]`, `expect SIGNAL OP VALUE` (or `A..B`),
 //! `expect SIGNAL` / `expect not SIGNAL` for flags, `expect codes C C ...`, `expect codes pass`
 //! (the latest fast block, its separator aside, is only the pass code: all 11, or all 111 on a
@@ -1520,9 +1524,8 @@ impl RoutineRun {
                     return false;
                 };
                 if auto {
-                    // As `gear N` on an automatic: its lever chooses the range.
-                    self.push(t, line, LogKind::Fail, "gear top: the car has an automatic; use lever".into());
-                    return false;
+                    // On an automatic every forward gear is its drive position.
+                    return self.start_step(host, &Step { line, action: Action::Gear(1) }, now, t);
                 }
                 if n == 0 {
                     self.push(t, line, LogKind::Fail, format!("gear top: {}", gear_limit(0)));
@@ -1546,8 +1549,18 @@ impl RoutineRun {
             }
             &Action::Gear(g) => {
                 if let Some(e) = host.engine() {
-                    if e.gearbox.is_some() && g > 0 {
-                        self.push(t, line, LogKind::Fail, format!("gear {g}: the car has an automatic; use lever"));
+                    // An automatic: neutral, or drive with the box choosing its own gear
+                    // (emissions-cycles plan E1a), so a drive written for a manual runs on it.
+                    if let Some(gb) = &e.gearbox {
+                        let pos = if g == 0 { gb.def.neutral_position() } else { gb.def.drive_position() };
+                        let Some(i) = pos else {
+                            let want = if g == 0 { "neutral" } else { "drive" };
+                            self.push(t, line, LogKind::Fail, format!("gear {}: the {} has no {want} position", if g == 0 { "N".to_string() } else { g.to_string() }, gb.def.id));
+                            return false;
+                        };
+                        let name = gb.def.lever[i].name.clone();
+                        e.set_lever(i);
+                        note(self, if g == 0 { format!("gear N: lever {name}") } else { format!("gear {g}: lever {name}, the box picks its gear") });
                         return false;
                     }
                     // The linked vehicle's gears; with none, neutral only.
@@ -1682,7 +1695,8 @@ impl RoutineRun {
                 };
                 if let Some(e) = host.engine() {
                     if rpm.is_some() && e.gearbox.is_some() {
-                        self.push(t, line, LogKind::Fail, "launch: the car has an automatic; a launch slips a manual's clutch".into());
+                        // No clutch to slip: the car pulls away through its converter.
+                        note(self, "launch: an automatic pulls away through its converter".into());
                         return false;
                     }
                     self.launch_was.get_or_insert(e.ctl.launch_rpm);
