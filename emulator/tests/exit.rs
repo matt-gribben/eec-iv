@@ -411,3 +411,32 @@ fn exit_infers_standard_pressure_on_a_drive() {
         assert!((bp - 29.9).abs() < 1.0 && kept > 22.01 && kept < 30.99, "inferred {bp} inHg, kept {kept} inHg: {seen:?}");
     }
 }
+
+/// The self-test codes a routine's log reports (its `scan wait` line), as the tool lists them.
+fn self_test_codes(r: &Value) -> Vec<String> {
+    let log = r.get("log").and_then(Value::as_list).expect("a log");
+    let line = log.iter().filter_map(|l| l.get("text").and_then(Value::as_str)).find(|t| t.starts_with("self-test codes")).unwrap_or_else(|| panic!("no self-test result: {r:?}"));
+    line.split(": ").nth(1).unwrap_or("").split(", ").filter_map(|c| c.split(' ').next()).filter(|c| c.starts_with('P')).map(str::to_string).collect()
+}
+
+/// EXIT's engine-running self-test over the scan link (trace/p15.md section 3.2; the switch
+/// checks in the ledger's `[self_test] koer_switches`). With nobody at the controls it stores
+/// P1703, P1780 and P1650 at its end, as a real module does when the technician skips the
+/// brake, the steering and the O/D cancel button; the built-in `scan-koer` routine works the
+/// switches while the test runs and only P1000 (monitors not yet complete on a fresh KAM) is
+/// left. Runs trace/i1-probes/koer-link-none.jsonl and koer-link-switches.jsonl.
+#[test]
+fn the_link_koer_passes_its_switch_checks_when_the_operator_works_them() {
+    let Some(mut s) = exit() else { return };
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    let skip = "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 30\nscan connect\nscan start self-test koer\nscan wait\n";
+    let r = s.execute(Command::Routine { source: RoutineSource::Text(skip.into()), max_seconds: Some(200.0) }).unwrap();
+    assert_eq!(self_test_codes(&r), ["P1000", "P1703", "P1780", "P1650"]);
+    let Some(mut s) = exit() else { return };
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    let r = s.execute(Command::Routine { source: RoutineSource::Builtin("scan-koer".into()), max_seconds: Some(200.0) }).unwrap();
+    assert_eq!(self_test_codes(&r), ["P1000"]);
+    assert_eq!((r.get("failed").and_then(Value::as_f64), r.get("status").and_then(Value::as_str)), (Some(0.0), Some("finished")), "{r:?}");
+    // Two presses of the O/D cancel button leave overdrive where it was (R58 bit 6 clear).
+    assert_eq!(byte(&s, 0x58) & 0x40, 0);
+}

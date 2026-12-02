@@ -261,10 +261,11 @@ struct EngineSnap {
     vbat: f64,
     lambda: f64,
     isc: f64,
-    gear: u8,
+    /// The gear, and the line under it while the drive slips ([`crate::controls::gear_slip`]).
+    gear: String,
+    slip: Option<String>,
     stalled: bool,
     hold: bool,
-    clutch: f64,
     /// Advance the coils fired at, and whether the ignition is on limp-home timing.
     fired_adv: Option<f64>,
     ign_los: bool,
@@ -402,10 +403,10 @@ impl Instruments {
             vbat: e.state.vbat,
             lambda: e.state.lambda.mean(),
             isc: e.out.isc_duty,
-            gear: e.ctl.gear,
+            gear: crate::controls::gear_now(e),
+            slip: crate::controls::gear_slip(e),
             stalled: e.state.stalled,
             hold: e.ctl.hold_rpm,
-            clutch: e.state.clutch,
             fired_adv: e.out.spark_adv,
             ign_los: e.ignition_status().los,
             stoich: e.cfg.stoich,
@@ -1156,7 +1157,7 @@ impl Instruments {
         let off = look.off.as_ref().unwrap_or(lt);
         let (big_st, small_st) = (row_style(&tach, lt, st), row_style(&gauges[0], lt, st));
         let (gear_text, gear_muted) = look.housing.map_or((c.text, c.muted), |h| (h.text, h.muted));
-        let gear = e.map_or(NO_VALUE.to_string(), |e| if e.gear == 0 { "N".into() } else { e.gear.to_string() });
+        let gear = e.map_or(NO_VALUE.to_string(), |e| e.gear.clone());
         // One lamp row across the top, each lamp's definition in its tooltip.
         let lit = [
             (s.mil == Some(true), theme::Role::Warn),
@@ -1187,7 +1188,7 @@ impl Instruments {
                 _ => pill.into_any_element(),
             }
         }));
-        let clutch = e.filter(|e| e.gear > 0 && e.clutch < 0.99).map(|e| format!("Clutch {:.0} %", e.clutch * 100.0));
+        let clutch = e.and_then(|e| e.slip.clone());
         // The tachometer: round, or a strip that arcs round the gear and runs along the top over
         // the centre column.
         let tach_el = if look.strip {
@@ -1508,6 +1509,17 @@ impl Instruments {
                             });
                         } else {
                             this.scan(ScanRequest::SelfTest(k), cx);
+                            // The engine-running test asks for switches: the operator works
+                            // them while it runs, as the tool's prompt says.
+                            if k == SelfTestKind::Koer {
+                                this.on_app(cx, |a, _| {
+                                    if !a.machine.koer_switches().is_empty() {
+                                        if let Some(r) = crate::routines::builtin_file("koer-switches.routine").and_then(|(_, t)| eec_emu::routine::parse(t).ok()) {
+                                            a.start_routine(r);
+                                        }
+                                    }
+                                });
+                            }
                         }
                     })
                 };

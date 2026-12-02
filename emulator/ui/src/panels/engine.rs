@@ -14,6 +14,7 @@ use crate::units;
 use eec_emu::defs::BoostKind;
 use eec_emu::engine::{DashboardReadings, EngineMode, EngineSim, IgnitionChoice};
 use eec_emu::ignition::IgnitionKind;
+use eec_emu::ledger::LearnedRatios;
 use eec_emu::session::EngineSettings;
 use eec_emu::Cpu;
 use eec_emu::power::KeyPosition;
@@ -82,7 +83,7 @@ impl EecApp {
             .px_2()
             .pt_1()
             .child(left)
-            .child(theme::probe(render_readouts(engine, ecu.as_ref()), "vehicle-readouts"))
+            .child(theme::probe(render_readouts(engine, ecu.as_ref(), learning_rows(engine, self.machine.declares_ratio_learning(), self.machine.ratio_learning().as_ref())), "vehicle-readouts"))
             .overflow_y_scrollbar();
         let files = engine.and_then(|e| self.render_plant_files(e, cx));
         v_flex().flex_1().min_h_0().w_full().child(header).children(files).children(self.render_phase_row()).child(body).into_any_element()
@@ -620,6 +621,7 @@ fn switch_settings(e: &EngineSim, cpu: &Cpu, id: &str, on: bool) -> EngineSettin
         "cam-open" => s.cam_open = Some(on),
         "ac" => s.ac = Some(on),
         "steer" => s.steer = Some(on),
+        "od-cancel" => s.od_cancel = Some(on),
         _ => {
             if let Some(c) = id.strip_prefix("coil-open-").and_then(|c| c.parse::<u8>().ok()) {
                 let coils = e.ignition_kind_on(e.ctl.ignition, cpu).coils();
@@ -712,17 +714,37 @@ pub const NO_DOWNSTREAM: &str = "No downstream oxygen sensors in this strategy's
 pub const NO_EGR_FEEDBACK: &str = "No EGR position input in this strategy's profile";
 pub const NO_GEARS: &str = "No vehicle for this strategy: neutral only";
 pub const NO_AUTOMATIC: &str = "This vehicle has no automatic gearbox";
+/// Why the ratio-learning rows are disabled: the ledger's `[readings]` declares none.
+pub const NO_RATIO_LEARNING: &str = "No gear ratio learning in this strategy's profile";
+
+/// What the module has learned of an automatic's ratios, ECU column rows: the forward gears
+/// with a learned ratio, and the factor adopted from them with "kept" while the strategy keeps
+/// it. Disabled, with the reason, on a vehicle with no automatic or a ledger that declares no
+/// ratio learning; `NO_VALUE` with the module unpowered.
+pub fn learning_rows(e: Option<&EngineSim>, declared: bool, l: Option<&LearnedRatios>) -> Vec<Readout> {
+    let off = if e.is_some_and(|e| e.gearbox.is_none()) { Some(NO_AUTOMATIC) } else { (!declared).then_some(NO_RATIO_LEARNING) };
+    let gears = l.filter(|_| off.is_none()).map_or_else(|| NO_VALUE.to_string(), |l| {
+        let got: Vec<String> = l.gears.iter().enumerate().filter(|(_, g)| g.is_some()).map(|(i, _)| (i + 1).to_string()).collect();
+        match got.len() {
+            0 => "None".to_string(),
+            n if n == l.gears.len() => "All".to_string(),
+            _ => got.join(", "),
+        }
+    });
+    let factor = l.filter(|_| off.is_none()).and_then(|l| l.factor.map(|f| format!("{f:.3}{}", if l.kept == Some(true) { " kept" } else { "" })));
+    let row = |label: &'static str, ecu: String| Readout { label, engine: NO_VALUE.to_string(), ecu, warn: false, off };
+    vec![row("Ratios learned", gears), row("Ratio factor", factor.unwrap_or_else(|| NO_VALUE.to_string()))]
+}
 
 /// The gear readout: a manual's gear (N for neutral), or an automatic's range with its lever
 /// position (`3 (OD)`, `P`).
 fn gear_shown(e: &EngineSim) -> String {
     match &e.gearbox {
         Some(gb) => {
-            let r = gb.range.name();
+            let r = controls::gear_now(e);
             if r == gb.lever_name() { r } else { format!("{r} ({})", gb.lever_name()) }
         }
-        None if e.ctl.gear == 0 => "N".to_string(),
-        None => e.ctl.gear.to_string(),
+        None => controls::gear_now(e),
     }
 }
 
@@ -833,9 +855,10 @@ fn part_of(e: &EngineSim, kind: BoostKind, v: &dyn Fn(&eec_emu::engine::BoostOut
 
 /// The readouts: the first group with Engine and ECU columns (an ECU value that disagrees with
 /// the engine's in WARN), the second with the engine's own values.
-fn render_readouts(e: Option<&EngineSim>, r: Option<&DashboardReadings>) -> Div {
+fn render_readouts(e: Option<&EngineSim>, r: Option<&DashboardReadings>, learned: Vec<Readout>) -> Div {
     let c = theme::tok().c;
-    let (first, second) = readouts(e, r);
+    let (mut first, second) = readouts(e, r);
+    first.extend(learned);
     let none = |v: &str| v == NO_VALUE;
     let engine_head = if e.is_some() { "Engine" } else { NO_VALUE };
     let (l1, e1, r1) = READOUT_1;
@@ -849,12 +872,13 @@ fn render_readouts(e: Option<&EngineSim>, r: Option<&DashboardReadings>) -> Div 
                 .child(table::header_cell("ECU", r1, true).id("readout-ecu").tooltip(theme::gloss("veh.ECU"))),
         )
         .children(first.into_iter().map(|row| {
-            let label = table::label_cell(row.label, l1).id(SharedString::from(format!("readout-{}", row.label))).tooltip(theme::tip(glossary::text(&format!("readout.{}", row.label))));
+            let about = glossary::with(&format!("readout.{}", row.label), row.off.unwrap_or(""));
+            let label = table::label_cell(row.label, l1).id(SharedString::from(format!("readout-{}", row.label))).when(row.off.is_some(), |d| d.text_color(c.muted)).tooltip(theme::tip(about));
             // The tooltip shots rest on the ECT row.
             table::row()
                 .child(if row.label == "ECT" { theme::probe(label, "@readout-ect") } else { label })
                 .child(table::num_cell(row.engine.clone(), e1).when(none(&row.engine), |d| d.text_color(c.muted)))
-                .child(table::num_cell(row.ecu.clone(), r1).map(|d| if none(&row.ecu) { d.text_color(c.muted) } else if row.warn { d.text_color(c.warn) } else { d }))
+                .child(table::num_cell(row.ecu.clone(), r1).map(|d| if none(&row.ecu) || row.off.is_some() { d.text_color(c.muted) } else if row.warn { d.text_color(c.warn) } else { d }))
         }));
     let group2 = v_flex()
         .flex_none()

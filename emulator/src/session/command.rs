@@ -55,6 +55,9 @@ pub struct EngineSettings {
     /// The driver steers against a load: the power-steering pump loads the engine and its
     /// pressure switch closes, where the car and the profile have them.
     pub steer: Option<bool>,
+    /// The driver holds an automatic's overdrive cancel button pressed, where the profile maps
+    /// a switch input to it.
+    pub od_cancel: Option<bool>,
     /// A launch (a manual car): the engine speed the driver holds while slipping the clutch on
     /// a take-off, rpm; 0 turns it off (the gentle take-off).
     pub launch_rpm: Option<f64>,
@@ -752,6 +755,9 @@ impl Command {
                 }
                 if let Some(a) = s.steer {
                     put("steer", a.into());
+                }
+                if let Some(a) = s.od_cancel {
+                    put("od_cancel", a.into());
                 }
                 if let Some(r) = s.launch_rpm {
                     put("launch_rpm", r.into());

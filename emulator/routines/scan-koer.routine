@@ -1,0 +1,14 @@
+name KOER over the link
+about Engine-running test from a scan tool: warm idle, its switches worked, codes read
+ambient 20
+warmup 1
+engine-temp 88
+start
+wait 30
+scan connect
+scan start self-test koer
+wait 5
+work switches
+scan wait
+expect not stalled
+scan disconnect

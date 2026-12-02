@@ -902,6 +902,21 @@ fn routines_t4j1_scan_codes() {
     routine_on_t4j1("scan-codes.routine", 0, &[3, 4, 5]);
 }
 
+/// The link KOER: no DCL or SCP link offers codes, so L8 `scan connect` fails with that, L9
+/// `scan start self-test koer` and L14 `scan disconnect` with no tool connected; L11 `work
+/// switches` notes the strategy asks for none, and the engine idles on (L13 passes).
+#[test]
+fn routines_t4j1_scan_koer() {
+    routine_on_t4j1("scan-koer.routine", 1, &[8, 9, 14]);
+}
+
+/// The operator's KOER switches: the strategy declares no `[self_test] koer_switches`, so the
+/// step notes it asks for none and the routine finishes with no checks.
+#[test]
+fn routines_t4j1_koer_switches() {
+    routine_on_t4j1("koer-switches.routine", 0, &[]);
+}
+
 /// Every built-in routine has a test above.
 #[test]
 fn routines_t4j1_cover_every_builtin() {

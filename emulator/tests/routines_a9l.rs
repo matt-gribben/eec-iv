@@ -37,6 +37,20 @@ fn scan_codes() {
     run_builtin_failing("scan-codes.routine", &[3, 4, 5]);
 }
 
+/// The link KOER: A9L has no DCL or SCP link, so L8 `scan connect` fails with that, L9 `scan
+/// start self-test koer` and L14 `scan disconnect` with no tool on; L11 `work switches` notes
+/// A9L asks for none.
+#[test]
+fn scan_koer() {
+    run_builtin_failing("scan-koer.routine", &[8, 9, 14]);
+}
+
+/// The operator's KOER switches: A9L declares none, so the routine notes it and checks nothing.
+#[test]
+fn koer_switches() {
+    run_builtin_failing("koer-switches.routine", &[]);
+}
+
 #[test]
 fn cold_start() {
     run_builtin("cold-start.routine");

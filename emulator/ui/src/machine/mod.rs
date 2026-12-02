@@ -1160,6 +1160,22 @@ impl Machine {
         self.gate(Control::Dashboard).is_ok() && self.profile().and_then(|p| p.dashboard.as_ref()).is_some_and(|d| d.entry(role).is_some())
     }
 
+    /// What the module has learned of an automatic's ratios, where the ledger declares it
+    /// ([`eec_emu::session::Session::ratio_learning`]).
+    pub fn ratio_learning(&self) -> Option<eec_emu::ledger::LearnedRatios> {
+        self.session.ratio_learning()
+    }
+
+    /// The switches the engine-running self-test wants worked (`[self_test] koer_switches`).
+    pub fn koer_switches(&self) -> Vec<eec_emu::ledger::DriverControl> {
+        self.profile().map_or_else(Vec::new, |p| p.koer_switches.clone())
+    }
+
+    /// Whether the ledger declares ratio learning (`[readings] gear_ratios`).
+    pub fn declares_ratio_learning(&self) -> bool {
+        self.profile().is_some_and(|p| p.ratio_learning.is_some())
+    }
+
     /// The module's own readings, where the dashboard profile gives them.
     pub fn readings(&self) -> Option<DashboardReadings> {
         // Gate: CONSUMERS[dashboard] "ui Dashboard".

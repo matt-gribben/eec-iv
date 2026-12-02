@@ -1165,6 +1165,45 @@ const READING_ROLES: [(&str, RoleKind); 19] = [
 /// the lug timer, R13 the desired idle).
 const OPTIONAL_READINGS: [&str; 5] = ["fuel_in_sync", "map", "boost_duty", "lugtmr", "idle_rpm"];
 
+/// What a strategy learns of its automatic's ratios, from `[readings]` (§4.13, `gear_ratios`,
+/// `gear_ratio_unset`, `ratio_factor`, `ratio_factor_kept`): the learned ratio of each forward
+/// gear, the raw value a gear reads before it has learned one, and the factor the strategy adopts
+/// from them with its kept flag. Read with or without the dashboard capability.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RatioLearning {
+    /// One word or byte value per forward gear, 1st first.
+    pub gears: Vec<RamEntry>,
+    /// The stored integer of a gear with no learned ratio.
+    pub unset: i64,
+    /// The adopted factor (a number), and the flag set while it is kept.
+    pub factor: Option<RamEntry>,
+    pub kept: Option<RamEntry>,
+}
+
+/// A [`RatioLearning`] read from the module's RAM.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LearnedRatios {
+    /// Each forward gear's learned ratio (its entry's scale), 1st first; `None` while the gear
+    /// reads the unset value.
+    pub gears: Vec<Option<f64>>,
+    /// The adopted factor and its kept flag, where the ledger maps them.
+    pub factor: Option<f64>,
+    pub kept: Option<bool>,
+}
+
+impl RatioLearning {
+    pub fn read(&self, cpu: &Cpu) -> LearnedRatios {
+        LearnedRatios {
+            gears: self.gears.iter().map(|e| (e.read_raw(cpu) as i64 != self.unset).then(|| read_ram(e, cpu))).collect(),
+            factor: self.factor.as_ref().map(|e| read_ram(e, cpu)),
+            kept: self.kept.as_ref().map(|e| e.read_raw(cpu) != 0.0),
+        }
+    }
+}
+
+/// The `[readings]` lines of [`RatioLearning`]: not mapping roles of the dashboard.
+const RATIO_LEARNING_KEYS: [&str; 4] = ["gear_ratios", "gear_ratio_unset", "ratio_factor", "ratio_factor_kept"];
+
 /// The KOEO bench models (§4.15).
 #[derive(Clone, Debug, PartialEq)]
 pub struct BenchProfile {
@@ -1463,10 +1502,13 @@ pub enum DriverControl {
     /// A power-steering pressure switch: on while the driver steers against a load (the
     /// engine control `steer`, which loads the engine through the pump).
     Steering,
+    /// An automatic's overdrive cancel button on the selector: on while it is pressed (the
+    /// engine control `od_cancel`).
+    OdCancel,
 }
 
 impl DriverControl {
-    pub const NAMES: [&'static str; 4] = ["brake", "ac", "kickdown", "steering"];
+    pub const NAMES: [&'static str; 5] = ["brake", "ac", "kickdown", "steering", "od_cancel"];
 
     pub fn parse(s: &str) -> Option<DriverControl> {
         match s {
@@ -1474,6 +1516,7 @@ impl DriverControl {
             "ac" => Some(DriverControl::Ac),
             "kickdown" => Some(DriverControl::Kickdown),
             "steering" => Some(DriverControl::Steering),
+            "od_cancel" => Some(DriverControl::OdCancel),
             _ => None,
         }
     }
@@ -1485,6 +1528,7 @@ impl DriverControl {
             DriverControl::Ac => "ac",
             DriverControl::Kickdown => "kickdown",
             DriverControl::Steering => "steering",
+            DriverControl::OdCancel => "od_cancel",
         }
     }
 }
@@ -2335,6 +2379,13 @@ pub struct Profile {
     /// The strategy's desired idle speed (`[readings] idle_rpm`, an rpm number), with or without
     /// the dashboard capability (RUTH R13): what a routine's idle checks hold the engine to.
     pub idle_rpm: Option<RamEntry>,
+    /// What the strategy learns of an automatic's ratios (`[readings] gear_ratios` and the rest),
+    /// with or without the dashboard capability.
+    pub ratio_learning: Option<RatioLearning>,
+    /// The switches the engine-running self-test wants worked on and off while it runs
+    /// (`[self_test] koer_switches`), each one `[plant.inputs] switches` maps to an input; empty
+    /// for a strategy whose test asks for none.
+    pub koer_switches: Vec<DriverControl>,
 }
 
 
@@ -6200,14 +6251,14 @@ impl<'t> Walker<'t> {
 
         // Mapping sections: check every line names an entry of the right kind.
         let reading_flags: Vec<&str> = READING_ROLES.iter().filter(|r| r.1 == RoleKind::Flag).map(|r| r.0).collect();
-        let readings = self.mapping("readings", &READING_ROLES.map(|r| (r.0, "ram")), &[], &reading_flags, &exists);
+        let readings = self.mapping("readings", &READING_ROLES.map(|r| (r.0, "ram")), &RATIO_LEARNING_KEYS, &reading_flags, &exists);
         let phase_roles: Vec<(&'static str, &str)> = PHASE_ROLES.iter().chain(PHASE_OPTIONAL_ROLES.iter()).copied().collect();
         let phase_map = self.mapping("phase", &phase_roles, &["chain", "predicates"], &[], &exists);
         let phase_chain = self.phase_items("chain", "reason", &CHAIN_REASONS, &exists);
         let phase_predicates = self.phase_items("predicates", "test", &PHASE_PREDICATES, &exists);
         // [self_test]
         let (stt, stline) = self.section("self_test").unwrap_or((&EMPTY_TABLE, 1));
-        self.keys("self_test", stt, &["sto", "sti", "sti_grounded_counts", "mil", "code_table", "stored_codes", "stored_layout", "stored_record_bytes", "stored_mask", "stored_count", "code_format", "vip", "fast_digit_order", "prompt", "link"], false);
+        self.keys("self_test", stt, &["sto", "sti", "sti_grounded_counts", "mil", "code_table", "stored_codes", "stored_layout", "stored_record_bytes", "stored_mask", "stored_count", "code_format", "vip", "fast_digit_order", "prompt", "link", "koer_switches"], false);
         let st_link = match stt.get("link") {
             Some(Value::Table(lt)) => self.self_test_link(lt, line_of(stt, "link").unwrap_or(stline)),
             Some(_) => {
@@ -6266,6 +6317,7 @@ impl<'t> Walker<'t> {
             },
         };
         let st_prompt = self.self_test_prompt(stt, stline);
+        let koer_raw = self.koer_switches(stt, stline);
 
         // [bench]
         let (bt, bline) = self.section("bench").unwrap_or((&EMPTY_TABLE, 1));
@@ -6866,6 +6918,7 @@ impl<'t> Walker<'t> {
             }
             Some(e.clone())
         });
+        let ratio_learning = self.ratio_learning(&ram);
         // dashboard
         let dashboard = if has(Capability::Dashboard) {
             let mut got: Vec<(&'static str, RamEntry)> = Vec::new();
@@ -7786,7 +7839,19 @@ impl<'t> Walker<'t> {
                 t.prompt = Some(prompt);
             }
         }
-        let profile = Profile { capabilities, key_cycle, self_test, dashboard, bench, engine, phase, labels, dcl, pats, obd, mil, scan, code_table, self_test_link: st_link, idle_rpm };
+        // The engine-running test's switches: each must work an input through [plant.inputs]
+        // switches, as the prompt's control must.
+        let mut koer_switches = Vec::new();
+        if let Some((list, l)) = koer_raw {
+            for c in list {
+                if engine.as_ref().is_some_and(|e| e.inputs.switches.iter().any(|&(_, s)| s == c)) {
+                    koer_switches.push(c);
+                } else {
+                    self.add("self_test.koer_switches", l, format!("{}: [plant.inputs] switches maps no input to it, so nothing can work it", c.name()));
+                }
+            }
+        }
+        let profile = Profile { capabilities, key_cycle, self_test, dashboard, bench, engine, phase, labels, dcl, pats, obd, mil, scan, code_table, self_test_link: st_link, idle_rpm, ratio_learning, koer_switches };
         let codes = self.codes_section();
         let harness = self.connector_section(&signals);
         let checksum = self.checksum_section();
@@ -8379,6 +8444,24 @@ impl<'t> Walker<'t> {
     /// `[self_test] prompt` (§4.14): `{ v = "slow_pulse", control, hold_s, label, src }`, with its
     /// line. The control is checked against `[plant.inputs] switches` where the profile is
     /// assembled. An UNKNOWN prompt (no `v`) declares none.
+    /// `[self_test] koer_switches`: a field whose `v` lists driver's controls, each once.
+    fn koer_switches(&mut self, t: &Table, line: usize) -> Option<(Vec<DriverControl>, usize)> {
+        let f = self.field("self_test", t, line, "koer_switches", false)?;
+        let l = line_of(t, "koer_switches").unwrap_or(line);
+        let why = format!("v lists the driver's controls the engine-running test wants worked, each once, from {}", DriverControl::NAMES.join(", "));
+        let list: Option<Vec<DriverControl>> = match f.v? {
+            Value::Array(v) if !v.is_empty() => v.iter().map(|x| x.as_str().and_then(DriverControl::parse)).collect(),
+            _ => None,
+        };
+        match list {
+            Some(v) if v.iter().enumerate().all(|(i, c)| !v[..i].contains(c)) => Some((v, l)),
+            _ => {
+                self.add("self_test.koer_switches", l, why);
+                None
+            }
+        }
+    }
+
     fn self_test_prompt(&mut self, t: &Table, line: usize) -> Option<(SelfTestPrompt, usize)> {
         let (fb, ft) = self.field_x("self_test", t, line, "prompt", false, &["control", "hold_s"])?;
         let l = line_of(t, "prompt").unwrap_or(line);
@@ -8814,6 +8897,55 @@ impl<'t> Walker<'t> {
     /// (the section's other lines, read elsewhere). The roles in `bang` may be written
     /// `"!<kind>.<id>"` (F11, [`split_invert`]): the checks run on the text after the `!`, and the
     /// line's text is kept; a `!` on any other role is refused.
+    /// `[readings]`'s ratio-learning lines ([`RatioLearning`]): `gear_ratios` a list of word or
+    /// byte values, 1st first, with `gear_ratio_unset` an integer; `ratio_factor` a number and
+    /// `ratio_factor_kept` a flag, each optional. `None` without `gear_ratios`.
+    fn ratio_learning(&mut self, ram: &[RamEntry]) -> Option<RatioLearning> {
+        let (t, line) = self.section("readings")?;
+        let at = |k: &str| line_of(t, k).unwrap_or(line);
+        let find = |r: &str| r.strip_prefix("ram.").and_then(|id| ram.iter().find(|e| e.id == id));
+        let Some(list) = t.get("gear_ratios") else {
+            for k in &RATIO_LEARNING_KEYS[1..] {
+                if t.get(k).is_some() {
+                    self.add(format!("readings.{k}"), at(k), "only with readings.gear_ratios");
+                }
+            }
+            return None;
+        };
+        let refs: Vec<Option<&str>> = match list {
+            Value::Array(v) if !v.is_empty() => v.iter().map(|x| x.as_str()).collect(),
+            _ => vec![None],
+        };
+        let mut gears = Vec::new();
+        for r in &refs {
+            match r.and_then(|r| find(r).map(|e| (r, e))) {
+                Some((_, e)) if matches!(e.loc, RamLoc::Value { flag: false, .. }) => gears.push(e.clone()),
+                Some((r, _)) => self.add("readings.gear_ratios", at("gear_ratios"), format!("{r:?} is not a word or byte value")),
+                None => self.add("readings.gear_ratios", at("gear_ratios"), "a list of \"ram.<id>\", one per forward gear, 1st first"),
+            }
+        }
+        let unset = if t.get("gear_ratio_unset").is_some() {
+            self.field_int("readings", t, line, "gear_ratio_unset", 0, 0xFFFF)
+        } else {
+            self.add("readings.gear_ratio_unset", at("gear_ratios"), "the stored value of a gear with no learned ratio, with gear_ratios");
+            None
+        };
+        let one = |w: &mut Walker, k: &str, flag: bool| -> Option<RamEntry> {
+            let r = t.get(k)?.as_str();
+            match r.and_then(find) {
+                Some(e) if e.is_flag() == flag => Some(e.clone()),
+                _ => {
+                    w.add(format!("readings.{k}"), at(k), if flag { "names a bit or flag entry" } else { "names a number entry" });
+                    None
+                }
+            }
+        };
+        let factor = one(self, "ratio_factor", false);
+        let kept = one(self, "ratio_factor_kept", true);
+        let ok = gears.len() == refs.len();
+        Some(RatioLearning { gears, unset: unset?, factor, kept }).filter(|_| ok)
+    }
+
     fn mapping(&mut self, sec: &str, roles: &[(&'static str, &str)], skip: &[&str], bang: &[&str], exists: &dyn Fn(&str) -> bool) -> Option<Vec<(&'static str, String)>> {
         let (t, _) = self.section(sec)?;
         let mut out = Vec::new();

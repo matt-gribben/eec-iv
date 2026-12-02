@@ -279,6 +279,9 @@ pub fn apply_engine_settings(e: &mut EngineSim, cpu: &Cpu, s: &EngineSettings) -
     if let Some(a) = s.steer {
         e.ctl.steer = a;
     }
+    if let Some(a) = s.od_cancel {
+        e.ctl.od_cancel = a;
+    }
     if let Some(r) = s.launch_rpm {
         e.ctl.launch_rpm = (r > 0.0).then_some(r);
     }
@@ -384,6 +387,7 @@ pub(super) fn engine_status(e: &EngineSim, commanded: Option<f64>) -> Value {
         ("brake", (e.ctl.brake * 100.0).into()),
         ("ac", e.ctl.ac.into()),
         ("steer", e.ctl.steer.into()),
+        ("od_cancel", e.ctl.od_cancel.into()),
         ("launch_rpm", e.ctl.launch_rpm.map_or(Value::Null, Value::from)),
         ("torque_model", e.cfg.torque_stand_in.clone().map_or_else(|| "closed-cycle model".into(), |why| format!("stand-in: {why}").into())),
         ("ac_clutch", s.ac_clutch.into()),

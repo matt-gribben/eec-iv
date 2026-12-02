@@ -760,6 +760,9 @@ pub struct EngineControls {
     /// The driver steers against a load (parking, a turn held): the power-steering pump loads
     /// the engine and its pressure switch closes, where the car and the profile have them.
     pub steer: bool,
+    /// The driver holds an automatic's overdrive cancel button pressed, where the profile maps
+    /// a switch input to it.
+    pub od_cancel: bool,
     /// A launch (a manual car): taking off, the driver slips the clutch to hold the engine at
     /// this speed (rpm) until the car has caught up with it, then lets the clutch in. `None`:
     /// the gentle take-off, the clutch let in over a second while the engine keeps above ~900 rpm.
@@ -794,6 +797,7 @@ impl Default for EngineControls {
             brake: 0.0,
             ac: false,
             steer: false,
+            od_cancel: false,
             launch_rpm: None,
             warmup_rate: 1.0,
             signature_pip: true,
@@ -2404,6 +2408,12 @@ impl EngineSim {
         self.cfg.runner.as_ref()
     }
 
+    /// Whether the profile maps a switch input to an overdrive cancel button (`[plant.inputs]
+    /// switches`): only then does [`EngineControls::od_cancel`] reach the module.
+    pub fn has_od_cancel(&self) -> bool {
+        self.profile().inputs.switches.iter().any(|&(_, c)| c == crate::ledger::DriverControl::OdCancel)
+    }
+
     /// Whether the profile names a switch input for the driver's A/C request (`[plant.inputs]
     /// switches`): only then does [`EngineControls::ac`] reach the module.
     pub fn has_ac_switch(&self) -> bool {
@@ -2423,6 +2433,7 @@ impl EngineSim {
             DriverControl::Ac => self.ctl.ac = on,
             // Steering against a load, as the power-steering switch reads it.
             DriverControl::Steering => self.ctl.steer = on,
+            DriverControl::OdCancel => self.ctl.od_cancel = on,
         }
     }
 
@@ -3916,6 +3927,7 @@ impl EngineSim {
                 crate::ledger::DriverControl::Ac => self.ctl.ac,
                 crate::ledger::DriverControl::Kickdown => self.ctl.throttle >= 1.0,
                 crate::ledger::DriverControl::Steering => self.ctl.steer,
+                crate::ledger::DriverControl::OdCancel => self.ctl.od_cancel,
             };
             switch_on(cpu, pin, on);
         }

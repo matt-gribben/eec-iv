@@ -685,6 +685,21 @@ fn run_routine(m: &mut Machine, file: &str) -> eec_emu::routine::RoutineRun {
     run
 }
 
+/// Runs routine `text` with the machine as its host, as [`run_routine`] does a built-in one.
+fn run_text(m: &mut Machine, text: &str) -> eec_emu::routine::RoutineRun {
+    use eec_emu::routine::{self, RoutineRun};
+    let mut run = RoutineRun::new(routine::parse(text).unwrap());
+    let mut clock = RoutineClock::default();
+    m.poll_routine(&mut run, &mut clock);
+    for _ in 0..(600 * 50) {
+        if !run.is_running() {
+            break;
+        }
+        routine_step(m, &mut run, &mut clock, routine_poll_states(DEFAULT_STATES_PER_SECOND));
+    }
+    run
+}
+
 /// Routines through the UI's machine: KOEO on the bench (STI through the switch's input, a
 /// key cycle, codes from the harvested STO edges), then the stall routine on the engine,
 /// which the Routines tab switches to.
@@ -2961,8 +2976,8 @@ fn a_turbo_engine_panel_shows_the_turbo() {
 }
 
 /// Automatics T9: FTE1's car is an automatic: the Gear choice offers its lever positions (and
-/// stays usable on the dyno), choosing one sends the lever, Lock-up and Turbine speed are live
-/// readouts, and a routine stopped mid-run gives the lever back.
+/// stays usable on the dyno), the gear shown is the range engaged, choosing one sends the lever,
+/// Lock-up and Turbine speed are live readouts, and a routine stopped mid-run gives the lever back.
 #[test]
 fn an_automatic_gear_choice_is_its_lever() {
     use eec_emu::session::EngineSettings;
@@ -2973,6 +2988,8 @@ fn an_automatic_gear_choice_is_its_lever() {
     let e = m.engine().unwrap();
     assert_eq!(crate::controls::gear_labels(e), ["P", "R", "N", "OD", "2", "1"]);
     assert_eq!(crate::controls::gear_choice_settings(e, 3).lever.as_deref(), Some("OD"));
+    // The gear shown (the dashboard's GEAR, the Gear readout) is the range the box has engaged.
+    assert_eq!((crate::controls::gear_now(e), crate::controls::gear_slip(e)), ("P".to_string(), None));
     m.engine_command(EngineSettings { hold: Some(true), ..EngineSettings::default() }, Origin::Ui).unwrap();
     let gear = crate::controls::engine(m.engine().unwrap(), false).into_iter().find(|c| c.id == "gear").unwrap();
     assert!(matches!(gear.kind, crate::controls::Kind::Choice { index: Some(0), enabled: true }), "{:?}", gear.kind);
@@ -2989,6 +3006,30 @@ fn an_automatic_gear_choice_is_its_lever() {
         assert_eq!(second.iter().find(|r| r.label == l).unwrap().off, None, "{l}");
     }
     assert_eq!(m.engine_command(EngineSettings { lever: Some("D".into()), ..EngineSettings::default() }, Origin::Ui).unwrap_err(), "lever \"D\": the 4r70w has P R N OD 2 1");
+    // FTE1's ledger declares no ratio learning: the rows are disabled and say why.
+    let learned = crate::panels::engine::learning_rows(m.engine(), m.declares_ratio_learning(), m.ratio_learning().as_ref());
+    assert!(learned.iter().all(|r| r.off == Some(crate::panels::engine::NO_RATIO_LEARNING) && r.ecu == crate::theme::NO_VALUE));
+}
+
+/// EXIT's car on the road: the gear shown is the range the box has engaged (4th at 65 mph, the
+/// converter clutch holding, so no lock-up line), and the Vehicle tab's ratio-learning rows read
+/// what EXIT has learned through `[readings] gear_ratios`: nothing and an unkept 1.000 after
+/// power-up, 3rd and 4th after a gentle drive (trace/i1-probes/ratio-learning-ram.jsonl).
+#[test]
+fn exit_shows_its_gear_and_what_it_has_learned() {
+    use crate::panels::engine::learning_rows;
+    let Some(rom) = member_rom("ABAR0", "EXIT") else { return };
+    let mut m = crate::test_library::machine();
+    m.set_inputs(|i| i.plant = Plant::Engine);
+    m.load(rom).unwrap();
+    let rows = |m: &Machine| learning_rows(m.engine(), m.declares_ratio_learning(), m.ratio_learning().as_ref());
+    run_text(&mut m, "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 30\n");
+    let r = rows(&m);
+    assert_eq!((r[0].ecu.as_str(), r[1].ecu.as_str(), r[0].off, r[1].off), ("None", "1.000", None, None));
+    run_text(&mut m, "brake 100\nlever D\nwait 3\nbrake 0\nthrottle 30\nwait 40\nthrottle 18\nwait 4\n");
+    let e = m.engine().unwrap();
+    assert_eq!((crate::controls::gear_now(e), crate::controls::gear_slip(e)), ("4".to_string(), None), "{} mph", e.state.mph);
+    assert_eq!(rows(&m)[0].ecu, "3, 4");
 }
 
 /// Automatics §6: 1GAA's car is the Scorpio automatic: the Gearbox unplugged switch stands with

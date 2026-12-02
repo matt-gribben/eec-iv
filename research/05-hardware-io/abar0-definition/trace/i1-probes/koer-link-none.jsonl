@@ -1,0 +1,3 @@
+{"cmd":"load","path":"../../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd":"plant","plant":"engine"}
+{"cmd":"routine","text":"ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 30\nscan connect scp\nscan start self-test koer\nscan wait\nwait 70\nscan self-test koer\n","max_seconds":300}

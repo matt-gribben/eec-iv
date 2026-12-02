@@ -284,10 +284,13 @@ pub struct Gearbox {
 impl Gearbox {
     pub fn new(def: std::sync::Arc<TransmissionDef>, fluid_c: f64) -> Gearbox {
         let n = def.solenoids.len();
+        // The range the lever gives with every solenoid off, so a box read before its first step
+        // (a parked car on opening) is in it.
+        let r = range(&def, def.default_lever, &|_: &str| false, 0, 0.0, 0.0);
         Gearbox {
             lever: def.default_lever,
-            range: Range::Neutral,
-            gear: 0,
+            range: r,
+            gear: if let Range::Forward(g) = r { g } else { 0 },
             ratio: 0.0,
             shift_from: 0.0,
             turbine_rpm: 0.0,

@@ -42,7 +42,10 @@
 //! wire fault, as the session's `fault_add` takes it: `fault ect open`, `fault ext:1 counts 0`;
 //! cleared when the routine ends unless `keep`), `clear fault NAME` (its label, else its target)
 //! and `clear faults`, `ac on|off` (the driver's air-conditioning request) and
-//! `steer on|off` (the driver steers against a load), both put back when the routine ends,
+//! `steer on|off` (the driver steers against a load) and `od-cancel on|off` (the driver holds an
+//! automatic's overdrive cancel button), all three put back when the routine ends,
+//! `work switches` (the operator works each switch the engine-running self-test wants,
+//! `[self_test] koer_switches`, on and off twice, a second at each, while the test runs),
 //! `launch RPM|N%|off` (a manual car's launch: the driver slips the clutch to hold the engine at
 //! that speed, or N% of the engine file's rated speed, on a take-off; put back when it ends; an
 //! automatic has no clutch to slip and pulls away through its converter, so there the step only
@@ -128,6 +131,8 @@ pub const BUILTIN: &[(&str, &str)] = &[
     ("wire-fault-koeo.routine", include_str!("../routines/wire-fault-koeo.routine")),
     ("wire-fault-scan.routine", include_str!("../routines/wire-fault-scan.routine")),
     ("zero-to-sixty.routine", include_str!("../routines/zero-to-sixty.routine")),
+    ("scan-koer.routine", include_str!("../routines/scan-koer.routine")),
+    ("koer-switches.routine", include_str!("../routines/koer-switches.routine")),
 ];
 
 /// The longest `start` waits for the engine to run.
@@ -413,9 +418,14 @@ pub enum Action {
     /// `fault gearbox-unplugged on|off`: the gearbox's connector unplugged, every signal it
     /// carries open (automatics plan §6).
     GearboxUnplugged(bool),
-    /// `ac on|off`, `steer on|off`: the driver's A/C request and steering.
+    /// `ac on|off`, `steer on|off`, `od-cancel on|off`: the driver's A/C request, steering and
+    /// overdrive cancel button.
     Ac(bool),
     Steer(bool),
+    OdCancel(bool),
+    /// `work switches`: the operator works each switch the engine-running self-test wants
+    /// (`[self_test] koer_switches`), on and off twice ([`SWITCH_HOLD_S`] at each), in order.
+    WorkSwitches,
     /// `launch RPM|N%|off`: the driver's launch speed (rpm, or a percentage of the engine
     /// file's rated power speed), or the gentle take-off.
     Launch(LaunchAt),
@@ -723,6 +733,14 @@ pub fn parse(text: &str) -> Result<Routine, ParseError> {
                 },
                 _ => return Err(err("launch: use 'launch RPM', 'launch N%' (of the rated speed) or 'launch off'".into())),
             },
+            "od-cancel" => match words.get(1).copied() {
+                Some(w @ ("on" | "off")) if words.len() == 2 => Action::OdCancel(w == "on"),
+                _ => return Err(err("od-cancel: use 'od-cancel on' or 'od-cancel off'".into())),
+            },
+            "work" => match &words[1..] {
+                ["switches"] => Action::WorkSwitches,
+                _ => return Err(err("work: use 'work switches'".into())),
+            },
             "ac" | "steer" => match words.get(1).copied() {
                 Some(w @ ("on" | "off")) if words.len() == 2 => {
                     if words[0] == "ac" {
@@ -962,6 +980,10 @@ pub trait RoutineHost {
     fn self_test_prompt(&self) -> Option<SelfTestPrompt> {
         None
     }
+    /// The switches the engine-running self-test wants worked (`[self_test] koer_switches`).
+    fn koer_switches(&self) -> Vec<DriverControl> {
+        Vec::new()
+    }
     /// The operator works (`on`) or lets go of a driver's control: on the engine plant through
     /// its controls ([`EngineSim::work_control`]), on the bench by the switch input that
     /// `[plant.inputs] switches` maps to it. Refused on a host with no way to work it.
@@ -1066,7 +1088,14 @@ enum Pending {
     Scan { deadline: f64 },
     /// `scan wait`: until the job `scan start` began has ended.
     ScanStarted,
+    /// `work switches`: the operator's moves still to make (a control, on or off), the next at
+    /// `next_at`.
+    Switches { left: Vec<(DriverControl, bool)>, next_at: f64 },
 }
+
+/// How long the operator holds each switch on, and off, in `work switches`, seconds: long
+/// enough for a module's debounce, as a hand on a pedal or a button is.
+pub const SWITCH_HOLD_S: f64 = 1.0;
 
 /// Longest a routine waits for a scan-tool job, seconds.
 pub const SCAN_STEP_TIMEOUT_S: f64 = 150.0;
@@ -1098,8 +1127,9 @@ pub struct RoutineRun {
     /// The ignition fault switches and ignition choice the routine found, if it changed them
     /// (put back when it ends, so a stopped routine does not leave a wire pulled).
     faults_was: Option<Faults>,
-    /// The driver's A/C request and steering as the routine found them, once it changes either.
-    aux_was: Option<(bool, bool)>,
+    /// The driver's A/C request, steering and overdrive cancel button as the routine found
+    /// them, once it changes one.
+    aux_was: Option<(bool, bool, bool)>,
     /// The driver's launch speed as the routine found it, once it changes it.
     launch_was: Option<Option<f64>>,
     ignition_was: Option<IgnitionChoice>,
@@ -1318,8 +1348,8 @@ impl RoutineRun {
         if let (Some(l), Some(e)) = (self.launch_was.take(), host.engine()) {
             e.ctl.launch_rpm = l;
         }
-        if let (Some((ac, steer)), Some(e)) = (self.aux_was.take(), host.engine()) {
-            (e.ctl.ac, e.ctl.steer) = (ac, steer);
+        if let (Some((ac, steer, od)), Some(e)) = (self.aux_was.take(), host.engine()) {
+            (e.ctl.ac, e.ctl.steer, e.ctl.od_cancel) = (ac, steer, od);
         }
         if let (Some(f), Some(e)) = (self.faults_was.take(), host.engine()) {
             e.ctl.faults = f;
@@ -1402,6 +1432,22 @@ impl RoutineRun {
             Pending::ScanStarted => {
                 if self.scan_started.is_some() {
                     return;
+                }
+            }
+            Pending::Switches { mut left, next_at } => {
+                if now + slack < next_at {
+                    return;
+                }
+                if !left.is_empty() {
+                    let (c, on) = left.remove(0);
+                    let line = self.current_line;
+                    if let Err(e) = host.work_control(c, on) {
+                        self.push(t, line, LogKind::Fail, format!("work switches: {e}"));
+                    } else {
+                        self.push(t, line, LogKind::Step, format!("{} {}", c.name(), if on { "on" } else { "off" }));
+                        self.pending = Pending::Switches { left, next_at: now + SWITCH_HOLD_S };
+                        return;
+                    }
                 }
             }
             Pending::Scan { deadline } => {
@@ -1676,7 +1722,7 @@ impl RoutineRun {
                         self.push(t, line, LogKind::Fail, "ac: [plant.inputs] switches maps no input to the A/C request".into());
                         return false;
                     }
-                    self.aux_was.get_or_insert((e.ctl.ac, e.ctl.steer));
+                    self.aux_was.get_or_insert((e.ctl.ac, e.ctl.steer, e.ctl.od_cancel));
                     e.ctl.ac = on;
                 }
                 note(self, if on { "A/C asked for".into() } else { "A/C off".into() });
@@ -1710,10 +1756,33 @@ impl RoutineRun {
                         self.push(t, line, LogKind::Fail, "steer: this strategy and car have no power-steering input or load".into());
                         return false;
                     }
-                    self.aux_was.get_or_insert((e.ctl.ac, e.ctl.steer));
+                    self.aux_was.get_or_insert((e.ctl.ac, e.ctl.steer, e.ctl.od_cancel));
                     e.ctl.steer = on;
                 }
                 note(self, if on { "steering against a load".into() } else { "steering released".into() });
+            }
+            &Action::OdCancel(on) => {
+                if let Some(e) = host.engine() {
+                    if !e.has_od_cancel() {
+                        self.push(t, line, LogKind::Fail, "od-cancel: [plant.inputs] switches maps no input to an overdrive cancel button".into());
+                        return false;
+                    }
+                    self.aux_was.get_or_insert((e.ctl.ac, e.ctl.steer, e.ctl.od_cancel));
+                    e.ctl.od_cancel = on;
+                }
+                note(self, if on { "O/D cancel pressed".into() } else { "O/D cancel released".into() });
+            }
+            Action::WorkSwitches => {
+                let want = host.koer_switches();
+                if want.is_empty() {
+                    note(self, "work switches: the self-test asks for none".into());
+                    return false;
+                }
+                let names = want.iter().map(|c| c.name()).collect::<Vec<_>>().join(", ");
+                note(self, format!("work switches: {names}, each on and off twice"));
+                let left = want.iter().flat_map(|&c| [(c, true), (c, false), (c, true), (c, false)]).collect();
+                self.pending = Pending::Switches { left, next_at: now };
+                return true;
             }
             &Action::CamOpen(open) => {
                 if let Some(e) = host.engine() {
@@ -2148,7 +2217,7 @@ pub fn codes_pass(b: &StoBlock) -> bool {
 /// START (a starter to crank); the start phase is the strategy's.
 fn needs_engine(a: &Action) -> bool {
     match a {
-        Action::Stop | Action::Sti(_) | Action::AnswerPrompts | Action::KeyCycle | Action::Key(_) | Action::Wait(_) | Action::ExpectCodes(_) | Action::ExpectPass | Action::ExpectPhases(_) | Action::Log(_) => false,
+        Action::Stop | Action::Sti(_) | Action::AnswerPrompts | Action::WorkSwitches | Action::KeyCycle | Action::Key(_) | Action::Wait(_) | Action::ExpectCodes(_) | Action::ExpectPass | Action::ExpectPhases(_) | Action::Log(_) => false,
         Action::Tester { .. } | Action::Scan { .. } | Action::ExpectScan(_) | Action::ScanTool(_) | Action::ScanConnect | Action::ScanStart(_) | Action::ScanWait | Action::ExpectScanCodes(_) | Action::ExpectScanValue { .. } | Action::ExpectScanHas { .. } => false,
         // A wire fault is the harness's, not the engine's: it acts with any plant.
         Action::Fault { .. } | Action::ClearFaults(_) | Action::ExpectFaultCodes => false,
@@ -2497,6 +2566,9 @@ impl RoutineHost for BenchHost {
     // Gate: CONSUMERS[self_test] "RoutineHost::self_test_prompt".
     fn self_test_prompt(&self) -> Option<SelfTestPrompt> {
         self.engine.cfg.ledger.ledger().profile.self_test.as_ref().and_then(|t| t.prompt)
+    }
+    fn koer_switches(&self) -> Vec<DriverControl> {
+        self.engine.cfg.ledger.ledger().profile.koer_switches.clone()
     }
     /// The engine plant's controls; the switch input follows them.
     fn work_control(&mut self, control: DriverControl, on: bool) -> Result<(), String> {
@@ -3114,6 +3186,16 @@ mod tests {
 #[cfg(test)]
 mod aux_step_tests {
     use super::*;
+
+    /// `od-cancel on|off` and `work switches` parse to their actions; other forms are refused.
+    #[test]
+    fn od_cancel_and_work_switches_steps_parse() {
+        let r = parse("od-cancel on\nod-cancel off\nwork switches\n").unwrap();
+        assert_eq!([&r.steps[0].action, &r.steps[1].action, &r.steps[2].action], [&Action::OdCancel(true), &Action::OdCancel(false), &Action::WorkSwitches]);
+        for bad in ["od-cancel", "od-cancel twice", "work", "work pedals"] {
+            assert!(parse(bad).is_err(), "{bad}");
+        }
+    }
 
     /// `ac on|off` and `steer on|off` parse to their actions; anything else names the two forms;
     /// the flags and the runner signal are named.

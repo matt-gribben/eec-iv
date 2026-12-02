@@ -714,6 +714,7 @@ pub const TERMS: &[(&str, &str)] = &[
     ("switch.Cam open", "Cam open\nThe camshaft sensor sends no signal."),
     ("switch.A/C", "A/C\nThe driver asks for air conditioning. The ECU sees the request on its switch input."),
     ("switch.Steering", "Steering\nThe driver turns the wheel against a load. The pump loads the engine and its pressure switch closes."),
+    ("switch.O/D cancel", "Overdrive cancel button\nThe button on an automatic's selector, held pressed. Each press turns overdrive off or back on."),
     // emulator/docs/plans/evidence/eec-v/build-plan.md D15 (the HLOS count writes dropped)
     ("switch.HLOS writes stopped", "HLOS writes stopped\nThe DUCE ignores the ECU's countdown writes, so it falls into limp-home."),
     // 05-hardware-io/edis.md (coil packs)
@@ -748,6 +749,8 @@ pub const TERMS: &[(&str, &str)] = &[
     ("readout.Battery", "Battery voltage"),
     // 05-hardware-io/engine-sim-a9l.md §6.5 (BP)
     ("readout.Baro", "Barometric pressure"),
+    ("readout.Ratios learned", "Gear ratios learned\nThe forward gears whose road-speed-to-turbine ratio the ECU has learned from steady driving."),
+    ("readout.Ratio factor", "Ratio factor\nThe road-speed-to-turbine factor the ECU adopted from its learned ratios; kept: held in KAM."),
     // 05-hardware-io/engine-sim-a9l.md
     ("readout.Torque", "Engine torque"),
     // 05-hardware-io/engine-sim-a9l.md
@@ -997,7 +1000,7 @@ pub const TERMS: &[(&str, &str)] = &[
     ("bay.Exhaust oxygen", "Exhaust oxygen sensor"),
     ("bay.Battery", "Battery"),
     ("bay.ECU", "ECU"),
-    ("dash.GEAR", "Gear\nN neutral, 1-5; clutch engagement while it slips."),
+    ("dash.GEAR", "Gear\nThe gear engaged: P, R, N or its number. Under it, clutch or lock-up while it slips."),
     // 09-calibrations/GUFB/ledger.toml (ram.pw_total)
     ("dash.Injector PW", "Injector pulse width\nThe ECU's injector on-time."),
     // 00-index/GLOSSARY.md (MAF); 09-calibrations/GUFB/ledger.toml (ram.maf)
@@ -1887,7 +1890,7 @@ mod tests {
         ("Instruments", "Engine bay", "ins.Engine bay"),
         ("Instruments", "Scan tool", "ins.Scan tool"),
         ("Instruments", "Flash codes", "ins.Flash codes"),
-        ("Instruments", "GEAR, Clutch", "dash.GEAR"),
+        ("Instruments", "GEAR, Clutch, Lock-up", "dash.GEAR"),
         ("Instruments", "Injector PW", "dash.Injector PW"),
         ("Instruments", "MAF", "dash.MAF"),
         ("Instruments", "Target AFR", "dash.Target AFR"),

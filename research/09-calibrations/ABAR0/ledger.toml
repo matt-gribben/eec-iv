@@ -24930,6 +24930,210 @@ unit   = ""
 label  = "FACT"
 src    = "written at 1:984D: filtered road speed x the gear ratio word / 2 over the filtered turbine speed (8:5C1A, 8:5C52); about 6340 in 2nd, 3rd and 4th (run m7-ratios); 1:3FE0 x 64 = 6656 is 1.0 of the final-drive factor (trace/p15.md)"
 
+[ram.r_0524]
+name   = "Speed to turbine ratio average, 1st gear"
+addr   = "0x0524"
+width  = "word"
+signed = false
+scale  = "1/6656"
+unit   = ""
+label  = "FACT"
+src    = "[0x0522 + gear code] (code 2, 0x1201): 1:98A0 starts it with the first sample 0x12D4, 1:98FC folds each later one in (average over the count 0x053C); a sample more than 1:5708 off restarts it (1:98BC-1:98C8); 1:99CA copies it into the learned ratio 0x052C when the count reaches 1:570E + gear; 0 at power-up, 6324-6557 after a drive (run trace/i1-probes/ratio-learning-ram.jsonl); 6656 is 1.0 of the nominal 1:3FE0 (trace/p15.md section 7)"
+
+[ram.r_0526]
+name   = "Speed to turbine ratio average, 2nd gear"
+addr   = "0x0526"
+width  = "word"
+signed = false
+scale  = "1/6656"
+unit   = ""
+label  = "FACT"
+src    = "[0x0522 + gear code] (code 4, 0x1201): 1:98A0 starts it with the first sample 0x12D4, 1:98FC folds each later one in (average over the count 0x053D); a sample more than 1:5708 off restarts it (1:98BC-1:98C8); 1:99CA copies it into the learned ratio 0x052E when the count reaches 1:570E + gear; 0 at power-up, 6324-6557 after a drive (run trace/i1-probes/ratio-learning-ram.jsonl); 6656 is 1.0 of the nominal 1:3FE0 (trace/p15.md section 7)"
+
+[ram.r_0528]
+name   = "Speed to turbine ratio average, 3rd gear"
+addr   = "0x0528"
+width  = "word"
+signed = false
+scale  = "1/6656"
+unit   = ""
+label  = "FACT"
+src    = "[0x0522 + gear code] (code 6, 0x1201): 1:98A0 starts it with the first sample 0x12D4, 1:98FC folds each later one in (average over the count 0x053E); a sample more than 1:5708 off restarts it (1:98BC-1:98C8); 1:99CA copies it into the learned ratio 0x0530 when the count reaches 1:570E + gear; 0 at power-up, 6324-6557 after a drive (run trace/i1-probes/ratio-learning-ram.jsonl); 6656 is 1.0 of the nominal 1:3FE0 (trace/p15.md section 7)"
+
+[ram.r_052a]
+name   = "Speed to turbine ratio average, 4th gear"
+addr   = "0x052A"
+width  = "word"
+signed = false
+scale  = "1/6656"
+unit   = ""
+label  = "FACT"
+src    = "[0x0522 + gear code] (code 8, 0x1201): 1:98A0 starts it with the first sample 0x12D4, 1:98FC folds each later one in (average over the count 0x053F); a sample more than 1:5708 off restarts it (1:98BC-1:98C8); 1:99CA copies it into the learned ratio 0x0532 when the count reaches 1:570E + gear; 0 at power-up, 6324-6557 after a drive (run trace/i1-probes/ratio-learning-ram.jsonl); 6656 is 1.0 of the nominal 1:3FE0 (trace/p15.md section 7)"
+
+[ram.r_052c]
+name   = "Learned speed to turbine ratio, 1st gear"
+addr   = "0x052C"
+width  = "word"
+signed = false
+scale  = "1/6656"
+unit   = ""
+label  = "FACT"
+src    = "[0x052A + gear code] (code 2, 0x1201), written at 1:99CF from the average 0x0524 once its count reaches 1:570E + gear; 0 is not learned: 1:9D37-1:9D45 adopts the final-drive factor 0x0826 only when none of 0x052C-0x0532 is 0; outside the KAM, so 0 again after every power-up; run trace/i1-probes/ratio-learning-ram.jsonl: 0 at power-up, 3rd 6341 and 4th 6327 after a gentle drive, 1st and 2nd still 0 (trace/p15.md section 7, trace/i1.md section 4.2)"
+
+[ram.r_052e]
+name   = "Learned speed to turbine ratio, 2nd gear"
+addr   = "0x052E"
+width  = "word"
+signed = false
+scale  = "1/6656"
+unit   = ""
+label  = "FACT"
+src    = "[0x052A + gear code] (code 4, 0x1201), written at 1:99CF from the average 0x0526 once its count reaches 1:570E + gear; 0 is not learned: 1:9D37-1:9D45 adopts the final-drive factor 0x0826 only when none of 0x052C-0x0532 is 0; outside the KAM, so 0 again after every power-up; run trace/i1-probes/ratio-learning-ram.jsonl: 0 at power-up, 3rd 6341 and 4th 6327 after a gentle drive, 1st and 2nd still 0 (trace/p15.md section 7, trace/i1.md section 4.2)"
+
+[ram.r_0530]
+name   = "Learned speed to turbine ratio, 3rd gear"
+addr   = "0x0530"
+width  = "word"
+signed = false
+scale  = "1/6656"
+unit   = ""
+label  = "FACT"
+src    = "[0x052A + gear code] (code 6, 0x1201), written at 1:99CF from the average 0x0528 once its count reaches 1:570E + gear; 0 is not learned: 1:9D37-1:9D45 adopts the final-drive factor 0x0826 only when none of 0x052C-0x0532 is 0; outside the KAM, so 0 again after every power-up; run trace/i1-probes/ratio-learning-ram.jsonl: 0 at power-up, 3rd 6341 and 4th 6327 after a gentle drive, 1st and 2nd still 0 (trace/p15.md section 7, trace/i1.md section 4.2)"
+
+[ram.r_0532]
+name   = "Learned speed to turbine ratio, 4th gear"
+addr   = "0x0532"
+width  = "word"
+signed = false
+scale  = "1/6656"
+unit   = ""
+label  = "FACT"
+src    = "[0x052A + gear code] (code 8, 0x1201), written at 1:99CF from the average 0x052A once its count reaches 1:570E + gear; 0 is not learned: 1:9D37-1:9D45 adopts the final-drive factor 0x0826 only when none of 0x052C-0x0532 is 0; outside the KAM, so 0 again after every power-up; run trace/i1-probes/ratio-learning-ram.jsonl: 0 at power-up, 3rd 6341 and 4th 6327 after a gentle drive, 1st and 2nd still 0 (trace/p15.md section 7, trace/i1.md section 4.2)"
+
+[ram.r_0534]
+name   = "Learned speed to turbine ratio, 1st gear, low range"
+addr   = "0x0534"
+width  = "word"
+signed = false
+scale  = "1/6656"
+unit   = ""
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "[0x052A + 8 + gear code] (code 2): written at 1:99CF in place of 0x052C while Rea bit 4 is set (1:99B1-1:99B7); Rea bit 4 follows the switch line Raa bit 6 only when 1:4250 is non-zero (8:B329), and 1:4250 = 0, so on this calibration it stays 0 (run trace/i1-probes/ratio-learning-ram.jsonl); low range is INFERENCE (strong) from P1729, Ford 4X4L (trace/p15.md section 7)"
+
+[ram.r_0536]
+name   = "Learned speed to turbine ratio, 2nd gear, low range"
+addr   = "0x0536"
+width  = "word"
+signed = false
+scale  = "1/6656"
+unit   = ""
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "[0x052A + 8 + gear code] (code 4): written at 1:99CF in place of 0x052E while Rea bit 4 is set (1:99B1-1:99B7); Rea bit 4 follows the switch line Raa bit 6 only when 1:4250 is non-zero (8:B329), and 1:4250 = 0, so on this calibration it stays 0 (run trace/i1-probes/ratio-learning-ram.jsonl); low range is INFERENCE (strong) from P1729, Ford 4X4L (trace/p15.md section 7)"
+
+[ram.r_0538]
+name   = "Learned speed to turbine ratio, 3rd gear, low range"
+addr   = "0x0538"
+width  = "word"
+signed = false
+scale  = "1/6656"
+unit   = ""
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "[0x052A + 8 + gear code] (code 6): written at 1:99CF in place of 0x0530 while Rea bit 4 is set (1:99B1-1:99B7); Rea bit 4 follows the switch line Raa bit 6 only when 1:4250 is non-zero (8:B329), and 1:4250 = 0, so on this calibration it stays 0 (run trace/i1-probes/ratio-learning-ram.jsonl); low range is INFERENCE (strong) from P1729, Ford 4X4L (trace/p15.md section 7)"
+
+[ram.r_053a]
+name   = "Learned speed to turbine ratio, 4th gear, low range"
+addr   = "0x053A"
+width  = "word"
+signed = false
+scale  = "1/6656"
+unit   = ""
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "[0x052A + 8 + gear code] (code 8): written at 1:99CF in place of 0x0532 while Rea bit 4 is set (1:99B1-1:99B7); Rea bit 4 follows the switch line Raa bit 6 only when 1:4250 is non-zero (8:B329), and 1:4250 = 0, so on this calibration it stays 0 (run trace/i1-probes/ratio-learning-ram.jsonl); low range is INFERENCE (strong) from P1729, Ford 4X4L (trace/p15.md section 7)"
+
+[ram.r_053c]
+name   = "Speed to turbine ratio samples, 1st gear"
+addr   = "0x053C"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "[0x053B + gear code / 2] (code 2): counted at 1:98A5 and 1:98CC for each steady sample in the gear, cleared by a sample that restarts the average (1:98C3) and when the gear learns its ratio (1:99D4); compared at 1:99C3 with 1:570E + gear (6, 6, 10, 10); run trace/i1-probes/ratio-learning-ram.jsonl: 3rd 9 after 12 s of driving, 0 once 3rd had learned (trace/p15.md section 7)"
+
+[ram.r_053d]
+name   = "Speed to turbine ratio samples, 2nd gear"
+addr   = "0x053D"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "[0x053B + gear code / 2] (code 4): counted at 1:98A5 and 1:98CC for each steady sample in the gear, cleared by a sample that restarts the average (1:98C3) and when the gear learns its ratio (1:99D4); compared at 1:99C3 with 1:570E + gear (6, 6, 10, 10); run trace/i1-probes/ratio-learning-ram.jsonl: 3rd 9 after 12 s of driving, 0 once 3rd had learned (trace/p15.md section 7)"
+
+[ram.r_053e]
+name   = "Speed to turbine ratio samples, 3rd gear"
+addr   = "0x053E"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "[0x053B + gear code / 2] (code 6): counted at 1:98A5 and 1:98CC for each steady sample in the gear, cleared by a sample that restarts the average (1:98C3) and when the gear learns its ratio (1:99D4); compared at 1:99C3 with 1:570E + gear (6, 6, 10, 10); run trace/i1-probes/ratio-learning-ram.jsonl: 3rd 9 after 12 s of driving, 0 once 3rd had learned (trace/p15.md section 7)"
+
+[ram.r_053f]
+name   = "Speed to turbine ratio samples, 4th gear"
+addr   = "0x053F"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "[0x053B + gear code / 2] (code 8): counted at 1:98A5 and 1:98CC for each steady sample in the gear, cleared by a sample that restarts the average (1:98C3) and when the gear learns its ratio (1:99D4); compared at 1:99C3 with 1:570E + gear (6, 6, 10, 10); run trace/i1-probes/ratio-learning-ram.jsonl: 3rd 9 after 12 s of driving, 0 once 3rd had learned (trace/p15.md section 7)"
+
+[ram.r_0540]
+name   = "Bad speed to turbine ratio samples, 1st gear"
+addr   = "0x0540"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "[0x053F + gear code / 2] (code 2): counted at 1:98DD-1:98E8 (held at 255) for each sample more than 1:5708 off the average, until the ratio is kept (Reb bit 5); above 1:2634 the gear's ratio code is reported (1:98ED-1:98F8, 1:9F40); 0 through a drive (run trace/i1-probes/ratio-learning-ram.jsonl) (trace/p15.md section 7)"
+
+[ram.r_0541]
+name   = "Bad speed to turbine ratio samples, 2nd gear"
+addr   = "0x0541"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "[0x053F + gear code / 2] (code 4): counted at 1:98DD-1:98E8 (held at 255) for each sample more than 1:5708 off the average, until the ratio is kept (Reb bit 5); above 1:2634 the gear's ratio code is reported (1:98ED-1:98F8, 1:9F40); 0 through a drive (run trace/i1-probes/ratio-learning-ram.jsonl) (trace/p15.md section 7)"
+
+[ram.r_0542]
+name   = "Bad speed to turbine ratio samples, 3rd gear"
+addr   = "0x0542"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "[0x053F + gear code / 2] (code 6): counted at 1:98DD-1:98E8 (held at 255) for each sample more than 1:5708 off the average, until the ratio is kept (Reb bit 5); above 1:2634 the gear's ratio code is reported (1:98ED-1:98F8, 1:9F40); 0 through a drive (run trace/i1-probes/ratio-learning-ram.jsonl) (trace/p15.md section 7)"
+
+[ram.r_0543]
+name   = "Bad speed to turbine ratio samples, 4th gear"
+addr   = "0x0543"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "[0x053F + gear code / 2] (code 8): counted at 1:98DD-1:98E8 (held at 255) for each sample more than 1:5708 off the average, until the ratio is kept (Reb bit 5); above 1:2634 the gear's ratio code is reported (1:98ED-1:98F8, 1:9F40); 0 through a drive (run trace/i1-probes/ratio-learning-ram.jsonl) (trace/p15.md section 7)"
+
 [ram.r_0826]
 name   = "Learned final-drive factor"
 addr   = "0x0826"
@@ -25251,6 +25455,13 @@ addr  = "0x00D6"
 bit   = 5
 label = "FACT"
 src   = "set at 1:8DDA with the lambda word 0x1112 equal to 1:24F0 or 1:24F2; counts the 1 s timer 0x16EF (trace/p15.md)"
+
+[ram.r_0842_b7]
+name  = "Learned final-drive factor kept"
+addr  = "0x0842"
+bit   = 7
+label = "FACT"
+src   = "kept byte; set at 1:9D8A when the learned final-drive factor 0x0826 and the 3rd-gear ratio 0x0864 are kept (1:9D76-1:9D91); the byte is cleared with the KAM at 8:2769; tested before the kept ratio 0x0864 is used (1:9C0F, 1:9D9D, 1:9DC4) (trace/p15.md section 7)"
 
 [ram.r_0842_b3]
 name  = "Bank 1 lambda held at a limit"
@@ -27989,6 +28200,7 @@ range_low = { pin = "lsi_x:B.6", display = "LOW", label = "INFERENCE", src = "re
 winter_mode = { pin = "lsi_x:B.7", display = "WINTER", label = "INFERENCE", src = "research/05-hardware-io/abar0-definition/trace/p10.md section 7: LSI B bit 7, inverted into Raa bit 7, raw 0 active: R64 bit 2 (1:3F72 = 1), the scheduler's winter mode (start in 2nd, earlier upshifts); with perf_mode the Performance/Normal/Winter mode input of P1768 (INFERENCE, strong)" }
 perf_mode = { pin = "lsi_x:A.0", display = "PERF", label = "INFERENCE", src = "research/05-hardware-io/abar0-definition/trace/p10.md section 7: LSI A bit 0 into Rab bit 0, raw 0 active: the performance shift table 1:457C instead of the normal 1:45BC (Rb8 bit 1)" }
 ps_switch = { pin = "port_in:0x0F30.0", display = "PSPS", label = "INFERENCE", src = "research/05-hardware-io/abar0-definition/trace/p08.md section 5 and p02.md: bit 0 of the window byte 0x0F30, debounced into Rac bit 0 (1:6473-1:648F), then R57 bit 4: idle air added (1:3194, 1:31A8, 1:263E); self-test codes P1650 / P1651: the power steering pressure switch (INFERENCE from the codes)" }
+od_cancel = { pin = "port_in:0x0F30.1", display = "O/D", label = "INFERENCE", src = "research/05-hardware-io/abar0-definition/trace/p07.md section 9 and p15.md section 7: bit 1 of the window byte 0x0F30, debounced straight into Rac bit 1 (1:6473-1:648F, not inverted); raw 1 is pressed: 8:85CA-8:85E5 times the press while Rac bit 1 is set and toggles R58 bit 6 (the overdrive cancel, the lamp Re5 bit 6) once it lasts past [Rfc+30E]; during the self-test (Rc0 bit 0, from state 1 of 0x040B, which clears Rba bits 1 and 6 at 8:85F1) it notes the button released (Rba bit 1) and pressed (Rba bit 6), and P1780 (record 0x09FA) is stored at the test's end (Rc0 bit 3) unless both were seen (8:85FD-8:861B). The levels are FACT; the O/D cancel button is INFERENCE from P1780 (Ford: transmission control switch, O/D cancel, out of self-test range)" }
 
 [readings]
 idle_rpm     = "ram.desired_idle"
@@ -28007,6 +28219,10 @@ pw_ms        = "ram.pw1"
 lambse1      = "ram.lambse1"
 closed_loop  = "ram.cl_on"
 load         = "ram.load"
+gear_ratios       = ["ram.r_052c", "ram.r_052e", "ram.r_0530", "ram.r_0532"]
+gear_ratio_unset  = { v = 0, label = "FACT", src = "1:9D37-1:9D45: the factor is adopted only when none of the four learned ratios 0x052C-0x0532 is 0; all read 0 after power-up and 3rd and 4th read 6341 and 6327 once learned (run trace/i1-probes/ratio-learning-ram.jsonl; trace/p15.md section 7)" }
+ratio_factor      = "ram.r_0826"
+ratio_factor_kept = "ram.r_0842_b7"
 
 [bench]
 koeo_hsi_low   = { v = ["vss"], label = "INFERENCE", src = "a car standing still on the bench (the engine plant drives the line itself: the sensor's square wave). research/05-hardware-io/abar0-definition/README.md section 12: the HSI handler counts a road-speed pulse for every capture whose data byte has bit 5 set (1:616E-1:61A2); HSI5 is in rising-edge mode (0x1A = 0x20, 8:22E9), so the 8065 sets that bit only in the capture of HSI5's own rise (FACT: HWREF 6-5.8.2, Table 6-9) and a line at rest, high or low, counts nothing. Held low: the car standing still. Before 2026-12-01 the emulator stored the pin levels in every capture, so a line left high read the PIP rate as road speed and above 150 (1:3B3C) EXIT cut the fuel (8:450F-8:456B, Re1 bit 6 into Rec bit 2 at 1:6891-1:68A0): the hold was needed then and is a plain bench condition now" }
@@ -28027,7 +28243,7 @@ ego_inverted         = { v = false, label = "INFERENCE", src = "README section 7
 ego_zero_counts      = { v = 0, label = "INFERENCE", src = "README section 7: the conversion has no offset" }
 ego_counts_per_volt  = { v = 204.6, label = "INFERENCE", src = "README section 7: a 5 V 10-bit converter (1023 counts at 5 V); 0x01CD = 461 reads 0.45 V with VCAL at 512" }
 monitors             = { v = [["ss1_monitor", "ss1", 0, 0], ["ss2_monitor", "ss2", 0, 0], ["ss3_monitor", "ss3", 0, 0], ["ss4_monitor", "ss4", 0, 0], ["tcc_monitor", "tcc", 0, 0], ["fp_monitor", "fp", 0, 0], ["fp_feed_monitor", "fp", 1, 0], ["purge_monitor", "purge", 1, 1], ["heater_mon_11", "hego_heat_f", 1, 0], ["heater_mon_21", "hego_heat_f", 1, 0], ["heater_mon_12", "hego_heat_r", 1, 0], ["heater_mon_22", "hego_heat_r", 1, 0]], label = "INFERENCE", src = "research/05-hardware-io/abar0-definition/r-transmission.md section 5: each monitor must read clear with its solenoid on and set with it off (8:C040-8:C1AC, FACT), and the converter clutch's set with its duty at 0 (8:D953-8:D974, FACT): a low-side driver's line pulled up through the coil, read with the driver on as its duty's majority level (INFERENCE for a pulsed output: EXIT checks the clutch's line only at duty 0); with the coil disconnected the line reads clear (INFERENCE: the module's own bias holds an open line at the on level, which is how an open coil fails the off-state check and sets P0750-P0765). The pump, purge and heater rows (2026-12-01): the levels the code expects with the output set and clear are FACT (trace/p08.md sections 2-3: the pump relay monitor 0 with the pump on, the feed monitor 1, the purge line 1 at full duty and 0 at none; trace/p14.md section 13: each heater line 1 with its HSO set and 0 with it clear, so the plant's on, the pin set, reads 1); the open-circuit levels are INFERENCE (the purge, p08's reading) or PLACEHOLDER (the pump and heater lines 0: the code does not show the input bias, and an open line fails either way)" }
-switches             = { v = [["brake", "brake"], ["ac_demand", "ac"], ["ps_switch", "steering"]], label = "INFERENCE", src = "trace/p13.md: LSI B bit 0 (brake, raw 1 active) and bit 4 (A/C demand, raw 1 active) follow the driver's pedal and A/C control; trace/p08.md section 5: the window byte 0x0F30 bit 0 (debounced straight into Rac bit 0, 1:6473-1:648F; raw 1 adds idle air) follows the steering load; the active levels are FACT (8:311A, 8:E56A, 1:6478), the switches' identities INFERENCE" }
+switches             = { v = [["brake", "brake"], ["ac_demand", "ac"], ["ps_switch", "steering"], ["od_cancel", "od_cancel"]], label = "INFERENCE", src = "the O/D cancel button on window byte 0x0F30 bit 1, raw 1 pressed (signal.od_cancel; trace/p07.md section 9). trace/p13.md: LSI B bit 0 (brake, raw 1 active) and bit 4 (A/C demand, raw 1 active) follow the driver's pedal and A/C control; trace/p08.md section 5: the window byte 0x0F30 bit 0 (debounced straight into Rac bit 0, 1:6473-1:648F; raw 1 adds idle air) follows the steering load; the active levels are FACT (8:311A, 8:E56A, 1:6478), the switches' identities INFERENCE" }
 held                 = { v = [["winter_mode", 1], ["perf_mode", 1]], label = "INFERENCE", src = "the mode switch left in Normal, as a car is driven: each line is active at raw 0 (trace/p10.md section 7: LSI B bit 7 inverted into Raa, LSI A bit 0 straight into Rab), so an open switch reads 1 (INFERENCE: a switch to ground with a pull-up). Before 2026-12-01 the expander's loopback left them at 0, active: EXIT started in 2nd (winter mode) and swapped its performance and normal shift tables every A/D pass. The A/C pressure switch (fan_switch), held open here until B1, is a state of the car since (states)" }
 states               = { v = [["fan_switch", "ac_high_pressure", 1, 0]], label = "INFERENCE", src = "FACT (code, trace/p13.md section 12): LSI B bit 1 is inverted into Raa bit 1 (8:2FD7-8:2FDA, with 1:31D3 and 1:3F72 not 0), raw 0 active, and sets R67 bit 4, the high fan's request with a 60 s run-on. FACT (run trace/b1-probes/b1-ac-hot-day): at a warm idle in P on a 43 degC day with the A/C on and the low fan running, the plant's high side reaches the switch's closing pressure (the vehicle file's [ac], a PLACEHOLDER) 39 s after the request; R67 bit 4 is set at 8:2FDA (Raa 0x32) and 18 ms later the high fan's width 0x0F56 becomes 0xFFFF (8:E833) with coolant at 198 degF, below 1:31DC (224 degF); at 20 degC (run trace/b1-probes/b1-ac-idle) the high side settles near 1170 kPa and R67 bit 4 stays clear. INFERENCE: the A/C high-pressure switch, to ground with a pull-up (open reads 1, closed 0); before B1 the line was held open (held)" }
 ac_clutch            = { v = [["ac_clutch", 0]], label = "INFERENCE", src = "FACT (code, trace/p13.md section 11): 8:E84A-8:E853 load HSO command 0x2D while Rc9 bit 6 is set (the clutch off) and 0x0D otherwise, and call 0x279E; the command's bit 5 is the level the channel takes (set high, clear low), so HSO 13 is low with the clutch engaged. FACT (run trace/b1-probes/b1-ac-hot-day): with Re8 bit 3 set (engaged, 8:E6D7) the command is 0x0D (log point at 8:E853: R34 = 13, Rc9 = 0). FACT (run trace/b1-probes/b1-ac-idle): at a warm idle in P the driver's request sets Re8 bit 2 27 ms later (8:E570), Re8 bit 3 2.22 s later (8:E6D7; 1:31B6 = 2253 ms), and the plant's clutch, reading HSO 13 low as engaged, engages then; the A/C idle air 0x1184 reads 246 and the idle error -1.2 rpm with the compressor's load; the request off releases it. INFERENCE: the A/C clutch relay, energised with the pin low" }
@@ -28065,6 +28281,7 @@ stored_layout       = { v = "records", label = "FACT", src = "research/05-hardwa
 stored_record_bytes = { v = 2, label = "FACT", src = "research/05-hardware-io/abar0-definition/r-obd.md section 1" }
 stored_mask         = { v = 32, label = "FACT", src = "research/05-hardware-io/abar0-definition/r-obd.md section 1: byte 0 bit 5 stored (tested at 8:8159 and by the mode 03 walk); run o9-twotrip: P0340's record 0x0938 goes 0x28C1 (pending) in the first key cycle and takes bit 5 in the second" }
 stored_count        = { v = 98, label = "FACT", src = "research/05-hardware-io/abar0-definition/r-obd.md section 2: mode 03 walks records 0x0900 up to 0x09C4 (1:7F5A-1:7F66), the first 98 table words; the records after them (P1000 and the Ford codes from P0230) take the stored bit too (run o1-records: 0x00A0) but no generic request lists them; physical mode 0x13 lists every record with a state" }
+koer_switches       = { v = ["brake", "steering", "od_cancel"], label = "FACT", src = "the engine-running self-test (1:9028, about 51 s with Rc0 bit 0 set) stores, at its end (Rc0 bit 3, state 3E to 5A at 1:9216-1:921C), P1703 unless the brake was seen pressed and released (Rd5 bits 5 and 6, 8:311A-8:3175), P1650 unless the power steering switch was seen on and off (Rd4 bits 4 and 5, 8:37D2-8:3816) and P1780 unless the O/D cancel button was seen released and pressed (Rba bits 1 and 6, 8:85FD-8:861B). Runs trace/i1-probes/koer-link-none.jsonl (no switch worked: P1703, P1780, P1650) and koer-link-brake-steer.jsonl (brake and steering worked during the test: only P1780 left)" }
 code_format         = { v = "obd2", label = "FACT", src = "research/05-hardware-io/abar0-definition/r-obd.md section 1: the table words are OBD-II codes (0x0117 = P0117, 0xD451 = U1451)" }
 
 [self_test.link]

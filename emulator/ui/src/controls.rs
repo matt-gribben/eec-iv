@@ -280,6 +280,31 @@ pub const WARMUP_RATES: [f64; 4] = [1.0, 10.0, 60.0, 300.0];
 /// Gears the Gear choice offers.
 /// The gear choice's labels: neutral, then the linked vehicle's gears (neutral alone with none);
 /// on an automatic, its lever positions as its transmission file names them.
+/// The gear the vehicle is in: on a manual the driver's gear ("N" or 1-5), on an automatic the
+/// range the gearbox has engaged ("P", "R", "N" or the forward gear), not the lever.
+pub fn gear_now(e: &EngineSim) -> String {
+    match &e.gearbox {
+        Some(gb) => gb.range.name(),
+        None if e.ctl.gear == 0 => "N".to_string(),
+        None => e.ctl.gear.to_string(),
+    }
+}
+
+/// The engine and turbine speeds, rpm, at least this far apart: the converter clutch slips. A
+/// clutch that holds sticks and the turbine turns with the engine (to well under 0.1 rpm in the
+/// plant), however hard it is applied; a display threshold, not a property of the clutch.
+const LOCKUP_SLIP_RPM: f64 = 1.0;
+
+/// The line under the gear while the drive slips: the driver's clutch part way in a gear, or an
+/// automatic's converter clutch applied and slipping in a driving range (how hard it is applied);
+/// `None` otherwise.
+pub fn gear_slip(e: &EngineSim) -> Option<String> {
+    match &e.gearbox {
+        Some(gb) => (gb.range.drives() && gb.lock > 0.005 && (e.state.rpm - gb.turbine_rpm).abs() >= LOCKUP_SLIP_RPM).then(|| format!("Lock-up {:.0} %", gb.lock * 100.0)),
+        None => (e.ctl.gear > 0 && e.state.clutch < 0.99).then(|| format!("Clutch {:.0} %", e.state.clutch * 100.0)),
+    }
+}
+
 pub fn gear_labels(e: &EngineSim) -> Vec<String> {
     if let Some(gb) = &e.gearbox {
         return gb.def.lever.iter().map(|p| p.name.clone()).collect();
@@ -420,6 +445,10 @@ pub fn engine_switches(e: &EngineSim) -> Vec<(String, String, bool)> {
     // The driver steering against a load, where the profile or the car has a use for it.
     if e.has_steering() {
         v.push(("steer".into(), "Steering".into(), e.ctl.steer));
+    }
+    // An automatic's overdrive cancel button, where the profile maps its switch input.
+    if e.has_od_cancel() {
+        v.push(("od-cancel".into(), "O/D cancel".into(), e.ctl.od_cancel));
     }
     v
 }

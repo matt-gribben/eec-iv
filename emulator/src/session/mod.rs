@@ -1868,6 +1868,15 @@ impl Session {
 
     // -------------------------------------------------------------------------- module readings and codes
 
+    /// What the strategy has learned of its automatic's ratios (`[readings] gear_ratios` and the
+    /// rest, with or without the dashboard capability); `None` without them or with the module
+    /// unpowered (its RAM is lost).
+    pub fn ratio_learning(&self) -> Option<crate::ledger::LearnedRatios> {
+        let Loaded { image, state } = self.loaded.as_ref()?;
+        let l = image.profile()?.ratio_learning.as_ref()?;
+        state.power.module_on().then(|| l.read(&state.cpu))
+    }
+
     fn readings_value(&self) -> Response {
         // Gate: CONSUMERS[dashboard] "session readings".
         let l = self.need(Capability::Dashboard, "readings", "")?;
@@ -1895,6 +1904,8 @@ impl Session {
             ("lugtmr", r.lugtmr.map(u64::from).into()),
             ("map_inhg", r.map_inhg.into()),
             ("boost_duty", r.boost_duty.into()),
+            // null where [readings] declares no ratio learning; a gear not yet learned is null.
+            ("ratio_learning", self.ratio_learning().map(|l| map([("gears", l.gears.into()), ("factor", l.factor.into()), ("kept", l.kept.into())])).into()),
         ]))
     }
 
@@ -2137,6 +2148,9 @@ impl RoutineHost for Session {
     // Gate: CONSUMERS[self_test] "RoutineHost::self_test_prompt".
     fn self_test_prompt(&self) -> Option<crate::ledger::SelfTestPrompt> {
         self.image()?.profile()?.self_test.as_ref()?.prompt
+    }
+    fn koer_switches(&self) -> Vec<crate::ledger::DriverControl> {
+        self.image().and_then(|i| i.profile()).map_or_else(Vec::new, |p| p.koer_switches.clone())
     }
     /// The operator works a driver's control: on the engine plant through its controls (the
     /// switch input follows them); on the bench, or with no plant, by closing or opening the

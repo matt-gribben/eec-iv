@@ -572,6 +572,7 @@ field is optional, and `{"cmd":"engine"}` on its own just reports the state.
 | `brake` | percent, 0-100 |
 | `ac` | true or false: the driver's air-conditioning request. It works the switch input the strategy's profile names for it (`[plant.inputs] switches`: a port, expander or HSI line); the module then switches its compressor clutch (`ac_clutch`) or releases its cut-out relay in series with the request (`ac_cutout`) and its fans, and the car's `[ac]` loads the engine |
 | `steer` | true or false: the driver steers against a load. The power-steering pressure switch closes (`[plant.inputs] states`) and the pump loads the engine (the car's `[steering]`) |
+| `od_cancel` | true or false: the driver holds an automatic's overdrive cancel button pressed. It works the switch input `[plant.inputs] switches` maps to `od_cancel` (EXIT's 0x0F30 bit 1); each press toggles the module's overdrive cancel |
 | `gear` | 0 (neutral) to 5; the simulated driver works the clutch |
 | `mph` | roller speed with `hold`, 0-200 |
 | `ambient` | ambient air, °C, -40 to 60 |
@@ -1346,8 +1347,13 @@ The GUFB (A9L) entries and their scalings are in its ledger, from the research c
 
 ```json
 {"cmd":"readings"}
-{"ok":true,"cmd":"readings","rpm":1498.0,"cranking":false,"underspeed":false,"synced":true,"fuel_in_sync":true,"ect_f":186.0,"act_f":178.0,"vbat":14.1875,"bp_inhg":30.0,"maf":89,"spark_adv":15.0,"pw_ms":3.1704,"lambse1":0.815,"closed_loop":false,"load":0.1027,"lugtmr":0,"map_inhg":null,"boost_duty":null}
+{"ok":true,"cmd":"readings","rpm":1498.0,"cranking":false,"underspeed":false,"synced":true,"fuel_in_sync":true,"ect_f":186.0,"act_f":178.0,"vbat":14.1875,"bp_inhg":30.0,"maf":89,"spark_adv":15.0,"pw_ms":3.1704,"lambse1":0.815,"closed_loop":false,"load":0.1027,"lugtmr":0,"map_inhg":null,"boost_duty":null,"ratio_learning":null}
 ```
+
+`ratio_learning` is what the strategy has learned of its automatic's ratios, where its
+`[readings]` declares `gear_ratios` (ledger-format §4.13): `{"gears":[...],"factor":...,"kept":...}`,
+each gear's learned ratio 1st first and null until learned. On EXIT after a gentle drive:
+`{"gears":[null,null,0.9527,0.9506],"factor":1.0,"kept":false}`.
 
 ### codes
 

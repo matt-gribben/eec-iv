@@ -1451,7 +1451,7 @@ fn a_self_test_prompt_names_its_form_control_and_hold() {
     for (inner, field, reason) in [
         ("v = \"two_pulses\", control = \"brake\", hold_s = 1, label = \"FACT\"", "self_test.prompt", "v is how the prompt shows, one of slow_pulse, not \"two_pulses\""),
         ("v = 1, control = \"brake\", hold_s = 1, label = \"FACT\"", "self_test.prompt", "one of slow_pulse, not a"),
-        ("v = \"slow_pulse\", control = \"horn\", hold_s = 1, label = \"FACT\"", "self_test.prompt.control", "one of brake, ac, kickdown, steering, not \"horn\""),
+        ("v = \"slow_pulse\", control = \"horn\", hold_s = 1, label = \"FACT\"", "self_test.prompt.control", "one of brake, ac, kickdown, steering, od_cancel, not \"horn\""),
         ("v = \"slow_pulse\", hold_s = 1, label = \"FACT\"", "self_test.prompt.control", "missing"),
         ("v = \"slow_pulse\", control = \"brake\", label = \"FACT\"", "self_test.prompt.hold_s", "missing"),
         ("v = \"slow_pulse\", control = \"brake\", hold_s = 0, label = \"FACT\"", "self_test.prompt.hold_s", "above 0 and at most 60"),
@@ -2181,6 +2181,40 @@ fn readings_map_and_boost_duty_are_optional_numbers() {
         let t = edit(text(), LUG, &format!("{role} = \"ram.vbat\"\n{LUG}"));
         refused(&t, "capability.dashboard", &format!("readings.{role} to name a number with unit {unit:?}"));
     }
+}
+
+/// `[readings] gear_ratios` (with `gear_ratio_unset`), `ratio_factor` and `ratio_factor_kept`:
+/// what a strategy learns of its automatic's ratios, read with or without the dashboard. GUFB
+/// declares none; each line's wrong forms are refused at its line.
+#[test]
+fn readings_ratio_learning_loads_and_refuses() {
+    const LUG: &str = "lugtmr       = \"ram.";
+    assert!(parse(text()).unwrap().profile.ratio_learning.is_none());
+    let with = |lines: &str| edit(text(), LUG, &format!("{lines}\n{LUG}"));
+    let unset = "gear_ratio_unset = { v = 0, label = \"FACT\", src = \"x\" }";
+    let ok = with(&format!("gear_ratios = [\"ram.rpmx4\", \"ram.lugtmr\"]\n{unset}\nratio_factor = \"ram.load\"\nratio_factor_kept = \"ram.cranking\""));
+    let l = parse(&ok).unwrap_or_else(|r| panic!("{r}")).profile.ratio_learning.unwrap();
+    assert_eq!((l.gears.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), l.unset), (vec!["rpmx4", "lugtmr"], 0));
+    assert_eq!((l.factor.unwrap().id.as_str(), l.kept.unwrap().id.as_str()), ("load", "cranking"));
+    refused(&with(&format!("gear_ratios = [\"ram.cranking\"]\n{unset}")), "readings.gear_ratios", "is not a word or byte value");
+    refused(&with(&format!("gear_ratios = \"ram.rpmx4\"\n{unset}")), "readings.gear_ratios", "one per forward gear");
+    refused(&with("gear_ratios = [\"ram.rpmx4\"]"), "readings.gear_ratio_unset", "with gear_ratios");
+    refused(&with(&format!("gear_ratios = [\"ram.rpmx4\"]\n{unset}\nratio_factor = \"ram.cranking\"")), "readings.ratio_factor", "names a number entry");
+    refused(&with(&format!("gear_ratios = [\"ram.rpmx4\"]\n{unset}\nratio_factor_kept = \"ram.load\"")), "readings.ratio_factor_kept", "names a bit or flag entry");
+    refused(&with("ratio_factor = \"ram.load\""), "readings.ratio_factor", "only with readings.gear_ratios");
+}
+
+/// `[self_test] koer_switches`: the driver's controls the engine-running self-test wants worked,
+/// each once and each one `[plant.inputs] switches` maps to an input (GUFB maps none, so even
+/// the brake is refused there; EXIT's three load in the catalogue).
+#[test]
+fn koer_switches_name_mapped_controls_once() {
+    assert!(parse(text()).unwrap().profile.koer_switches.is_empty());
+    let with = |v: &str| edit(text(), "[self_test]\n", &format!("[self_test]\nkoer_switches = {{ v = {v}, label = \"FACT\", src = \"x\" }}\n"));
+    refused(&with("[\"brake\"]"), "self_test.koer_switches", "brake: [plant.inputs] switches maps no input to it");
+    refused(&with("[\"brake\", \"brake\"]"), "self_test.koer_switches", "each once");
+    refused(&with("[\"horn\"]"), "self_test.koer_switches", "od_cancel");
+    refused(&with("[]"), "self_test.koer_switches", "each once");
 }
 
 /// V4a: `[machine]` takes the expander model, a window map and route (b)'s held writes, each

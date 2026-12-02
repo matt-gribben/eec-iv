@@ -1,0 +1,4 @@
+name KOER switches
+about While the engine-running test runs, the operator works each switch it asks for
+wait 5
+work switches
