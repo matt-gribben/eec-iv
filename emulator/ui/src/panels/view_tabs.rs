@@ -1,5 +1,5 @@
 //! The main window's tab strip (`docs/plans/workspace-tabs.md` W1, W2): Emulator, Instruments, Hex
-//! and Authoring as top-level tabs above the toolbar. A tab drags along the strip to reorder it,
+//! and Authoring as top-level tabs in the window's title bar, beside the window controls. A tab drags along the strip to reorder it,
 //! or off it onto the window's content to open in a window of its own (`crate::torn_window`); the
 //! order and the torn-off windows are kept in the settings. A tab's view is built in the main window the
 //! first time its tab is shown and kept, so what it showed comes back with it. The toolbar under
@@ -8,9 +8,20 @@
 use crate::app::{EecApp, Torn, ViewState, ViewTab};
 use crate::theme;
 use gpui_kit::component::tab::{Tab, TabBar};
-use gpui_kit::component::{Sizable as _, h_flex};
+use gpui_kit::component::{Sizable as _, TitleBar};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+
+/// The options of a window whose title bar the app draws (the main window, with the tab strip in
+/// it, and a torn-off tab's, with Dock and the transport): the window controls sit 2 px lower than
+/// the kit's, level with the labels in the bar. The title is still set, for the Window menu and
+/// Mission Control, though the bar does not show it.
+pub(crate) fn window_options(title: String) -> WindowOptions {
+    WindowOptions {
+        titlebar: Some(TitlebarOptions { title: Some(title.into()), traffic_light_position: Some(point(px(9.), px(11.))), ..TitleBar::title_bar_options() }),
+        ..TitleBar::window_options()
+    }
+}
 
 /// Why a tab with nothing to show is disabled.
 pub(crate) const NO_ROM: &str = "Open a ROM first";
@@ -175,8 +186,10 @@ impl EecApp {
         order
     }
 
-    /// The tab strip, on the surface colour across the top of the window.
-    pub(crate) fn render_view_tabs(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
+    /// The tab strip, in the window's title bar on the surface colour. The bar's empty part moves
+    /// the window and a double click on it zooms; a press on a tab is the tab's alone (select,
+    /// reorder, tear off), so it never moves the window.
+    pub(crate) fn render_view_tabs(&mut self, cx: &mut Context<Self>) -> TitleBar {
         let c = theme::tok().c;
         let docked = self.docked_tabs();
         let selected = docked.iter().position(|&t| t == self.view).unwrap_or(0);
@@ -194,11 +207,11 @@ impl EecApp {
             .children(docked.into_iter().map(|t| {
                 let gate = self.view_gate(t).err();
                 let mut tab = Tab::new().label(t.name()).disabled(gate.is_some()).tooltip(theme::tip(crate::glossary::with(t.key(), gate.unwrap_or(""))));
-                // The Edits tab carries the count of changes from the file, in a slot of its own
-                // width so the strip does not shift as it changes.
-                if t == ViewTab::Edits {
-                    let n = self.net_count();
-                    tab = tab.suffix(div().w(px(22.)).text_xs().text_color(theme::muted()).child(if n > 0 { n.min(999).to_string() } else { String::new() }));
+                // The Edits tab carries the count of changes from the file, drawn only while there
+                // are any, so no tab stands apart from its neighbours with nothing beside it.
+                let n = if t == ViewTab::Edits { self.net_count() } else { 0 };
+                if n > 0 {
+                    tab = tab.suffix(div().text_xs().text_color(theme::muted()).child(n.min(999).to_string()));
                 }
                 // Drag along the strip to reorder; a tab that can be torn off drags off it too.
                 theme::probe(tab, t.probe())
@@ -206,7 +219,15 @@ impl EecApp {
                     .drag_over::<DraggedTab>(move |style, _, _, _| style.bg(c.hover))
                     .on_drop(cx.listener(move |this, d: &DraggedTab, _, cx| this.move_tab(d.0, t, cx)))
             }));
-        theme::probe(h_flex().id("view-strip").flex_none().px_2().bg(c.surface).border_b_1().border_color(theme::border()).child(div().flex_1().child(tabs)), "view-tabs")
+        let strip = div()
+            .id("view-strip")
+            .flex_none()
+            .h_full()
+            .flex()
+            .items_end()
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .child(tabs);
+        theme::probe(TitleBar::new().bg(c.surface).border_color(theme::border()).child(strip), "view-tabs")
     }
 
     /// The window's content as a drop target while a tab is dragged: releasing a tab over it
@@ -369,8 +390,7 @@ fn open_torn(app: WeakEntity<EecApp>, t: ViewTab, state: Option<ViewState>, boun
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         window_min_size: Some(size(px(720.), px(480.))),
-        titlebar: Some(TitlebarOptions { title: Some(t.name().into()), ..Default::default() }),
-        ..Default::default()
+        ..window_options(t.name().to_string())
     };
     let (weak, kept) = (app.clone(), state.clone());
     let opened = gpui_kit::open_window(options, cx, move |window, cx| cx.new(|cx| crate::torn_window::TornWindow::new(weak, t, state, window, cx)));

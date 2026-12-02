@@ -3,7 +3,7 @@
 //! `eec-ui [rom.bin] [--run] [--speed 1x|10x|max]`. With no ROM argument it opens the openEEC
 //! A9L image from the research corpus if it is there, otherwise it starts empty.
 //!
-//! Layout: toolbar; CPU and register file (left, `panels/cpu.rs`); disassembly
+//! Layout: the tab strip in the title bar (`panels/view_tabs.rs`); toolbar; CPU and register file (left, `panels/cpu.rs`); disassembly
 //! (centre, `panels/disasm.rs`); peripherals and harness inputs (right, `panels/periph.rs`,
 //! `hsi_inputs.rs`); Memory / HSO log / Trace / Engine / Routines tabs (bottom, `panels/bottom.rs`,
 //! `panels/engine.rs`, `panels/routines.rs`), below a split the user drags; the status bar at the
@@ -90,11 +90,11 @@ fn main() {
         })
         .detach();
 
+        // The title bar is the app's own, with the tab strip in it (`panels/view_tabs.rs`).
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size(px(1280.), px(820.)), cx))),
             window_min_size: Some(size(px(MIN_SIZE.0), px(MIN_SIZE.1))),
-            titlebar: Some(TitlebarOptions { title: Some(app::window_title(None, false).into()), ..Default::default() }),
-            ..Default::default()
+            ..panels::view_tabs::window_options(app::window_title(None, false))
         };
         let args = args.clone();
         match gpui_kit::open_window(options, cx, move |window, cx| cx.new(|cx| EecApp::new(args, window, cx))) {

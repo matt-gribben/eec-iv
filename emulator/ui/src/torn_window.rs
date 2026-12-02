@@ -1,6 +1,7 @@
 //! A tab torn off into a window of its own (`docs/plans/workspace-tabs.md` W2): Instruments, Hex
-//! or Authoring, built in this window from the state the tab carried, under a line with Dock and
-//! the transport (run chip, Run or Pause, Step), so the machine can be run from here. Dock, Cmd-W
+//! or Authoring, built in this window from the state the tab carried, under a title bar with the
+//! tab's name, Dock and the transport (run chip, Run or Pause, Step), so the machine can be run
+//! from here. Dock, Cmd-W
 //! and the window's close button put the tab back in the main window's strip, with its state:
 //! whatever closes the window, the tab docks when this view is released (not while the app
 //! quits, so the window comes back at the next launch).
@@ -13,7 +14,7 @@ use crate::instruments::Instruments;
 use crate::machine::Command;
 use crate::theme;
 use gpui_kit::component::button::Button;
-use gpui_kit::component::{Disableable as _, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{Disableable as _, Sizable as _, TitleBar, h_flex, v_flex};
 use gpui_kit::*;
 use std::time::Duration;
 
@@ -142,15 +143,11 @@ impl Render for TornWindow {
             self.title = title;
         }
         let (has_rom, run, can_run, can_step) = (a.has_rom(), a.run, a.machine.enabled(Command::RunPause), a.machine.enabled(Command::Step));
-        let line = h_flex()
-            .id("torn-line")
-            .flex_none()
-            .gap_2()
-            .px_2()
-            .py(px(t.header_py))
-            .bg(t.c.surface)
-            .border_b_1()
-            .border_color(theme::border())
+        // A press on a control is the control's alone: the bar's empty part moves the window.
+        let own = |el: Stateful<Div>| el.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
+        let tab = self.tab;
+        let lead = own(h_flex().id("torn-lead").gap_2()
+            .child(theme::tipped("torn-name-tip", div().text_color(t.c.text).child(tab.name()), theme::tip(glossary::text(tab.key()))))
             .child(theme::tipped(
                 "torn-dock-tip",
                 theme::button(
@@ -158,8 +155,8 @@ impl Render for TornWindow {
                     false,
                 ),
                 theme::tip(glossary::text("torn.Dock")),
-            ))
-            .child(div().flex_1())
+            )));
+        let transport = own(h_flex().id("torn-transport").gap_2()
             .child(crate::panels::toolbar::run_chip_view(has_rom, run, "torn-run-chip"))
             .child(theme::tipped(
                 "torn-run-tip",
@@ -180,7 +177,11 @@ impl Render for TornWindow {
                     false,
                 ),
                 theme::tip_action(glossary::text("tb.Step"), Box::new(app::StepOnce)),
-            ));
+            )));
+        let line = TitleBar::new()
+            .bg(t.c.surface)
+            .border_color(theme::border())
+            .child(h_flex().flex_1().h_full().pr_2().justify_between().child(lead).child(transport));
         let body = match &self.view {
             TornView::Instruments(v) => v.clone().into_any_element(),
             TornView::Constants(v) => v.clone().into_any_element(),
