@@ -1,0 +1,20 @@
+schema = "ledger/1"
+
+# Written by eec-emu beside RUTH-overrun-burble.bin: this image's member of the library strategy below
+# (ledger-format.md §4.21). Everything else comes from that ledger.
+
+[identity]
+extends = "v4-66746242c7de2640"
+label   = "FACT"
+src     = "the image's identity scheme 3 key equals the parent's (computed by eec-emu)"
+
+[members.ruth-overrun-burble]
+image              = "RUTH-overrun-burble.bin"
+size               = 262144
+sha256             = "fd0cbc84c3c874e5b0ae8c44959ed3fb47da71d73af2b3d996324cdb6ee8e923"
+calibration        = "7d0bab16fe9fdbc7"
+fingerprint        = "ck@none-resetf9ae7fbae604e226"
+definition_checked = false
+label              = "FACT"
+src                = "computed from the image file by eec-emu"
+
