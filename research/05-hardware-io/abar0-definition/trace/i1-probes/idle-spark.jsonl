@@ -1,0 +1,32 @@
+{"cmd":"load","path":"../../../../09-calibrations/ABAR0/roms/EXIT.bin"}
+{"cmd":"plant","plant":"engine"}
+{"cmd":"routine","text":"ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 60\n","max_seconds":90}
+{"cmd":"engine"}
+{"cmd":"readings"}
+{"cmd":"read_word","addr":"0x0110"}
+{"cmd":"read_word","addr":"0x1126"}
+{"cmd":"read_word","addr":"0x01DA"}
+{"cmd":"read_word","addr":"0x01D8"}
+{"cmd":"read_word","addr":"0x01DC"}
+{"cmd":"read_word","addr":"0x01E2"}
+{"cmd":"read_word","addr":"0x0280"}
+{"cmd":"read_word","addr":"0x0104"}
+{"cmd":"read_word","addr":"0x0268"}
+{"cmd":"read_word","addr":"0x026A"}
+{"cmd":"read_word","addr":"0x11AE"}
+{"cmd":"read_word","addr":"0x114C"}
+{"cmd":"read_word","addr":"0x00A3"}
+{"cmd":"watch","addr":"0x0110","len":2,"on":"write"}
+{"cmd":"run","seconds":0.5}
+{"cmd":"last_writer","addr":"0x0110"}
+{"cmd":"routine","text":"brake 100\nlever D\nwait 30\n","max_seconds":60}
+{"cmd":"engine"}
+{"cmd":"readings"}
+{"cmd":"read_word","addr":"0x0110"}
+{"cmd":"read_word","addr":"0x0280"}
+{"cmd":"read_word","addr":"0x0104"}
+{"cmd":"read_word","addr":"0x0268"}
+{"cmd":"read_word","addr":"0x11AE"}
+{"cmd":"read_word","addr":"0x114C"}
+{"cmd":"routine","text":"throttle 15\nbrake 0\nwait 20\n","max_seconds":60}
+{"cmd":"readings"}

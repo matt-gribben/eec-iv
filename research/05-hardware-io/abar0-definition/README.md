@@ -230,6 +230,15 @@ Seen by two builders: 0x1312 stepped up 1-8 % for one read and was back a second
 
 ## 13. Open items for the owner
 
+- **2026-12-02, `trace/i1.md` (runs `trace/i1-probes/`):** the 5.5-degree idle spark in P is EXIT
+  holding a fast idle (855 against 720 rpm) with its valve at the floor; in D on the brake the idle is
+  720 and the spark 20.75. The plant's idle torque barely answers spark (its torque map's MBT 27.7
+  against EXIT's 39.5, 0.87 of best torque at 5.5 degrees against EXIT's 0.55), and the plant has no
+  alternator, gearbox pump or converter drag load in P; the friction fit of B3b was made at that 5.5
+  degrees, so it carries both. Open, no plant change yet. The owner's 4500 rpm wide-open stutter is
+  the converter clutch hunting for about 3 s after the 3-4 shift at 116 mph (EXIT's lock-up duty
+  steps 79 -> 31 -> 52 -> 39 %, the rpm surging 4340-4615); no misfire. Open: EXIT's lock-up logic
+  against the plant's clutch.
 - **2026-12-01, build B3b (`emulator/docs/plans/bob-plant-models.md`, "Build B3b record"; runs
   `trace/b3b-probes/`):** the BOB files take EXIT's two injector slopes, its unmetered air as an orifice
   (`unmetered_air_area`, 4.43e-6 m2), its closed plate from 1:2374 row 0 less that air (1.32e-5 m2; 1:3166's
