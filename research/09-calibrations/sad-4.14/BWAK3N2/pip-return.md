@@ -1,0 +1,9 @@
+# BWAK3N2 compact stock: PIP interruption and recovery
+
+**FACT.** With fixed 1600 rpm input, the first four foreground charge publications carried zero speed without a speed writer. Publication 5 carried 6400 counts. After publication 16 the foreground stopped during every gap, even though background writes continued. The conditional cell went stale after 400000 model states (50 ms). Firmware cleared speed much later, at about 0.831 model seconds in the long tests. The last foreground sample did not change when speed cleared.
+
+**FACT.** Turning off PIP released a low line high in this setup. The extra transition produced a short period and 12269 counts. Holding the fallback low removed that spike. After a 250 ms gap with release high, publications 17 and 18 reused that speed and 19 carried a new 6400. After a 1.25 s gap they resumed with zero from a firmware clear, then reached 6400 at publication 22. Keeping sync active did not change those publication numbers. Holding PIP low moved the long-gap recovery to 21. The separate shaft projection remained stale after the conditional point recovered.
+
+**INFERENCE.** The firmware compares its elapsed word to 0x0333, then clears raw speed, filtered words and first-edge state before committing the timeout bit. This resembles CRAI8 pages 1889 and 1892 to 1895. A fresh charge sample is not necessarily a fresh speed calculation. The observed release transition is a bench input effect, not evidence of physical acceleration.
+
+**UNKNOWN.** The tests do not establish vehicle pin behavior, a real stall or restart, or other charge-selection paths. The crank selector stayed set. The original gap study predates the [3.0 L Duratec 24V model](../../BWAK3N2/README.md). See [RT2](../../BWAK3N2-observations.md#simulated-timing-feedback) for the updated fixed-input recovery check.

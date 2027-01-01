@@ -1,0 +1,12 @@
+# X3, secondary-air reporting and dispatch, CRAJ0 only.
+sym 94B47 "sair_reset_gate"
+sym 94B76 "sair_reset_timer_group"
+sym 94B98 "sair_reset_ready_latch"
+sym 94B9F "sair_reset_front_filters"
+sym 94BC7 "sair_read_presence_selector"
+sym 94BCE "sair_call_status_only"
+sym 94BD2 "sair_read_test_mode"
+sym 94C1B "sair_call_normal"
+sym 94CB8 "sair_restore_status"
+sym 94CD8 "sair_advance_er_status"
+sym 94CE5 "sair_commit_status_bit7"

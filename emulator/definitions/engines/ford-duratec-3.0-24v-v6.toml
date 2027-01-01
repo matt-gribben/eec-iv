@@ -1,0 +1,42 @@
+# 2003 Mercury Sable reference. Charge comes from the controller, not a VE map.
+schema = "engine/1"
+id = "ford-duratec-3.0-24v-v6"
+name = "Ford Duratec 30, 3.0 L DOHC 24V V6, charge-driven cycle"
+note = "Owner-identified 2003 Mercury Sable engine. Reference dimensions, not measurements of this assembly. Shaft inertia and load come from the test cell."
+
+[geometry]
+cylinders = { v = 6, label = "FACT", src = "S-SABLE V6; independently checked by the R2 charge profile" }
+valves_per_cyl = { v = 4, label = "FACT", src = "S-SABLE DOHC four valves per cylinder; owner confirms 24V" }
+bore = { v = 89.0, unit = "mm", label = "FACT", src = "S-SABLE and S-30; S-FORD 3.504 in rounded" }
+stroke = { v = 79.5, unit = "mm", label = "FACT", src = "S-SABLE and S-30; S-FORD 3.130 in rounded" }
+rod_length = { v = 138.0998, unit = "mm", label = "FACT", src = "S-FORD 1997-07 Duratec V6 mean rod length 5.437 in times 25.4" }
+displacement = { v = 2967.48, unit = "cm3", label = "INFERENCE", src = "Six swept cylinders from rounded 89.0 x 79.5 mm, consistent with S-SABLE 2967 cm3; not a measured capacity" }
+compression = { v = 10.0, label = "FACT", src = "S-SABLE 200 hp Duratec 10:1 reference, not a compression test" }
+firing_order = { v = [1,4,2,5,3,6], label = "FACT", src = "S-30 mechanical order; not a connector assignment" }
+
+[cam]
+ivc_abdc = { v = 50, unit = "deg", label = "INFERENCE", src = "PLACEHOLDER: 24-valve V6 prototype angle from ford-duratec-2.5-24v-v6.toml. Need actual closing angle and phaser position." }
+evo_bbdc = { v = 50, unit = "deg", label = "INFERENCE", src = "PLACEHOLDER: same prototype opening angle. Need exhaust cam measurements." }
+
+[induction]
+manifold_volume = { v = 3.0, unit = "L", label = "INFERENCE", src = "PLACEHOLDER: one nominal displacement to satisfy engine/1. Unused in charge-driven cycles. Measure the plenum." }
+
+[friction]
+a = { v = 0.3, unit = "bar", label = "INFERENCE", src = "PLACEHOLDER: S-CF example. Needs motoring data." }
+b = { v = 0.006, label = "INFERENCE", src = "PLACEHOLDER: S-CF example. Need indicated pressure and torque." }
+c = { v = 0.05, unit = "bar*s/m", label = "INFERENCE", src = "PLACEHOLDER: S-CF example. Needs speed sweep." }
+d = { v = 0.00085, unit = "bar*s2/m2", label = "INFERENCE", src = "PLACEHOLDER: S-CF example. Needs speed sweep." }
+inertia = { unit = "kg*m2", label = "UNKNOWN", src = "No rotating assembly measurement. Separate test cell supplies combined inertia." }
+
+[model]
+burn_ref = { v = 50, unit = "deg", label = "INFERENCE", src = "PLACEHOLDER: four-valve prototype in ford-duratec-2.5-24v-v6.toml. Need indicated pressure." }
+wiebe_a = { v = 5, label = "INFERENCE", src = "PLACEHOLDER: prototype burn curve, needs measured burned fraction." }
+wiebe_m = { v = 2, label = "INFERENCE", src = "PLACEHOLDER: prototype burn curve, needs measured burned fraction." }
+heat_mult = { v = 0.6, label = "INFERENCE", src = "PLACEHOLDER: prototype heat multiplier, needs wall heat measurements." }
+knock_tau_mult = { v = 1, label = "INFERENCE", src = "PLACEHOLDER: unmodified global model, no 3.0 L knock measurements." }
+
+[sources]
+S-SABLE = "https://www.auto-data.net/en/mercury-sable-iv-3.0-v6-200hp-automatic-42631"
+S-FORD = "https://performanceparts.ford.com/download/pdfs/EngineDimensions.pdf"
+S-30 = "https://www.tomorrowstechnician.com/engine-series-a-decade-of-the-duratec-30/"
+S-CF = "https://x-engineer.org/mechanical-efficiency-friction-mean-effective-pressure-fmep/"

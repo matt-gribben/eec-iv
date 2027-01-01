@@ -1344,6 +1344,23 @@ fn a_capture_divider_widens_the_measure() {
     }
 }
 
+/// A plant can inspect both outgoing bytes without feeding the command
+/// back to the CPU as a device response. Use an arbitrary test pattern.
+#[test]
+fn device_word_shadow_is_not_a_reply() {
+    use eec_emu::ledger::{Pin, PinReading};
+    let mut cpu = irq_machine(&[], &[]);
+    cpu.bus.write65w(0x0C92, 0x5C37, Space::Data);
+    assert_eq!(cpu.bus.read65w(0x0C92, Space::Data), 0);
+    for (addr, byte) in [(0x0C92, 0x37), (0x0C93, 0x5C)] {
+        assert_eq!(Pin::Reg { addr }.reading(&cpu.bus), PinReading::Counts(byte));
+        assert_eq!(cpu.bus.peek65(0, addr), 0);
+        let stats = &cpu.bus.x65.as_deref().unwrap().stats.windows;
+        assert_eq!(stats.get(&(addr, true)), Some(&1));
+        assert_eq!(stats.get(&(addr, false)), Some(&1));
+    }
+}
+
 /// Review fixes (automatics T2): a select stores only on the data word's even byte; a reset drops
 /// the device's outputs; a register pin in the device window reads what the module wrote there.
 #[test]

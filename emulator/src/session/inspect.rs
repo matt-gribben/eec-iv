@@ -379,7 +379,12 @@ impl Session {
         let img = self.img();
         img.program
             .get_or_init(|| {
-                let cpu = crate::machine_with_layout(&img.bytes, img.layout.as_ref())?;
+                let mut cpu = crate::machine_with_layout(&img.bytes, img.layout.as_ref())?;
+                // Rebuild from the original bytes, but preserve the profile's
+                // register-addressing rule. Do not copy live RAM or the current RB.
+                if let (Some(dst), Some(src)) = (cpu.bus.x65.as_deref_mut(), self.st().cpu.bus.x65.as_deref()) {
+                    dst.word_direct_a0 = src.word_direct_a0;
+                }
                 Ok(Arc::new(Program::build(&cpu.bus, &img.code)))
             })
             .as_ref()
@@ -387,19 +392,47 @@ impl Session {
             .map_err(Clone::clone)
     }
 
-    pub(super) fn disassemble(&self, addr: u16, count: u16) -> Response {
-        check((1..=MAX_DISASSEMBLE).contains(&count), || format!("count must be 1-{MAX_DISASSEMBLE}"))?;
+    /// Select the listing bank independently of the live fetch and data banks.
+    fn listing_bank(&self, addr: Addr) -> Result<u8, SessionError> {
+        let bank = addr.bank.unwrap_or(crate::image::BOOT_BANK);
+        if bank > crate::addr::MAX_BANK || !self.st().cpu.bus.has_image_bank(bank) {
+            return Err(SessionError::NoBank(bank));
+        }
+        Ok(bank)
+    }
+
+    pub(super) fn instruction_operands(&self, addr: Addr) -> Response {
+        let bank = self.listing_bank(addr)?;
         let cpu = &self.st().cpu;
+        let p = self.program()?;
+        check(addr.addr >= p.rom_start, || format!("{addr} is below ROM"))?;
+        let at = p.loc(addr)?;
+        let ins = if p.banked { cpu.decode_in_bank(bank, addr.addr) } else { cpu.decode_at(addr.addr) };
+        check(addr.addr as u32 + ins.len as u32 <= 0x10000, || format!("instruction at {addr} crosses the bank boundary"))?;
+        check(!matches!(ins.kind, crate::decode::Kind::Illegal(_)), || format!("illegal opcode at {addr}"))?;
+        Ok(p.operands_value(&ins, at, self.executed()))
+    }
+
+    pub(super) fn disassemble(&self, addr: Addr, count: u16) -> Response {
+        check((1..=MAX_DISASSEMBLE).contains(&count), || format!("count must be 1-{MAX_DISASSEMBLE}"))?;
+        let bank = self.listing_bank(addr)?;
+        let cpu = &self.st().cpu;
+        let banked = self.banked();
         let mut out = Vec::new();
-        let mut a = addr as u32;
+        let mut a = addr.addr as u32;
         for _ in 0..count {
             if a > 0xFFFF {
                 break;
             }
-            let ins = cpu.decode_at(a as u16);
+            let pc = a as u16;
+            let at = if banked && pc >= 0x2000 { Addr::banked(bank, pc) } else { Addr::plain(pc) };
+            let ins = if banked { cpu.decode_in_bank(bank, pc) } else { cpu.decode_at(pc) };
             let len = (ins.len as u32).max(1);
-            let bytes: Vec<String> = (0..len).filter(|i| a + i <= 0xFFFF).map(|i| format!("{:02x}", cpu.bus.peek8((a + i) as u16))).collect();
-            out.push(map([("addr", hex(a as u16)), ("bytes", bytes.join(" ").into()), ("text", ins.to_string().into())]));
+            let bytes: Vec<String> = (a..(a + len).min(0x10000)).map(|i| {
+                let b = if banked { cpu.bus.peek65(bank, i as u16) } else { cpu.bus.peek8(i as u16) };
+                format!("{b:02x}")
+            }).collect();
+            out.push(map([("addr", at.to_string().into()), ("bytes", bytes.join(" ").into()), ("text", ins.to_string().into())]));
             a += len;
         }
         Ok(map([("instructions", Value::List(out))]))

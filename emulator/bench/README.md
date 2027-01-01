@@ -113,7 +113,7 @@ log: rerun the log to reproduce it (see "Command log and replay").
 - **The image and edits.** The loaded file is never modified. `poke_cal` changes ROM bytes in the
   emulator and records each change (old and new bytes) so it can be listed and undone. A `reset`
   rebuilds the machine from the file and re-applies the edits.
-- **Inputs.** `set_ad`, `set_hsi`, `set_pip_rpm` and `set_hsi_wave` set what the module's pins
+- **Inputs.** `set_ad`, `set_ext`, `set_hsi`, `set_pip_rpm`, `set_hsi_wave` and `set_hsi_pulse` set what the module's pins
   see, and `inputs` reads them back. They survive `reset` and `key_cycle`.
 - **Outputs.** The session keeps the most recent 16,384 LSO port changes and 16,384 HSO commands
   (since the last load, reset or key cycle). `outputs` returns them, so a strategy with no engine
@@ -207,6 +207,11 @@ them 48 KB in a 216 KB dump: `short_bank`) need it. `load` clears the plant, inp
 resolve against the script's directory with `--script` (or the log's directory with
 `--replay`), otherwise against the working directory. The response is the same as `info`.
 
+Debugger breakpoints and watchpoints survive a new load. When comparing unrelated
+images in one script, send `{"cmd":"unbreak"}` and `{"cmd":"unwatch"}` after
+each load before setting the new points. Otherwise a stop can refer to an address
+selected for the previous image.
+
 The image's ledger is looked for beside its file first (`docs/plans/ledger-format.md` §5.1):
 `<stem>.ledger.toml` or `<stem>.group.toml`, else `ledger.toml` or `group.toml` in its folder,
 else in the folder above when the image is in a `roms` folder (a strategy folder of the
@@ -222,6 +227,14 @@ ledger of the image's key (or EEC-V group) is used. `info.ledger_source` and
 | `image_hash` | optional: the hash the command log records (`"fnv1a64:..."`). If the file's hash differs, the load is refused. |
 | `bank_map` | optional: the CPU bank of each file slot, in file order (`[0,1,8,9]`) |
 | `short_bank` | optional, with `bank_map`: a 216 KB dump's bank whose slot holds 0x2000-0xDFFF only |
+| `states_per_second` | optional integer 1000000 to 10000000: host machine clock for this load, in states/s, not crystal Hz. Overrides a ledger rate without editing it. |
+
+Set the rate when loading, before any timed stimulus. A reset keeps the rate;
+another load without the field uses that image's ledger or the default. An
+explicit rate is retained in the replay log together with the image hash
+and layout. No clock is inferred from a filename, bank order or code signature.
+For the evidence behind example 8065 rates, see the
+[per-image timing checks](../../research/09-calibrations/8065-image-checks.md#timer-consumers-and-nominal-rates).
 
 ```json
 {"cmd":"load","path":"A9L.bin"}
@@ -236,6 +249,10 @@ Reports the image and the machine. It takes no fields.
 |---|---|
 | `name` | the file name (the last part of the path) |
 | `size` | file size in bytes |
+| `bank_map` | CPU bank of each file slot in order, empty for an 8061 |
+| `short_bank` | CPU bank of the 48 KiB slot in a 216 KiB dump, otherwise `null` |
+| `states_per_second` | active machine state rate used for elapsed time, not an oscillator measurement or a rate inferred from the ROM |
+| `clock_source` | which setting supplied the initial rate: `load`, `ledger` or `default`, in order of precedence |
 | `rom_start`, `rom_end` | the ROM window (writes there by the strategy are ignored) |
 | `image_first`, `image_last` | the addresses the file's bytes occupy; `poke_cal` works only here |
 | `hooks` | where the 2-D table lookup routine and the byte and word function searches were found (`null`: not found in this image) |
@@ -270,6 +287,7 @@ with another cylinder count than the strategy's own is refused, and a load drops
 ```
 | `plant` | `none`, `bench` or `engine` |
 | `time_s`, `states`, `instructions`, `pc` | emulated time, machine states, instructions run since the machine was built, program counter |
+| `fetch_pc` | address of the next instruction, including the 8065 fetch bank as in `run.pc`. The existing `info.pc` remains the unqualified offset. |
 | `edits` | number of calibration edits |
 | `snapshots` | snapshot names |
 
@@ -433,6 +451,29 @@ A9L channel names: 0 TAR, 1 VCAL, 2 VPWR, 3 OCC, 4 SCCS, 5 EGO2, 6 MAF, 7 TP, 8 
 {"ok":true,"cmd":"set_ad","channel":1,"counts":600,"applied":true,"note":null}
 ```
 
+### set_ext
+
+Drive one channel of the **8065 external converter** with a raw word. This
+is separate from the on-chip A/D, even when the channel numbers match.
+The converter starts at zero on an unprofiled board. No ledger is needed.
+
+```json
+{"cmd":"set_ext","channel":5,"counts":13345}
+{"ok":true,"cmd":"set_ext","channel":5,"counts":13345,"applied":true,"seen":13345}
+```
+
+- `channel` is 0 through 31. `counts` is 0 through 65535. There is no
+  implicit shift or voltage conversion. The 8061 rejects this command.
+- `applied` is false if the engine owns the channel. The request is kept
+  until the plant releases it. `seen` is the converter input after any
+  wire fault, not the last value read by the CPU.
+- The module must still select that channel and wait for expander
+  refresh. The default loopback model delivers the word through LSI C:B;
+  a fixed or echo model does not. This command never changes the LSI model.
+- A reset preserves the request. A snapshot includes it, and a new load
+  clears it. Use `inputs` for readback and a watch to verify the actual
+  consumer. The command also works as a `probe` change.
+
 ### set_hsi
 
 Sets the HSI input pin levels as one byte: bit n is HSIn, and 1 means high. The default is 0xFF.
@@ -470,7 +511,7 @@ on any strategy. With the engine plant, PIP comes from the engine instead and th
 | Response field | Meaning |
 |---|---|
 | `hz` | the PIP frequency: rpm / 60 × pips_per_rev |
-| `half_period_states` | half a period in machine states (5,000,000 per second) |
+| `half_period_states` | half a period in machine states (see `info.states_per_second`) |
 
 ```json
 {"cmd":"set_pip_rpm","rpm":800}
@@ -482,9 +523,8 @@ on any strategy. With the engine plant, PIP comes from the engine instead and th
 Runs a square wave on any HSI pin, for sensors that pulse (vehicle speed, a second crank or cam
 signal). 0 turns it off. A pin the plant drives is refused. `set_pip_rpm` is the same thing on
 pin 0, given as RPM. Each edge toggles the pin, starting from its level when the wave starts,
-and the first edge comes half a period later. The duty cycle is always 50 %, and the phase
-relative to other waves cannot be set (so a narrow signature pulse or a cam signal locked to
-PIP needs the engine plant).
+and the first edge comes half a period later. For a different duty cycle use
+`set_hsi_pulse`. Neither generator phase-locks a signal to a changing engine speed.
 
 | Field | |
 |---|---|
@@ -496,6 +536,25 @@ PIP needs the engine plant).
 {"ok":true,"cmd":"set_hsi_wave","pin":5,"hz":20.0,"half_period_states":125000}
 ```
 
+### set_hsi_pulse
+
+Set a periodic signal on an HSI pin (0 to 7) the plant does not drive. Both
+`high_states` and `low_states` are positive integers up to 4294967295.
+The frequency is the active machine rate divided by their sum, at most 10000 Hz.
+With the pin initially high the first edge is falling after `high_states`.
+An initially low pin also toggles first after `high_states`; subsequent intervals
+follow the new level. No initial level is forced. Changing the durations starts
+a new train; reapplying identical timings leaves the next edge alone.
+
+```json
+{"cmd":"set_hsi_pulse","pin":4,"high_states":75000,"low_states":25000}
+{"ok":true,"cmd":"set_hsi_pulse","pin":4,"hz":50.0,"high_states":75000,"low_states":25000}
+```
+
+The example assumes 5000000 states/s. Reset reapplies the widths. Use
+`set_hsi_wave` on the same pin to replace the train with a square wave or
+stop it (`hz: 0`). A new PIP command replaces any pulse train on HSI0.
+
 ### inputs
 
 Reads the inputs back: what you set, and what the module sees now. It takes no fields.
@@ -505,10 +564,12 @@ Reads the inputs back: what you set, and what the module sees now. It takes no f
 | `plant` | the plant |
 | `ad` | the 16 A/D inputs as the module sees them (the plant's values on channels it drives) |
 | `ad_set` | the 16 values you set |
-| `owned_ad`, `owned_hsi` | channels and pins the plant drives (bit n = n) |
+| `converter` | On 8065, `requested` (32 words, null if unset), `seen` (32 fault-adjusted words) and `owned` (engine channel mask). Null on 8061. |
+| `owned_ad`, `owned_hsi` | channels and pins the plant drives, including HSI reservations for charge feedback (bit n = n) |
 | `hsi_pins`, `hsi_set` | the HSI pin levels now, and the levels you set |
-| `pip_rpm`, `pips_per_rev` | the PIP wave you set, as RPM |
-| `waves` | `[{"pin","hz","half_period_states","source"}]` for every pin with a square wave; `source` is `"input"` or `"plant"` |
+| `hsi_activity` | one entry per pin with at least one applied transition: `pin`, total transition count `total` for this peripheral, and `recent`, the last four or fewer changes in chronological order, each with `states` and boolean `high` |
+| `pip_rpm`, `pips_per_rev` | the PIP wave you set, as RPM; `pip_rpm` is null when shaft angle has taken over HSI0 |
+| `waves` | Each fixed-rate generator reports `pin`, `hz`, `source` (input, plant or seed) and either `half_period_states` for equal widths or `high_states` and `low_states` for unequal widths. |
 | `wave_hz_set` | the 8 frequencies you set (0 = off) |
 | `input_ports` | `[{"addr","value"}]`: external input ports the plant drives |
 
@@ -557,6 +618,371 @@ drive.
 {"cmd":"plant","plant":"engine"}
 {"ok":true,"cmd":"plant","plant":"engine","owned_ad":8191,"owned_hsi":197}
 ```
+
+### charge_plant and charge
+
+Attach a four-stroke cylinder-air model to an 8065 session. This is separate
+from `plant`: it requires no ledger, drives no pins by default and does not replace
+the ledger engine's induction, torque or starter. It uses the selected charge
+published by the running ROM. It never estimates mass from displacement, VE,
+a fixed reference or the upstream meter.
+
+Send `{"cmd":"charge_plant","profile":"..."}` with the actual TOML text
+(16 KiB maximum). With no profile the command detaches. The logged command
+includes the text, not a path. A snapshot retains the model and sample; reset
+clears its history; a new image detaches it. Use `{"cmd":"charge"}` to read
+without advancing time. A null fill means no accepted current publication.
+The last accepted sample is timestamped in machine states, not extrapolated.
+
+The [AOL3 example](../../research/09-calibrations/CRAJ0/charge.md#aol3-cylinder-air-profile)
+uses the full R1 export and its own 7,000,000 states/s clock. The profile
+observes the foreground charge, not the delayed background copy.
+
+For a local [ODAL1FA profile](../../research/09-calibrations/ODAL1FA/charge.toml),
+from `emulator/` with `ROM` set to the matching compact image:
+
+```sh
+{
+  jq -nc --arg rom "$ROM" '{cmd:"load",path:$rom,bank_map:[0,1,9,8],short_bank:1,states_per_second:9000000}'
+  jq -nc --rawfile profile ../research/09-calibrations/ODAL1FA/charge.toml '{cmd:"charge_plant",profile:$profile}'
+  echo '{"cmd":"charge"}'
+} | target/release/eec-bench --no-ledgers
+```
+
+This intentionally ends before the first sample. For a diagnostic experiment
+continue the same session with [V6](../../research/09-calibrations/8065-charge-scale.md#what-the-strategy-actually-selected)
+and request `charge` after each completed store, not at its breakpoint.
+
+- Profiles specify the session's strategy and calibration identities, clock,
+  cylinder-count byte, writer and following PC, selected word, speed word and
+  scale, counts per pound and normalization divisor address. Use canonical
+  banked ROM addresses and aligned common RAM words. The first set flag bit in
+  `sources` wins. Only the final source may omit both `flag` and `bit`
+  to supply an unconditional default. If the last source is guarded and
+  none matches, reject the publication and clear the previous sample.
+  This lets a [stock V6 profile](../../research/09-calibrations/BWAK3N2/charge.toml)
+  accept a verified path without guessing which other path delivered
+  a numerically identical word.
+- A completed writer counts even if the word is unchanged. The model compares
+  the resulting RAM word with the selected source. A mismatched source,
+  cylinder count, zero divisor or unexpected fall-through increments
+  `rejected` and clears the sample. Use an unedited load; any profile for a
+  different build needs independent evidence.
+- `load_q15` is the unsigned floor of raw × 32768 / reference, limited to
+  65535. Only the ratio saturates. `grams_inferred` is mass per induction.
+  `cyl_air_kgh_inferred` is the equivalent flow at the sampled speed:
+  grams × rpm × cylinders × 0.03. A publication is not a combustion event.
+
+#### Date the selected source separately from the fill
+
+Each inline table in `sources` can optionally specify a banked
+`writer` and `next_pc` pair for its candidate word. Supply both or
+neither. Use a unique mapped instruction distinct from the fill,
+speed and other source writers, with a same-bank fall-through one
+to seven bytes later. The selector still chooses by flags, not by
+timestamp or equality with another candidate.
+
+- `fill.source_writer` and `fill.source_states` identify the last
+  observed completion for that source when the fill was published.
+- `fill.source_age_states` is the difference at publication;
+  `fill.source_age_now_states` includes elapsed time since then.
+  A newer candidate does not update the stored sample. Repeated
+  stores of the same value count as distinct completions.
+- All four fields are null if the source has no configured or
+  matching completion. Fall-through and the raw word must agree.
+  This cannot detect another undeclared writer of the same value.
+
+This is passive timing evidence, not a gate, a new air estimate or
+the time of a physical event. A recent fill may reuse an older word.
+
+#### Follow a background copy without refreshing the fill
+
+An optional `copy` inline table in the charge profile declares `reader`,
+`writer`, `next_pc` (three banked PCs) and `word` (the saved RAM word).
+Use it only for a traced load of `selected` immediately followed by its
+store. Both instructions must be in the same mapped bank, one to seven
+bytes each, disjoint from the other observed instructions. The aligned
+destination must differ from the live, speed and candidate words.
+
+`charge.saved_copy` is null until both steps complete with matching
+values. It reports `read_states`, store completion `states` and `raw`.
+`fill_states`, `source_states` and `source_writer` refer to the publication
+at the read, not at the store or debugger stop. They can be null: an
+initializer can seed an identical value before the first publication.
+A store without a matching read clears the observation. A reset clears
+both the pending and completed copy. An unmonitored writer of the same
+value cannot be detected. This is the last observed transfer, not a live
+view of the destination, an update to the plant or a downstream flow.
+
+#### Distinguish speed age from fill age
+
+To observe a separately scheduled speed writer, supply both optional
+banked profile keys `speed_writer` and `speed_next_pc`. Use a traced
+instruction and its fall-through in the same bank, distinct from the
+fill writer. This observation is passive. It does not replace the speed
+word, refresh a fill, or change the trajectory.
+
+If several instructions publish the same speed word, replace that pair
+with a `speed_writers` array of one to eight inline tables, each with
+exactly `writer` and `next_pc`. The two forms are mutually exclusive.
+Every entry needs a unique mapped start, a fall-through one to seven
+bytes later in the same bank and a start distinct from the fill writer.
+The executed address selects the pair **before** stepping. A mismatched
+fall-through invalidates the observation; another entry cannot rescue it.
+See the [separate speed calculation and clear](../../research/09-calibrations/CRAJ0/charge.md#speed-after-the-last-fill).
+
+- `speed_update` reports the latest observed completion as `states`,
+  `writer`, `raw` and `age_states` at query time, even if the word did not change.
+  It is null without a configured and observed completion.
+- `fill.speed_states` records the completion known **at publication**
+  if its raw word matched. `fill.speed_age_states` counts from there to
+  publication, not to the query. `fill.speed_writer` identifies the
+  instruction at that sample. All three are null without a matching
+  observation. A later speed write does not revise the stored fill.
+- `fill.speed_age_now_states` is the age of **that same observation** at
+  the query, or null if unknown. It includes the elapsed fill age. A new
+  speed completion can reset `speed_update.age_states` to zero without
+  resetting either age associated with the earlier fill.
+- `fill.age_states` measures time since publication at the query.
+  Only this age is compared with the cell's `max_age_states` (null
+  without a cell). Divide state counts by the load's states per second.
+  An expired shaft does not restart just because a later fill is fresh.
+
+These are completion times at named instructions. They cannot date the
+physical sensor event or rule out another unobserved writer of the same
+value. See [SP6](../../research/09-calibrations/ODAL1FA-observations.md#speed-and-fill-run-on-different-schedules).
+
+For a complete command sequence with a local image, see the
+[V8 comparison and optional stock regression](../../research/09-calibrations/ODAL1FA-observations.md#run-the-v8-experiment-locally).
+The example uses the same external definitions as the test and stops on
+the controller's fill stores, not at fixed time intervals.
+
+### charge_engine
+
+After `charge_plant`, optionally supply an `engine/1` file and an independent
+test cell. Both are inline TOML strings up to 16 KiB each, included in the
+command log. Insert the following request in the same input stream before
+running the image:
+
+```sh
+jq -nc --rawfile engine definitions/engines/ford-modular-5.4-sohc-3v.toml \
+  --rawfile cell ../research/09-calibrations/ODAL1FA/cell.toml \
+  '{cmd:"charge_engine",engine:$engine,cell:$cell}'
+```
+
+The engine must agree with the profile's cylinder and valve counts and
+swept volume within 0.05 L of nominal. The [example cell](../../research/09-calibrations/ODAL1FA/cell.toml)
+shows every required field. Temperatures are absolute, residual fraction
+is by mass, pressure is absolute, spark is positive before TDC, stoich is
+air/fuel mass ratio and LHV is per kg of fuel. Only accepted strategy
+publications supply mass and speed. Neither can be overridden in the cell.
+
+`charge` now includes `engine.status`. A `conditional` point reports one
+closed cycle at the sampled speed and the mean brake torque if all cylinders
+repeated it. Reading the point never advances the crank or adds work.
+`waiting`, `stopped`, `stale` (age exceeds the cell limit or time regressed)
+and `invalid` return a null point. A fresh zero mass at nonzero speed
+instead returns a misfire with no fuel heat. Replacing the charge profile
+removes the optional engine. This does not bind the normal ledger `plant`.
+
+#### Optional speed age limit
+
+The default is to report the speed timestamps without applying a limit.
+To require a recent speed observation for a positive-speed point and
+initial shaft handoff, add a top-level `max_speed_age_ms` to the cell
+before any `[shaft]` section. It requires a declared speed writer.
+Like `max_age_ms`, it accepts 0.001 through 10000 ms, rounded down to
+whole states (minimum one). The reply's `max_speed_age_states` is null
+when omitted. This is a measurement policy, not a sensor timeout in ROM.
+
+For a fresh fill with nonzero speed, the conditional point requires
+`fill.speed_age_now_states` at most the configured limit. An unknown
+age yields `speed_unobserved`, an older speed yields `speed_stale`, and
+both return a null point. A stale fill still reports `stale` first.
+A fresh zero speed still reports `stopped`. No fill is discarded, and
+the reader never substitutes the latest speed for the paired speed.
+
+The same check at publication gates the **first** shaft speed only.
+While waiting, feedback leaves both seed generators running. An existing
+shaft integrates work at its own speed, still latches new accepted
+masses, and keeps the original loss, stall and fill-expiry rules.
+See the [slow input experiment](../../research/09-calibrations/CRAJ0/charge.md#separate-speed-quality-check).
+
+#### Optional loaded shaft
+
+For an open-loop, even-fire experiment, send this request **instead** of
+the point-only request. A new engine attachment starts a new experiment.
+
+```sh
+jq -nc --rawfile engine definitions/engines/ford-modular-5.4-sohc-3v.toml \
+  --rawfile cell ../research/09-calibrations/ODAL1FA/cell.toml \
+  --rawfile shaft ../research/09-calibrations/ODAL1FA/shaft.toml \
+  '{cmd:"charge_engine",engine:$engine,cell:($cell+"\n"+$shaft)}'
+```
+
+The optional `[shaft]` section requires `src`, combined inertia
+`inertia_kg_m2`, a projection boundary `max_rpm` and exactly one brake:
+
+- `load_nm`: constant resisting torque, in N m.
+- `load_curve`: 2 to 64 inline tables with exactly `rpm` and `nm` each.
+  Start at zero rpm and cover the projection boundary in strictly
+  increasing speed order (at most 20000 rpm, 0 through 100000 N m).
+  See the [programmable brake example](../../research/09-calibrations/v8-brake.toml).
+
+The curve is interpolated linearly at **sector-start shaft speed** and held
+until the next sector. This is a sampled dynamometer command, not continuous
+drag, a controller command or a torque curve for the engine.
+
+To add a separate parasitic load, include this optional line inside
+`[shaft]` alongside the brake. Omit it for zero accessory torque and work.
+
+```toml
+# INFERENCE: hypothetical shaft load, not a measured accessory.
+accessory = { power_w = 1200, max_nm = 20 }
+```
+
+Both numbers must be positive and finite. The parser limits `max_nm` to
+100000 N m and `power_w` to the power at 100000 N m and 20000 rpm
+(`100000 * 20000 * pi / 30` W). At each sector start, the model requests
+`power_w / omega` N m at the mechanical speed in radians per second,
+limited to `max_nm` at low speed. It holds that torque, not power, until
+the next sector. This approximation does not model a specific device.
+Identify the test condition in `shaft.src` and compare against measured
+shaft torque over speed before using it for a real accessory.
+
+In `shaft.sector`, `dyno_nm` is the brake setting after interpolation,
+`accessory_nm` is the sampled parasitic torque and `load_nm` is their sum.
+Both timing feedback and motion use the sum. The engine's signed
+`brake_nm` is separate. Work is torque times actual angular travel in
+radians, including partial travel. Do not multiply requested power by
+elapsed time or the latest torque by cumulative travel.
+
+Both inputs and resulting motion are simulated. The first
+eligible positive-speed publication after attachment seeds the shaft. After that,
+`fill.rpm` remains the controller estimate, while `shaft.rpm` follows
+mechanical work. No speed or phase is fed back unless explicitly armed.
+
+Each sector spans 720 degrees divided by cylinder count. At the sector
+start the model latches the most recent accepted air mass, evaluates the
+cycle at shaft speed and treats its mean brake torque as constant over
+the sector. It resolves crossings before accepting a new publication, so
+a coincident store affects a later sector. The first sector is the first
+entry in the engine's mechanical firing order, not a measured sync edge.
+
+Read `charge.shaft` (the `shaft` field of the `charge` reply). `angle_deg`,
+`brake_j`, `dyno_j`, `accessory_j`, `load_j` and `kinetic_j` include
+fractional travel. The change in kinetic energy is `brake_j - load_j`,
+where `load_j = dyno_j + accessory_j`. Do not subtract either load twice.
+`completed`, `burned`, `last_cylinder` and `air_kg` count completed sectors only.
+`latched_states` and `latched_raw` identify the charge used for the
+current sector. Missing configuration returns null; `waiting` precedes
+motion. A stall, the projection boundary, signal loss, stale data or
+invalid math ends the experiment without automatic re-seeding. A reset
+clears the trajectory. Snapshots include the partial sector.
+
+Use `shaft.sector` to identify the projection's current cylinder, not
+`last_cylinder` (the most recent completion). It is absent or null until
+a sector is evaluated. The following three times can be different:
+
+- `shaft.sector.source_states` is the observed calculation that produced
+  this cylinder's estimate. Like `source_writer`, it is null when unknown.
+  `sector.source` is the selected arm, even if two arms had equal words.
+- `shaft.latched_states` is the completed publication selected for it.
+  Do not find a publication by searching for `latched_raw`.
+- `shaft.sector.start_states` is the angular crossing rounded up to the
+  first whole model state, or the initial seed time. It is not an ECU
+  write. The motion uses unrounded time. `start_rpm`, `brake_nm` and
+  `misfire` are the model's inputs or results for this sector, not live
+  readings of controller commands. When the projection stops, this
+  record freezes with it. A later point does not update the record.
+
+### charge_sectors
+
+Send `{"cmd":"charge_sectors"}` to read the last 32 completed
+mechanical sectors, oldest first, without advancing or consuming
+them. There is one record per full sector, not per ECU publication.
+Use `number` (one-based) to join overlapping queries. `completed` is
+the lifetime count for the current projection and `omitted` counts
+older rows outside the buffer. If that count exceeds the last number
+you recorded, there is a gap. A new projection starts a new history.
+`configured` is false if there is no shaft configuration.
+
+Each row gives the cylinder, start/end model states and rpm, the
+publication (`fill_states`, `raw`, `source`), optional calculation
+site and time (`source_writer`, `source_states`), inferred `air_kg`,
+model `misfire` and signed `brake_j`. Each row also records the sampled
+resistance (`dyno_nm`, `accessory_nm`, total `load_nm`) and its work
+(`dyno_j`, `accessory_j`, total `load_j`). Energies are per sector,
+not cumulative. These are results of the experimental
+cell. Compare complete mass to `shaft.air_kg`, but add the partial
+sector before comparing accumulated work. A stop in a sector does not
+complete that cylinder. Snapshots retain the bounded history.
+
+### Shaft expiry
+
+For a stale shaft, `shaft.stale_after_states` is the inclusive machine
+state through which travel was integrated. It is the last pre-gap fill's
+timestamp plus the cell age limit. Later fills may support new conditional
+points but do not change this cutoff. A zero-speed mechanical stall or
+projection limit is not an age timeout and has a null cutoff. Do not use
+the query time, current fill time or last cylinder latch to date expiry.
+See the [cadence comparison](../../research/09-calibrations/CRAJ0/charge.md#when-the-input-outlives-the-shaft).
+
+For a second geometry, the [stock V6 example](../../research/09-calibrations/BWAK3N2-observations.md#conditional-v6-cycle-and-loaded-shaft)
+compares two brake loads at identical foreground stores. Its separate
+rate of 8,000,000 states/s, three pulses per revolution, six 120 degree sectors
+and guarded source are not settings for the V8.
+
+### charge_feedback
+
+Optional timing experiment, not a starter or an actuator model. Attach
+`charge_plant` and `charge_engine` with a shaft. Use a powered, unedited
+image and `plant` set to `none`. Before the first positive-speed publication,
+start two independent HSI generators. For N cylinders (at least three),
+use one square-wave period per sector and a second wave high for N−1
+periods and low for one. Choose two distinct, uncontested pins from 0 to 7.
+For example, the [FB6 diagnostic pair](../../research/09-calibrations/ODAL1FA-observations.md#simulated-timing-feedback)
+at 9 million states/s and eight cylinders:
+
+```jsonl
+{"cmd":"set_pip_rpm","rpm":1200,"pips_per_rev":4}
+{"cmd":"set_hsi_pulse","pin":6,"high_states":787500,"low_states":112500}
+{"cmd":"charge_feedback","crank":0,"sync":6}
+```
+
+`charge.feedback_pins` is the reserved bit mask. The two fixed waves have
+source `seed` until a rotating fill starts the shaft. Then `feedback_active`
+becomes true: existing pin levels and remaining fractions of a sector carry
+over, and the generators disappear from `inputs.waves`. The model solves
+the next angular crossings from sector speed and acceleration, rounding
+up to machine states. It schedules only through the current sector and
+the last fresh state. `fill.rpm` still comes from the image, not the rotor.
+
+The [V6 input-step experiment](../../research/09-calibrations/BWAK3N2-observations.md#changing-the-selected-fill-during-rotation)
+compares fixed waves against feedback while the controller changes its
+selected mass. The conditional point sees the new foreground publication
+immediately. The shaft uses it at the next sector boundary. Watch
+`shaft.latched_raw` and `shaft.completed` separately from `fill.raw`.
+The [Bash runner and instructions](../../research/09-calibrations/BWAK3N2-observations.md#run-the-input-step-experiment)
+produce a checked TSV for one of the twelve diagnostic cases.
+
+The [four-valve V8 experiment](../../research/09-calibrations/CRAJ0/charge.md#run-the-meter-step)
+checks measured selection, completed air, partial-sector work and speed
+writers. A feedback run may expire before its last observation attempt.
+The runner distinguishes a missed watch from a new publication.
+
+A terminal shaft state cancels future edges but retains ownership and
+the handoff flag. Check `shaft.status` for motion. Compare successive
+`inputs.hsi_activity` totals for delivered edges. Counts include the
+seed phase and persist when pulses stop. A delta above four exceeds the
+reported history. These are pin transitions, not scheduled future edges
+or proof of controller capture. See the [pin timing comparison](../../research/09-calibrations/CRAJ0/charge.md#applied-edges-and-the-speed-divisor).
+Wave changes on reserved
+pins, a second engine and a conventional plant are refused. Detach with
+`{"cmd":"charge_plant"}` to restore the saved input settings. Power loss,
+reset and watchdog reset disarm feedback; re-arm explicitly after restart.
+Snapshots preserve pending edges and the handoff. The pin roles are
+simulation inputs, not identified physical sensors.
 
 ### engine
 
@@ -1062,6 +1488,11 @@ down to the smallest, and reading stops at the minimum X.
 ### disassemble
 
 Disassembles instructions, in the same syntax as the SAD listings in the research corpus.
+On an 8065, use a banked start such as `"9:0x2345"`. An unqualified ROM address
+selects bank 8, independent of the live fetch bank. Both the bytes and the decoded
+instructions come from the selected bank. ROM locations in the response include
+the bank, while common memory below 0x2000 and 8061 locations remain unqualified.
+The listing stops at 0xFFFF; a bank absent from the image is an error.
 
 | Field | |
 |---|---|
@@ -1073,6 +1504,33 @@ Disassembles instructions, in the same syntax as the SAD listings in the researc
 {"ok":true,"cmd":"disassemble","instructions":[{"addr":"0x56EC","bytes":"a0 a6 30","text":"ldw   R30,Ra6"},{"addr":"0x56EF","bytes":"a0 a8 32","text":"ldw   R32,Ra8"},{"addr":"0x56F2","bytes":"ad 0a 34","text":"ldzbw R34,a"}]}
 ```
 
+### operands
+
+Decode a single candidate instruction at a ROM address, even if the program
+walk missed it. Start with a PC from a watchpoint or breakpoint. This query
+does not execute anything or add an entry to the index.
+
+```json
+{"cmd":"operands","addr":"9:0x2345"}
+```
+
+- `addr`, `instruction` and `len` describe the current bytes at the requested
+  start. As for `disassemble`, an unqualified 8065 address selects bank 8.
+  An absent bank, a start below ROM, an illegal opcode or a decode that would
+  run off the end of the bank is rejected.
+- `in_walk` says whether that address starts an instruction in the original
+  static index. `executions` counts instruction starts there since load, not
+  accesses to a particular operand. Neither field certifies the current bytes
+  if they have since been edited. A zero count is not proof of unreachable code.
+- `reads` and `writes` list explicit operands as `addr` and byte `size`, including
+  pointer registers. These are estimates from the same static resolver as
+  `slice`, not bus events. `unresolved` flags memory through an unknown base;
+  the unresolved target is omitted. A ROMBANK prefix takes precedence over
+  the inferred data bank. `data_bank_source` reports `prefix`, `startup`,
+  `boot_fallback` (bank 8 if unknown) or `flat` (8061, `data_bank: null`).
+  The 8065 register-bank assumption is RB=0. Use a watch to confirm the
+  actual address, access width and timing on the path of interest.
+
 ### program, functions, function, xrefs, ram_vars, cal_reads, coverage
 
 The program database (`src/program.rs`, `docs/plans/analysis-workbench.md` phase AN0): the structure of the loaded image, built from the image alone (the identity walk and the bytes) on the first of these requests. Any 8061 or 8065 image, with or without a ledger. Calibration edits do not change it.
@@ -1082,6 +1540,7 @@ On an 8065 image, locations carry their bank (`8:0x2000`; `addr` takes `<bank>:0
 - **Functions:** entries are the reset address, the interrupt vectors, call targets, addresses pushed as constants and jump-table entries (`origins`); a function is every block reachable from its entry without following calls. A block two functions reach (lookup stubs that fall into one body, a tail jump) is `shared`. `context` names the roots that reach it (`reset`, `vector 0x2012`).
 - **Base registers:** index registers fixed after start-up (A9L `Rf0`-`Rfe` from its init lists, `R72`-`R76` from `ldw`): the value from a sandbox run of the reset path, kept only when no reached instruction writes the register directly with anything else. INFERENCE; `tests/program_a9l.rs` checks them against a run. A register used as an index that is not a base is a `pointer`, and accesses through it are counted as `unresolved`.
 - **References** (`xrefs`): `call`, `jump`, `push` (an address pushed as a constant), `read` and `write` (with `size` in bytes and `signed`), and `addr` (an address formed from a base register and a constant, such as a table address). `via_base` names the base register a reference was resolved through. The zero register R0 is left out.
+  On an 8065, static register references assume RB=0 and use the loaded machine's `word_direct_a0` rule. With the default rule, word R43 is at 0142 while byte R43 is at 0043. With ignored A0, word R43 is at 0042; odd SFRs below 0024 have their own byte rule. The walk does not track bank changes or reach every dynamic target. Check a disputed reference with a watch and `last_writer`.
 - **Lookup calls:** the call sites of the table and function lookup routines (`lookup`: `table`, `byte function`, `word function`). On A9L there are 139: 25 table and 114 function sites.
 - `executed` and `entry_executed` count executions since the load (every `run`, routine and DCL exchange); a restore does not take them back.
 
@@ -1263,7 +1722,7 @@ The definition loop as commands (`src/census.rs`, `docs/plans/analysis-workbench
 | Request | Fields | Returns |
 |---|---|---|
 | `census` | `wiring`, `conditions` (default all of the plant's), `plant` (`bench`, `engine` or `both`; default `bench`), `heat` (default false) | `strategy`, `plant`, `heat_bytes` (with `heat`: bytes the conditions read), `conditions`, `read`, `gated`, `gated_unknown_address`, `rules` (`rule`, `stub`, `matches`, `mismatches`, `used`), `rows` (`addr`, `kind`, `dims`, `entry`, `read`, `conditions`, `returns`, `stubs`, `region` such as `Rf4+0x1E6`, `count`, `stores`, `call_sites`, `reason`), and `tsv`: the rows in the hand-made census.tsv columns plus `call_sites` (`hint` and `batch` left empty for the author) |
-| `probe` | `change` (requests: `poke_cal`, `set_ad`, `set_hsi`, `set_pip_rpm`, `set_hsi_wave`, `write_ram`, `engine`), `watch` (expressions), `seconds` (default 2) | `watch`: `expr`, `base`, `changed`, `delta` |
+| `probe` | `change` (requests: `poke_cal`, `set_ad`, `set_ext`, `set_hsi`, `set_pip_rpm`, `set_hsi_wave`, `set_hsi_pulse`, `write_ram`, `engine`), `watch` (expressions), `seconds` (default 2) | `watch`: `expr`, `base`, `changed`, `delta` |
 | `sweep` | `channel`, `from`, `to` (counts), `steps` (default 8), `watch`, `seconds` per step (default 1) | `counts`, `fits`: `expr`, `values`, `slope`, `intercept`, `max_residual` |
 | `axis` | `addr` (a table read since the load; `bank:addr` on an 8065) | `rows`, `cols`, `axes`: `axis` (`row`, `column`), `normaliser`, `entry`, `candidates`, `ambiguous`, `y_per_index`, `position`, `normaliser_now`, `breakpoints_raw`, `breakpoints` (in the curve's units) |
 
@@ -1796,6 +2255,6 @@ session, load the image again: a `load` reads the ledger beside the image first 
 | `table_cells` | 64 × 64 |
 | snapshots | 64 |
 | routine | 3600 emulated seconds (default 1200); 100,000 steps after `repeat` |
-| square waves | 10,000 Hz; 50 % duty; phase not settable |
+| HSI generators | 10,000 Hz; square waves or explicit high/low widths; phase not settable |
 | output history | the last 16,384 LSO changes and 16,384 HSO commands |
 | command log | 100,000 commands |

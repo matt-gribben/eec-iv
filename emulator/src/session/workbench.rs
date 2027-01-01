@@ -151,7 +151,7 @@ impl Session {
         let mut facts: std::collections::BTreeMap<(u8, Loc), census::CallFacts> = std::collections::BTreeMap::new();
         for c in &conds {
             let mut s = self.fresh_like();
-            s.execute(Command::Load { path: name.clone(), image: bytes.clone(), layout: layout.clone() })?;
+            s.execute(Command::load_with_rate(name.clone(), bytes.clone(), layout.clone(), img.rate_override))?;
             for e in &edits {
                 s.execute(Command::PokeCal { addr: e.addr, bytes: e.new.clone() })?;
             }
@@ -263,7 +263,7 @@ impl Session {
     pub fn census_copy(&self) -> Result<Session, String> {
         let img = self.loaded.as_ref().map(|l| &l.image).ok_or(NO_IMAGE)?;
         let mut s = self.fresh_like();
-        s.execute(Command::Load { path: img.path.clone(), image: img.bytes.clone(), layout: img.layout.clone() })?;
+        s.execute(Command::load_with_rate(img.path.clone(), img.bytes.clone(), img.layout.clone(), img.rate_override))?;
         for e in &self.st().edits {
             s.execute(Command::PokeCal { addr: e.addr, bytes: e.new.clone() })?;
         }
@@ -312,7 +312,7 @@ impl Session {
         check(!change.is_empty(), || "give at least one change command".into())?;
         for c in &change {
             check(
-                matches!(c, Command::PokeCal { .. } | Command::SetAd { .. } | Command::SetHsi { .. } | Command::SetPipRpm { .. } | Command::SetHsiWave { .. } | Command::WriteRam { .. } | Command::Engine(_)),
+                matches!(c, Command::PokeCal { .. } | Command::SetAd { .. } | Command::SetExt { .. } | Command::SetHsi { .. } | Command::SetPipRpm { .. } | Command::SetHsiWave { .. } | Command::SetHsiPulse { .. } | Command::WriteRam { .. } | Command::Engine(_)),
                 || format!("a probe changes inputs, RAM or calibration, not '{}'", c.name()),
             )?;
         }

@@ -1,0 +1,16 @@
+# Conditional point, not decoded actuator commands. Keep the warm boundary
+# conditions identical to the other gasoline cells for sensitivity checks.
+src = "INFERENCE: hypothetical warm, part-load test cell. Verify temperatures, fuel, spark, residual and pressures independently. No physical air or speed inputs here."
+lambda = 1.0
+residual_fraction = 0.08
+fresh_k = 320
+residual_k = 850
+wall_k = 425
+spark_btdc_deg = 20
+octane = 91
+stoich = 14.7
+lhv_j_kg = 43000000
+manifold_pa = 70000
+exhaust_pa = 103000
+# Observation policy, not a calibration or a firmware stall timer.
+max_age_ms = 50

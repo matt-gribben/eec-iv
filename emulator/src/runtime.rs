@@ -43,6 +43,18 @@ pub enum Plant {
 }
 
 impl Plant {
+    /// The external converter is distinct from the on-chip A/D. The bench sets
+    /// initial values but does not continuously drive converter channels.
+    pub fn owned_ext(&self) -> u32 {
+        let Plant::Engine(e) = self else { return 0 };
+        // Gate: CONSUMERS[engine] "EngineSim::for_ledger".
+        let p = e.cfg.ledger.engine();
+        p.inputs.held.iter().chain(&p.inputs.held_running).fold(p.driven_ext, |mask, &(pin, _)| match pin {
+            Pin::Ext(n) => mask | (1 << n),
+            _ => mask,
+        })
+    }
+
     pub fn kind(&self) -> PlantKind {
         match self {
             Plant::None => PlantKind::None,
@@ -165,10 +177,14 @@ impl InputModel for Plant {
 pub struct Inputs {
     /// A/D counts per channel (0-1023). Channels the plant drives ignore their entry.
     pub ad: [u16; 16],
+    /// External converter words. None leaves the channel at the board or bench default.
+    pub ext: [Option<u16>; crate::bus65::CONVERTER_CHANNELS],
     /// HSI pin levels (bit n = HSIn, 1 = high). Pins a generator or the plant drives ignore it.
     pub hsi: u8,
-    /// Square wave per HSI pin, Hz; 0 = off. Pin 0 is PIP (`set_pip_rpm`).
+    /// Frequency per HSI pin, Hz; 0 = off. Pin 0 is PIP (`set_pip_rpm`).
     pub wave_hz: [f64; 8],
+    /// Explicit (high, low) machine-state widths, instead of a square wave from Hz.
+    pub pulse_states: [Option<(u32, u32)>; 8],
     /// PIP pulses per revolution the last `set_pip_rpm` used (to show the PIP wave as RPM).
     pub pips_per_rev: u8,
     /// A/D channels the user set (`set_ad`), and whether the user set the HSI pins (`set_hsi`):
@@ -185,7 +201,7 @@ pub struct Inputs {
 impl Default for Inputs {
     fn default() -> Inputs {
         // The power-on values of `Periph` (A/D mid-scale, every pin high).
-        Inputs { ad: [0x200; 16], hsi: 0xFF, wave_hz: [0.0; 8], pips_per_rev: default_pips_per_rev(), ad_set: 0, hsi_set: false, ad_hold: None, sti_grounded: false }
+        Inputs { ad: [0x200; 16], ext: [None; crate::bus65::CONVERTER_CHANNELS], hsi: 0xFF, wave_hz: [0.0; 8], pulse_states: [None; 8], pips_per_rev: default_pips_per_rev(), ad_set: 0, hsi_set: false, ad_hold: None, sti_grounded: false }
     }
 }
 
@@ -244,6 +260,8 @@ pub struct StoTrack {
 pub struct Runtime {
     pub cpu: Cpu,
     pub plant: Plant,
+    /// Optional cylinder-air model. Does not claim or drive any input pins.
+    pub charge: Option<Box<crate::charge::ChargePlant>>,
     pub cursor: TableCursor,
     pub inputs: Inputs,
     pub sto: StoTrack,
@@ -511,7 +529,29 @@ impl Runtime {
                 power::slot(&mut st.cpu, &mut st.plant, &mut st.power, Some(&mut sampler), |cpu| {
                     cursor.observe(cpu);
                     hook.exec(cpu);
-                    cpu.step()
+                    let Some(p) = st.charge.as_mut() else { return cpu.step() };
+                    use crate::charge::Publication;
+                    let mut published = false;
+                    let event = match p.observation_at(cpu) {
+                        Some(site) if cpu.bus.x65.is_some() => cpu.step_8065(Some(&mut |at| {
+                            match site {
+                                Publication::Fill => {
+                                    p.published(at);
+                                    published = true;
+                                }
+                                Publication::Speed { writer, next_pc } => p.speed_written(at, writer, next_pc),
+                                Publication::Source(index) => p.source_written(at, index),
+                                Publication::ReadCopy => p.copy_read(at),
+                                Publication::StoreCopy => p.copy_written(at),
+                            }
+                        })),
+                        _ => cpu.step(),
+                    };
+                    // Pin changes still occur at the normal slot boundary,
+                    // never midway through an instruction or vector entry.
+                    if event == Event::WatchdogReset { p.restart(); }
+                    else if published || p.feedback_due(cpu.states) { p.drive_feedback(cpu); }
+                    event
                 })
             };
             if !st.pats_hold.is_empty() && st.power.module_on() {
@@ -524,7 +564,13 @@ impl Runtime {
                         t.illegal += 1;
                         t.first_illegal.get_or_insert((addr, op));
                     }
-                    Event::WatchdogReset => t.watchdog_resets += 1,
+                    Event::WatchdogReset => {
+                        t.watchdog_resets += 1;
+                        if st.feedback_pins() != 0 {
+                            st.release_feedback();
+                            apply_inputs(st);
+                        }
+                    }
                     _ => {}
                 }
                 // An attached DCL host follows the wire while the module runs (and drains the CART).
@@ -545,9 +591,12 @@ impl Runtime {
                     st.plant.power_on(&mut st.cpu);
                     hook.powered_up(&st.cpu);
                 }
-                Some(PowerEdge::Off(_)) if limit.max.is_some() => {
-                    t.stopped_unpowered = true;
-                    break;
+                Some(PowerEdge::Off(_)) => {
+                    st.stop_feedback();
+                    if limit.max.is_some() {
+                        t.stopped_unpowered = true;
+                        break;
+                    }
                 }
                 _ => {}
             }
@@ -575,6 +624,11 @@ impl Runtime {
             }
         }
         harvest(st, sto_line);
+        // Between charge writes the input is constant. Resolve overdue
+        // crank edges also on debugger stops and runs with no new store.
+        if let Some(p) = st.charge.as_mut() {
+            p.advance_shaft(st.cpu.states);
+        }
         t.states = st.cpu.states - start;
         t
     }
@@ -584,6 +638,10 @@ impl Runtime {
 /// restart, inputs re-apply.
 pub fn after_power(st: &mut Runtime) {
     st.power_ons += 1;
+    st.release_feedback();
+    if let Some(p) = st.charge.as_mut() {
+        p.restart();
+    }
     let p = &mut st.cpu.bus.periph;
     p.clear_lso_log();
     p.hso_log.clear();
@@ -604,21 +662,50 @@ pub fn after_power(st: &mut Runtime) {
 }
 
 
-/// Pins driven by a square-wave generator or by the plant (their level entries do nothing).
+impl Runtime {
+    pub(crate) fn feedback_pins(&self) -> u8 {
+        self.charge.as_ref().map_or(0, |p| p.feedback_pins())
+    }
+
+    pub(crate) fn release_feedback(&mut self) {
+        if let Some(p) = &mut self.charge { p.release(&mut self.cpu); }
+    }
+
+    pub(crate) fn stop_feedback(&mut self) {
+        let mask = self.feedback_pins();
+        if mask == 0 { return }
+        self.release_feedback();
+        for pin in 0..8 {
+            if mask & (1 << pin) != 0 { self.cpu.bus.periph.set_hsi_square_wave(pin, 0); }
+        }
+        if let Some(p) = &mut self.charge { p.restart(); }
+    }
+}
+
+/// Pins driven by a wave generator or by the plant (their level entries do nothing).
 pub fn generator_pins(st: &Runtime) -> u8 {
     let p = &st.cpu.bus.periph;
-    (0..8u8).filter(|&pin| p.hsi_square_wave(pin) != 0).fold(st.plant.owned_hsi(), |m, pin| m | 1 << pin)
+    (0..8u8).filter(|&pin| p.hsi_square_wave(pin) != 0).fold(st.plant.owned_hsi() | st.feedback_pins(), |m, pin| m | 1 << pin)
 }
 
 /// Pushes the inputs into the machine, as the UI does: A/D values on channels the plant does not
-/// drive, the square waves (PIP and any other pin, and the bench's BP; retuned only when their
-/// rate changes), and the pin levels on pins no generator drives. The bench's IDM heartbeat and
+/// drive, the waves (PIP and any other pin, and the bench's BP; retuned only when their
+/// timing changes), and the pin levels on pins no generator drives. The bench's IDM heartbeat and
 /// rest-low lines are its own (`BenchPlant::owned_hsi`), so they are left to it. With unchanged
 /// inputs it changes nothing.
 pub fn apply_inputs(st: &mut Runtime) {
+    if st.cpu.bus.x65.is_some() {
+        let owned = st.plant.owned_ext();
+        for (ch, &setting) in st.inputs.ext.iter().enumerate() {
+            if let Some(word) = setting.filter(|_| owned >> ch & 1 == 0) {
+                crate::ledger::AnalogIn::Ext(ch).put(&mut st.cpu, word);
+            }
+        }
+    }
     let owned_ad = st.plant.owned_ad();
-    let owned_hsi = st.plant.owned_hsi();
+    let owned_hsi = st.plant.owned_hsi() | st.feedback_pins();
     let mut want_half = [0u64; 8];
+    let mut pulses = st.inputs.pulse_states;
     for (half, &hz) in want_half.iter_mut().zip(&st.inputs.wave_hz) {
         *half = wave_half_period(hz, st.cpu.states_per_second());
     }
@@ -627,6 +714,7 @@ pub fn apply_inputs(st: &mut Runtime) {
         _ => None,
     } {
         want_half[bp.hsi as usize] = bp.half_period_states;
+        pulses[bp.hsi as usize] = None;
     }
     let p = &mut st.cpu.bus.periph;
     p.ad_hold = st.inputs.ad_hold;
@@ -639,8 +727,16 @@ pub fn apply_inputs(st: &mut Runtime) {
         if owned_hsi >> pin & 1 == 1 {
             continue; // the plant runs this pin
         }
-        let half = want_half[pin as usize];
-        if p.hsi_square_wave(pin) != half {
+        let i = pin as usize;
+        if let Some((high, low)) = pulses[i] {
+            let stored_low = if high == low { 0 } else { u64::from(low) };
+            if p.hsi_square_wave(pin) != u64::from(high) || p.hsi_pulse_low(pin) != stored_low {
+                p.set_hsi_pulse_wave(pin, high.into(), low.into());
+            }
+            continue;
+        }
+        let half = want_half[i];
+        if p.hsi_square_wave(pin) != half || p.hsi_pulse_low(pin) != 0 {
             p.retune_hsi_square_wave(pin, half);
         }
     }
@@ -724,4 +820,3 @@ pub fn sto_edge_bit(line: Pin) -> u8 {
         _ => 0,
     }
 }
-

@@ -1,0 +1,44 @@
+# Representative physical model, not an identification of a controller,
+# vehicle or particular build. No airflow map: the charge model supplies mass.
+schema = "engine/1"
+id = "ford-duratec-3.5-24v-v6"
+name = "Ford 3.5 L DOHC 24-valve V6, charge-driven cycle"
+note = "S-35 supplies a reference for the requested displacement and head layout. Production variants differ. Only the cylinder count is independently checked against the image."
+
+[geometry]
+cylinders = { v = 6, label = "FACT", src = "S-35 V6, also verified by the stock charge profile" }
+valves_per_cyl = { v = 4, label = "FACT", src = "S-35 DOHC four valves per cylinder, not a decoded controller setting" }
+bore = { v = 92.5, unit = "mm", label = "FACT", src = "S-35 bore" }
+stroke = { v = 86.7, unit = "mm", label = "FACT", src = "S-35 stroke" }
+rod_length = { v = 152.68, unit = "mm", label = "INFERENCE", src = "S-ROD 6.011 in; S-TRANSIT lists 152.68 mm on a related 3.5. Verify the actual rod before applying to a build." }
+displacement = { v = 3495.78, unit = "cm3", label = "INFERENCE", src = "Calculated from rounded S-35 bore and stroke, not a measurement or an air source" }
+compression = { v = 10.3, label = "FACT", src = "S-35 only. Do not import the later S-TRANSIT compression ratio." }
+firing_order = { v = [1,4,2,5,3,6], label = "FACT", src = "S-FORD and S-ROD mechanical order, not a cylinder-to-output mapping" }
+
+[cam]
+ivc_abdc = { v = 50, unit = "deg", label = "INFERENCE", src = "PLACEHOLDER: 24-valve V6 prototype angle from ford-duratec-2.5-24v-v6.toml. Need actual closing angle and phaser position." }
+evo_bbdc = { v = 50, unit = "deg", label = "INFERENCE", src = "PLACEHOLDER: same prototype opening angle. Need exhaust cam measurements." }
+
+[induction]
+manifold_volume = { v = 3.5, unit = "L", label = "INFERENCE", src = "PLACEHOLDER: one nominal displacement to satisfy engine/1. Unused in charge-driven cycles. Measure the plenum." }
+
+[friction]
+a = { v = 0.3, unit = "bar", label = "INFERENCE", src = "PLACEHOLDER: S-CF example. Needs motoring data." }
+b = { v = 0.006, label = "INFERENCE", src = "PLACEHOLDER: S-CF example. Need indicated pressure and torque." }
+c = { v = 0.05, unit = "bar*s/m", label = "INFERENCE", src = "PLACEHOLDER: S-CF example. Needs speed sweep." }
+d = { v = 0.00085, unit = "bar*s2/m2", label = "INFERENCE", src = "PLACEHOLDER: S-CF example. Needs speed sweep." }
+inertia = { unit = "kg*m2", label = "UNKNOWN", src = "No rotating assembly measurement. Separate test cell supplies combined inertia." }
+
+[model]
+burn_ref = { v = 50, unit = "deg", label = "INFERENCE", src = "PLACEHOLDER: four-valve prototype in ford-duratec-2.5-24v-v6.toml. Need indicated pressure." }
+wiebe_a = { v = 5, label = "INFERENCE", src = "PLACEHOLDER: prototype burn curve, needs measured burned fraction." }
+wiebe_m = { v = 2, label = "INFERENCE", src = "PLACEHOLDER: prototype burn curve, needs measured burned fraction." }
+heat_mult = { v = 0.6, label = "INFERENCE", src = "PLACEHOLDER: prototype heat multiplier, needs wall heat measurements." }
+knock_tau_mult = { v = 1, label = "INFERENCE", src = "PLACEHOLDER: unmodified global model, no 3.5 L knock measurements." }
+
+[sources]
+S-35 = "https://www.myfordedge.com/specs/2008-ford-edge-specifications.php"
+S-FORD = "https://www.fordservicecontent.com/Ford_Content/vdirsnet/OwnerManual/Home/Content?variantid=6257&languageCode=en&countryCode=USA&Uid=G1774436&ProcUid=G1790388&userMarket=usa&div=f&vFilteringEnabled=False&buildtype=web"
+S-ROD = "https://engine-build.com/engines/ford/cyclone/duratec-35"
+S-TRANSIT = "https://campervanfreedom.com/wp-content/uploads/2024/03/Engine-3.5L-Duratec-202kW275PS.pdf"
+S-CF = "https://x-engineer.org/mechanical-efficiency-friction-mean-effective-pressure-fmep/"

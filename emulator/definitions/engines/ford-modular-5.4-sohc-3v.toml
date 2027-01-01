@@ -1,0 +1,41 @@
+# Physical family reference for a charge-driven experiment. Not a pin-level
+# PlantDef, and not evidence that a particular calibration operated this head.
+schema = "engine/1"
+id = "ford-modular-5.4-sohc-3v"
+name = "Ford Modular 5.4 L three-valve V8, charge-driven cycle"
+note = "S-54 describes the 3V family. The head choice is a modelling requirement. Only the cylinder count is independently checked against the image by the charge profile."
+
+[geometry]
+cylinders = { v = 8, label = "FACT", src = "S-54 firing order; also charge profile count byte" }
+valves_per_cyl = { v = 3, label = "FACT", src = "S-54 three-valve family, not a decoded head identifier" }
+bore = { v = 90.2208, unit = "mm", label = "FACT", src = "S-54 3.552 in converted, not extra measurement precision" }
+stroke = { v = 105.791, unit = "mm", label = "FACT", src = "S-54 4.165 in" }
+rod_length = { v = 169.0878, unit = "mm", label = "FACT", src = "S-54 6.657 in" }
+displacement = { v = 5410.56, unit = "cm3", label = "INFERENCE", src = "Swept volume from rounded S-54 bore and stroke; verify against measured bores" }
+compression = { v = 9.8, label = "FACT", src = "S-54 compression ratio" }
+firing_order = { v = [1,3,7,2,6,5,4,8], label = "FACT", src = "S-54 mechanical firing order, not an ECU channel assignment" }
+
+[cam]
+ivc_abdc = { v = 60, unit = "deg", label = "INFERENCE", src = "PLACEHOLDER: fixed warm test, repository 302 prototype angle, needs measured 3V timing and phaser position" }
+evo_bbdc = { v = 55, unit = "deg", label = "INFERENCE", src = "PLACEHOLDER: fixed warm test, repository 302 prototype angle, needs measured 3V timing and phaser position" }
+
+[induction]
+manifold_volume = { v = 5.4, unit = "L", label = "INFERENCE", src = "PLACEHOLDER: one nominal displacement for engine/1 schema only. Not used by the charge cycle. Needs plenum measurement." }
+
+[friction]
+a = { v = 0.3, unit = "bar", label = "INFERENCE", src = "PLACEHOLDER: S-CF example, verify by motoring" }
+b = { v = 0.006, label = "INFERENCE", src = "PLACEHOLDER: S-CF example, verify against peak pressure and torque" }
+c = { v = 0.05, unit = "bar*s/m", label = "INFERENCE", src = "PLACEHOLDER: S-CF example, verify by motoring" }
+d = { v = 0.00085, unit = "bar*s2/m2", label = "INFERENCE", src = "PLACEHOLDER: S-CF example, verify by motoring" }
+inertia = { unit = "kg*m2", label = "UNKNOWN", src = "No measured rotating assembly" }
+
+[model]
+burn_ref = { v = 56, unit = "deg", label = "INFERENCE", src = "PLACEHOLDER: midpoint of repository 302 and BOB prototype angles, needs an indicated pressure trace" }
+wiebe_a = { v = 5, label = "INFERENCE", src = "PLACEHOLDER: repository Wiebe prototype, needs measured burn fraction" }
+wiebe_m = { v = 2, label = "INFERENCE", src = "PLACEHOLDER: repository Wiebe prototype, needs measured burn fraction" }
+heat_mult = { v = 0.6, label = "INFERENCE", src = "PLACEHOLDER: repository Woschni prototype, needs wall heat measurements" }
+knock_tau_mult = { v = 1, label = "INFERENCE", src = "PLACEHOLDER: no change to global model; no 3V knock data" }
+
+[sources]
+S-54 = "https://help.summitracing.com/knowledgebase/article/SR-05467/en-us"
+S-CF = "https://x-engineer.org/mechanical-efficiency-friction-mean-effective-pressure-fmep/"

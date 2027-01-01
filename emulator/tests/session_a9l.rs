@@ -82,7 +82,7 @@ fn script(rom: &[u8]) -> Vec<Command> {
         Command::WriteRam { addr: 0x0300, bytes: vec![1, 2, 3] },
         Command::TableCells { addr: 0x9574, rows: 8, cols: 10, signed: false },
         Command::FunctionPoints { addr: 0x9504, word: true, x_signed: false, y_signed: false },
-        Command::Disassemble { addr: 0x56EC, count: 12 },
+        Command::Disassemble { addr: 0x56EC.into(), count: 12 },
         Command::SetHsiWave { pin: 4, hz: 50.0 },
         Command::Inputs,
         Command::Outputs { last: Some(50) },
@@ -476,7 +476,7 @@ fn reads_match_the_tables_module_and_the_decoder() {
     let got: Vec<(f64, f64)> = list(&pts, "points").iter().map(|p| (p.as_list().unwrap()[0].as_f64().unwrap(), p.as_list().unwrap()[1].as_f64().unwrap())).collect();
     assert_eq!(got, tables::read_function(bus, 0x9504, tables::Width::Word, false, false));
     assert_eq!(&got[..3], &[(0.0, 32.0), (4000.0, 32.0), (7200.0, 74.0)]);
-    let d = s.execute(Command::Disassemble { addr: 0x56EC, count: 3 }).unwrap();
+    let d = s.execute(Command::Disassemble { addr: 0x56EC.into(), count: 3 }).unwrap();
     let ins = list(&d, "instructions");
     assert_eq!(ins[0].get("bytes").and_then(Value::as_str), Some("a0 a6 30"));
     assert_eq!(ins[0].get("text").and_then(Value::as_str), Some("ldw   R30,Ra6"));

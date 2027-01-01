@@ -1,0 +1,16 @@
+# Independent warm-cell sensitivity test. No field is a decoded controller
+# command, fitted dynamometer value or claim about the stock air experiment.
+src = "INFERENCE: warm part-load gasoline test point, fixed boundaries for comparison only. Verify by pressure, actuator and temperature measurement."
+lambda = 1.0
+residual_fraction = 0.08
+fresh_k = 320
+residual_k = 850
+wall_k = 425
+spark_btdc_deg = 20
+octane = 91
+stoich = 14.7
+lhv_j_kg = 43000000
+manifold_pa = 70000
+exhaust_pa = 103000
+# Experiment freshness policy, not a firmware timeout.
+max_age_ms = 50

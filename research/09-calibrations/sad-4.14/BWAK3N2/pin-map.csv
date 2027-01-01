@@ -1,0 +1,105 @@
+c175_decimal,my00_vin_s_circuit_endpoint,my01_vin_s_circuit_endpoint,my00_ford_sheet,my01_ford_sheet,bwak_candidate_hex_not_binding,physical_to_software_join,my00_charm_url,my01_charm_url
+1,1030 COP4,315 shift B,303-07B-00-1,307-01-00-2,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/635345449/,https://charm.li/images/DM10Q313/ford120/817177790/
+2,658 MIL,658 MIL,C175 1/2,C175 1/2,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/159609726/,https://charm.li/images/DM10Q313/ford120/159831956/
+3,570 ground,1144 TR1,303-14-00-1,307-01-00-1,MY01 0F30.2 to R62.2 at 0:3090 then 8:D1AB,UNKNOWN,https://charm.li/images/DM10Q313/ford120/651693605/,https://charm.li/images/DM10Q313/ford120/817168910/
+4,unused,unused,C175 1/2,C175 1/2,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/159609726/,https://charm.li/images/DM10Q313/ford120/159831956/
+5,190 secondary air load side if fitted,unused,303-14-00-9,C175 1/2,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/651734639/,https://charm.li/images/DM10Q313/ford120/159831956/
+6,237 shift A,970 TSS,307-01-00-2,307-01-00-3,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/817256932/,https://charm.li/images/DM10Q313/ford120/817186333/
+7,unused,unused,C175 1/2,C175 1/2,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/159609726/,https://charm.li/images/DM10Q313/ford120/159831956/
+8,unused,unused,C175 1/2,C175 1/2,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/159609726/,https://charm.li/images/DM10Q313/ford120/159831956/
+9,29 sender per 413-01-00-1; check 12,unused,413-01-00-1,C175 1/2,MY00 ambiguous 9 or 12; external 0F to 0382 at 8:269F,UNKNOWN,https://charm.li/images/DM10Q313/ford120/199976391/,https://charm.li/images/DM10Q313/ford120/159831956/
+10,unused,unused,C175 1/2,C175 1/2,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/159609726/,https://charm.li/images/DM10Q313/ford120/159831956/
+11,315 shift B,unused,307-01-00-2,C175 1/2,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/817256932/,https://charm.li/images/DM10Q313/ford120/159831956/
+12,29 sender per 4V legend; check 9,29 sender,C175 1/2,413-01-00-1,External 0F to 0382 at 8:269F then 8:F46E; MY00 ambiguous,UNKNOWN,https://charm.li/images/DM10Q313/ford120/159609726/,https://charm.li/images/DM10Q313/ford120/199983954/
+13,outside scope,outside scope,C175 1/2,C175 1/2,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/159609726/,https://charm.li/images/DM10Q313/ford120/159831956/
+14,unused,unused,C175 1/2,C175 1/2,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/159609726/,https://charm.li/images/DM10Q313/ford120/159831956/
+15,outside scope,outside scope,C175 1/2,C175 1/2,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/159609726/,https://charm.li/images/DM10Q313/ford120/159831956/
+16,outside scope,outside scope,C175 1/2,C175 1/2,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/159609726/,https://charm.li/images/DM10Q313/ford120/159831956/
+17,outside scope,outside scope,C175 1/2,C175 1/2,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/159609726/,https://charm.li/images/DM10Q313/ford120/159831956/
+18,outside scope,outside scope,C175 1/2,C175 1/2,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/159609726/,https://charm.li/images/DM10Q313/ford120/159831956/
+19,unused,unused,C175 1/2,C175 1/2,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/159609726/,https://charm.li/images/DM10Q313/ford120/159831956/
+20,971 shift C,unused,307-01-00-2,C175 1/2,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/817256932/,https://charm.li/images/DM10Q313/ford120/159831956/
+21,350 CKP positive C101:2,350 CKP positive C101:2,303-07B-00-2,303-07B-00-2,CKP pair to conditioned HSI0 at 0:2E9A,UNKNOWN,https://charm.li/images/DM10Q313/ford120/635356154/,https://charm.li/images/DM10Q313/ford120/635711429/
+22,349 CKP negative C101:1,349 CKP negative C101:1,303-07B-00-2,303-07B-00-2,CKP pair to conditioned HSI0 at 0:2E9A,UNKNOWN,https://charm.li/images/DM10Q313/ford120/635356154/,https://charm.li/images/DM10Q313/ford120/635711429/
+23,unused,unused,C175 1/2,C175 1/2,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/159609726/,https://charm.li/images/DM10Q313/ford120/159831956/
+24,570 ground,570 ground,303-14-00-1,303-14-00-1,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/651693605/,https://charm.li/images/DM10Q313/ford120/640683567/
+25,57 ground,57 ground,303-14-00-1,303-14-00-1,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/651693605/,https://charm.li/images/DM10Q313/ford120/640683567/
+26,1024 COP1,850 primary A pair 5/1 C1065:1,303-07B-00-1,303-07B-00-1,MY01 pair index 0 at 0:B71E; not driver ID,UNKNOWN,https://charm.li/images/DM10Q313/ford120/635345449/,https://charm.li/images/DM10Q313/ford120/635702413/
+27,1021 COP5,237 shift A,303-07B-00-1,307-01-00-2,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/635345449/,https://charm.li/images/DM10Q313/ford120/817177790/
+28,386 low fan relay,386 low fan relay,C175 1/2,C175 1/2,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/159609726/,https://charm.li/images/DM10Q313/ford120/159831956/
+29,unused,unused,C175 1/2,C175 1/2,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/159609726/,https://charm.li/images/DM10Q313/ford120/159831956/
+30,outside scope,outside scope,C175 1/2,C175 1/2,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/159609726/,https://charm.li/images/DM10Q313/ford120/159831956/
+31,330 steering pressure switch C121:1,330 steering pressure switch C121:1,303-14-00-5,303-14-00-5,ADC 06 to 0140 at 8:264F then 9:27EF,UNKNOWN,https://charm.li/images/DM10Q313/ford120/654474363/,https://charm.li/images/DM10Q313/ford120/640760060/
+32,1273 knock C109:1,1273 knock C109:1,303-07B-00-3,303-07B-00-3,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/635359012/,https://charm.li/images/DM10Q313/ford120/635715521/
+33,unused,unused,C175 1/2,C175 1/2,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/159609726/,https://charm.li/images/DM10Q313/ford120/159831956/
+34,1144 TR1,unused,307-01-00-1,C175 1/2,MY00 0F30.2 to R62.2 at 0:3090 then 8:D1AB,UNKNOWN,https://charm.li/images/DM10Q313/ford120/817250728/,https://charm.li/images/DM10Q313/ford120/159831956/
+35,94 HO2S12 C142:4,94 HO2S12 C142:4,303-14-00-2,303-14-00-2,External 04 to 0394 at 8:269F then 9:DAEF,UNKNOWN,https://charm.li/images/DM10Q313/ford120/651700235/,https://charm.li/images/DM10Q313/ford120/640692822/
+36,968 MAF dedicated return C128:4,968 MAF dedicated return C128:4,303-14-00-6,303-14-00-6,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/651715941/,https://charm.li/images/DM10Q313/ford120/640726015/
+37,923 TFT C199:5,923 TFT C199:5,307-01-00-2,307-01-00-2,ADC 00 to 03AE at 8:264F then 8:3F70,UNKNOWN,https://charm.li/images/DM10Q313/ford120/817256932/,https://charm.li/images/DM10Q313/ford120/817177790/
+38,354 ECT C1064:1,354 ECT C1064:1,303-14-00-5,303-14-00-5,ADC 08 to 0142 at 8:264F then 9:B1B7,UNKNOWN,https://charm.li/images/DM10Q313/ford120/654474363/,https://charm.li/images/DM10Q313/ford120/640760060/
+39,743 IAT C128:6,743 IAT C128:6,303-14-00-6,303-14-00-6,ADC 09 to 03B0 at 8:264F then 9:216E,UNKNOWN,https://charm.li/images/DM10Q313/ford120/651715941/,https://charm.li/images/DM10Q313/ford120/640726015/
+40,238 tank module C433:7,787 relay output tap S124,303-14-00-10,303-14-00-9,MY01 possible 0F30.0 to R62.0 at 0:AF53 or 0:AF83,UNKNOWN,https://charm.li/images/DM10Q313/ford120/199961510/,https://charm.li/images/DM10Q313/ford120/640749332/
+41,879 A/C request chain C1062:1,879 A/C request chain C1062:1,412-00-00-1,412-00-00-1,Not resolved against 86; ADC 05 to 038A then 9:214B,UNKNOWN,https://charm.li/images/DM10Q313/ford120/1200510644/,https://charm.li/images/DM10Q313/ford120/1126165885/
+42,unused,unused,C175 2/2,C175 2/2,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/159626449/,https://charm.li/images/DM10Q313/ford120/159856457/
+43,unused,unused,C175 2/2,C175 2/2,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/159626449/,https://charm.li/images/DM10Q313/ford120/159856457/
+44,329 start relay,329 start relay,C175 2/2,C175 2/2,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/159626449/,https://charm.li/images/DM10Q313/ford120/159856457/
+45,unused,unused,C175 2/2,C175 2/2,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/159626449/,https://charm.li/images/DM10Q313/ford120/159856457/
+46,639 high fan relay,639 high fan relay,C175 2/2,C175 2/2,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/159626449/,https://charm.li/images/DM10Q313/ford120/159856457/
+47,360 EGR regulator C1072:2,360 EGR regulator C1072:2,303-14-00-7,303-14-00-7,01B0 to DF to 0C82 at 9:4324/433A/437A,UNKNOWN,https://charm.li/images/DM10Q313/ford120/651722075/,https://charm.li/images/DM10Q313/ford120/640734758/
+48,11 tach,11 tach,C175 2/2,C175 2/2,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/159626449/,https://charm.li/images/DM10Q313/ford120/159856457/
+49,1145 TR2 C167:5,1145 TR2 C167:5,307-01-00-1,307-01-00-1,0C84.0 to RDC.0 at 0:30B5 then 8:D1B9,UNKNOWN,https://charm.li/images/DM10Q313/ford120/817250728/,https://charm.li/images/DM10Q313/ford120/817168910/
+50,1143 TR4 C167:6,1143 TR4 C167:6,307-01-00-1,307-01-00-1,0C84.4 to RDC.4 at 0:30B5 then 8:D1C7,UNKNOWN,https://charm.li/images/DM10Q313/ford120/817250728/,https://charm.li/images/DM10Q313/ford120/817168910/
+51,570 ground,570 ground,303-14-00-1,303-14-00-1,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/651693605/,https://charm.li/images/DM10Q313/ford120/640683567/
+52,1026 COP2,851 primary B pair 4/3 C1065:3,303-07B-00-1,303-07B-00-1,MY01 pair index 1 at 0:B71E; not driver ID,UNKNOWN,https://charm.li/images/DM10Q313/ford120/635345449/,https://charm.li/images/DM10Q313/ford120/635702413/
+53,1025 COP6,971 shift C,303-07B-00-1,307-01-00-2,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/635345449/,https://charm.li/images/DM10Q313/ford120/817177790/
+54,480 converter clutch,480 converter clutch,307-01-00-2,307-01-00-2,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/817256932/,https://charm.li/images/DM10Q313/ford120/817177790/
+55,883 continuous supply,883 continuous supply,303-14-00-1,303-14-00-1,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/651693605/,https://charm.li/images/DM10Q313/ford120/640683567/
+56,101 EVAP purge C123:2,101 EVAP purge C123:2,303-14-00-7,303-14-00-7,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/651722075/,https://charm.li/images/DM10Q313/ford120/640734758/
+57,310 knock C109:2,310 knock C109:2,303-07B-00-3,303-07B-00-3,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/635359012/,https://charm.li/images/DM10Q313/ford120/635715521/
+58,unused,unused,C175 2/2,C175 2/2,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/159626449/,https://charm.li/images/DM10Q313/ford120/159856457/
+59,970 TSS,unused,307-01-00-3,C175 2/2,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/817263052/,https://charm.li/images/DM10Q313/ford120/159856457/
+60,74 HO2S11 C171:4,74 HO2S11 C171:4,303-14-00-2,303-14-00-2,External 02 to 0390 at 8:269F then 9:DB3D,UNKNOWN,https://charm.li/images/DM10Q313/ford120/651700235/,https://charm.li/images/DM10Q313/ford120/640692822/
+61,393 HO2S22 C141:4,393 HO2S22 C141:4,303-14-00-2,303-14-00-2,External 05 to 039C at 8:269F then 9:DB15,UNKNOWN,https://charm.li/images/DM10Q313/ford120/651700235/,https://charm.li/images/DM10Q313/ford120/640692822/
+62,791 tank pressure C435:3,791 tank pressure C435:3,303-14-00-3,303-14-00-3,ADC 01 to 0380 at 8:264F then 0:F80E,UNKNOWN,https://charm.li/images/DM10Q313/ford120/651707293/,https://charm.li/images/DM10Q313/ford120/640703530/
+63,925 B230 pressure C1073:1 conflicts with legend,unused,303-14-00-3,C175 2/2,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/651707293/,https://charm.li/images/DM10Q313/ford120/159856457/
+64,1268 TR3A C167:3,1268 TR3A C167:3,307-01-00-1,307-01-00-1,ADC 02 to 0388 at 8:264F then 8:D189,UNKNOWN,https://charm.li/images/DM10Q313/ford120/817250728/,https://charm.li/images/DM10Q313/ford120/817168910/
+65,352 DPFE,352 DPFE,303-14-00-3,303-14-00-3,ADC 07 to 0386 at 8:264F then 9:3FF9,UNKNOWN,https://charm.li/images/DM10Q313/ford120/651707293/,https://charm.li/images/DM10Q313/ford120/640703530/
+66,unused,unused,C175 2/2,C175 2/2,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/159626449/,https://charm.li/images/DM10Q313/ford120/159856457/
+67,91 EVAP vent,91 EVAP vent,303-14-00-8,303-14-00-8,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/651730764/,https://charm.li/images/DM10Q313/ford120/640744689/
+68,679 vehicle speed,679 vehicle speed,C175 2/2,C175 2/2,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/159626449/,https://charm.li/images/DM10Q313/ford120/159856457/
+69,331 A/C relay coil,331 A/C relay coil,412-00-00-8,412-00-00-8,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/1199628440/,https://charm.li/images/DM10Q313/ford120/1126764610/
+70,200 secondary air relay coil and bypass if fitted,unused,303-14-00-9,C175 2/2,MY00 option only; E0.6 at 0:7A41/7A4C via POD 0:3533 unconfirmed,UNKNOWN,https://charm.li/images/DM10Q313/ford120/651734639/,https://charm.li/images/DM10Q313/ford120/159856457/
+71,361 PCM relay output,361 PCM relay output,303-14-00-1,303-14-00-1,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/651693605/,https://charm.li/images/DM10Q313/ford120/640683567/
+72,unused,unused,C175 2/2,C175 2/2,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/159626449/,https://charm.li/images/DM10Q313/ford120/159856457/
+73,559 injector 5 C185:1,559 injector 5 C185:1,303-04B-00-1,303-04B-00-1,HSO 4 via 0:5A90 to 0:5AB8 assuming ID equals cylinder,UNKNOWN,https://charm.li/images/DM10Q313/ford120/631452160/,https://charm.li/images/DM10Q313/ford120/641226157/
+74,557 injector 3 C183:1,557 injector 3 C183:1,303-04B-00-1,303-04B-00-1,HSO 2 via 0:5A82 to 0:5AB8 assuming ID equals cylinder,UNKNOWN,https://charm.li/images/DM10Q313/ford120/631452160/,https://charm.li/images/DM10Q313/ford120/641226157/
+75,555 injector 1 C181:1,555 injector 1 C181:1,303-04B-00-1,303-04B-00-1,HSO 0 via 0:5A75 to 0:5AB8 assuming ID equals cylinder,UNKNOWN,https://charm.li/images/DM10Q313/ford120/631452160/,https://charm.li/images/DM10Q313/ford120/641226157/
+76,570 ground,570 ground,303-14-00-1,303-14-00-1,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/651693605/,https://charm.li/images/DM10Q313/ford120/640683567/
+77,570 ground in legend but 2V mark on power sheet,570 ground,303-14-00-1,303-14-00-1,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/651693605/,https://charm.li/images/DM10Q313/ford120/640683567/
+78,1028 COP3,852 primary C pair 6/2 C1065:2,303-07B-00-1,303-07B-00-1,MY01 pair index 2 at 0:B71E; not driver ID,UNKNOWN,https://charm.li/images/DM10Q313/ford120/635345449/,https://charm.li/images/DM10Q313/ford120/635702413/
+79,911 transaxle lamp,911 transaxle lamp,C175 2/2,C175 2/2,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/159626449/,https://charm.li/images/DM10Q313/ford120/159856457/
+80,926 tank module C433:1,926 K4 relay coil C1051:2,303-14-00-10,303-14-00-9,MY01 candidate 0586/0588 writes at 0:AE56/AE60,UNKNOWN,https://charm.li/images/DM10Q313/ford120/199961510/,https://charm.li/images/DM10Q313/ford120/640749332/
+81,924 EPC,924 EPC,307-01-00-2,307-01-00-2,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/817256932/,https://charm.li/images/DM10Q313/ford120/817177790/
+82,unused,1017 fuel cap lamp,C175 2/2,C175 2/2,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/159626449/,https://charm.li/images/DM10Q313/ford120/159856457/
+83,264 IAC,264 IAC,303-14-00-7,303-14-00-7,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/651722075/,https://charm.li/images/DM10Q313/ford120/640734758/
+84,136 OSS C193:2,136 OSS C193:2,307-01-00-3,307-01-00-3,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/817263052/,https://charm.li/images/DM10Q313/ford120/817186333/
+85,282 CMP C180:2,282 CMP C180:2,303-07B-00-2,303-07B-00-2,CMP to conditioned HSI6 at 0:2E77,UNKNOWN,https://charm.li/images/DM10Q313/ford120/635356154/,https://charm.li/images/DM10Q313/ford120/635711429/
+86,347 N76 high-pressure contact C1062:3 conflicts with legend,347 N76 high-pressure contact C1062:3 conflicts with legend,303-03-00-3,303-03-00-3,Not resolved against 41; ADC 05 to 038A then 9:214B,UNKNOWN,https://charm.li/images/DM10Q313/ford120/468375472/,https://charm.li/images/DM10Q313/ford120/468397767/
+87,392 HO2S21 C172:4,392 HO2S21 C172:4,303-14-00-2,303-14-00-2,External 03 to 0398 at 8:269F then 9:DB3D,UNKNOWN,https://charm.li/images/DM10Q313/ford120/651700235/,https://charm.li/images/DM10Q313/ford120/640692822/
+88,967 MAF signal C128:5,967 MAF signal C128:5,303-14-00-6,303-14-00-6,R19:R17 with R15 status to 03B2 at 0:4C30,UNKNOWN,https://charm.li/images/DM10Q313/ford120/651715941/,https://charm.li/images/DM10Q313/ford120/640726015/
+89,355 throttle C189:2,355 throttle C189:2,303-14-00-3,303-14-00-3,ADC 03 to 03B6/8/A/C at 8:264F then 9:B6CD,UNKNOWN,https://charm.li/images/DM10Q313/ford120/651707293/,https://charm.li/images/DM10Q313/ford120/640703530/
+90,351 reference,351 reference,303-14-00-3,303-14-00-3,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/651707293/,https://charm.li/images/DM10Q313/ford120/640703530/
+91,359 shared sensor return,359 shared sensor return,303-14-00-5,303-14-00-5,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/654474363/,https://charm.li/images/DM10Q313/ford120/640760060/
+92,810 brake switch,810 brake switch,C175 2/2,C175 2/2,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/159626449/,https://charm.li/images/DM10Q313/ford120/159856457/
+93,387 HO2S11 heater,387 HO2S11 heater,303-14-00-2,303-14-00-2,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/651700235/,https://charm.li/images/DM10Q313/ford120/640692822/
+94,389 HO2S21 heater,389 HO2S21 heater,303-14-00-2,303-14-00-2,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/651700235/,https://charm.li/images/DM10Q313/ford120/640692822/
+95,388 HO2S12 heater,388 HO2S12 heater,303-14-00-2,303-14-00-2,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/651700235/,https://charm.li/images/DM10Q313/ford120/640692822/
+96,390 HO2S22 heater,390 HO2S22 heater,303-14-00-2,303-14-00-2,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/651700235/,https://charm.li/images/DM10Q313/ford120/640692822/
+97,unused,unused,C175 2/2,C175 2/2,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/159626449/,https://charm.li/images/DM10Q313/ford120/159856457/
+98,unused,unused,C175 2/2,C175 2/2,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/159626449/,https://charm.li/images/DM10Q313/ford120/159856457/
+99,560 injector 6 C186:1,560 injector 6 C186:1,303-04B-00-1,303-04B-00-1,HSO 5 via 0:5A97 to 0:5AB8 assuming ID equals cylinder,UNKNOWN,https://charm.li/images/DM10Q313/ford120/631452160/,https://charm.li/images/DM10Q313/ford120/641226157/
+100,558 injector 4 C184:1,558 injector 4 C184:1,303-04B-00-1,303-04B-00-1,HSO 3 via 0:5A89 to 0:5AB8 assuming ID equals cylinder,UNKNOWN,https://charm.li/images/DM10Q313/ford120/631452160/,https://charm.li/images/DM10Q313/ford120/641226157/
+101,556 injector 2 C182:1,556 injector 2 C182:1,303-04B-00-1,303-04B-00-1,HSO 1 via 0:5A7B to 0:5AB8 assuming ID equals cylinder,UNKNOWN,https://charm.li/images/DM10Q313/ford120/631452160/,https://charm.li/images/DM10Q313/ford120/641226157/
+102,unused,unused,C175 2/2,C175 2/2,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/159626449/,https://charm.li/images/DM10Q313/ford120/159856457/
+103,570 ground,570 ground,303-14-00-1,303-14-00-1,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/651693605/,https://charm.li/images/DM10Q313/ford120/640683567/
+104,unused,unused,C175 2/2,C175 2/2,UNKNOWN,UNKNOWN,https://charm.li/images/DM10Q313/ford120/159626449/,https://charm.li/images/DM10Q313/ford120/159856457/

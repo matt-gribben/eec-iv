@@ -102,6 +102,7 @@ pub const COMMANDS: &[CommandSpec] = &[
             f("image_hash", "string", Optional, "the file's hash as the command log writes it (\"fnv1a64:...\"); a different file is refused"),
             f("bank_map", BANKS, Optional, "a multi-bank 8065 image's bank of each slot, instead of detecting it; 216 and 224 KB dumps need one"),
             f("short_bank", "integer 0-15", Optional, "with bank_map, a 216 KB dump's bank whose slot holds 0x2000-0xDFFF only"),
+            f("states_per_second", "integer 1000000-10000000", Optional, "machine rate for this load only, overriding the ledger or default"),
         ],
     },
     CommandSpec { name: "info", about: "The image (identity, definition, hooks) and the machine.", fields: &[] },
@@ -139,6 +140,11 @@ pub const COMMANDS: &[CommandSpec] = &[
         name: "set_ad",
         about: "Sets an A/D input (10-bit counts).",
         fields: &[f("channel", "integer 0-15", Required, "A/D channel"), f("counts", "integer 0-1023", Required, "the reading")],
+    },
+    CommandSpec {
+        name: "set_ext",
+        about: "Sets an 8065 external converter input, not an on-chip A/D channel.",
+        fields: &[f("channel", "integer 0-31", Required, "converter channel"), f("counts", "integer 0-65535", Required, "raw converter word")],
     },
     CommandSpec { name: "set_hsi", about: "Sets the HSI pin levels (bit n = HSIn, 1 = high).", fields: &[f("pins", "integer 0-255", Required, "pin levels")] },
     CommandSpec {
@@ -263,13 +269,42 @@ pub const COMMANDS: &[CommandSpec] = &[
         about: "A square wave on any HSI pin the plant does not drive.",
         fields: &[f("pin", "integer 0-7", Required, "HSI pin"), f("hz", "number 0-10000", Required, "frequency; 0 = off")],
     },
-    CommandSpec { name: "inputs", about: "The inputs as set and as the module sees them: A/D, HSI levels, square waves, input ports.", fields: &[] },
+    CommandSpec {
+        name: "set_hsi_pulse",
+        about: "A pulse train on an undriven HSI pin, up to 10000 Hz. Use set_hsi_wave with hz 0 to stop.",
+        fields: &[
+            f("pin", "integer 0-7", Required, "HSI pin"),
+            f("high_states", "integer 1-4294967295", Required, "high duration in machine states"),
+            f("low_states", "integer 1-4294967295", Required, "low duration in machine states"),
+        ],
+    },
+    CommandSpec { name: "inputs", about: "The inputs as set and as the module sees them: A/D, HSI levels, waves, input ports.", fields: &[] },
     CommandSpec {
         name: "outputs",
         about: "The module's recent outputs: LSO port changes and HSO commands, newest last.",
         fields: &[f("last", "integer 0-16384", Optional, "how many of each; default 100")],
     },
     CommandSpec { name: "plant", about: "What the module is plugged into.", fields: &[f("plant", "\"none\", \"bench\" or \"engine\"", Required, "bench needs a bench profile, engine an engine profile")] },
+    CommandSpec {
+        name: "charge_plant",
+        about: "Attach an image-bound cylinder air model, or detach with no profile.",
+        fields: &[f("profile", "string", Optional, "external TOML text (up to 16 KiB); logged for replay")],
+    },
+    CommandSpec {
+        name: "charge_engine",
+        about: "Project a conditional cycle from the attached charge model. No actuator or pin feedback.",
+        fields: &[
+            f("engine", "string", Required, "engine/1 TOML text, at most 16 KiB"),
+            f("cell", "string", Required, "test-cell TOML text, at most 16 KiB"),
+        ],
+    },
+    CommandSpec {
+        name: "charge_feedback",
+        about: "Arm a simulated crank and sync pair for handoff to shaft angle.",
+        fields: &[f("crank", "integer 0-7", Required, "square-wave HSI"), f("sync", "integer 0-7", Required, "one-sector-low HSI")],
+    },
+    CommandSpec { name: "charge", about: "Read the last completed cylinder fill estimate, source and optional cycle.", fields: &[] },
+    CommandSpec { name: "charge_sectors", about: "Read recent completed mechanical sectors with their own fill, cylinder and work.", fields: &[] },
     CommandSpec {
         name: "plant_files",
         about: "The engine and vehicle files the engine plant runs the strategy on, by id (definitions/engines/, definitions/vehicles/); a field left out is the ledger's link. A running engine plant is rebuilt on them. Replies with the files in use and those on offer.",
@@ -403,7 +438,12 @@ pub const COMMANDS: &[CommandSpec] = &[
     CommandSpec {
         name: "disassemble",
         about: "Disassembles instructions (SAD listing syntax).",
-        fields: &[f("addr", ADDR, Required, "start"), f("count", "integer 1-1000", Optional, "instructions; default 20")],
+        fields: &[f("addr", BANK_ADDR, Required, "start; default ROM bank 8 on an 8065"), f("count", "integer 1-1000", Optional, "instructions; default 20")],
+    },
+    CommandSpec {
+        name: "operands",
+        about: "Decode one candidate ROM instruction with static operand addresses, walk membership and execution count.",
+        fields: &[f("addr", BANK_ADDR, Required, "instruction start; default ROM bank 8 on an 8065")],
     },
     CommandSpec {
         name: "program",
@@ -601,7 +641,7 @@ pub const COMMANDS: &[CommandSpec] = &[
         name: "probe",
         about: "An A/B experiment from the machine as it is: runs seconds as it is and again after the change commands, and gives each watch expression in both runs. The machine is left as it was.",
         fields: &[
-            f("change", "list of requests (poke_cal, set_ad, set_hsi, set_pip_rpm, set_hsi_wave, write_ram, engine)", Required, "applied to the second run only"),
+            f("change", "list of requests (poke_cal, set_ad, set_ext, set_hsi, set_pip_rpm, set_hsi_wave, set_hsi_pulse, write_ram, engine)", Required, "applied to the second run only"),
             f("watch", "list of expressions", Required, "e.g. \"ram.saftot\""),
             f("seconds", "number, more than 0, at most 3600", Optional, "default 2"),
         ],
@@ -1082,6 +1122,12 @@ fn boolean(v: &Json) -> Result<bool, String> {
     v.as_bool().ok_or_else(|| format!("must be true or false, not {v}"))
 }
 
+fn charge_text(v: &Json) -> Result<String, String> {
+    let s = string(v)?;
+    if s.len() > eec_emu::charge::MAX_PROFILE_BYTES { return Err("at most 16 KiB".into()) }
+    Ok(s)
+}
+
 fn string(v: &Json) -> Result<String, String> {
     v.as_str().map(str::to_string).ok_or_else(|| format!("must be a string, not {v}"))
 }
@@ -1184,6 +1230,8 @@ pub fn parse_command(request: &Json, base: &Path) -> Result<Command, String> {
     a.no_unknown_fields()?;
     let c = match cmd {
         "load" => {
+            use eec_emu::ledger::MachineProfile;
+            let rate = a.opt("states_per_second", |v| ranged(v, MachineProfile::MIN_RATE as i64, MachineProfile::MAX_RATE as i64))?;
             let path = a.req("path", string)?;
             let full = base.join(&path);
             let image = bounded::read_file(&full, MAX_IMAGE_BYTES).map_err(|e| format!("load: cannot read {}: {e}", full.display()))?;
@@ -1198,7 +1246,7 @@ pub fn parse_command(request: &Json, base: &Path) -> Result<Command, String> {
                 (None, None) => None,
                 (None, Some(_)) => return Err("short_bank goes with bank_map".into()),
             };
-            Command::Load { path, image, layout }
+            Command::load_with_rate(path, image, layout, rate)
         }
         "info" => Command::Info,
         "reset" => Command::Reset,
@@ -1222,6 +1270,7 @@ pub fn parse_command(request: &Json, base: &Path) -> Result<Command, String> {
             }
         }
         "set_ad" => Command::SetAd { channel: a.req("channel", |v| ranged(v, 0, 15))?, counts: a.req("counts", |v| ranged(v, 0, 1023))? },
+        "set_ext" => Command::SetExt { channel: a.req("channel", |v| ranged(v, 0, 31))?, counts: a.req("counts", |v| ranged(v, 0, 65535))? },
         "set_hsi" => Command::SetHsi { pins: a.req("pins", byte)? },
         "stop_hlos_writes" => Command::StopHlosWrites { on: a.req("on", boolean)? },
         "stored_codes" => Command::StoredCodes,
@@ -1373,9 +1422,19 @@ pub fn parse_command(request: &Json, base: &Path) -> Result<Command, String> {
         "set_lsi" => Command::SetLsi { model: a.req("lsi_model", |v| v.as_str().ok_or_else(|| "a string".to_string()).and_then(|s| LsiModel::parse(s).map_err(|e| e.to_string())))? },
         "set_pip_rpm" => Command::SetPipRpm { rpm: a.req("rpm", num)?, pips_per_rev: a.opt("pips_per_rev", |v| ranged(v, 1, 16))? },
         "set_hsi_wave" => Command::SetHsiWave { pin: a.req("pin", |v| ranged(v, 0, 7))?, hz: a.req("hz", num)? },
+        "set_hsi_pulse" => Command::SetHsiPulse {
+            pin: a.req("pin", |v| ranged(v, 0, 7))?,
+            high_states: a.req("high_states", |v| ranged(v, 1, u32::MAX.into()))?,
+            low_states: a.req("low_states", |v| ranged(v, 1, u32::MAX.into()))?,
+        },
         "inputs" => Command::Inputs,
         "outputs" => Command::Outputs { last: a.opt("last", usizev)? },
         "plant" => Command::Plant(a.req("plant", plant)?),
+        "charge_plant" => Command::ChargePlant { profile: a.opt("profile", charge_text)? },
+        "charge_engine" => Command::ChargeEngine { engine: a.req("engine", charge_text)?, cell: a.req("cell", charge_text)? },
+        "charge_feedback" => Command::ChargeFeedback { crank: a.req("crank", |v| ranged(v, 0, 7))?, sync: a.req("sync", |v| ranged(v, 0, 7))? },
+        "charge" => Command::Charge,
+        "charge_sectors" => Command::ChargeSectors,
         "plant_files" => {
             let id = |v: &Json| v.as_str().filter(|s| !s.is_empty() && s.len() <= 64).map(str::to_string).ok_or_else(|| "a file id (1 to 64 characters)".to_string());
             Command::PlantFiles { engine: a.opt("engine", id)?, vehicle: a.opt("vehicle", id)? }
@@ -1446,7 +1505,8 @@ pub fn parse_command(request: &Json, base: &Path) -> Result<Command, String> {
             x_signed: a.opt("x_signed", boolean)?.unwrap_or(false),
             y_signed: a.opt("y_signed", boolean)?.unwrap_or(false),
         },
-        "disassemble" => Command::Disassemble { addr: a.req("addr", addr)?, count: a.opt("count", u16v)?.unwrap_or(20) },
+        "disassemble" => Command::Disassemble { addr: a.req("addr", bank_addr)?, count: a.opt("count", u16v)?.unwrap_or(20) },
+        "operands" => Command::Operands { addr: a.req("addr", bank_addr)? },
         "program" => Command::Program,
         "functions" => Command::Functions,
         "function" => Command::Function { addr: a.req("addr", bank_addr)? },
@@ -1887,6 +1947,28 @@ mod tests {
     }
 
     #[test]
+    fn disassemble_preserves_the_requested_bank_in_the_command_log() {
+        let req = json!({"cmd":"disassemble","addr":"9:0x2345","count":3});
+        let c = parse(req.clone()).unwrap();
+        assert_eq!(c, Command::Disassemble { addr: Addr::banked(9, 0x2345), count: 3 });
+        assert_eq!(command_json(&c), req);
+        assert_eq!(parse(json!({"cmd":"disassemble","addr":8192})), Ok(Command::Disassemble { addr: Addr::plain(0x2000), count: 20 }));
+        assert!(parse(json!({"cmd":"disassemble","addr":"16:0x2345"})).is_err());
+    }
+
+    #[test]
+    fn operand_queries_round_trip_banked_and_plain_addresses() {
+        for addr in [Addr::banked(0, 0x2345), Addr::banked(9, 0x2345), Addr::plain(0x2345)] {
+            let req = json!({"cmd":"operands", "addr":addr.to_string()});
+            let c = parse(req.clone()).unwrap();
+            assert_eq!(c, Command::Operands { addr });
+            assert_eq!(command_json(&c), req);
+        }
+        assert!(parse(json!({"cmd":"operands"})).is_err());
+        assert!(parse(json!({"cmd":"operands","addr":"16:0x2345"})).is_err());
+    }
+
+    #[test]
     fn requests_map_to_commands() {
         assert_eq!(parse(json!({"cmd":"run","seconds":2})), Ok(Command::Run(RunLength::Seconds(2.0))));
         assert_eq!(parse(json!({"cmd":"run","instructions":1000})), Ok(Command::Run(RunLength::Instructions(1000))));
@@ -1968,6 +2050,8 @@ mod tests {
             (json!({"cmd":"read","adr":1}), "missing 'addr'"),
             (json!({"cmd":"info","bogus":1}), "unknown field(s) bogus"),
             (json!({"cmd":"set_ad","channel":3,"counts":2000}), "0 to 1023"),
+            (json!({"cmd":"set_ext","channel":32,"counts":1}), "0 to 31"),
+            (json!({"cmd":"set_ext","channel":0,"counts":65536}), "0 to 65535"),
             (json!({"cmd":"poke_cal","addr":1,"bytes":"123"}), "hex digit pairs"),
             (json!({"cmd":"fly"}), "unknown command 'fly'"),
             (json!({"seconds":1}), "missing \"cmd\""),

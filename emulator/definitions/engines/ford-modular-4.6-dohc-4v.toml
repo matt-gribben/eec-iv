@@ -1,0 +1,42 @@
+# Family reference for the conditional charge model, not a vehicle or pin map.
+schema = "engine/1"
+id = "ford-modular-4.6-dohc-4v"
+name = "Ford Modular 4.6 L DOHC four-valve V8, charge-driven cycle"
+note = "1998 Cobra reference only. S-98 is the DOHC column, not the SOHC GT. Confirm the installed engine separately. This is not a calibrated torque curve."
+
+[geometry]
+cylinders = { v = 8, label = "FACT", src = "S-98 DOHC configuration and S-4V mechanical firing order" }
+valves_per_cyl = { v = 4, label = "FACT", src = "S-98 Valve System: 16 intake, 16 exhaust for eight cylinders" }
+bore = { v = 90.2208, unit = "mm", label = "FACT", src = "S-Ford 4.6L V8 family, 3.552 in, converted not measured to extra precision" }
+stroke = { v = 89.9922, unit = "mm", label = "FACT", src = "S-Ford 3.543 in; S-98 rounds to 90.0 mm" }
+rod_length = { v = 150.6982, unit = "mm", label = "FACT", src = "S-Ford 5.933 in; S-98 connecting rod centers 150.7 mm" }
+displacement = { v = 4602.55, unit = "cm3", label = "INFERENCE", src = "Calculated from S-Ford bore and stroke, verify with actual bore and stroke" }
+compression = { v = 9.85, label = "FACT", src = "S-98 4.6L 4V DOHC compression ratio" }
+firing_order = { v = [1,3,7,2,6,5,4,8], label = "FACT", src = "S-98 DOHC and S-4V; mechanical order only, no assignment to ECU channels or absolute phase" }
+
+[cam]
+ivc_abdc = { v = 60, unit = "deg", label = "INFERENCE", src = "PLACEHOLDER: repository prototype angle, not 4V cam data. Measure seat closure." }
+evo_bbdc = { v = 55, unit = "deg", label = "INFERENCE", src = "PLACEHOLDER: repository prototype angle, not 4V cam data. Measure seat opening." }
+
+[induction]
+manifold_volume = { v = 4.6, unit = "L", label = "INFERENCE", src = "PLACEHOLDER: nominal displacement only for schema. Not used to estimate air. Measure the intake and runner configuration." }
+
+[friction]
+a = { v = 0.3, unit = "bar", label = "INFERENCE", src = "PLACEHOLDER: S-CF example, verify by motoring" }
+b = { v = 0.006, label = "INFERENCE", src = "PLACEHOLDER: S-CF example, verify with indicated and brake torque" }
+c = { v = 0.05, unit = "bar*s/m", label = "INFERENCE", src = "PLACEHOLDER: S-CF example, verify by motoring" }
+d = { v = 0.00085, unit = "bar*s2/m2", label = "INFERENCE", src = "PLACEHOLDER: S-CF example, verify by motoring" }
+inertia = { unit = "kg*m2", label = "UNKNOWN", src = "Needs rotating assembly measurement; the separate cell prescribes combined test inertia." }
+
+[model]
+burn_ref = { v = 56, unit = "deg", label = "INFERENCE", src = "PLACEHOLDER: midpoint of repository 302 and BOB prototypes, needs a pressure trace" }
+wiebe_a = { v = 5, label = "INFERENCE", src = "PLACEHOLDER: repository Wiebe prototype, needs measured burn fraction" }
+wiebe_m = { v = 2, label = "INFERENCE", src = "PLACEHOLDER: repository Wiebe prototype, needs measured burn fraction" }
+heat_mult = { v = 0.6, label = "INFERENCE", src = "PLACEHOLDER: repository Woschni prototype, needs wall heat measurements" }
+knock_tau_mult = { v = 1, label = "INFERENCE", src = "PLACEHOLDER: global default only, no 4V knock data" }
+
+[sources]
+S-Ford = "https://performanceparts.ford.com/download/pdfs/EngineDimensions.pdf"
+S-98 = "https://poisnus.com/files/mustanginfo/mustang_info1.html"
+S-4V = "https://help.summitracing.com/knowledgebase/article/SR-05463/en-us"
+S-CF = "https://x-engineer.org/mechanical-efficiency-friction-mean-effective-pressure-fmep/"

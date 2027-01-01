@@ -1,0 +1,9 @@
+# X1: SAD 4.0.14.3, additive, CRAJ0 only. See switch-ratio.md.
+sym 08F34 "cat_ratio_zero_denominator"
+sym 08F41 "cat_ratio_divide_q6"
+sym 08F73 "cat_mark_bank_count_done"
+sym 08F98 "cat_read_history_boundary"
+sym 08FA0 "cat_history_initial_ptr"
+sym 08FD8 "cat_compare_history_limit"
+sym 08FE2 "cat_flag_failed_bit5"
+sym 08FF3 "cat_commit_count_flags"

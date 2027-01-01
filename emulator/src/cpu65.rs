@@ -14,7 +14,7 @@
 //!   0x6000 (FACT: HWREF Fig 6-5, Table 6-7, §6-5.13.6). PUSHP/POPP carry MB and RB.
 //! - **C4 register file.** Table 6-6 (FACT): byte-direct references, address pointers and shift
 //!   counts use bank PSW.RB; word and double-word direct references use the pair chosen by PSW
-//!   bit 9, with A0 choosing the odd bank of the pair ([`WordDirectA0`] selects the P3M variant).
+//!   bit 9, with A0 choosing the odd bank of the pair ([`crate::bus65::WordDirectA0`] selects the P3M variant).
 //! - **C5 flags.** Multiply clears V and copies C into ST (FACT: SWMAN Table 3-4 "Multiply: The
 //!   V-flag is ... cleared (8065)", ML2W page "ST: Set to state of C-flag from previous
 //!   instruction"). Divide sets V by the 8065 rule and N from the quotient (see [`Cpu::div65`]).
@@ -32,7 +32,7 @@
 //!   PSW.I cleared, the pending bit cleared; 21 states with the stack on chip, 23 off it (FACT:
 //!   HWREF 6-5.15.1, Table 6-26; io-timing.md §2.7). No in-service level.
 
-use crate::bus65::{Space, WordDirectA0};
+use crate::bus65::Space;
 use crate::cpu::{base_states, Cpu, Event};
 use crate::decode::{decode_8065, AOp, AluOp, Instr, Kind, LdKind, ShiftCount, Size, UnOp};
 
@@ -103,7 +103,7 @@ impl Cpu {
     /// Physical on-chip address of an 8-bit register-direct reference of `size`.
     ///
     /// A word or double-word result is even, except in one case: with
-    /// [`WordDirectA0::IgnoredEvenBank`] (the P3M module), an odd register below 0x24 in RAM
+    /// [`crate::bus65::WordDirectA0::IgnoredEvenBank`] (the P3M module), an odd register below 0x24 in RAM
     /// bank pair 0/1 is returned odd, and [`Cpu::rd_reg`]/[`Cpu::wr_reg`] treat it as a byte
     /// reference to that SFR (see there).
     fn rmap(&mut self, r: u8, size: Size) -> u16 {
@@ -116,12 +116,7 @@ impl Cpu {
                 if odd != 0 {
                     x.stats.odd_word_direct += 1;
                 }
-                let bank = match x.word_direct_a0 {
-                    WordDirectA0::SelectsOddBank => (rb & 2) | odd,
-                    WordDirectA0::IgnoredEvenBank if odd != 0 && rb & 2 == 0 && r < 0x24 => return r as u16,
-                    WordDirectA0::IgnoredEvenBank => rb & 2,
-                };
-                (bank as u16) << 8 | (r & 0xFE) as u16
+                x.word_direct_a0.address(rb, r)
             }
         }
     }
@@ -335,8 +330,10 @@ impl Cpu {
     // ------------------------------------------------------------- execution
 
     /// Execute one 8065 instruction (a ROMBANK prefix and an ALT modifier count with the
-    /// instruction they modify). Interrupts are never taken (plan phase V1).
-    pub(crate) fn step_8065(&mut self) -> Event {
+    /// instruction they modify). An optional read-only observer sees the
+    /// completed instruction, before a pending interrupt can replace the
+    /// fall-through PC and add the separate entry cost to the clock.
+    pub(crate) fn step_8065(&mut self, completed: Option<&mut dyn FnMut(&Cpu)>) -> Event {
         let fb = self.fetch_bank();
         {
             let x = self.bus.x65.as_deref_mut().expect("8065");
@@ -630,6 +627,9 @@ impl Cpu {
         if self.clock65(cost) {
             return Event::WatchdogReset;
         }
+        if event == Event::None {
+            if let Some(observe) = completed { observe(self); }
+        }
         let timer_read = std::mem::take(&mut self.bus.x65.as_deref_mut().expect("8065").timer_low_read);
         self.irq_holdoff = self.irq_holdoff.saturating_sub(1).max(holdoff65(&ins, timer_read));
         if self.irq_holdoff == 0 && self.f.i {
@@ -737,4 +737,3 @@ pub fn external_states(ins: &Instr, ext_operand: bool, ext_stack: bool) -> u32 {
     };
     operand + stack
 }
-

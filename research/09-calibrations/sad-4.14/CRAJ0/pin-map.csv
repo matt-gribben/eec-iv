@@ -1,0 +1,105 @@
+c294_cavity,circuit,pcm_wire,donor_endpoint,document_status,software_candidate_only,physical_software_join,connector_view_url,dohc_sheet,sheet_url,additional_check_url
+1,,,Chart vacant,FACT,,n.a.,https://charm.li/images/DM09Q313/ford110/102383526/,,,
+2,658,PK/LG,MIL to cluster C250:9,FACT,R69.3; 8:684A/6891,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102383526/,5,https://charm.li/images/DM09Q313/ford110/838244589/,
+3,,,Chart vacant,FACT,,n.a.,https://charm.li/images/DM09Q313/ford110/102383526/,,,
+4,,,Chart vacant,FACT,,n.a.,https://charm.li/images/DM09Q313/ford110/102383526/,,,
+5,17,W,AIR pump feed monitor S154,FACT,R64.3; 0:24A5 and 9:4D25,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102383526/,7,https://charm.li/images/DM09Q313/ford110/838319098/,
+6,,,Chart vacant,FACT,,n.a.,https://charm.li/images/DM09Q313/ford110/102383526/,,,
+7,,,Chart vacant,FACT,,n.a.,https://charm.li/images/DM09Q313/ford110/102383526/,,,
+8,190,W/O,Combined IMRC feedback C1003:5,FACT,AD13 to 0182; 9:30DE,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102383526/,4,https://charm.li/images/DM09Q313/ford110/838203288/,https://charm.li/images/DM09Q313/ford110/541003832/
+9,,,Chart vacant,FACT,,n.a.,https://charm.li/images/DM09Q313/ford110/102383526/,,,
+10,,,Chart vacant,FACT,,n.a.,https://charm.li/images/DM09Q313/ford110/102383526/,,,
+11,91,P/W,Federal purge flow C195,VARIANT,External 13 to 06FC to 0172; 8:33C6,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102383526/,2,https://charm.li/images/DM09Q313/ford110/838141280/,https://charm.li/images/DM09Q313/ford110/543407317/
+12,29,Y/W,Tank level sender C420,FACT,External 15 to 014C; 8:718C,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102383526/,10,https://charm.li/images/DM09Q313/ford110/838432693/,
+13,107,P,DLC service supply C232:13,FACT,,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102383526/,7,https://charm.li/images/DM09Q313/ford110/838319098/,
+14,,,Chart vacant,FACT,,n.a.,https://charm.li/images/DM09Q313/ford110/102383526/,,,
+15,915,PK/LB,DLC bus minus C232:10,FACT,SCP family only; 0:532F,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102383526/,7,https://charm.li/images/DM09Q313/ford110/838319098/,
+16,914,T/O,DLC bus plus C232:2,FACT,SCP family only; 0:532F,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102383526/,7,https://charm.li/images/DM09Q313/ford110/838319098/,
+17,,,Chart vacant,FACT,,n.a.,https://charm.li/images/DM09Q313/ford110/102383526/,,,
+18,,,Chart vacant,FACT,,n.a.,https://charm.li/images/DM09Q313/ford110/102383526/,,,
+19,,,Chart vacant,FACT,,n.a.,https://charm.li/images/DM09Q313/ford110/102383526/,,,
+20,,,Chart vacant,FACT,,n.a.,https://charm.li/images/DM09Q313/ford110/102383526/,,,
+21,349,DB,Crank positive C118,FACT,PIP candidate R60.0; 0:2DE8,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102383526/,3,https://charm.li/images/DM09Q313/ford110/838175682/,https://charm.li/images/DM09Q313/ford110/783102737/
+22,350,GY,Crank negative C118,FACT,Same differential pair as 21,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102383526/,3,https://charm.li/images/DM09Q313/ford110/838175682/,https://charm.li/images/DM09Q313/ford110/783102737/
+23,,,Chart vacant,FACT,,n.a.,https://charm.li/images/DM09Q313/ford110/102383526/,,,
+24,570,BK/W,Power return S250 to G104,FACT,,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102383526/,1,https://charm.li/images/DM09Q313/ford110/838114004/,
+25,57,BK,Case return G201,FACT,,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102383526/,1,https://charm.li/images/DM09Q313/ford110/838114004/,https://charm.li/images/DM09Q313/ford110/783102737/
+26,526,DB/LG,Coil A C1000,FACT,EDIS family 0:394B; driver order unresolved,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102383526/,2,https://charm.li/images/DM09Q313/ford110/838141280/,https://charm.li/images/DM09Q313/ford110/783081737/
+27,,,Chart vacant,FACT,,n.a.,https://charm.li/images/DM09Q313/ford110/102383526/,,,
+28,,,Chart vacant,FACT,,n.a.,https://charm.li/images/DM09Q313/ford110/102383526/,,,
+29,,,Chart vacant,FACT,,n.a.,https://charm.li/images/DM09Q313/ford110/102383526/,,,
+30,,,Chart vacant,FACT,,n.a.,https://charm.li/images/DM09Q313/ford110/102383526/,,,
+31,,,Chart vacant,FACT,,n.a.,https://charm.li/images/DM09Q313/ford110/102383526/,,,
+32,311,DG/P,Knock left C174,FACT,R60.1 at 0:2202; side unresolved,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102383526/,5,https://charm.li/images/DM09Q313/ford110/838244589/,
+33,676,PK/O,Vehicle speed negative S235 to G201,FACT,Pair with 58; input conditioning unresolved,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102383526/,1,https://charm.li/images/DM09Q313/ford110/838114004/,
+34,,,Chart vacant,FACT,,n.a.,https://charm.li/images/DM09Q313/ford110/102383526/,,,
+35,392,R/LG,Oxygen 12 right rear C196,FACT,External 4 to 015A; 0:9CA8,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,6,https://charm.li/images/DM09Q313/ford110/838281840/,https://charm.li/images/DM09Q313/ford110/529491014/
+36,968,T/LB,MAF differential return C197,FACT,Pair with 88,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,1,https://charm.li/images/DM09Q313/ford110/838114004/,
+37,,,Chart vacant,FACT,,n.a.,https://charm.li/images/DM09Q313/ford110/102432542/,,,
+38,354,LG/R,Coolant thermistor C178,FACT,AD8 to 0188; 0:937B,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,4,https://charm.li/images/DM09Q313/ford110/838203288/,
+39,743,GY,Intake thermistor C171,FACT,AD9 to 014A; 9:563B,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,5,https://charm.li/images/DM09Q313/ford110/838244589/,
+40,238,DG/Y,Pump feed monitor S251,FACT,R56.0; 0:C39D/C3CA,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,3,https://charm.li/images/DM09Q313/ford110/838175682/,
+41,198,DG/O,A/C request S119,FACT,R57.4; 8:E7F4,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,9,https://charm.li/images/DM09Q313/ford110/838381849/,
+42,367,BR,IMRC control C1003:1,FACT,R6A.3; 9:31DD/31E2,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,4,https://charm.li/images/DM09Q313/ford110/838203288/,https://charm.li/images/DM09Q313/ford110/541003832/
+43,,,Chart vacant,FACT,,n.a.,https://charm.li/images/DM09Q313/ford110/102432542/,,,
+44,,,Chart vacant,FACT,,n.a.,https://charm.li/images/DM09Q313/ford110/102432542/,,,
+45,228,DB,Low fan command C192:14,FACT,R69.2; 8:ECDC/ECF2,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,9,https://charm.li/images/DM09Q313/ford110/838381849/,
+46,639,LG/P,High fan command C192:17,FACT,R6A.2; 8:ED04/ED09,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,9,https://charm.li/images/DM09Q313/ford110/838381849/,
+47,360,BR/PK,EGR vacuum solenoid C165,FACT,R67; 8:6615 and 0:2C94,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,2,https://charm.li/images/DM09Q313/ford110/838141280/,
+48,659,O/W,Tach output to cluster,FACT,,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,5,https://charm.li/images/DM09Q313/ford110/838244589/,https://charm.li/images/DM09Q313/ford110/551054849/
+49,,,Chart vacant,FACT,,n.a.,https://charm.li/images/DM09Q313/ford110/102432542/,,,
+50,,,Chart vacant,FACT,,n.a.,https://charm.li/images/DM09Q313/ford110/102432542/,,,
+51,570,BK/W,Power return S250 to G104,FACT,,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,1,https://charm.li/images/DM09Q313/ford110/838114004/,
+52,527,R/LB,Coil B C1000,FACT,EDIS family 0:394B; driver order unresolved,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,2,https://charm.li/images/DM09Q313/ford110/838141280/,https://charm.li/images/DM09Q313/ford110/783081737/
+53,,,Chart vacant,FACT,,n.a.,https://charm.li/images/DM09Q313/ford110/102432542/,,,
+54,,,Chart vacant,FACT,,n.a.,https://charm.li/images/DM09Q313/ford110/102432542/,,,
+55,37,Y,Keep-alive battery feed S108,FACT,,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,1,https://charm.li/images/DM09Q313/ford110/838114004/,
+56,191,LG/BK,Vapor management C103; HX purge,VARIANT,8:99B3 alternate branch only,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,1,https://charm.li/images/DM09Q313/ford110/838114004/,https://charm.li/images/DM09Q313/ford110/544541427/
+57,310,Y/R,Knock right C166,FACT,R60.1 at 0:2202; side unresolved,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,5,https://charm.li/images/DM09Q313/ford110/838244589/,
+58,679,GY/BK,Vehicle speed positive S240 and C129,FACT,0C18 sample 8:A433; VSbar 8:AC15,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,3,https://charm.li/images/DM09Q313/ford110/838175682/,
+59,,,Chart vacant,FACT,,n.a.,https://charm.li/images/DM09Q313/ford110/102432542/,,,
+60,74,GY/LB,Oxygen 11 right front C168,FACT,External 2 to 0156; 1:895B,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,6,https://charm.li/images/DM09Q313/ford110/838281840/,https://charm.li/images/DM09Q313/ford110/529491014/
+61,393,P/LG,Oxygen 22 left rear C193,FACT,External 5 to 0162; 0:9CC9,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,6,https://charm.li/images/DM09Q313/ford110/838281840/,https://charm.li/images/DM09Q313/ford110/529491014/
+62,791,R/PK,Tank pressure C420; HX prefers 62 but sheet 10 prints 82,CONFLICT,AD1 to 0170; 8:7061,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,10,https://charm.li/images/DM09Q313/ford110/838432693/,https://charm.li/images/DM09Q313/ford110/544546886/
+63,,,Chart vacant,FACT,,n.a.,https://charm.li/images/DM09Q313/ford110/102432542/,,,
+64,,,Chart vacant,FACT,,n.a.,https://charm.li/images/DM09Q313/ford110/102432542/,,,
+65,352,BR/LG,DPFE C179,FACT,AD7 to 0152; 8:61F2,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,4,https://charm.li/images/DM09Q313/ford110/838203288/,
+66,,,Chart vacant,FACT,,n.a.,https://charm.li/images/DM09Q313/ford110/102432542/,,,
+67,101,GY/Y,Federal purge C130; HX vent alternative,VARIANT,R6C.4; 8:9A20/9A2E,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,5,https://charm.li/images/DM09Q313/ford110/838244589/,https://charm.li/images/DM09Q313/ford110/543403928/
+68,,,Chart vacant,FACT,,n.a.,https://charm.li/images/DM09Q313/ford110/102432542/,,,
+69,331,PK/Y,A/C cutout C192:22,FACT,R6C.2; 8:EA4B/EA53,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,9,https://charm.li/images/DM09Q313/ford110/838381849/,
+70,369,W/O,AIR bypass C156 and relay C155 via S155,FACT,R6C.5; 9:4C2E/4C45,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,7,https://charm.li/images/DM09Q313/ford110/838319098/,
+71,361,R,Switched supply S127,FACT,External 8 to 0146 candidate; tap unresolved,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,1,https://charm.li/images/DM09Q313/ford110/838114004/,
+72,561,T/R,Injector 7 C187,FACT,HSO family 0:4913; index unresolved,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,2,https://charm.li/images/DM09Q313/ford110/838141280/,https://charm.li/images/DM09Q313/ford110/529502947/
+73,559,T/BK,Injector 5 C185,FACT,HSO family 0:4913; index unresolved,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,2,https://charm.li/images/DM09Q313/ford110/838141280/,https://charm.li/images/DM09Q313/ford110/529502947/
+74,557,BR/Y,Injector 3 C183,FACT,HSO family 0:4913; index unresolved,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,3,https://charm.li/images/DM09Q313/ford110/838175682/,https://charm.li/images/DM09Q313/ford110/529502947/
+75,555,T,Injector 1 C181,FACT,HSO family 0:4913; index unresolved,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,3,https://charm.li/images/DM09Q313/ford110/838175682/,https://charm.li/images/DM09Q313/ford110/529502947/
+76,570,BK/W,Power return S250 to G104,FACT,,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,1,https://charm.li/images/DM09Q313/ford110/838114004/,
+77,570,BK/W,Power return S250 to G104,FACT,,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,1,https://charm.li/images/DM09Q313/ford110/838114004/,
+78,528,PK/W,Coil C C1001,FACT,EDIS family 0:394B; driver order unresolved,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,2,https://charm.li/images/DM09Q313/ford110/838141280/,https://charm.li/images/DM09Q313/ford110/783081737/
+79,922,W/R,Pump speed relay C162:85,FACT,Stock speed logic R6C.0; 8:EE3B/EE40; routing conflict,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,3,https://charm.li/images/DM09Q313/ford110/838175682/,
+80,926,LB/O,Main pump relay C192:18,FACT,MFP candidate 0:C290/C298; not R6C.1 via POD,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,8,https://charm.li/images/DM09Q313/ford110/838351009/,
+81,,,Chart vacant,FACT,,n.a.,https://charm.li/images/DM09Q313/ford110/102432542/,,,
+82,,,Vacant in connector chart; sheet 10 assigns 791 here,CONFLICT,See 62; unresolved,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,10,https://charm.li/images/DM09Q313/ford110/838432693/,https://charm.li/images/DM09Q313/ford110/544546886/
+83,264,W/LB,Idle valve C177,FACT,R68; 8:8B2D and 0:2C94,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,2,https://charm.li/images/DM09Q313/ford110/838141280/,
+84,,,Chart vacant,FACT,,n.a.,https://charm.li/images/DM09Q313/ford110/102432542/,,,
+85,282,DB/O,Cam C114,FACT,CID candidate R60.6; 0:3475,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,5,https://charm.li/images/DM09Q313/ford110/838244589/,https://charm.li/images/DM09Q313/ford110/783102737/
+86,439,T/LG,A/C pressure switch C128,FACT,AD5 to 017E; 8:3A60,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,7,https://charm.li/images/DM09Q313/ford110/838319098/,
+87,94,R/BK,Oxygen 21 left front C169,FACT,External 3 to 015E; 1:895E,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,6,https://charm.li/images/DM09Q313/ford110/838281840/,https://charm.li/images/DM09Q313/ford110/529491014/
+88,967,LB/R,MAF differential signal C197,FACT,External 1 to 0178; 0:7FD7,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,1,https://charm.li/images/DM09Q313/ford110/838114004/,
+89,355,GY/W,Throttle wiper C180,FACT,AD3 to four samples then 0174; 8:357B,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,4,https://charm.li/images/DM09Q313/ford110/838203288/,
+90,351,BR/W,Reference supply S200 and S129,FACT,,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,4,https://charm.li/images/DM09Q313/ford110/838203288/,
+91,359,GY/R,Sensor return S244,FACT,,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,5,https://charm.li/images/DM09Q313/ford110/838244589/,
+92,,,Chart vacant,FACT,,n.a.,https://charm.li/images/DM09Q313/ford110/102432542/,,,
+93,387,R/W,Oxygen 11 heater return C168,FACT,R6E.0; 0:B7CF/B7D5,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,6,https://charm.li/images/DM09Q313/ford110/838281840/,https://charm.li/images/DM09Q313/ford110/529491014/
+94,388,Y/LB,Oxygen 21 heater return C169,FACT,R6E.1; 0:B7D8/B7DE,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,6,https://charm.li/images/DM09Q313/ford110/838281840/,https://charm.li/images/DM09Q313/ford110/529491014/
+95,389,W/BK,Oxygen 12 heater return C196,FACT,R6E.2; 0:B7E1/B7E7,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,6,https://charm.li/images/DM09Q313/ford110/838281840/,https://charm.li/images/DM09Q313/ford110/529491014/
+96,390,T/Y,Oxygen 22 heater return C193,FACT,R6E.3; 0:B7EA/B7F0,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,6,https://charm.li/images/DM09Q313/ford110/838281840/,https://charm.li/images/DM09Q313/ford110/529491014/
+97,361,R,Switched supply S127,FACT,External 8 to 0146 candidate; tap unresolved,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,1,https://charm.li/images/DM09Q313/ford110/838114004/,
+98,562,LB,Injector 8 C188,FACT,HSO family 0:4913; index unresolved,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,2,https://charm.li/images/DM09Q313/ford110/838141280/,https://charm.li/images/DM09Q313/ford110/529502947/
+99,560,LG/O,Injector 6 C186,FACT,HSO family 0:4913; index unresolved,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,2,https://charm.li/images/DM09Q313/ford110/838141280/,https://charm.li/images/DM09Q313/ford110/529502947/
+100,558,BR/LB,Injector 4 C184,FACT,HSO family 0:4913; index unresolved,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,3,https://charm.li/images/DM09Q313/ford110/838175682/,https://charm.li/images/DM09Q313/ford110/529502947/
+101,556,W,Injector 2 C182,FACT,HSO family 0:4913; index unresolved,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,3,https://charm.li/images/DM09Q313/ford110/838175682/,https://charm.li/images/DM09Q313/ford110/529502947/
+102,,,Chart vacant,FACT,,n.a.,https://charm.li/images/DM09Q313/ford110/102432542/,,,
+103,570,BK/W,Power return S250 to G104,FACT,,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,1,https://charm.li/images/DM09Q313/ford110/838114004/,
+104,529,R/Y,Coil D C1001,FACT,EDIS family 0:394B; driver order unresolved,UNKNOWN,https://charm.li/images/DM09Q313/ford110/102432542/,2,https://charm.li/images/DM09Q313/ford110/838141280/,https://charm.li/images/DM09Q313/ford110/783081737/

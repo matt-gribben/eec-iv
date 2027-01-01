@@ -1,0 +1,30 @@
+# R1 full AOL3 export only. See charge.md, A0, F1-F3, MA1 and SP1.
+name = "CRAJ0 AOL3 / 4.6 L four-valve V8 reference"
+src = "FACT: eight cylinders, 01A0 writer and sources, speed writer, divisor, background copy (B1-B3, V8-C). INFERENCE: Q22 lb, quarter rpm, clock and Cobra mechanical reference. UNKNOWN: actual vehicle geometry or sensor phase."
+strategy = "v4-9e91ef43fe042a39"
+calibration = "7755a0f9c36527cb"
+states_per_second = 7000000
+litres = 4.6
+cylinders = 8
+valves_per_cylinder = 4
+count_at = "1:0x39FA"
+divisor = "1:0x2756"
+writer = "0:0x4031"
+next_pc = "0:0x4034"
+selected = "0x01A0"
+copy = { reader = "0:0x79B3", writer = "0:0x79B6", next_pc = "0:0x79B9", word = "0x019E" }
+speed = "0x011C"
+# SP1 calculates speed. Z1 clears the same word independently of fill.
+speed_writers = [
+    { writer = "8:0x4006", next_pc = "8:0x4009" },
+    { writer = "8:0x3F99", next_pc = "8:0x3F9B" },
+]
+speed_counts_per_rpm = 4
+counts_per_lb = 4194304
+# Priority at 0:4031 with stock switches 1:4370 and 1:339E both set.
+# 019E is the background snapshot. 02A0 is a meter integral.
+sources = [
+    { name = "crank", word = "0x02AA", flag = "0x009A", bit = 7, writer = "0:0x7838", next_pc = "0:0x783C" },
+    { name = "alternate", word = "0x02A8", flag = "0x00AB", bit = 0, writer = "0:0x7DA7", next_pc = "0:0x7DAB" },
+    { name = "normal", word = "0x029E", writer = "0:0x4001", next_pc = "0:0x4005" },
+]

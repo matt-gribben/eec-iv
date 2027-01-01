@@ -13,7 +13,15 @@ The SMD prefix appears on both a European Mondeo and a US Mustang Cobra (SMD-333
 - **Empty pads.**
 - **Crystal.**
 
-No usable board photo of any 8065 board was found ([sources.md](./sources.md#searched-nothing-usable)). What would settle each gap is listed in [README §5](./README.md#5-unknowns-and-what-would-settle-them).
+The [original web survey](./sources.md#searched-nothing-usable) found no reusable board photos. The [contributed photographs](./images/README.md) now document the following individual modules. The [identification notes](./photo-identification.md) distinguish label readings from catalog applications; these examples do not establish family-wide interchangeability. Remaining gaps are listed in [README §5](./README.md#5-unknowns-and-what-would-settle-them).
+
+| Printed hardware | Photographed boards | Distinguishing evidence |
+|---|---|---|
+| MLC-221 / MLC-431H | [BLX3](./photo-identification.md#blx3), [KRS0](./photo-identification.md#krs0) | Different Intel package suffixes. KRS0 has populated logic and power sides. |
+| ML2-339 | [VVE4](./photo-identification.md#vve4) | Shares a Motorola marking with BLX3, but not the Intel marking. |
+| MP2-172 / MP2-191 | [LUA3](./photo-identification.md#lua3), [JQP4](./photo-identification.md#jqp4) | Separate FFV and 4V catalog entries in the same BWAK3 family. Both predate the later MP2 examples below. |
+| MP2-2B3 | [RXR1](./photo-identification.md#rxr1) | The label has a B, not the digit 8 printed in the TSP extraction. |
+| MD1-F1501 | [GSF5](./photo-identification.md#gsf5) | Probable MPC555-family crossover. The photographed sticker does not say EEC-V. |
 
 ---
 

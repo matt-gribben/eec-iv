@@ -1,0 +1,16 @@
+# Controlled comparison, not a representation of ECU actuator commands.
+src = "INFERENCE: hypothetical warm gasoline cell. PLACEHOLDER mixture, spark, residual, temperature and pumping boundaries. Need simultaneous pressure, fuel, spark and temperature measurements."
+lambda = 1.0
+residual_fraction = 0.08
+fresh_k = 320
+residual_k = 850
+wall_k = 425
+spark_btdc_deg = 20
+octane = 91
+stoich = 14.7
+lhv_j_kg = 43000000
+# Absolute pressure for pumping work only. Never used to estimate mass.
+manifold_pa = 100000
+exhaust_pa = 103000
+# Test policy for time since the last accepted fill, not a speed timeout.
+max_age_ms = 50

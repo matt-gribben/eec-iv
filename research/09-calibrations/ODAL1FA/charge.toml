@@ -1,0 +1,33 @@
+# Four-stroke cylinder-air profile, not a full strategy ledger.
+# Optional physical family: ford-modular-5.4-sohc-3v, not determined by the ROM.
+# https://help.summitracing.com/knowledgebase/article/SR-05467/en-us
+name = "ODAL1FA 5.4 L V8 3V"
+src = "FACT R6, I6, A6, V6, N3/N4, O8 and V8-O in ../8065-charge-scale.md and ../ODAL1FA-observations.md. Geometry specified, count checked. INFERENCE clock, speed, Q22 lb, crank role; UNKNOWN physical phasing."
+strategy = "v4-1e7b3d42a6a8867e"
+calibration = "968d52029ac206e0"
+states_per_second = 9000000
+litres = 5.4
+cylinders = 8
+valves_per_cylinder = 3
+count_at = "1:0x3A3C"
+writer = "0:0x50E1"
+next_pc = "0:0x50E5"
+selected = "0x10BA"
+copy = { reader = "8:0x3533", writer = "8:0x3537", next_pc = "8:0x353B", word = "0x10BC" }
+divisor = "1:0x2DEA"
+speed = "0x0186"
+# FACT: SP6 publishes the interval division; O1 clears the same word.
+# These are completion times, not the timing of the input edges.
+speed_writers = [
+    { writer = "0:0x344F", next_pc = "0:0x3452" },
+    { writer = "0:0x33CF", next_pc = "0:0x33D1" },
+]
+speed_counts_per_rpm = 4
+counts_per_lb = 4194304
+# Ordered selector. The final arm assumes the two stock switches verified in F2..F4.
+sources = [
+    # O5 crank preparation; O4 alternate and normal calculations.
+    { name = "crank", word = "0x075C", flag = "0x0096", bit = 7, writer = "8:0x33B5", next_pc = "8:0x33BA" },
+    { name = "alternate", word = "0x075A", flag = "0x00AA", bit = 0, writer = "8:0x397E", next_pc = "8:0x3983" },
+    { name = "normal", word = "0x0752", writer = "0:0x50AB", next_pc = "0:0x50B0" },
+]

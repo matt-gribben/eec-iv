@@ -6,15 +6,19 @@
 
 ## 1. Processor
 
+The [photo inventory](./photo-identification.md) records markings by catch code. The Motorola `SC370673FN` is visible on both BLX3 and VVE4, but its function is not established by the marking alone. [GSF5](./photo-identification.md#gsf5) is a separate probable MPC555-family PowerPC example.
+
 | Item | Finding | Label and source |
 |---|---|---|
 | Part | 8065: 68-lead plastic flatpack only, not pin-compatible with the 8061; HCMOS; KAVDD keeps the on-chip RAM alive | FACT [HW65] §2.2, §9 |
 | Makers | "8065 appears as Intel and Motorola-marked dies in EEC-V modules" | FACT (repair forums) [HW65] §1.3. A second instance: FACT [DIAG], 2000 Cougar 2.5 V6, "the 8065 Motorola chip" |
-| Clock | Manual maximum 20 MHz; community EEC-V figure 24 MHz | CONFLICT [HW65] §2.3. UNKNOWN on any real board; the crystal marking on one board settles it |
+| Clock | Manual maximum 20 MHz; community EEC-V figure 24 MHz | CONFLICT [HW65] §2.3. FACT: [BLX3](./images/blx3/blx3-board.jpg) has a can marked `12.000`; [VVE4](./images/vve4/vve4-logic-detail.jpg) has one marked `18.0`. The target circuit and CPU multiplier remain UNKNOWN. |
 | Two 8065s in one box | "In 1994 … Ford used two Intel 8065 16-bit chips inside the controller" | Claim with no source [CHIPS]. UNKNOWN; no board photo shows two 68-lead flatpacks |
 | PowerPC boxes sold as "EEC-V" | A 2003 Focus "EEC-V" captioned "Motorola MCP509 processor" [HPT]. MPC509 is a PowerPC microcontroller and Ford's PCM ran on one (search summary [MPC]). FoCOM calls every unit it reaches "EEC-V" [FOC] | FACT for the caption; INFERENCE that "MCP509" is the MPC509, so that Focus board is PowerPC, not 8065. INFERENCE: the label "EEC-V" does not by itself mean an 8065 board |
 
 ## 2. Program store, RAM and the bus
+
+The [photographed Intel/FoMoCo packages](./photo-identification.md#what-the-packages-establish) include `N70005FWCHCA`, `N70005FWC002` and `N71965FTCHCA`. Keep the suffixes distinct. No capacity or bank count is assigned from those legends. The [GSF5 IDT marking](./photo-identification.md#gsf5) points to separate 64K × 16 SRAM.
 
 | Part | Role | Label and source |
 |---|---|---|
@@ -59,6 +63,8 @@ So there are at least two board chipset generations: ML1 (1994-95) and ML2 onwar
 - a trace of what the strategy does with the 0x0C80 values (V2 census).
 
 ## 4. Power drivers
+
+The [71016SB identification](./photo-identification.md#what-the-packages-establish) on LUA3 and RXR1 is a lead for the ignition circuit. Neither that lead nor the number of edge-mounted packages establishes a wiring or driver-channel map.
 
 | Item | Finding | Label and source |
 |---|---|---|

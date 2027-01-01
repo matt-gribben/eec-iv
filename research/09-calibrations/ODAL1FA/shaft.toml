@@ -1,0 +1,8 @@
+# Append to cell.toml for the independent loaded-shaft experiment.
+[shaft]
+src = "INFERENCE: hypothetical brake test with a round-number combined inertia and resisting torque. Start the first mechanical sector at the first rotating estimate. Not a measured flywheel, road load or crank sync."
+inertia_kg_m2 = 1.0
+load_nm = 200
+# Stop the projection at the family redline, not a control or fuel limit.
+# https://help.summitracing.com/knowledgebase/article/SR-05467/en-us
+max_rpm = 6000

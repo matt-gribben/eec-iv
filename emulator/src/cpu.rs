@@ -435,7 +435,7 @@ impl Cpu {
     /// Execute one instruction (plus any interrupt entry it allows).  Returns the event, if any.
     pub fn step(&mut self) -> Event {
         if self.bus.x65.is_some() {
-            return self.step_8065();
+            return self.step_8065(None);
         }
         let ins = self.decode_at(self.pc);
         if self.bus.tap.is_some() {

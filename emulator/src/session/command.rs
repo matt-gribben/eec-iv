@@ -179,6 +179,9 @@ pub enum Command {
     /// the name. `layout` gives a multi-bank image's bank map (and a 216 KB dump's short bank)
     /// instead of detecting it; 216 and 224 KB dumps need one.
     Load { path: String, image: Vec<u8>, layout: Option<BankLayout> },
+    /// The same load with an explicit machine rate. A separate variant keeps existing
+    /// Rust loads unchanged; both serialize as `load`, not as a mid-run clock change.
+    LoadAtRate { path: String, image: Vec<u8>, layout: Option<BankLayout>, states_per_second: u64 },
     Info,
     /// Power-on reset: the machine is rebuilt from the image with the edits re-applied. Inputs
     /// and the plant stay; a running engine stops.
@@ -203,6 +206,8 @@ pub enum Command {
     Phase { history: bool },
     Run(RunLength),
     SetAd { channel: u8, counts: u16 },
+    /// The external converter behind the 8065 I/O expander, not the on-chip A/D.
+    SetExt { channel: u8, counts: u16 },
     SetHsi { pins: u8 },
     /// The I/O expander's input model on an 8065 image (`loopback`, the default; `echo`;
     /// `fixed:AA,BB,CC,DD`). A host setting, not a ROM fact (EEC-V build plan D7).
@@ -248,6 +253,8 @@ pub enum Command {
     SetPipRpm { rpm: f64, pips_per_rev: Option<u8> },
     /// A square wave of `hz` on HSI pin `pin` (0 turns it off).
     SetHsiWave { pin: u8, hz: f64 },
+    /// A pulse train with explicit durations in machine states, on a free input.
+    SetHsiPulse { pin: u8, high_states: u32, low_states: u32 },
     /// The inputs as set and as the module sees them.
     Inputs,
     /// The module's recent outputs: the last `last` LSO changes and HSO commands.
@@ -256,6 +263,14 @@ pub enum Command {
     /// The engine and vehicle files the engine plant runs the strategy on (their ids; `None`: the
     /// ledger's link). RUTH on BOB B3.
     PlantFiles { engine: Option<String>, vehicle: Option<String> },
+    /// A bounded external TOML profile, kept in the log for reproducible replay.
+    ChargePlant { profile: Option<String> },
+    /// Optional engine/1 geometry and independent test-cell boundary conditions.
+    ChargeEngine { engine: String, cell: String },
+    /// Transfer a matching pair of simulated timing inputs to shaft angle.
+    ChargeFeedback { crank: u8, sync: u8 },
+    Charge,
+    ChargeSectors,
     /// Change engine controls (and report the engine's state). Needs the engine plant.
     Engine(EngineSettings),
     /// Read bytes; `addr` may name an 8065 bank (`1:0x2132`).
@@ -309,7 +324,11 @@ pub enum Command {
     Definition,
     TableCells { addr: u16, rows: u16, cols: u16, signed: bool },
     FunctionPoints { addr: u16, word: bool, x_signed: bool, y_signed: bool },
-    Disassemble { addr: u16, count: u16 },
+    /// Linear decoding in one bank. Plain ROM addresses select the boot bank on an 8065.
+    Disassemble { addr: Addr, count: u16 },
+    /// Decode one candidate ROM instruction, even outside the program walk.
+    /// Operand estimates are static, execution counts are measured separately.
+    Operands { addr: Addr },
     /// The program database's summary (`crate::program`, analysis-workbench.md AN0): counts,
     /// base registers, lookup routines and roots, on an 8061 or an 8065 image.
     Program,
@@ -536,6 +555,15 @@ pub(super) fn byte_list(bytes: &[u8]) -> Value {
 }
 
 impl Command {
+    /// Build a load, preserving the distinction between a configured rate and an
+    /// omitted one (ledger or default). The session checks the rate before loading.
+    pub fn load_with_rate(path: String, image: Vec<u8>, layout: Option<BankLayout>, rate: Option<u64>) -> Self {
+        match rate {
+            Some(states_per_second) => Self::LoadAtRate { path, image, layout, states_per_second },
+            None => Self::Load { path, image, layout },
+        }
+    }
+
     /// The command as a request: `{"cmd": name, field: value, ...}` with the field names and value
     /// forms the JSON front end parses (`emulator/bench`), so `parse(to_value(c)) == c`. `load`
     /// gives the path as given and the image's [`image_hash`] instead of the bytes. Optional
@@ -552,9 +580,12 @@ impl Command {
             }
         }
         match self {
-            Command::Load { path, image, layout } => {
+            Command::Load { path, image, layout } | Command::LoadAtRate { path, image, layout, .. } => {
                 put("path", path.clone().into());
                 put("image_hash", image_hash(image).into());
+                if let Command::LoadAtRate { states_per_second, .. } = self {
+                    put("states_per_second", (*states_per_second).into());
+                }
                 if let Some(l) = layout {
                     put("bank_map", Value::List(l.map.iter().map(|&b| Value::from(b)).collect()));
                     if let Some(s) = l.short {
@@ -657,7 +688,7 @@ impl Command {
             }
             Command::Run(RunLength::Seconds(s)) => put("seconds", Value::Num(*s)),
             Command::Run(RunLength::Instructions(n)) => put("instructions", (*n).into()),
-            Command::SetAd { channel, counts } => {
+            Command::SetAd { channel, counts } | Command::SetExt { channel, counts } => {
                 put("channel", (*channel).into());
                 put("counts", (*counts).into());
             }
@@ -711,12 +742,31 @@ impl Command {
                 put("pin", (*pin).into());
                 put("hz", Value::Num(*hz));
             }
+            Command::SetHsiPulse { pin, high_states, low_states } => {
+                put("pin", (*pin).into());
+                put("high_states", (*high_states).into());
+                put("low_states", (*low_states).into());
+            }
             Command::Outputs { last } => {
                 if let Some(n) = last {
                     put("last", (*n).into());
                 }
             }
             Command::Plant(kind) => put("plant", kind.name().into()),
+            Command::ChargePlant { profile } => {
+                if let Some(text) = profile {
+                    put("profile", text.clone().into());
+                }
+            }
+            Command::ChargeEngine { engine, cell } => {
+                put("engine", engine.clone().into());
+                put("cell", cell.clone().into());
+            }
+            Command::ChargeFeedback { crank, sync } => {
+                put("crank", (*crank).into());
+                put("sync", (*sync).into());
+            }
+            Command::Charge | Command::ChargeSectors => {}
             Command::PlantFiles { engine, vehicle } => {
                 if let Some(e) = engine {
                     put("engine", e.clone().into());
@@ -844,10 +894,10 @@ impl Command {
                 put("y_signed", (*y_signed).into());
             }
             Command::Disassemble { addr, count } => {
-                put("addr", hex(*addr));
+                put("addr", addr.to_string().into());
                 put("count", (*count).into());
             }
-            Command::Function { addr } => put("addr", addr.to_string().into()),
+            Command::Function { addr } | Command::Operands { addr } => put("addr", addr.to_string().into()),
             Command::Xrefs { addr, len } => {
                 put("addr", addr.to_string().into());
                 put("len", (*len).into());
@@ -1129,6 +1179,8 @@ impl Command {
             Command::Bookmark { .. } | Command::Unbookmark { .. } => true,
             Command::Info
             | Command::Inputs
+            | Command::Charge
+            | Command::ChargeSectors
             | Command::Outputs { .. }
             | Command::Read { .. }
             | Command::ReadWord { .. }
@@ -1142,6 +1194,7 @@ impl Command {
             | Command::TableCells { .. }
             | Command::FunctionPoints { .. }
             | Command::Disassemble { .. }
+            | Command::Operands { .. }
             | Command::Program
             | Command::Functions
             | Command::Function { .. }
@@ -1167,12 +1220,14 @@ impl Command {
             | Command::DclFrames { .. }
             | Command::KamRead => false,
             Command::Load { .. }
+            | Command::LoadAtRate { .. }
             | Command::Reset
             | Command::KeyCycle
             | Command::KamRestore { .. }
             | Command::Key { .. }
             | Command::Run(_)
             | Command::SetAd { .. }
+            | Command::SetExt { .. }
             | Command::FaultAdd { .. }
             | Command::FaultClear { .. }
             | Command::SetHsi { .. }
@@ -1184,8 +1239,12 @@ impl Command {
             | Command::Scan { .. }
             | Command::SetPipRpm { .. }
             | Command::SetHsiWave { .. }
+            | Command::SetHsiPulse { .. }
             | Command::Plant(_)
             | Command::PlantFiles { .. }
+            | Command::ChargePlant { .. }
+            | Command::ChargeEngine { .. }
+            | Command::ChargeFeedback { .. }
             | Command::WriteRam { .. }
             | Command::PokeCal { .. }
             | Command::SetCal { .. }
@@ -1226,7 +1285,7 @@ impl Command {
     /// The command's name in the protocol.
     pub fn name(&self) -> &'static str {
         match self {
-            Command::Load { .. } => "load",
+            Command::Load { .. } | Command::LoadAtRate { .. } => "load",
             Command::Info => "info",
             Command::Reset => "reset",
             Command::KeyCycle => "key_cycle",
@@ -1236,6 +1295,7 @@ impl Command {
             Command::Phase { .. } => "phase",
             Command::Run(_) => "run",
             Command::SetAd { .. } => "set_ad",
+            Command::SetExt { .. } => "set_ext",
             Command::SetHsi { .. } => "set_hsi",
             Command::SetLsi { .. } => "set_lsi",
             Command::SetTransponder { .. } => "set_transponder",
@@ -1266,10 +1326,16 @@ impl Command {
             Command::FaultTargets => "fault_targets",
             Command::SetPipRpm { .. } => "set_pip_rpm",
             Command::SetHsiWave { .. } => "set_hsi_wave",
+            Command::SetHsiPulse { .. } => "set_hsi_pulse",
             Command::Inputs => "inputs",
             Command::Outputs { .. } => "outputs",
             Command::Plant(_) => "plant",
             Command::PlantFiles { .. } => "plant_files",
+            Command::ChargePlant { .. } => "charge_plant",
+            Command::ChargeEngine { .. } => "charge_engine",
+            Command::ChargeFeedback { .. } => "charge_feedback",
+            Command::Charge => "charge",
+            Command::ChargeSectors => "charge_sectors",
             Command::Engine(_) => "engine",
             Command::Read { .. } => "read",
             Command::ReadWord { .. } => "read_word",
@@ -1294,6 +1360,7 @@ impl Command {
             Command::TableCells { .. } => "table_cells",
             Command::FunctionPoints { .. } => "function_points",
             Command::Disassemble { .. } => "disassemble",
+            Command::Operands { .. } => "operands",
             Command::Program => "program",
             Command::Functions => "functions",
             Command::Function { .. } => "function",

@@ -1,0 +1,15 @@
+# Append to either V8 cell.toml INSTEAD of shaft.toml.
+[shaft]
+src = "INFERENCE: hypothetical programmable dynamometer, combined inertia 1 kg m^2. Sample the piecewise linear brake at each sector start. These are experiment settings, not a vehicle load, fan calibration or engine torque curve."
+inertia_kg_m2 = 1.0
+max_rpm = 6000
+# Match the 200 Nm control at 3000 rpm. Knots follow 200*(rpm/3000)^2;
+# interpolation between them is linear. No constant offset at zero speed.
+load_curve = [
+    { rpm = 0, nm = 0 },       { rpm = 600, nm = 8 },
+    { rpm = 1200, nm = 32 },   { rpm = 1800, nm = 72 },
+    { rpm = 2400, nm = 128 },  { rpm = 3000, nm = 200 },
+    { rpm = 3600, nm = 288 },  { rpm = 4200, nm = 392 },
+    { rpm = 4800, nm = 512 },  { rpm = 5400, nm = 648 },
+    { rpm = 6000, nm = 800 },
+]

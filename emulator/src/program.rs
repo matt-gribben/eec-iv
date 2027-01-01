@@ -353,6 +353,8 @@ pub struct Operands {
 pub struct Program {
     /// An 8065 image: locations carry a bank ([`Loc`]).
     pub banked: bool,
+    /// Static register references assume RB=0, using the loaded machine's A0 rule.
+    word_direct: Option<crate::bus65::WordDirectA0>,
     /// Every reached instruction, by location, and the location of each.
     pub instrs: Vec<Instr>,
     pub locs: Vec<Loc>,
@@ -385,6 +387,8 @@ pub struct Program {
 enum Place {
     /// A register-file address (0x00-0xFF).
     Reg(u8),
+    /// A direct word in the other half of the 8065 RAM register pair.
+    Upper(u16),
     /// Memory through the A operand's addressing mode.
     Mem(AOp),
 }
@@ -499,6 +503,34 @@ fn accesses(ins: &Instr) -> Vec<Access> {
         _ => {}
     }
     v
+}
+
+/// Apply the machine's direct-register rule once for both the index and slices.
+/// The walk assumes RAM bank 0. Pointer operands already carry even registers;
+/// byte operands (including odd registers) must not follow the word rule.
+fn mapped_accesses(ins: &Instr, mode: Option<crate::bus65::WordDirectA0>) -> Vec<Access> {
+    let mut acc = accesses(ins);
+    let Some(mode) = mode else { return acc };
+    for i in 0..acc.len() {
+        let a = acc[i];
+        let Place::Reg(r) = a.loc else { continue };
+        if a.size < 2 || r & 1 == 0 {
+            continue;
+        }
+        let addr = mode.address(0, r);
+        if addr >= 0x100 {
+            acc[i].loc = Place::Upper(addr);
+        } else if addr & 1 == 0 {
+            acc[i].loc = Place::Reg(addr as u8);
+        } else {
+            // Ignored A0, odd SFR: one byte per word, not two consecutive bytes.
+            acc[i].size = 1;
+            if a.size == 4 {
+                acc.push(Access { loc: Place::Reg(r + 2), size: 1, ..a });
+            }
+        }
+    }
+    acc
 }
 
 /// The address an A operand reaches, given the base registers (`None`: not resolved). The second
@@ -939,7 +971,8 @@ impl Program {
 
         // Base registers, and an 8065's data bank.
         let mut uses: BTreeMap<u8, usize> = BTreeMap::new();
-        let all_accesses: Vec<Vec<Access>> = instrs.iter().map(accesses).collect();
+        let word_direct = bus.x65.as_deref().map(|x| x.word_direct_a0);
+        let all_accesses: Vec<Vec<Access>> = instrs.iter().map(|ins| mapped_accesses(ins, word_direct)).collect();
         for acc in &all_accesses {
             let regs: BTreeSet<u8> = acc.iter().filter_map(|x| if let Place::Mem(a) = x.loc { index_reg(a) } else { None }).collect();
             for r in regs {
@@ -951,16 +984,14 @@ impl Program {
         let mut ldw_imm: BTreeMap<u8, Vec<u16>> = BTreeMap::new();
         for (ins, acc) in instrs.iter().zip(&all_accesses) {
             if let Kind::Ld { kind: LdKind::Ldw, a: AOp::Imm(k), b } = ins.kind {
-                ldw_imm.entry(b).or_default().push(k);
-                continue;
+                if !w.banked || b & 1 == 0 {
+                    ldw_imm.entry(b).or_default().push(k);
+                    continue;
+                }
             }
             for x in acc.iter().filter(|x| x.write) {
                 let lo = match x.loc {
-                    // On an 8065 a word (or double-word) direct access to an odd register goes to
-                    // RAM under the word-direct rule (the emulator's default `odd_bank`: R95 as a
-                    // word is 0x0194), not to the register file, so it is not a write of the
-                    // register (EXIT's R94 base beside a word store to R95).
-                    Place::Reg(r) if w.banked && x.size >= 2 && r & 1 == 1 => continue,
+                    Place::Upper(_) => continue,
                     Place::Reg(r) => r as u16,
                     // An absolute operand on the register file ([R0+f8]).
                     Place::Mem(a) => match resolve(a, &BTreeMap::new()) {
@@ -1049,8 +1080,9 @@ impl Program {
                 let kind = if a.write { XrefKind::Write } else { XrefKind::Read };
                 let (to, via) = match a.loc {
                     // R0 is the zero register: reading it is a constant 0, writing it does nothing.
-                    Place::Reg(r) if r < 2 => continue,
+                    Place::Reg(0 | 1) | Place::Upper(0x100) => continue,
                     Place::Reg(r) => (r as Loc, None),
+                    Place::Upper(addr) => (addr as Loc, None),
                     Place::Mem(m) => match resolve(m, &base_map) {
                         Some((t, via)) => (w.data(ins, t, data_bank), via),
                         None => {
@@ -1125,7 +1157,14 @@ impl Program {
                     }
                 }
                 let loaded = match ins.kind {
-                    Kind::Ld { kind: LdKind::Ldb | LdKind::Ldzbw, a, b } => resolve(a, &base_map).map(|(t, _)| (b, w.data(ins, t, data_bank))),
+                    Kind::Ld { kind: LdKind::Ldb | LdKind::Ldzbw, a, .. } => {
+                        // A byte test can only see a load into this register bank.
+                        let dst = all_accesses[i].iter().rev().find(|x| x.write).map(|x| x.loc);
+                        match dst {
+                            Some(Place::Reg(r)) => resolve(a, &base_map).map(|(t, _)| (r, w.data(ins, t, data_bank))),
+                            _ => None,
+                        }
+                    }
                     _ => None,
                 };
                 for a in all_accesses[i].iter().filter(|a| a.write) {
@@ -1165,16 +1204,17 @@ impl Program {
             orphan_blocks: blocks.iter().filter(|b| b.functions.is_empty()).count(),
         };
         let Walked { banked, instrs, locs, roots, jump_cells, .. } = w;
-        Program { banked, instrs, locs, roots, data_bank, jump_cells, blocks, functions, calls, xrefs, by_from, bases, pointers, ram, cal, rom_start, stats }
+        Program { banked, word_direct, instrs, locs, roots, data_bank, jump_cells, blocks, functions, calls, xrefs, by_from, bases, pointers, ram, cal, rom_start, stats }
     }
 
     /// What the instruction `ins` at `at` reads and writes ([`Operands`]).
     pub fn operands(&self, ins: &Instr, at: Loc) -> Operands {
         let bases: BTreeMap<u8, u16> = self.bases.iter().map(|b| (b.reg, b.value)).collect();
         let (mut reads, mut writes, mut unresolved) = (Vec::new(), Vec::new(), false);
-        for a in accesses(ins) {
+        for a in mapped_accesses(ins, self.word_direct) {
             let to = match a.loc {
                 Place::Reg(r) => Some(r as Loc),
+                Place::Upper(addr) => Some(addr as Loc),
                 Place::Mem(op) => resolve(op, &bases).map(|(addr, _)| self.data_loc(ins, at, addr)),
             };
             match to {
@@ -1516,6 +1556,34 @@ impl Program {
         obj(v)
     }
 
+    /// One explicit decode, not a new root or a speculative addition to the index.
+    /// The address may have executed even if the static walk never reached it.
+    pub fn operands_value(&self, ins: &Instr, at: Loc, executed: &[u32]) -> Value {
+        let ops = self.operands(ins, at);
+        let fields = |xs: Vec<(Loc, u8)>| {
+            Value::List(xs.into_iter().map(|(a, n)| obj(vec![("addr", self.at(a)), ("size", n.into())])).collect())
+        };
+        let bank_source = match (self.banked, ins.rombank, self.data_bank) {
+            (false, _, _) => "flat",
+            (_, Some(_), _) => "prefix",
+            (_, _, Some(_)) => "startup",
+            _ => "boot_fallback",
+        };
+        let bank = self.banked.then(|| ins.rombank.or(self.data_bank).unwrap_or(crate::image::BOOT_BANK));
+        obj(vec![
+            ("addr", self.at(at)),
+            ("instruction", ins.to_string().into()),
+            ("len", ins.len.into()),
+            ("in_walk", self.instr(at).is_some().into()),
+            ("executions", hits(executed, at).into()),
+            ("data_bank", bank.map(Value::from).into()),
+            ("data_bank_source", bank_source.into()),
+            ("reads", fields(ops.reads)),
+            ("writes", fields(ops.writes)),
+            ("unresolved", ops.unresolved.into()),
+        ])
+    }
+
     /// The `xrefs` response: references to `addr..addr + len`, and those the instruction at
     /// `addr` makes.
     pub fn xrefs_value(&self, addr: Loc, len: u16) -> Value {
@@ -1805,6 +1873,24 @@ mod tests {
         assert_eq!(p.bases, vec![BaseReg { reg: 0x30, value: 0x2100, uses: 1, writers: 1 }, BaseReg { reg: 0x32, value: 0x2210, uses: 1, writers: 1 }]);
         let r: Vec<_> = p.xrefs_to(0x2215, 1).iter().map(|x| (x.from, x.kind, x.via_base)).collect();
         assert_eq!(r, vec![(0x2025, XrefKind::Read, Some(0x32))]);
+    }
+
+    #[test]
+    fn direct_mapping_preserves_bytes_pointers_and_8061_operands() {
+        use crate::bus65::WordDirectA0::{IgnoredEvenBank, SelectsOddBank};
+        let ins = |code: &[u8]| crate::decode_8065(0, |i| code[i as usize]);
+        let byte = ins(&[0xb0, 0x43, 0x45]);
+        let ptr = ins(&[0xa2, 0x43, 0x44]); // [R42++], not direct R43
+        let word = ins(&[0xa0, 0x43, 0x44]);
+        for mode in [Some(SelectsOddBank), Some(IgnoredEvenBank)] {
+            assert_eq!(mapped_accesses(&byte, mode), accesses(&byte));
+            assert_eq!(mapped_accesses(&ptr, mode), accesses(&ptr));
+        }
+        assert_eq!(mapped_accesses(&word, None), accesses(&word));
+        let norm = ins(&[0x0f, 0x34, 0x21]);
+        let regs = |mode| mapped_accesses(&norm, Some(mode)).into_iter().filter(|x| !x.write).map(|x| (x.loc, x.size)).collect::<Vec<_>>();
+        assert_eq!(regs(SelectsOddBank), [(Place::Upper(0x120), 4)]);
+        assert_eq!(regs(IgnoredEvenBank), [(Place::Reg(0x21), 1), (Place::Reg(0x23), 1)]);
     }
 
     #[test]

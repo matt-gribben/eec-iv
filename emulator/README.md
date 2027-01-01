@@ -39,6 +39,9 @@ Speed: A9L runs at roughly **20× real time** in a release build (5M instruction
 cargo test                       # decode oracle + semantics + A9L checksum + A9L boot
 cargo build --release
 ./target/release/eec-dis ../research/09-calibrations/GUFB/roms/A9L.bin 2000 40
+# For a compact 8065 dump, give its verified CPU banks in file order (hex).
+# Example: the 48 KiB slot here holds bank 1. Omit --short-bank for 224 KiB.
+./target/release/eec-dis compact.bin 8:2000 40 --bank-map 0,1,9,8 --short-bank 1
 # Assembler (docs/plans/assembler.md): disassemble as source, reassemble to the same bytes
 ./target/release/eec-dis ../research/09-calibrations/GUFB/roms/A9L.bin 2000 100000 --asm > a9l.s
 ./target/release/eec-asm a9l.s -o a9l.img --list a9l.lst

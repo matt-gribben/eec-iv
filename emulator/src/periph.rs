@@ -146,7 +146,12 @@ impl HsoEdgeRing {
 
     /// Edges still held, oldest first.
     pub fn iter(&self) -> impl Iterator<Item = HsoEdge> + '_ {
-        let held = self.total.min(HSO_EDGE_RING as u64);
+        self.recent(HSO_EDGE_RING)
+    }
+
+    /// Up to the last `n` applied transitions, still in chronological order.
+    pub fn recent(&self, n: usize) -> impl Iterator<Item = HsoEdge> + '_ {
+        let held = self.total.min(n.min(HSO_EDGE_RING) as u64);
         (self.total - held..self.total).map(move |i| self.edges[(i % HSO_EDGE_RING as u64) as usize])
     }
 
@@ -738,6 +743,16 @@ impl Periph {
     /// Half period (machine states) of the square wave on HSI pin `pin`, 0 = off.
     pub fn hsi_square_wave(&self, pin: u8) -> u64 {
         self.hsi_square_half[(pin & 7) as usize]
+    }
+
+    /// Remaining states until a running generator toggles. Used to hand
+    /// off its phase without creating an edge at the switching instant.
+    pub(crate) fn hsi_remaining(&self, pin: u8) -> u64 {
+        self.hsi_square_next[(pin & 7) as usize].saturating_sub(self.states)
+    }
+
+    pub(crate) fn has_scheduled_hsi(&self, mask: u8) -> bool {
+        self.hsi_schedule.iter().any(|&(_, pin, _)| mask & (1 << pin) != 0)
     }
 
     /// Drive HSI pin `pin` to `level` at machine state `at` (harness input).  The edge is

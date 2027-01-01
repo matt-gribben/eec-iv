@@ -1,0 +1,7 @@
+# Append to cell.toml for an independent constant-brake experiment.
+[shaft]
+src = "INFERENCE: hypothetical 1 kg m^2 combined inertia and 200 Nm resisting torque. First mechanical sector begins with the first rotating estimate, not a verified sync event."
+inertia_kg_m2 = 1.0
+load_nm = 200
+# Numerical boundary for these tests, not this vehicle's redline or limiter.
+max_rpm = 6000

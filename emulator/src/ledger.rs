@@ -3225,6 +3225,10 @@ pub enum PatsTarget {
 }
 
 impl MachineProfile {
+    /// Bounds shared by ledger clocks and per-load host overrides.
+    pub const MIN_RATE: u64 = 1_000_000;
+    pub const MAX_RATE: u64 = 10_000_000;
+
     /// Sets `cpu` up as this machine: its rate and, on an 8065, its odd word-direct rule, its
     /// expander model and its window map. An 8061 has none of the three: they are not applied.
     pub fn apply(&self, cpu: &mut Cpu) {
@@ -4938,7 +4942,7 @@ impl<'t> Walker<'t> {
         }
         let known: Vec<&str> = ["states_per_second", "word_direct_a0", "lsi_model", "mmio", "pats_state", "device_select", "captures", "expander", "power_on_ram", "scp"].into_iter().chain(MISPLACED_MACHINE_KEYS.iter().map(|(k, _)| *k)).collect();
         self.keys("machine", t, &known, false);
-        let states_per_second = t.get("states_per_second").and_then(|_| self.field_int("machine", t, line, "states_per_second", 1_000_000, 10_000_000)).map(|v| v as u64);
+        let states_per_second = t.get("states_per_second").and_then(|_| self.field_int("machine", t, line, "states_per_second", MachineProfile::MIN_RATE as i64, MachineProfile::MAX_RATE as i64)).map(|v| v as u64);
         let word_direct_a0 = match t.get("word_direct_a0").and_then(|_| self.field("machine", t, line, "word_direct_a0", true)) {
             Some(FieldB { v: Some(Value::Str(s)), .. }) => match s.as_str() {
                 "odd_bank" => Some(WordDirectA0::SelectsOddBank),

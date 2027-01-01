@@ -1,0 +1,27 @@
+{
+  "load": {
+    "cmd": "load",
+    "image_hash": "fnv1a64:be34cee82a026090",
+    "bank_map": [0, 1, 9, 8],
+    "short_bank": 1,
+    "states_per_second": 9000000
+  },
+  "stimulus": [
+    {"cmd":"run","instructions":200000},
+    {"cmd":"set_ext","channel":1,"counts":24576},
+    {"cmd":"set_pip_rpm","rpm":1200,"pips_per_rev":4},
+    {"cmd":"set_hsi_pulse","pin":6,"high_states":787500,"low_states":112500}
+  ],
+  "feedback": {"cmd":"charge_feedback","crank":0,"sync":6},
+  "observe": [
+    {"cmd":"break","addr":"0:0x50E1"},
+    {"cmd":"watch","on":"write","addr":"0x10BA","len":2,"condition":"bank==0 && pc==0x50E5"}
+  ],
+  "samples": 16,
+  "sample": [
+    {"cmd":"run","instructions":400000},
+    {"cmd":"run","instructions":2000},
+    {"cmd":"charge"},
+    {"cmd":"inputs"}
+  ]
+}

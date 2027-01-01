@@ -1,0 +1,32 @@
+{
+  "load": {
+    "cmd": "load",
+    "image_hash": "fnv1a64:5f70294aa3565a27",
+    "states_per_second": 7000000
+  },
+  "stimulus": [
+    {"cmd":"run","instructions":200000},
+    {"cmd":"set_ext","channel":1,"counts":24576},
+    {"cmd":"set_pip_rpm","rpm":1200,"pips_per_rev":4},
+    {"cmd":"set_hsi_pulse","pin":6,"high_states":612500,"low_states":87500}
+  ],
+  "feedback": {"cmd":"charge_feedback","crank":0,"sync":6},
+  "observe": {"cmd":"watch","on":"write","addr":"0x01A0","len":2,"condition":"bank==0 && pc==0x4034"},
+  "sample": [
+    {"cmd":"run","instructions":400000},
+    {"cmd":"charge"},
+    {"cmd":"eval","expr":"byte[0x9A]"},
+    {"cmd":"eval","expr":"byte[0xAB]"},
+    {"cmd":"eval","expr":"word[0x02AA]"},
+    {"cmd":"eval","expr":"word[0x02A8]"},
+    {"cmd":"eval","expr":"word[0x029E]"},
+    {"cmd":"eval","expr":"word[0x01A0]"},
+    {"cmd":"eval","expr":"word[0x019E]"},
+    {"cmd":"eval","expr":"word[0x02A0]"},
+    {"cmd":"eval","expr":"word[0x011C]"},
+    {"cmd":"last_writer","addr":"0x011C","len":2}
+  ],
+  "after": 8,
+  "step": {"cmd":"set_ext","channel":1,"counts":32768},
+  "samples": 64
+}

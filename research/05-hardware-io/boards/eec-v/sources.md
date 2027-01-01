@@ -1,6 +1,8 @@
 # Sources for the EEC-V board catalogue
 
-All web pages were fetched on 2026-11-21 with curl and stripped of HTML (`tools/h2t.py`), unless the row says "search summary". A quote marked FACT is from the raw page text. No images were saved. None of the pages states a licence that allows reuse of its photos, and most of the photos referred to below no longer load.
+The original web survey below dates to 2026-11-21. Its pages were fetched with curl and stripped of HTML (`tools/h2t.py`), unless the row says "search summary". A quote marked FACT is from the raw page text. No third-party images were saved from that survey.
+
+The [2026-12-30 gallery](./images/README.md) is a separate contribution under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See the [identification notes](./photo-identification.md) for photo-level evidence, [TwEECer lookup](https://www.tweecer.com/ccode/) keys, Webflash page numbers, datasheets and the conflicting TSP rows. None of those outside references supplies the gallery photographs.
 
 ## Repo sources
 

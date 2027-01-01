@@ -169,6 +169,7 @@ fn every_command_round_trips_through_json() {
     fn variant(c: &C) -> &'static str {
         match c {
             C::Load { .. } => "load",
+            C::LoadAtRate { .. } => "load_at_rate",
             C::Info => "info",
             C::Reset => "reset",
             C::KeyCycle => "key_cycle",
@@ -179,6 +180,7 @@ fn every_command_round_trips_through_json() {
             C::Run(eec_emu::session::RunLength::Seconds(_)) => "run seconds",
             C::Run(eec_emu::session::RunLength::Instructions(_)) => "run instructions",
             C::SetAd { .. } => "set_ad",
+            C::SetExt { .. } => "set_ext",
             C::SetHsi { .. } => "set_hsi",
             C::SetLsi { .. } => "set_lsi",
             C::SetTransponder { .. } => "set_transponder",
@@ -197,10 +199,16 @@ fn every_command_round_trips_through_json() {
             C::Scan { .. } => "scan",
             C::SetPipRpm { .. } => "set_pip_rpm",
             C::SetHsiWave { .. } => "set_hsi_wave",
+            C::SetHsiPulse { .. } => "set_hsi_pulse",
             C::Inputs => "inputs",
             C::Outputs { .. } => "outputs",
             C::Plant(_) => "plant",
             C::PlantFiles { .. } => "plant_files",
+            C::ChargePlant { .. } => "charge_plant",
+            C::ChargeEngine { .. } => "charge_engine",
+            C::ChargeFeedback { .. } => "charge_feedback",
+            C::Charge => "charge",
+            C::ChargeSectors => "charge_sectors",
             C::Engine(_) => "engine",
             C::Read { .. } => "read",
             C::ReadWord { .. } => "read_word",
@@ -226,6 +234,7 @@ fn every_command_round_trips_through_json() {
             C::TableCells { .. } => "table_cells",
             C::FunctionPoints { .. } => "function_points",
             C::Disassemble { .. } => "disassemble",
+            C::Operands { .. } => "operands",
             C::Program => "program",
             C::Functions => "functions",
             C::Function { .. } => "function",
@@ -299,6 +308,7 @@ fn every_command_round_trips_through_json() {
     let path = rom.to_str().unwrap();
     let requests = vec![
         json!({"cmd":"load","path":path,"image_hash":image_hash(&bytes)}),
+        json!({"cmd":"load","path":path,"image_hash":image_hash(&bytes),"states_per_second":6250000}),
         json!({"cmd":"load","path":path,"image_hash":image_hash(&bytes),"bank_map":[0,1,8,9],"short_bank":1}),
         json!({"cmd":"info"}),
         json!({"cmd":"reset"}),
@@ -318,6 +328,7 @@ fn every_command_round_trips_through_json() {
         json!({"cmd":"run","seconds":1.0e-7}),
         json!({"cmd":"run","instructions":12345}),
         json!({"cmd":"set_ad","channel":"0xC","counts":1023}),
+        json!({"cmd":"set_ext","channel":31,"counts":65535}),
         json!({"cmd":"set_hsi","pins":"0xF7"}),
         json!({"cmd":"set_lsi","lsi_model":"fixed:FF,00,7F,01"}),
         json!({"cmd":"set_transponder","transponder":"none"}),
@@ -345,9 +356,16 @@ fn every_command_round_trips_through_json() {
         json!({"cmd":"scan_stop"}),
         json!({"cmd":"plant_files","engine":"ford-302-ho-1989","vehicle":"mustang-50-t5-1989"}),
         json!({"cmd":"plant_files"}),
+        json!({"cmd":"charge_plant","profile":"name = \"fixture\""}),
+        json!({"cmd":"charge_plant"}),
+        json!({"cmd":"charge_feedback","crank":2,"sync":5}),
+        json!({"cmd":"charge_engine","engine":"schema = \"engine/1\"","cell":"lambda = 1"}),
+        json!({"cmd":"charge"}),
+        json!({"cmd":"charge_sectors"}),
         json!({"cmd":"set_pip_rpm","rpm":812.5}),
         json!({"cmd":"set_pip_rpm","rpm":812.5,"pips_per_rev":3}),
         json!({"cmd":"set_hsi_wave","pin":5,"hz":0.3}),
+        json!({"cmd":"set_hsi_pulse","pin":4,"high_states":9000,"low_states":1000}),
         json!({"cmd":"inputs"}),
         json!({"cmd":"outputs"}),
         json!({"cmd":"outputs","last":7}),
@@ -408,6 +426,7 @@ fn every_command_round_trips_through_json() {
         json!({"cmd":"function_points","addr":"0x9B30"}),
         json!({"cmd":"disassemble","addr":"0x56EC","count":3}),
         json!({"cmd":"disassemble","addr":"0x56EC"}),
+        json!({"cmd":"operands","addr":"0x56EC"}),
         json!({"cmd":"program"}),
         json!({"cmd":"functions"}),
         json!({"cmd":"function","addr":"0x7844"}),
@@ -515,7 +534,7 @@ fn every_command_round_trips_through_json() {
         // Canonical: writing it again gives the same JSON.
         assert_eq!(command_json(&c2), back);
     }
-    assert_eq!(seen.len(), 124, "a sample for every command variant: {seen:?}");
+    assert_eq!(seen.len(), 133, "a sample for every command variant: {seen:?}");
     // Every command in the table has a sample, and the samples use every field it lists.
     for spec in COMMANDS.iter().filter(|c| c.name != "help") {
         for f in spec.fields {

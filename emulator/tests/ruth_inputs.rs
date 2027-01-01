@@ -17,6 +17,25 @@ fn ruth() -> Option<Session> {
     Some(s)
 }
 
+/// The ATAFF ledger puts MAF on ext:1 in driven_ad. An operator's request
+/// must not change that sensor while the engine owns the line.
+#[test]
+fn a_manual_converter_setting_waits_for_the_engine_to_release_the_pin() {
+    let Some(mut s) = ruth() else { return };
+    let ext_word = |s: &Session| s.cpu().unwrap().bus.x65.as_ref().unwrap().converter_seen(1);
+    let initial = ext_word(&s);
+    let requested = initial ^ 0x1000;
+    let setting = s.execute(Command::SetExt { channel: 1, counts: requested }).unwrap();
+    assert_eq!(setting.get("applied").and_then(Value::as_bool), Some(false));
+    assert_eq!(ext_word(&s), initial);
+    let inputs = s.execute(Command::Inputs).unwrap();
+    let converter = inputs.get("converter").unwrap();
+    assert_ne!(converter.get("owned").and_then(Value::as_i64).unwrap() & 2, 0);
+    assert_eq!(converter.get("requested").unwrap().as_list().unwrap()[1], Value::from(requested));
+    s.execute(Command::Plant(PlantKind::None)).unwrap();
+    assert_eq!(ext_word(&s), requested);
+}
+
 fn routine(s: &mut Session, text: &str, max: f64) {
     let r = s.execute(Command::Routine { source: RoutineSource::Text(text.into()), max_seconds: Some(max) }).unwrap();
     assert_eq!(r.get("status").and_then(Value::as_str), Some("finished"), "{text}: {r:?}");

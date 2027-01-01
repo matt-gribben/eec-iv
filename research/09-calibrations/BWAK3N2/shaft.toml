@@ -1,0 +1,8 @@
+# Append to cell.toml to integrate conditional work over 120 degree sectors.
+[shaft]
+src = "INFERENCE: even-fire dyno projection. PLACEHOLDER combined inertia and constant test brake, not measured hardware, startup logic or a road load. First positive-speed publication seeds rotation."
+inertia_kg_m2 = 1.0
+load_nm = 150
+# PLACEHOLDER: retain the same numerical stop for comparison across engine
+# definitions. It is neither a Duratec 30 redline nor a decoded ECU limit.
+max_rpm = 6700

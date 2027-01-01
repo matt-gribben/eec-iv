@@ -42,6 +42,183 @@ fn info_reports_the_mapping_and_no_a9l_features() {
 }
 
 #[test]
+fn info_reports_loaded_slot_and_active_state_rate_through_reset() {
+    let mut s = Session::new();
+    let layout = BankLayout { map: vec![9, 0, 1, 8], short: Some(9) };
+    let load = s.execute(Command::LoadAtRate { path: "compact".into(), image: vec![0xff; 0x36000], layout: Some(layout), states_per_second: 6_250_000 }).unwrap();
+    assert_eq!(load.get("short_bank").and_then(Value::as_i64), Some(9));
+    assert_eq!(load.get("clock_source").and_then(Value::as_str), Some("load"));
+    assert_eq!(s.cpu().unwrap().states_per_second(), 6_250_000);
+    assert_eq!(s.census_copy().unwrap().cpu().unwrap().states_per_second(), 6_250_000);
+    assert_eq!(s.log()[0].get("states_per_second").and_then(Value::as_i64), Some(6_250_000));
+    s.execute(Command::Reset).unwrap();
+    let info = s.execute(Command::Info).unwrap();
+    assert_eq!(info.get("short_bank"), load.get("short_bank"));
+    assert_eq!(info.get("states_per_second").and_then(Value::as_i64), Some(6_250_000));
+    let flat = s.execute(Command::Load { path: "flat".into(), image: synthetic(), layout: None }).unwrap();
+    assert_eq!(flat.get("short_bank"), Some(&Value::Null));
+    assert_eq!(flat.get("states_per_second"), Some(&Value::from(crate::periph::DEFAULT_STATES_PER_SECOND)));
+    assert_eq!(flat.get("clock_source").and_then(Value::as_str), Some("default"));
+    assert!(s.log()[0].get("states_per_second").is_none());
+}
+
+#[test]
+fn clock_bounds_are_atomic_and_apply_to_the_machine_not_the_image() {
+    use crate::ledger::MachineProfile;
+    let mut s = Session::new();
+    let load = |rate| Command::load_with_rate("fixture".into(), synthetic(), None, Some(rate));
+    for rate in [MachineProfile::MIN_RATE, MachineProfile::MAX_RATE] {
+        s.execute(load(rate)).unwrap();
+        s.execute(Command::SetHsiWave { pin: 6, hz: 100.0 }).unwrap();
+        assert_eq!(s.cpu().unwrap().bus.periph.hsi_square_wave(6) as u64, rate / 200);
+        s.execute(Command::Run(RunLength::Instructions(100))).unwrap();
+        assert!(s.now_s() > 0.0);
+        assert_eq!(s.now_s(), s.cpu().unwrap().states as f64 / rate as f64);
+        let before = s.execute(Command::Info).unwrap();
+        let log = s.log().to_vec();
+        for bad in [0, MachineProfile::MIN_RATE - 1, MachineProfile::MAX_RATE + 1, u64::MAX] {
+            assert!(s.execute(load(bad)).unwrap_err().contains("states_per_second"));
+            assert_eq!(s.execute(Command::Info).unwrap(), before);
+            assert_eq!(s.log(), log);
+        }
+        assert_eq!(s.current_image().unwrap(), synthetic());
+    }
+}
+
+#[test]
+fn disassemble_uses_one_8065_bank_for_both_text_and_bytes() {
+    let mut s = Session::new();
+    let layout = BankLayout { map: vec![0, 1, 9, 8], short: Some(1) };
+    let mut image = vec![0xff; 0x36000];
+    image[0] = 0xfa; // di in bank 0; boot bank has nop
+    image[0x1a000..0x1a004].copy_from_slice(&[0xa0, 0x32, 0x34, 0xf4]);
+    image[0x27fff] = 0xf5;
+    s.execute(Command::Load { path: "three-views".into(), image, layout: Some(layout) }).unwrap();
+    let cmd = |addr| Command::Disassemble { addr, count: 2 };
+    let result = s.execute(cmd(Addr::banked(9, 0x2000))).unwrap();
+    let lines = result.get("instructions").unwrap().as_list().unwrap();
+    assert_eq!(lines[0].get("bytes").unwrap().as_str(), Some("a0 32 34"));
+    assert_eq!(lines[0].get("text").unwrap().as_str(), Some("ldw   R34,R32"));
+    assert_eq!(lines[1].get("addr").unwrap().as_str(), Some("9:0x2003"));
+    assert_eq!(lines[1].get("bytes").unwrap().as_str(), Some("f4"));
+    for (at, expected, bytes) in [(Addr::plain(0x2000), "8:0x2000", "ff"), (Addr::banked(0, 0x2000), "0:0x2000", "fa")] {
+        let result = s.execute(cmd(at)).unwrap();
+        let line = &result.get("instructions").unwrap().as_list().unwrap()[0];
+        assert_eq!(line.get("addr").unwrap().as_str(), Some(expected));
+        assert_eq!(line.get("bytes").unwrap().as_str(), Some(bytes));
+    }
+    let end = s.execute(cmd(Addr::banked(9, 0xffff))).unwrap();
+    let lines = end.get("instructions").unwrap().as_list().unwrap();
+    assert_eq!(lines.len(), 1);
+    assert_eq!(lines[0].get("bytes").unwrap().as_str(), Some("f5"));
+    for b in [2, 16] {
+        assert!(s.execute(cmd(Addr::banked(b, 0x2000))).is_err());
+    }
+    assert_eq!(s.cpu().unwrap().states, 0);
+    let mut plain = loaded();
+    assert!(plain.execute(cmd(Addr::banked(9, 0x2000))).is_err());
+    assert_eq!(plain.execute(cmd(Addr::banked(8, 0x2000))), plain.execute(cmd(Addr::plain(0x2000))));
+}
+
+#[test]
+fn operand_queries_do_not_add_speculative_code_to_the_walk() {
+    let mut s = Session::new();
+    let mut image = vec![0xff; 0x36000];
+    let layout = BankLayout { map: vec![0, 1, 9, 8], short: Some(1) };
+    // At reset, enable expansion then jump from bank 8 to the loop at 0:2100.
+    image[0x28000..0x28008].copy_from_slice(&[0x91, 0x10, 0x0a, 0x10, 0, 0xe7, 0xf8, 0]);
+    image[0x100..0x105].copy_from_slice(&[0xc0, 0x43, 0x30, 0x27, 0xfb]);
+    // Same offset in bank 9, not a root. ROMBANK 1; ldw R34,[R0+3124].
+    image[0x1a100..0x1a107].copy_from_slice(&[0x10, 1, 0xa3, 1, 0x24, 0x31, 0x34]);
+    image[0x1a107..0x1a10a].copy_from_slice(&[0xa2, 0x70, 0x38]); // unknown pointer
+    image[0x1a10a] = 0xc1; // illegal
+    image[0x27fff] = 0xa1; // truncated immediate
+    let initial = s.execute(Command::Load { path: "operands".into(), image, layout: Some(layout) }).unwrap();
+    assert_eq!(initial.get("fetch_pc").and_then(Value::as_str), Some("8:0x2000"));
+    let original_log = s.log().to_vec();
+    let query = |bank, addr| Command::Operands { addr: Addr::banked(bank, addr) };
+    let before = s.execute(Command::Program).unwrap();
+    let q = s.execute(query(9, 0x2100)).unwrap();
+    assert_eq!(q.get("in_walk").and_then(Value::as_bool), Some(false));
+    assert_eq!(q.get("executions").and_then(Value::as_i64), Some(0));
+    assert_eq!(q.get("data_bank_source").and_then(Value::as_str), Some("prefix"));
+    assert_eq!(q.get("data_bank").and_then(Value::as_i64), Some(1));
+    let reads = q.get("reads").unwrap().as_list().unwrap();
+    assert!(reads.iter().any(|r| r.get("addr").and_then(Value::as_str) == Some("1:0x3124") && r.get("size").and_then(Value::as_i64) == Some(2)));
+    assert_eq!(q.get("unresolved").and_then(Value::as_bool), Some(false));
+    let ptr = s.execute(query(9, 0x2107)).unwrap();
+    assert_eq!(ptr.get("unresolved").and_then(Value::as_bool), Some(true));
+    assert_eq!(s.execute(Command::Program).unwrap(), before);
+    for cmd in [query(9, 0xffff), query(9, 0x210a), query(2, 0x2100), query(8, 0x100)] {
+        assert!(s.execute(cmd).is_err());
+    }
+    assert_eq!(s.log(), original_log);
+    assert_eq!(s.cpu().unwrap().states, 0);
+    let run = s.execute(Command::Run(RunLength::Instructions(3))).unwrap();
+    let info = s.execute(Command::Info).unwrap();
+    assert_eq!(run.get("pc"), info.get("fetch_pc"));
+    assert_eq!(info.get("pc").and_then(Value::as_str), Some("0x2103"));
+    assert_eq!(info.get("fetch_pc").and_then(Value::as_str), Some("0:0x2103"));
+    let here = s.execute(query(0, 0x2100)).unwrap();
+    assert_eq!(here.get("in_walk").and_then(Value::as_bool), Some(true));
+    assert_eq!(here.get("executions").and_then(Value::as_i64), Some(1));
+    let writes = here.get("writes").unwrap().as_list().unwrap();
+    assert_eq!(writes[0].get("addr").and_then(Value::as_str), Some("0x0142"));
+    assert_eq!(s.execute(query(9, 0x2100)).unwrap(), q);
+    assert_eq!(s.execute(Command::Operands { addr: Addr::plain(0x2100) }).unwrap(), s.execute(query(8, 0x2100)).unwrap());
+    let mut flat = loaded();
+    let q = flat.execute(Command::Operands { addr: Addr::plain(0x2000) }).unwrap();
+    assert_eq!(q.get("data_bank"), Some(&Value::Null));
+    assert_eq!(q.get("data_bank_source").and_then(Value::as_str), Some("flat"));
+    assert!(flat.execute(query(9, 0x2100)).is_err());
+}
+
+#[test]
+fn word_direct_references_match_the_watch_and_last_writer() {
+    use crate::bus65::WordDirectA0::{IgnoredEvenBank, SelectsOddBank};
+    use crate::debug::WatchOn;
+    use crate::program::{loc_of, XrefKind};
+    let code = [
+        0xff, 0xfa, 0xe7, 0xfb, 0x00, // jump to 8:2100
+    ];
+    let body = [
+        0xa1, 0x34, 0x12, 0x30, // 2100: R30 = 1234
+        0xc0, 0x43, 0x30,       // 2104: store to word R43
+        0xa0, 0x43, 0x36,       // 2107: read word R43
+        0xb0, 0x43, 0x38,       // 210a: read byte R43
+        0x27, 0xfe,             // loop
+    ];
+    let at = |v: &Value, k| Addr::parse_loose(v.get(k).unwrap().as_str().unwrap()).unwrap();
+    for (mode, addr) in [(SelectsOddBank, 0x142u16), (IgnoredEvenBank, 0x42)] {
+        let mut s = Session::new();
+        let layout = BankLayout { map: vec![0, 1, 9, 8], short: Some(1) };
+        let mut image = vec![0xff; 0x36000];
+        image[0x28000..0x28000 + code.len()].copy_from_slice(&code);
+        image[0x28100..0x28100 + body.len()].copy_from_slice(&body);
+        s.execute(Command::Load { path: "word-direct".into(), image, layout: Some(layout) }).unwrap();
+        s.cpu_mut().unwrap().bus.x65.as_deref_mut().unwrap().word_direct_a0 = mode;
+        let p = s.program().unwrap();
+        let loc = |pc| loc_of(Some(8), pc);
+        let refs = |a| p.xrefs_to(a, 1).iter().map(|x| (x.from, x.kind, x.size)).collect::<Vec<_>>();
+        assert_eq!(refs(addr.into()), [(loc(0x2104), XrefKind::Write, 2), (loc(0x2107), XrefKind::Read, 2)]);
+        assert_eq!(refs(0x43), [(loc(0x210a), XrefKind::Read, 1)]);
+        let ops = |pc| p.operands(p.instr(loc(pc)).unwrap(), loc(pc));
+        assert_eq!(ops(0x2104).writes, [(addr.into(), 2)]);
+        assert_eq!(ops(0x2107).reads, [(addr.into(), 2)]);
+        s.execute(Command::Watch { addr: Addr::plain(addr), len: 2, on: WatchOn::Write, condition: None }).unwrap();
+        let run = s.execute(Command::Run(RunLength::Instructions(10))).unwrap();
+        let stop = run.get("stop").unwrap();
+        assert_eq!(at(stop, "by"), Addr::banked(8, 0x2104));
+        assert_eq!(at(stop, "addr"), Addr::plain(addr));
+        let lw = s.execute(Command::LastWriter { addr, len: 2 }).unwrap();
+        let writes = lw.get("writes").unwrap().as_list().unwrap();
+        assert_eq!(at(&writes[0], "pc"), Addr::banked(8, 0x2104));
+        s.execute(Command::Run(RunLength::Instructions(1))).unwrap();
+        assert_eq!(s.cpu().unwrap().bus.mem[0x36..0x38], [0x34, 0x12]);
+    }
+}
+
+#[test]
 fn info_names_the_file_not_the_path() {
     let mut s = Session::new();
     let i = s.execute(Command::Load { path: "../roms/x/A9L.bin".into(), image: synthetic(), layout: None }).unwrap();
@@ -101,6 +278,139 @@ fn square_waves_and_the_inputs_readback() {
     // Off again.
     s.execute(Command::SetHsiWave { pin: 6, hz: 0.0 }).unwrap();
     assert_eq!(s.cpu().unwrap().bus.periph.hsi_square_wave(6), 0);
+}
+
+#[test]
+fn converter_inputs_survive_reset_but_not_a_new_load() {
+    let mut s = loaded();
+    let set = |channel, counts| Command::SetExt { channel, counts };
+    assert!(s.execute(set(0, 1)).unwrap_err().contains("8061"));
+    assert_eq!(s.execute(Command::Inputs).unwrap().get("converter"), Some(&Value::Null));
+    let load = || Command::Load {
+        path: "fixture".into(), image: vec![0xff; 0x40000],
+        layout: Some(BankLayout { map: vec![0, 1, 8, 9], short: None }),
+    };
+    s.execute(load()).unwrap();
+    let log = s.log().to_vec();
+    assert!(s.execute(set(32, 1)).is_err());
+    assert_eq!(s.log(), log);
+    s.execute(set(0, 0)).unwrap();
+    let r = s.execute(set(31, u16::MAX)).unwrap();
+    assert_eq!(r.get("seen"), Some(&Value::Int(65535)));
+    assert_eq!(r.get("applied"), Some(&Value::Bool(true)));
+    assert_eq!(s.log().last().unwrap().get("cmd").and_then(Value::as_str), Some("set_ext"));
+    let before = s.execute(Command::Inputs).unwrap();
+    let requests = before.get("converter").unwrap().get("requested").unwrap().as_list().unwrap();
+    assert_eq!(requests[0], Value::Int(0));
+    assert_eq!(requests[1], Value::Null);
+    assert_eq!(requests[31], Value::Int(65535));
+    s.execute(Command::Snapshot { name: "held".into() }).unwrap();
+    s.execute(set(31, 1)).unwrap();
+    s.execute(Command::Restore { name: "held".into() }).unwrap();
+    assert_eq!(s.execute(Command::Inputs).unwrap(), before);
+    s.execute(Command::Reset).unwrap();
+    assert_eq!(s.execute(Command::Inputs).unwrap(), before);
+    s.execute(load()).unwrap();
+    assert_eq!(s.cpu().unwrap().bus.x65.as_ref().unwrap().converter[31], 0);
+    assert_eq!(s.st().inputs.ext[31], None);
+}
+
+#[test]
+fn converter_goes_through_the_expander_and_respects_wire_faults() {
+    use crate::faults::{Clear, FaultKind, FaultSpec, FaultTarget};
+    use crate::ledger::AnalogIn;
+    // Synthetic fixture: the module requests channel five, then waits for refresh.
+    let mut image = vec![0xff; 0x36000];
+    image[0x28000..0x28003].copy_from_slice(&[0xb1, 0x45, 0x15]);
+    let layout = BankLayout { map: vec![0, 1, 9, 8], short: Some(1) };
+    let mut s = Session::new();
+    s.execute(Command::Load { path: "expander".into(), image, layout: Some(layout) }).unwrap();
+    let set = |counts| Command::SetExt { channel: 5, counts };
+    let read = |s: &Session| {
+        let lsi = s.cpu().unwrap().bus.x65.as_ref().unwrap().lsi_in;
+        u16::from_le_bytes([lsi[1], lsi[2]])
+    };
+    let refresh = Command::Run(RunLength::Instructions(24));
+    s.execute(Command::SetAd { channel: 5, counts: 987 }).unwrap();
+    s.execute(set(0x3421)).unwrap();
+    assert_eq!(read(&s), 0);
+    s.execute(refresh.clone()).unwrap();
+    assert_eq!(read(&s), 0x3421);
+    assert_eq!(s.cpu().unwrap().bus.periph.ad_inputs[5], 987);
+    let probe = s.execute(Command::Probe {
+        change: vec![set(0x3254)], watch: vec!["byte[0x17]+256*byte[0x19]".into()], seconds: 0.0001,
+    }).unwrap();
+    let row = &probe.get("watch").unwrap().as_list().unwrap()[0];
+    assert_eq!(row.get("base").and_then(Value::as_f64), Some(0x3421 as f64));
+    assert_eq!(row.get("changed").and_then(Value::as_f64), Some(0x3254 as f64));
+    assert_eq!(read(&s), 0x3421);
+    let spec = FaultSpec {
+        target: FaultTarget::Raw(AnalogIn::Ext(5)), kind: FaultKind::Counts(700),
+        at_s: None, for_s: None, label: None,
+    };
+    s.execute(Command::FaultAdd { spec }).unwrap();
+    assert_eq!(s.execute(set(42)).unwrap().get("seen"), Some(&Value::Int(700)));
+    s.execute(refresh.clone()).unwrap();
+    assert_eq!(read(&s), 700);
+    s.execute(Command::FaultClear { which: Clear::All }).unwrap();
+    s.execute(refresh).unwrap();
+    assert_eq!(read(&s), 42);
+    assert_eq!(s.execute(Command::Info).unwrap().get("edits"), Some(&Value::Int(0)));
+}
+
+#[test]
+fn input_pulse_edges_readback_and_replacement() {
+    let mut s = loaded();
+    let pulse = Command::SetHsiPulse { pin: 3, high_states: 750, low_states: 250 };
+    s.execute(pulse.clone()).unwrap();
+    let i = s.execute(Command::Inputs).unwrap();
+    let wave = &i.get("waves").unwrap().as_list().unwrap()[0];
+    assert_eq!(wave.get("hz"), Some(&Value::Num(5000.0)));
+    assert_eq!(wave.get("high_states"), Some(&Value::Int(750)));
+    assert_eq!(wave.get("low_states"), Some(&Value::Int(250)));
+    assert!(wave.get("half_period_states").is_none());
+    let advance = |s: &mut Session, states, high| {
+        let p = &mut s.cpu_mut().unwrap().bus.periph;
+        p.tick_io(states);
+        assert_eq!(p.hsi_pins() & 8 != 0, high);
+    };
+    advance(&mut s, 749, true);
+    s.execute(Command::SetAd { channel: 2, counts: 700 }).unwrap();
+    s.execute(pulse).unwrap(); // no phase restart
+    advance(&mut s, 1, false);
+    advance(&mut s, 249, false);
+    advance(&mut s, 1, true);
+    s.execute(Command::Reset).unwrap();
+    advance(&mut s, 750, false);
+    advance(&mut s, 250, true);
+    // Even matching high times must clear the old low duration.
+    s.execute(Command::SetHsiWave { pin: 3, hz: 5_000_000.0 / 1500.0 }).unwrap();
+    assert_eq!(s.cpu().unwrap().bus.periph.hsi_pulse_low(3), 0);
+    advance(&mut s, 750, false);
+    advance(&mut s, 749, false);
+    advance(&mut s, 1, true);
+    s.execute(Command::SetHsiPulse { pin: 0, high_states: 600, low_states: 400 }).unwrap();
+    s.execute(Command::SetPipRpm { rpm: 0.0, pips_per_rev: Some(2) }).unwrap();
+    assert_eq!(s.cpu().unwrap().bus.periph.hsi_square_wave(0), 0);
+    assert_eq!(s.cpu().unwrap().bus.periph.hsi_pulse_low(0), 0);
+}
+
+#[test]
+fn input_pulse_bounds_use_the_loaded_clock_and_do_not_mutate_on_error() {
+    let mut s = Session::new();
+    s.execute(Command::LoadAtRate { path: "fixture".into(), image: synthetic(), layout: None, states_per_second: 6_000_000 }).unwrap();
+    let pulse = |pin, high_states, low_states| Command::SetHsiPulse { pin, high_states, low_states };
+    s.execute(pulse(1, 450, 150)).unwrap();
+    let inputs = s.execute(Command::Inputs).unwrap();
+    let log = s.log().to_vec();
+    for bad in [pulse(8, 450, 150), pulse(1, 0, 600), pulse(1, 600, 0), pulse(1, 450, 149)] {
+        assert!(s.execute(bad).is_err());
+        assert_eq!(s.execute(Command::Inputs).unwrap(), inputs);
+        assert_eq!(s.log(), log);
+    }
+    s.execute(pulse(1, u32::MAX, u32::MAX)).unwrap();
+    assert_eq!(s.cpu().unwrap().bus.periph.hsi_square_wave(1), u64::from(u32::MAX));
+    assert_eq!(s.cpu().unwrap().bus.periph.hsi_pulse_low(1), 0);
 }
 
 /// The command log: state-changing commands that succeeded, in order, as requests; a load
@@ -234,7 +544,7 @@ fn inputs_are_validated() {
     assert_eq!(s.cpu().unwrap().bus.periph.hsi_pins() & 0xFE, 0xF6);
     assert!(s.execute(Command::Run(RunLength::Seconds(0.0))).is_err());
     assert!(s.execute(Command::Run(RunLength::Seconds(f64::INFINITY))).is_err());
-    assert!(s.execute(Command::Disassemble { addr: 0x2000, count: 0 }).is_err());
+    assert!(s.execute(Command::Disassemble { addr: Addr::plain(0x2000), count: 0 }).is_err());
     assert!(s.execute(Command::TableCells { addr: 0xFFF0, rows: 4, cols: 8, signed: false }).is_err());
     assert!(s.execute(Command::Read { addr: Addr::from(0xFFFF), len: 2 }).is_err());
     assert!(s.execute(Command::Routine { source: RoutineSource::Builtin("nope".into()), max_seconds: None }).unwrap_err().contains("koeo"));
@@ -256,7 +566,7 @@ fn other_layouts_and_the_top_of_memory() {
     assert!(s.execute(Command::PokeCal { addr: Addr::from(0x1FFF), bytes: vec![1] }).is_err(), "below the ROM, even in a 64K file");
     s.execute(Command::UndoEdits { last: None }).unwrap();
     assert_eq!(s.current_image().unwrap(), big);
-    let d = s.execute(Command::Disassemble { addr: 0xFFFF, count: 2 }).unwrap();
+    let d = s.execute(Command::Disassemble { addr: Addr::plain(0xFFFF), count: 2 }).unwrap();
     assert_eq!(d.get("instructions").and_then(Value::as_list).map(<[Value]>::len), Some(1));
     s.execute(Command::Read { addr: Addr::from(0xFFFF), len: 1 }).unwrap();
     s.execute(Command::TableCells { addr: 0xFFFF, rows: 1, cols: 1, signed: true }).unwrap();

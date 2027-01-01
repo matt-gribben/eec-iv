@@ -1,0 +1,17 @@
+# ODAL1FA: additive SAD 4.0.14.3 labels. See pip-return.md.
+# P7 PIP speed and charge return
+sym 0339f "pip_speed_and_flags"
+sym 033a6 "pip_speed_age_check"
+sym 033c5 "pip_age_expired"
+sym 03408 "pip_speed_pending_test"
+sym 03410 "pip_speed_from_period"
+sym 03560 "speed_crank_thresholds"
+sym 035dd "speed_to_period_ticks"
+sym 03e6d "leave_crank_flag"
+sym 10752 "charge_normal_candidate"
+sym 11096 "speed_filter_4ccd"
+sym 110a2 "speed_div64_sat8"
+sym 111d6 "speed_filter_00cd"
+sym 11306 "speed_previous_raw"
+sym 04e86 "skip_charge_publication"
+sym 050e1 "store_selected_charge"

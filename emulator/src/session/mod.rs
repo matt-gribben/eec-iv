@@ -163,6 +163,8 @@ struct Image {
     /// The bank layout given at load (`None`: detected), kept for a reset; a `remap` replaces
     /// it with the new file order.
     layout: Option<BankLayout>,
+    /// Supplied at load, never inferred from a strategy name or applied to the next image.
+    rate_override: Option<u64>,
     /// The machine's mapping of `bytes`: the CPU kind, the bank map and where each bank's bytes
     /// are in the file (in file order).
     info: crate::image::ImageInfo,
@@ -629,8 +631,8 @@ impl Session {
     pub fn execute(&mut self, cmd: Command) -> Response {
         let logged = cmd.changes_state().then(|| cmd.to_value());
         let measure = matches!(cmd, Command::Probe { .. } | Command::Sweep { .. } | Command::Axis { .. }).then(|| cmd.to_value());
-        let is_load = matches!(cmd, Command::Load { .. });
-        let rebuilds = matches!(cmd, Command::Load { .. } | Command::Reset | Command::KeyCycle | Command::KamRestore { .. } | Command::Restore { .. });
+        let is_load = matches!(cmd, Command::Load { .. } | Command::LoadAtRate { .. });
+        let rebuilds = is_load || matches!(cmd, Command::Reset | Command::KeyCycle | Command::KamRestore { .. } | Command::Restore { .. });
         let r = self.dispatch(cmd);
         if rebuilds && r.is_ok() {
             self.debug.machine_changed();
@@ -669,8 +671,10 @@ impl Session {
     }
 
     fn dispatch(&mut self, cmd: Command) -> Response {
-        if let Command::Load { path, image, layout } = cmd {
-            return self.load(path, image, layout);
+        match cmd {
+            Command::Load { path, image, layout } => return self.load(path, image, layout, None),
+            Command::LoadAtRate { path, image, layout, states_per_second } => return self.load(path, image, layout, Some(states_per_second)),
+            _ => {}
         }
         // The draft works on a ledger file, with or without an image.
         if let Some(r) = self.draft_command(&cmd) {
@@ -684,7 +688,7 @@ impl Session {
             return Err(NO_IMAGE.into());
         }
         match cmd {
-            Command::Load { .. } => unreachable!("handled above"),
+            Command::Load { .. } | Command::LoadAtRate { .. } => unreachable!("handled above"),
             Command::Info => Ok(self.info()),
             Command::Reset => self.reset(),
             Command::KeyCycle => self.key_cycle().map(|()| map([("time_s", self.now_s().into())])),
@@ -694,6 +698,7 @@ impl Session {
             Command::Phase { history } => self.phase_cmd(history),
             Command::Run(len) => self.run(len),
             Command::SetAd { channel, counts } => self.set_ad(channel, counts),
+            Command::SetExt { channel, counts } => self.set_ext(channel, counts),
             Command::SetHsi { pins } => self.set_hsi(pins),
             Command::SetLsi { model } => self.set_lsi(model),
             Command::StopHlosWrites { on } => self.stop_hlos_writes(on).map_err(String::from),
@@ -706,10 +711,46 @@ impl Session {
             Command::Scan { request, max_s } => self.scan_cmd(request, max_s),
             Command::SetPipRpm { rpm, pips_per_rev } => self.set_pip_rpm(rpm, pips_per_rev),
             Command::SetHsiWave { pin, hz } => self.set_hsi_wave(pin, hz),
+            Command::SetHsiPulse { pin, high_states, low_states } => self.set_hsi_pulse(pin, high_states, low_states),
             Command::Inputs => Ok(self.inputs()),
             Command::Outputs { last } => self.outputs(last),
             Command::Plant(kind) => self.set_plant(kind),
             Command::PlantFiles { engine, vehicle } => self.set_plant_files(engine, vehicle),
+            Command::ChargePlant { profile } => {
+                let model = match profile {
+                    None => None,
+                    Some(text) => {
+                        check(self.st().edits.is_empty(), || "charge_plant: load the image without session edits".into())?;
+                        let p = crate::charge::ChargeProfile::parse(&text)
+                            .and_then(|p| p.bind(&self.st().cpu, &self.img().identity))
+                            .map_err(|e| e.to_string())?;
+                        Some(Box::new(p))
+                    }
+                };
+                let st = self.st_mut();
+                if st.feedback_pins() != 0 {
+                    st.release_feedback();
+                    apply_inputs(st);
+                }
+                st.charge = model;
+                Ok(self.charge_status())
+            }
+            Command::ChargeEngine { engine, cell } => {
+                check(self.st().edits.is_empty(), || "charge_engine: load the image without session edits".into())?;
+                self.st_mut().charge.as_mut().ok_or("charge_engine: attach charge_plant first")?
+                    .set_engine(&engine, &cell).map_err(|e| e.to_string())?;
+                Ok(self.charge_status())
+            }
+            Command::ChargeFeedback { crank, sync } => {
+                let st = self.st_mut();
+                check(st.edits.is_empty() && st.power.module_on() && st.plant.kind() == PlantKind::None,
+                    || "charge_feedback: use a powered unedited image with plant none".into())?;
+                st.charge.as_mut().ok_or("charge_feedback: attach a charge engine with shaft first")?
+                    .arm(&st.cpu, crank, sync).map_err(|e| e.to_string())?;
+                Ok(self.charge_status())
+            }
+            Command::Charge => Ok(self.charge_status()),
+            Command::ChargeSectors => Ok(self.charge_sectors()),
             Command::Engine(s) => self.engine_cmd(s),
             Command::Read { addr, len } => self.read(addr, len).map_err(String::from),
             Command::Remap { order } => self.patches_lifted(|s| s.remap(order)).map_err(String::from),
@@ -737,6 +778,7 @@ impl Session {
             Command::TableCells { addr, rows, cols, signed } => self.table_cells(addr, rows, cols, signed),
             Command::FunctionPoints { addr, word, x_signed, y_signed } => Ok(self.function_points(addr, word, x_signed, y_signed)),
             Command::Disassemble { addr, count } => self.disassemble(addr, count),
+            Command::Operands { addr } => self.instruction_operands(addr),
             Command::Program => self.program().map(|p| p.summary_value()),
             Command::Functions => self.program().map(|p| p.functions_value(&self.executed)),
             Command::Function { addr } => self.program().and_then(|p| p.function_value(p.loc(addr)?, &self.executed)),
@@ -948,12 +990,12 @@ impl Session {
 
     // -------------------------------------------------------------------------- load, reset
 
-    fn load(&mut self, path: String, bytes: Vec<u8>, layout: Option<BankLayout>) -> Response {
+    fn load(&mut self, path: String, bytes: Vec<u8>, layout: Option<BankLayout>, rate: Option<u64>) -> Response {
         // The ledger beside the image's file, else the session's ledger of its key (or EEC-V
         // group): ledger-format.md §5.1.
         let registry = self.registry();
         let file = self.base.as_deref().map_or_else(|| PathBuf::from(&path), |b| b.join(&path));
-        self.load_found(path, bytes, layout, |bytes, id| {
+        self.load_found_at_rate(path, bytes, layout, rate, |bytes, id| {
             let located = library::locate_probe(Some(&file), &library::Probe::with_identity(bytes, id), &library::RegistryLibrary(registry.clone()));
             let strategy = located.strategy();
             (located, strategy)
@@ -965,6 +1007,15 @@ impl Session {
     /// index and may write a ledger beside the ROM). `find` returns what the lookup found and the
     /// strategy to use (a ledger held in memory where the lookup's folder cannot be written).
     pub fn load_found(&mut self, path: String, bytes: Vec<u8>, layout: Option<BankLayout>, find: impl FnOnce(&[u8], &identity::Identity) -> (library::Located, Option<Strategy>)) -> Response {
+        self.load_found_at_rate(path, bytes, layout, None, find)
+    }
+
+    fn load_found_at_rate(&mut self, path: String, bytes: Vec<u8>, layout: Option<BankLayout>, rate_override: Option<u64>, find: impl FnOnce(&[u8], &identity::Identity) -> (library::Located, Option<Strategy>)) -> Response {
+        if let Some(rate) = rate_override {
+            use crate::ledger::MachineProfile;
+            let bounds = MachineProfile::MIN_RATE..=MachineProfile::MAX_RATE;
+            check(bounds.contains(&rate), || format!("states_per_second must be in {bounds:?}, not {rate}"))?;
+        }
         let name = path.rsplit(['/', '\\']).next().filter(|n| !n.is_empty()).unwrap_or(&path).to_string();
         check(!bytes.is_empty(), || "the image is empty".into())?;
         // A dump whose bank order detection cannot find loads with the order a ledger's member
@@ -1021,6 +1072,10 @@ impl Session {
         if let Some(l) = &ledger {
             l.machine.apply(&mut cpu);
         }
+        // Before any time-based input, plant or power-on setup. Keep the ledger immutable.
+        if let Some(rate) = rate_override {
+            cpu.bus.periph.states_per_second = rate;
+        }
         let phase_profile = ledger.as_deref().ok_or_else(|| "no strategy ledger".to_string()).and_then(PhaseProfile::from_ledger);
         let cursor = TableCursor::for_image(&cpu.bus);
         let file_sha256 = crate::sha256::hex(&bytes);
@@ -1029,6 +1084,7 @@ impl Session {
             path,
             bytes,
             layout,
+            rate_override,
             info,
             first: 0x2000,
             last: (0x2000 + len.max(1) - 1) as u16,
@@ -1073,7 +1129,7 @@ impl Session {
         // The key On, powered. With a Keep-Alive Memory range the key can power the module off;
         // without one it never powers off (nothing says which RAM would survive).
         let power = ModulePower::new(self.kam_of(&image).ok());
-        let mut st = State { cpu, plant: Plant::None, cursor, inputs, sto: StoTrack::default(), outputs, edits: Vec::new(), link: None, power, phase: PhaseTracker::default(), power_ons: 0, host_patches: Vec::new(), pats_hold: Vec::new(), scp_reader: None, faults: Default::default(), clock_base: 0 };
+        let mut st = State { cpu, plant: Plant::None, charge: None, cursor, inputs, sto: StoTrack::default(), outputs, edits: Vec::new(), link: None, power, phase: PhaseTracker::default(), power_ons: 0, host_patches: Vec::new(), pats_hold: Vec::new(), scp_reader: None, faults: Default::default(), clock_base: 0 };
         after_power(&mut st);
         // The image and its machine replace the old ones together.
         let banked = st.cpu.kind() != crate::cpu::CpuKind::I8061;
@@ -1213,6 +1269,128 @@ impl Session {
         Ok(map([("count", addrs.len().into()), ("time_s", self.now_s().into())]))
     }
 
+    fn charge_sectors(&self) -> Value {
+        let plant = self.st().charge.as_deref().filter(|p| p.shaft_scenario().is_some());
+        let completed = plant.and_then(|p| p.shaft()).map_or(0, |r| r.completed);
+        let rows: Vec<Value> = plant.into_iter().flat_map(|p| p.completed_sectors()).map(|(s, source)| {
+            let f = s.fill;
+            map([
+                ("number", s.number.into()), ("cylinder", s.cylinder.into()),
+                ("start_states", s.start_states.into()), ("end_states", s.end_states.into()),
+                ("fill_states", f.states.into()), ("raw", f.raw.into()),
+                ("source", source.into()), ("air_kg", (f.grams * 0.001).into()),
+                ("source_states", f.source_states.map_or(Value::Null, Value::from)),
+                ("source_writer", f.source_writer.map_or(Value::Null, |a| a.to_string().into())),
+                ("start_rpm", s.start_rpm.into()), ("end_rpm", s.end_rpm.into()),
+                ("dyno_nm", s.dyno_nm.into()), ("accessory_nm", s.accessory_nm.into()), ("load_nm", s.load_nm.into()),
+                ("dyno_j", s.dyno_j.into()), ("accessory_j", s.accessory_j.into()),
+                ("brake_j", s.brake_j.into()), ("load_j", s.load_j.into()),
+                ("misfire", s.misfire.into()),
+            ])
+        }).collect();
+        map([
+            ("configured", plant.is_some().into()), ("capacity", (crate::charge::SECTOR_HISTORY as u64).into()),
+            ("completed", completed.into()), ("omitted", (completed - rows.len() as u64).into()),
+            ("sectors", Value::List(rows)),
+        ])
+    }
+
+    fn charge_status(&self) -> Value {
+        use crate::charge::{CycleStatus, ShaftStatus};
+        let Some(p) = &self.st().charge else { return map([("attached", false.into())]) };
+        let profile = p.profile();
+        let shaft = p.shaft_scenario().map_or(Value::Null, |src| {
+            let Some(r) = p.shaft() else { return map([("scenario", src.into()), ("status", "waiting".into())]) };
+            let state = match r.status {
+                ShaftStatus::Running => "running",
+                ShaftStatus::Stalled => "stalled",
+                ShaftStatus::Limit => "limit",
+                ShaftStatus::Stale => "stale",
+                ShaftStatus::LostSignal => "lost_signal",
+                ShaftStatus::Invalid => "invalid",
+            };
+            map([
+                ("scenario", src.into()), ("status", state.into()), ("origin_states", r.origin_states.into()),
+                ("stale_after_states", r.stale_after_states.map_or(Value::Null, Value::from)),
+                ("rpm", r.rpm.into()), ("angle_deg", r.angle_deg.into()), ("kinetic_j", r.kinetic_j.into()),
+                ("dyno_j", r.dyno_j.into()), ("accessory_j", r.accessory_j.into()),
+                ("brake_j", r.brake_j.into()), ("load_j", r.load_j.into()), ("completed", r.completed.into()),
+                ("burned", r.burned.into()), ("air_kg", r.air_kg.into()),
+                ("last_cylinder", r.last_cylinder.map_or(Value::Null, Value::from)),
+                ("latched_states", r.latched_states.into()), ("latched_raw", r.latched_raw.into()),
+                ("sector", p.sector().map_or(Value::Null, |s| map([
+                    ("start_states", s.start_states.into()), ("cylinder", s.cylinder.into()),
+                    ("source", s.source.into()),
+                    ("source_states", s.fill.source_states.map_or(Value::Null, Value::from)),
+                    ("source_writer", s.fill.source_writer.map_or(Value::Null, |a| a.to_string().into())),
+                    ("start_rpm", s.start_rpm.into()), ("brake_nm", s.brake_nm.into()),
+                    ("dyno_nm", s.dyno_nm.into()), ("accessory_nm", s.accessory_nm.into()),
+                    ("load_nm", s.load_nm.into()),
+                    ("misfire", s.misfire.into()),
+                ]))),
+            ])
+        });
+        let engine = p.engine_info().map_or(Value::Null, |(id, src)| {
+            let (status, point) = match p.cycle_at(self.st().cpu.states) {
+                CycleStatus::Detached | CycleStatus::Waiting => ("waiting", Value::Null),
+                CycleStatus::Stopped => ("stopped", Value::Null),
+                CycleStatus::Stale => ("stale", Value::Null),
+                CycleStatus::SpeedUnobserved => ("speed_unobserved", Value::Null),
+                CycleStatus::SpeedStale => ("speed_stale", Value::Null),
+                CycleStatus::Invalid => ("invalid", Value::Null),
+                CycleStatus::Point(c) => ("conditional", map([
+                    ("air_kg", Value::Num(c.input.m_air)), ("rpm", Value::Num(c.input.rpm)),
+                    ("work_j", Value::Num(c.output.work_j)), ("peak_pa", Value::Num(c.output.pmax_pa)),
+                    ("fuel_heat_j", Value::Num(c.output.q_fuel_j)), ("wall_heat_j", Value::Num(c.output.q_wall_j)),
+                    ("misfire", c.output.misfire.into()), ("brake_nm", Value::Num(c.brake_nm)),
+                ])),
+            };
+            map([("id", id.into()), ("scenario", src.into()), ("status", status.into()), ("point", point)])
+        });
+        let now = self.st().cpu.states;
+        let saved_copy = p.saved_copy().map_or(Value::Null, |c| map([
+            ("read_states", c.read_states.into()), ("states", c.states.into()), ("raw", c.raw.into()),
+            ("fill_states", c.fill.map_or(Value::Null, |f| f.states.into())),
+            ("source_states", c.fill.and_then(|f| f.source_states).map_or(Value::Null, Value::from)),
+            ("source_writer", c.fill.and_then(|f| f.source_writer).map_or(Value::Null, |a| a.to_string().into())),
+        ]));
+        let speed_update = p.speed_update().map_or(Value::Null, |s| map([
+            ("writer", s.writer.to_string().into()),
+            ("states", s.states.into()), ("raw", s.raw.into()),
+            ("age_states", now.checked_sub(s.states).map_or(Value::Null, Value::from)),
+        ]));
+        let fill = p.fill().map_or(Value::Null, |f| map([
+            ("states", f.states.into()), ("raw", f.raw.into()), ("reference", f.reference.into()),
+            ("age_states", now.checked_sub(f.states).map_or(Value::Null, Value::from)),
+            ("speed_states", f.speed_states.map_or(Value::Null, Value::from)),
+            ("speed_writer", f.speed_writer.map_or(Value::Null, |a| a.to_string().into())),
+            ("speed_age_states", f.speed_age_at(f.states).map_or(Value::Null, Value::from)),
+            ("speed_age_now_states", f.speed_age_at(now).map_or(Value::Null, Value::from)),
+            ("source_states", f.source_states.map_or(Value::Null, Value::from)),
+            ("source_writer", f.source_writer.map_or(Value::Null, |a| a.to_string().into())),
+            ("source_age_states", f.source_age_at(f.states).map_or(Value::Null, Value::from)),
+            ("source_age_now_states", f.source_age_at(now).map_or(Value::Null, Value::from)),
+            ("load_q15", f.load_q15.into()), ("saturated", f.saturated.into()),
+            ("speed_raw", f.speed_raw.into()), ("rpm", Value::Num(f.rpm)),
+            ("grams_inferred", Value::Num(f.grams)), ("cyl_air_kgh_inferred", Value::Num(f.cyl_air_kgh)),
+            ("source", p.source().map_or(Value::Null, |s| s.into())),
+        ]));
+        map([
+            ("attached", true.into()), ("name", profile.name.clone().into()), ("src", profile.src.clone().into()),
+            ("litres", Value::Num(profile.litres)), ("cylinders", profile.cylinders.into()),
+            ("valves_per_cylinder", profile.valves_per_cylinder.into()),
+            ("engine", engine),
+            ("shaft", shaft),
+            ("feedback_pins", p.feedback_pins().into()),
+            ("feedback_active", p.feedback_active().into()),
+            ("speed_update", speed_update),
+            ("saved_copy", saved_copy),
+            ("max_age_states", p.max_age_states().map_or(Value::Null, Value::from)),
+            ("max_speed_age_states", p.max_speed_age_states().map_or(Value::Null, Value::from)),
+            ("publications", p.publications().into()), ("rejected", p.rejected().into()), ("fill", fill),
+        ])
+    }
+
     fn info(&self) -> Value {
         let (img, st) = (self.img(), self.st());
         let hooks = st.cursor.hooks();
@@ -1226,6 +1404,16 @@ impl Session {
             ("image_last", hex(img.last)),
             // The CPU bank of each file slot, in the export's order (empty on an 8061 image).
             ("bank_map", Value::List(img.info.bank_map.iter().map(|&b| Value::from(b)).collect())),
+            ("short_bank", img.layout.as_ref().and_then(|l| l.short).map_or(Value::Null, Value::from)),
+            // Active machine rate, not a frequency inferred from the dump size or its identity.
+            ("states_per_second", st.cpu.states_per_second().into()),
+            ("clock_source", if img.rate_override.is_some() {
+                "load"
+            } else if img.ledger.as_ref().and_then(|l| l.machine.states_per_second).is_some() {
+                "ledger"
+            } else {
+                "default"
+            }.into()),
             (
                 "hooks",
                 map([
@@ -1249,6 +1437,7 @@ impl Session {
             ("states", st.cpu.states.into()),
             ("instructions", st.cpu.stats.instructions.into()),
             ("pc", hex(st.cpu.pc)),
+            ("fetch_pc", crate::debug::code_at(&st.cpu).addr(self.banked()).to_string().into()),
             ("edits", st.edits.len().into()),
             ("pats", self.pats_value()),
             ("snapshots", self.snapshots.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>().into()),
@@ -1641,6 +1830,18 @@ impl Session {
 
     // -------------------------------------------------------------------------- inputs
 
+    fn set_ext(&mut self, channel: u8, counts: u16) -> Response {
+        let ch = usize::from(channel);
+        check(ch < crate::bus65::CONVERTER_CHANNELS, || "set_ext: channel must be 0-31".into())?;
+        let st = self.st_mut();
+        check(st.cpu.bus.x65.is_some(), || "set_ext: the 8061 has no external converter".into())?;
+        let owned = st.plant.owned_ext() >> ch & 1 != 0;
+        st.inputs.ext[ch] = Some(counts);
+        apply_inputs(st);
+        let seen = crate::ledger::AnalogIn::Ext(ch).seen(&st.cpu);
+        Ok(map([("channel", channel.into()), ("counts", counts.into()), ("applied", (!owned).into()), ("seen", seen.into())]))
+    }
+
     fn set_ad(&mut self, channel: u8, counts: u16) -> Response {
         check(channel < 16, || "channel must be 0-15".into())?;
         check(counts <= 1023, || "counts must be 0-1023 (10-bit A/D)".into())?;
@@ -1703,10 +1904,12 @@ impl Session {
         let sps = self.st().cpu.states_per_second();
         check((1..=16).contains(&ppr), || "pips_per_rev must be 1-16 (a V8 has 4, a V6 3, a four-cylinder 2)".into())?;
         let st = self.st_mut();
+        check(st.feedback_pins() & 1 == 0, || "charge feedback owns PIP".into())?;
         check(st.plant.driven_hsi() & 1 == 0, || "the plant drives PIP (HSI0); use the engine command instead".into())?;
         // Below 1 RPM the wave is off, as before pips_per_rev existed.
         let hz = if rpm < 1.0 { 0.0 } else { rpm / 60.0 * ppr as f64 };
         st.inputs.wave_hz[0] = hz;
+        st.inputs.pulse_states[0] = None;
         st.inputs.pips_per_rev = ppr;
         apply_inputs(st);
         Ok(map([("rpm", rpm.into()), ("pips_per_rev", ppr.into()), ("hz", hz.into()), ("half_period_states", wave_half_period(hz, sps).into())]))
@@ -1716,40 +1919,86 @@ impl Session {
         check(pin < 8, || "pin must be 0-7 (HSI0-HSI7)".into())?;
         check(hz.is_finite() && (0.0..=MAX_WAVE_HZ).contains(&hz), || format!("hz must be 0-{MAX_WAVE_HZ} (0 = off)"))?;
         let st = self.st_mut();
+        check(st.feedback_pins() >> pin & 1 == 0, || format!("charge feedback owns HSI{pin}"))?;
         check(st.plant.driven_hsi() >> pin & 1 == 0, || format!("the plant drives HSI{pin}; choose the plant none first"))?;
         st.inputs.wave_hz[pin as usize] = hz;
+        st.inputs.pulse_states[pin as usize] = None;
         apply_inputs(st);
         let half = st.cpu.bus.periph.hsi_square_wave(pin);
         Ok(map([("pin", pin.into()), ("hz", hz.into()), ("half_period_states", half.into())]))
     }
 
+    fn set_hsi_pulse(&mut self, pin: u8, high: u32, low: u32) -> Response {
+        check(pin < 8, || "pin must be 0-7 (HSI0-HSI7)".into())?;
+        check(high > 0 && low > 0, || "high_states and low_states must both be positive".into())?;
+        let st = self.st_mut();
+        let hz = st.cpu.states_per_second() as f64 / (f64::from(high) + f64::from(low));
+        check(hz <= MAX_WAVE_HZ, || format!("pulse frequency exceeds {MAX_WAVE_HZ} Hz"))?;
+        check(st.feedback_pins() >> pin & 1 == 0, || format!("charge feedback owns HSI{pin}"))?;
+        check(st.plant.driven_hsi() >> pin & 1 == 0, || format!("the plant drives HSI{pin}; choose the plant none first"))?;
+        st.inputs.wave_hz[pin as usize] = hz;
+        st.inputs.pulse_states[pin as usize] = Some((high, low));
+        apply_inputs(st);
+        Ok(map([("pin", pin.into()), ("hz", hz.into()), ("high_states", high.into()), ("low_states", low.into())]))
+    }
+
     fn inputs(&self) -> Value {
         let st = self.st();
         let p = &st.cpu.bus.periph;
-        let plant_pins = st.plant.driven_hsi();
+        let plant_pins = st.plant.driven_hsi() | st.feedback_pins();
+        // Observable pin activity, not requested wave rates, ownership,
+        // future scheduled levels or proof that the controller read them.
+        let activity: Vec<Value> = p.hsi_edges.iter().enumerate()
+            .filter(|(_, ring)| ring.total() != 0)
+            .map(|(pin, ring)| {
+                let recent = ring.recent(4).map(|e| map([
+                    ("states", e.state.into()), ("high", e.high.into()),
+                ])).collect();
+                map([("pin", (pin as u8).into()), ("total", ring.total().into()), ("recent", Value::List(recent))])
+            }).collect();
         let waves: Vec<Value> = (0..8u8)
             .filter(|&pin| p.hsi_square_wave(pin) != 0)
             .map(|pin| {
                 let half = p.hsi_square_wave(pin);
+                let low = p.hsi_pulse_low(pin);
+                let source = if st.feedback_pins() >> pin & 1 == 1 { "seed" } else if plant_pins >> pin & 1 == 1 { "plant" } else { "input" };
+                if low != 0 {
+                    return map([
+                        ("pin", pin.into()),
+                        ("hz", (p.states_per_second as f64 / (half as f64 + low as f64)).into()),
+                        ("high_states", half.into()),
+                        ("low_states", low.into()),
+                        ("source", source.into()),
+                    ]);
+                }
                 map([
                     ("pin", pin.into()),
                     ("hz", (p.states_per_second as f64 / (2.0 * half as f64)).into()),
                     ("half_period_states", half.into()),
-                    ("source", if plant_pins >> pin & 1 == 1 { "plant" } else { "input" }.into()),
+                    ("source", source.into()),
                 ])
             })
             .collect();
         let ports: Vec<Value> = st.cpu.bus.input_ports.iter().map(|&(a, v)| map([("addr", hex(a)), ("value", v.into())])).collect();
         let i = &st.inputs;
+        let converter = st.cpu.bus.x65.as_deref().map_or(Value::Null, |x| {
+            let seen: Vec<u16> = (0..x.converter.len()).map(|n| x.converter_seen(n)).collect();
+            let requested = i.ext.iter().map(|v| v.map_or(Value::Null, Value::from)).collect();
+            map([("seen", seen.into()), ("requested", Value::List(requested)), ("owned", st.plant.owned_ext().into())])
+        });
         map([
             ("plant", st.plant.kind().name().into()),
+            ("converter", converter),
             ("ad", p.ad_inputs.to_vec().into()),
             ("ad_set", i.ad.to_vec().into()),
             ("owned_ad", st.plant.owned_ad().into()),
             ("hsi_pins", p.hsi_pins().into()),
+            ("hsi_activity", Value::List(activity)),
             ("hsi_set", i.hsi.into()),
             ("owned_hsi", plant_pins.into()),
-            ("pip_rpm", (i.wave_hz[0] * 60.0 / i.pips_per_rev as f64).into()),
+            ("pip_rpm", if st.feedback_pins() & 1 != 0 && st.charge.as_ref().is_some_and(|p| p.feedback_active()) {
+                Value::Null // No fixed-rate PIP generator after handoff.
+            } else { (i.wave_hz[0] * 60.0 / i.pips_per_rev as f64).into() }),
             ("pips_per_rev", i.pips_per_rev.into()),
             ("waves", Value::List(waves)),
             ("wave_hz_set", i.wave_hz.to_vec().into()),
@@ -1787,6 +2036,7 @@ impl Session {
     }
 
     fn set_plant(&mut self, kind: PlantKind) -> Response {
+        check(kind == PlantKind::None || self.st().feedback_pins() == 0, || "detach charge feedback before attaching a plant".into())?;
         const HINT: &str = "; use set_ad, set_hsi, set_pip_rpm and set_hsi_wave instead";
         // Gate: CONSUMERS[bench] "session plant bench", CONSUMERS[engine] "session plant engine".
         let profile = match kind {
@@ -2196,6 +2446,8 @@ impl RoutineHost for Session {
         if applied.edge == Some(PowerEdge::On) {
             after_power(st);
             st.plant.power_on(&mut st.cpu);
+        } else if matches!(applied.edge, Some(PowerEdge::Off(_))) {
+            st.stop_feedback();
         }
         Ok(())
     }

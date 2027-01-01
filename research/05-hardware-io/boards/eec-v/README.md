@@ -1,6 +1,6 @@
 # EEC-V and crossover boards: hardware catalogue
 
-**Status:** first pass, 2026-11-21 (research only; no emulator source changed). Labels follow the corpus:
+**Status:** first pass, 2026-11-21; board photographs and identification notes added 2026-12-30 (research only). Labels follow the corpus:
 - **FACT:** a quote from a source, a chart cell, or the output of a run in this repo.
 - **INFERENCE:** a reasoned reading.
 - **UNKNOWN:** a fact outside the ROM that no source settles; each one names what would settle it.
@@ -12,6 +12,8 @@ Source ids are defined in [sources.md](./sources.md). Anything a ROM decides is 
 
 | File | Contents |
 |---|---|
+| [Board photographs](./images/README.md) | 33 full-resolution views of BLX3, VVE4, KRS0, GSF5, LUA3, RXR1 and JQP4, licensed CC BY 4.0 |
+| [Photo identification](./photo-identification.md) | Label-to-strategy matches, chip markings, conflicting service records and unresolved identifications |
 | [families.md](./families.md) | One table per module family, including the single-bank 8065 image P3M, keyed on Ford's hardware (box) code: vehicles, processor, companions, connector, injector and ignition outputs, KAM, J3, PATS and cylinder-count variants |
 | [connector-104.md](./connector-104.md) | The 104-pin connector: Ford/TE part numbers, and one pin map compared across a 4-cylinder, a V6, three V8s and the European BOB (with its PATS remap) |
 | [blank-96bp/](./blank-96bp/) | The part number 96BP-12A650-AA / P001, reported as a blank box MLE-126, 104-pin: part number, FDS2000/WDS programming, what a module of it could settle |
@@ -28,7 +30,7 @@ Source ids are defined in [sources.md](./sources.md). Anything a ROM decides is 
 | European SMO / SME / SMD, CSD / CSE, ESD | 1992-98 | 60-pin for SME-101 (INFERENCE); the 1995-on boxes UNKNOWN | 8061 for SMD-490 and SMD-333 (FACT, ROM); the rest INFERENCE 8061 | Escort/Fiesta/Mondeo Zetec, Mk1 Mondeo V6 (SMD-357), Escort Cosworth (SMD-190/490), US Cobra J4J1 (SMD-333) |
 | US ML1 | 1994-95 | 104-pin (INFERENCE) | 8065, 2 banks (FACT) | Mustang 3.8 (ML1-111/112), Thunderbird/Cougar 4.6 (ML1-101), CCAQA |
 | US ML2 | 1996-2000 | 104-pin (FACT) | 8065, 2 banks (FACT) | Mustang 3.8/4.6 (ML2-304/309/334/335, CDAN4), Town Car (ML2-333), Explorer 5.0 (ML2-4D1), Ranger (ML2-212/512/102/30D) |
-| US MPC / MP2 | 2002-04 | 104-pin (FACT for the vehicles charted) | 8065, 4 banks (FACT for RZASA/RZAU1) | Crown Vic, Marauder; coil-on-plug F150 |
+| US MPC / MP2 | 2000-04 (catalog years) | 104-pin (FACT for the vehicles charted) | 8065, 4 banks (FACT for RZASA/RZAU1) | Crown Vic, Marauder; coil-on-plug F150; [Taurus / Sable examples](./photo-identification.md#label-and-strategy-cross-reference) |
 | European MLE / MLF / MLP / LPE / LEE | 1995-2000 | 104-pin (FACT for BOB and a '97 Mondeo 2.0) | "EEC V" for BOB (FACT); the rest UNKNOWN | Scorpio BOB (MLE-221A), Mondeo/Cougar V6 (MLF-427/4G7), Mondeo Zetec (LPE-3xx, MLP-417) |
 | European LP2 / LP4 | 1998-2006 | UNKNOWN (one 60-pin report) | PowerPC on a 2003 Focus (INFERENCE) | Focus, Puma, Fiesta, Ka |
 | Australian AU Falcon | 1998-2002 | UNKNOWN | 8065, 4 banks (FACT) | NGIC9, hardware id 1R23/2R23 |
@@ -104,7 +106,7 @@ Source ids are defined in [sources.md](./sources.md). Anything a ROM decides is 
 | J3 on European 104-pin boxes (BOB, Mondeo) | A photo of the board edge or the case slot |
 | Connector pin-out of the European 60-pin boxes and of the AU Falcon | An EVTM page or a pin chart (the locostbuilders thread, if it returns) |
 | BOB pins 48 and 50: which is SAW and which is IDM | A Scorpio EVTM page, or continuity on a BOB board |
-| Crystal frequency of any EEC-V board (20 vs 24 MHz) | The crystal marking on one board |
+| CPU clock and oscillator routing | [BLX3](./photo-identification.md#blx3) and [VVE4](./photo-identification.md#vve4) have cans marked `12.000` and `18.0` respectively. Identify the clock consumer and any multiplier before inferring CPU speed. |
 | A serial EEPROM for immobiliser or configuration data on any EEC-V board | A board photo; a 2000 Focus is the obvious candidate ("The immobilisor is inside the ECU" [PF-I]) |
 | The "two 8065s in one box" claim | A photo of the board it describes; no source names the module |
 
@@ -112,4 +114,6 @@ ROM-decided questions not traced yet are listed in [rom-evidence.md §5](./rom-e
 
 ## 6. Images
 
-No board photos were saved. None of the pages found states a licence that allows reuse, and the two EEC-V photo sets found (HP Tuners 2004, DIYEFI) no longer load. The photos are described from their captions only where a caption exists.
+The [board gallery](./images/README.md) contains **33 contributed photographs of seven modules**. The [identification notes](./photo-identification.md) connect each label to the applicable catalog entries and show which package markings can be read. The [CC BY 4.0 license and credit](./images/README.md#license-and-attribution) apply to these photographs only.
+
+The original web survey found no reusable photographs. The HP Tuners and DIYEFI references remain descriptions from their captions, not sources for the contributed gallery.

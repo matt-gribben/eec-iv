@@ -68,6 +68,19 @@ pub enum WordDirectA0 {
     IgnoredEvenBank,
 }
 
+impl WordDirectA0 {
+    /// Register-direct word/dword starting address. An odd result denotes the
+    /// odd-SFR byte exception, not an unaligned memory word.
+    pub(crate) fn address(self, rb: u8, r: u8) -> u16 {
+        let bank = match self {
+            Self::SelectsOddBank => (rb & 2) | (r & 1),
+            Self::IgnoredEvenBank if r & 1 != 0 && rb & 2 == 0 && r < 0x24 => return r as u16,
+            Self::IgnoredEvenBank => rb & 2,
+        };
+        (bank as u16) << 8 | (r & 0xfe) as u16
+    }
+}
+
 /// The external converter's channels behind the expander (Hx-AD): `ext:0`-`ext:31`.
 pub const CONVERTER_CHANNELS: usize = 32;
 

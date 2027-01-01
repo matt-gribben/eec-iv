@@ -1,0 +1,29 @@
+# R2 compact stock only. No compatibility claim for race or full exports.
+name = "BWAK3N2 stock 3.0 L Duratec 24V V6"
+src = "FACT R2, C2, F2, A2, M2, V2, SP2, SC2 and Z2 in ../BWAK3N2-observations.md and ../8065-charge-scale.md. Specified geometry; count checked. INFERENCE crank role, Q22 lb, quarter rpm and clock. UNKNOWN other selector paths and real sensor timing."
+strategy = "v4-97cd14d271992419"
+calibration = "0233d5ba1598f3d4"
+states_per_second = 8000000
+litres = 3.0
+cylinders = 6
+valves_per_cylinder = 4
+count_at = "1:0x3D02"
+divisor = "1:0x32D0"
+# Foreground publication only. The separate background write at
+# 8:67A9 does not count as another foreground estimate.
+writer = "0:0x4FE7"
+next_pc = "0:0x4FEA"
+selected = "0x0156"
+speed = "0x013E"
+# SP2 period result and Z2 independent clear. Neither publishes a fill.
+speed_writers = [
+    { writer = "0:0x3B2C", next_pc = "0:0x3B2F" },
+    { writer = "0:0x3AAD", next_pc = "0:0x3AAF" },
+]
+speed_counts_per_rpm = 4
+counts_per_lb = 4194304
+# SC2: time only the full calculation, not the startup byte initializer
+# or the subsequent copy into 0156. No unconditional selector fallback.
+sources = [
+    { name = "crank", word = "0x1214", flag = "0x00CA", bit = 7, writer = "8:0x67A5", next_pc = "8:0x67A9" },
+]
